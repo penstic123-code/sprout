@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn nested_boards_keep_root_role_regardless_of_depth() {
         let node = |id: u128, kind: &str| (Id(id), Node { id: Id(id), kind: kind.into(), status: Status::Confirmed, title: format!("n{id}"), body: String::new(), aliases: Vec::new() });
-        let inst = |id: u128, parent: Option<u128>| Instance { id: Id(id), node: Id(id), region: Id(1), parent: parent.map(Id), pos: [0.0, 0.0], size: None, style: None, pad: None };
+        let inst = |id: u128, parent: Option<u128>| Instance { id: Id(id), node: Id(id), region: Id(1), parent: parent.map(Id), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None };
         let snap = Snapshot {
             nodes: [node(10, "group"), node(11, "group"), node(12, "group"), node(13, "note")].into(),
             instances: vec![inst(10, None), inst(11, Some(10)), inst(12, Some(11)), inst(13, Some(12))],

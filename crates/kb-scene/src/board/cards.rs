@@ -53,8 +53,17 @@ pub struct Cards {
 /// 这一遍报给白板的：命中框（实例、展开的区域的名字那一行）、正在编辑的卡的位置。
 pub struct Laid {
     pub rects: Vec<(Id, Rect)>,
+    /// 和 `rects` 末尾的卡一一对应（前面是展开的框身）：画那张卡之前 `layers.items` 有多长。组件按 (z, id) 插进卡中间时（comps.rs）从这里找位置。
+    pub start: Vec<usize>,
     pub names: Vec<(Id, Rect)>,
     pub edit: Option<EditBox>,
+}
+
+impl Laid {
+    /// `rects` 里画出来的卡（按 (z, id) 从下到上），不含展开的框身。
+    pub fn cards(&self) -> &[(Id, Rect)] {
+        &self.rects[self.rects.len() - self.start.len()..]
+    }
 }
 
 impl Cards {
@@ -112,7 +121,7 @@ impl Cards {
             self.looks.invalidate_preview(dirty);
             self.preview = preview;
         }
-        let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None };
+        let mut laid = Laid { rects: Vec::new(), start: Vec::new(), names: Vec::new(), edit: None };
         self.opened(cx, shown, body, drawn, layers, &mut laid);
         foots.clear();
         let far_t = self.far_mix.drive(0, if cx.far == Far::Near { 0.0 } else { 1.0 }, cx.theme.transition("lod"), cx.now);
@@ -126,6 +135,7 @@ impl Cards {
                 continue;
             }
             let fade = 1.0;
+            let first = layers.items.len();
             let at = if item.frame.is_some() {
                 self.closed(cx, p, fade, drawn, layers)
             } else if far_t >= 1.0 {
@@ -136,6 +146,7 @@ impl Cards {
             let Some((rect, end)) = at else { continue };
             if !faded {
                 laid.rects.push((inst.id, rect));
+                laid.start.push(first);
             }
             drawn.mark(p.item, end);
         }

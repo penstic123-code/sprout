@@ -12,7 +12,7 @@ fn build(dir: &std::path::Path) -> String {
     let v = Vault::open(dir).unwrap();
     v.apply(op("r1", vec![create(note(1, "甲", "见 [[乙]] 甲的正文", vec![])), create(note(2, "乙", "乙", vec![(kb_domain::RelationKind::Contains, 1)]))])).unwrap();
     let region = Region { id: Id(80), name: "板".into(), bounds: [0.0, 0.0, 1.0, 1.0], style: None, page: None };
-    let inst = Instance { id: Id(70), node: Id(1), region: Id(80), parent: None, pos: [3.0, 4.0], size: None, style: None, pad: None };
+    let inst = Instance { id: Id(70), node: Id(1), region: Id(80), parent: None, pos: [3.0, 4.0], size: None, style: None, pad: None, z: None };
     v.apply(op("r2", vec![kb_domain::Change::Region { before: None, after: Some(region) }, kb_domain::Change::Instance { before: None, after: Some(inst) }])).unwrap();
     let s = v.snapshot();
     let mut nodes: Vec<_> = s.nodes.values().map(|n| format!("{n:?}")).collect();

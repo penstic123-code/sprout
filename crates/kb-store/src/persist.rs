@@ -26,9 +26,9 @@ pub fn persist(c: &Connection, ch: &Change) -> Res<()> {
             // 显式列名 + ON CONFLICT UPDATE：库被别的分支（如 paperdesk）多加了列时照常写得进，且不冲掉那些未知列的值。
             exec(
                 c,
-                "INSERT INTO instance(id,node,region,parent,x,y,w,h,style,pad) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
-                 ON CONFLICT(id) DO UPDATE SET node=excluded.node,region=excluded.region,parent=excluded.parent,x=excluded.x,y=excluded.y,w=excluded.w,h=excluded.h,style=excluded.style,pad=excluded.pad",
-                params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style, i.pad],
+                "INSERT INTO instance(id,node,region,parent,x,y,w,h,style,pad,z) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+                 ON CONFLICT(id) DO UPDATE SET node=excluded.node,region=excluded.region,parent=excluded.parent,x=excluded.x,y=excluded.y,w=excluded.w,h=excluded.h,style=excluded.style,pad=excluded.pad,z=excluded.z",
+                params![i.id.to_string(), i.node.to_string(), i.region.to_string(), i.parent.map(|p| p.to_string()), i.pos[0], i.pos[1], w, h, i.style, i.pad, i.z],
             )
         }
         Change::Instance { before: Some(i), after: None } => del(c, "instance", i.id),

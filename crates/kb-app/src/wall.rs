@@ -74,7 +74,7 @@ pub fn snapshot(skins: &[&str]) -> (Snapshot, [f64; 4]) {
             }
             let style = format!("skin = \"{skin}\"\ntint = \"{}\"", TINTS[(r + col) % 6]);
             let pos = [col as f64 * CELL[0], r as f64 * CELL[1]];
-            snap.instances.push(Instance { id, node: id, region: Id(0), parent: None, pos, size: None, style: Some(style), pad: None });
+            snap.instances.push(Instance { id, node: id, region: Id(0), parent: None, pos, size: None, style: Some(style), pad: None, z: None });
         }
     }
     let bounds = [-CELL[0] * 1.6, -CELL[1], (skins.len() as f64 - 0.5) * CELL[0], (KINDS.len() as f64 - 0.5) * CELL[1]];

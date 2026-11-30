@@ -21,4 +21,17 @@ pub struct Component {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub size: Option<[f64; 2]>,
     pub data: String,
+    /// 层次（同 Instance::z，和卡排在同一个 (z, id) 序里）；旧数据没有这个字段 = 0，0 不写。
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub z: f64,
+}
+
+fn is_zero(z: &f64) -> bool {
+    *z == 0.0
+}
+
+impl Component {
+    pub fn layer(&self) -> (f64, Id) {
+        (self.z, self.id)
+    }
 }

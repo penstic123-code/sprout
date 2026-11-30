@@ -17,6 +17,10 @@ use crate::draw::{Point, Rect, contains, union};
 pub struct Index {
     /// 按绘制顺序，最后一个在最上面。
     rects: Vec<(Id, Rect)>,
+    /// 和 rects 一一对应：这张卡在卡的 (z, id) 序里排第几（展开的框身填 0，不用）；选中的、悬停的卡抬到最上，填 `usize::MAX`。
+    seq: Vec<usize>,
+    /// 这一帧画出来的组件：（屏幕矩形，画它时已经画了几张卡）。组件盖在序号 ≥ 这个数的卡之下、压在更小的卡之上，点中的顺序跟着画的顺序（R5）。
+    covers: Vec<(Rect, usize)>,
     /// 展开的区域的名字（区域 id、名字那一行的屏幕矩形）：有名字的 id 在 rects 里的那一项是区域的身子。
     names: Vec<(Id, Rect)>,
 }
@@ -28,16 +32,22 @@ fn norm(r: Rect) -> Rect {
 impl Index {
     /// rects 按绘制顺序，最后一个在最上面；raised（选中的卡）画在最上层，命中顺序也挪到最后（彼此先后不变）。
     /// 展开的区域选中了也不抬：框身不画到上层，抬了它会盖住里面套着的框，点里面那块的框身空处就选成外面这块。
-    pub fn new(mut rects: Vec<(Id, Rect)>, names: Vec<(Id, Rect)>, raised: &HashSet<Id>) -> Self {
+    /// `seq` 和 rects 一一对应（见字段）。
+    pub fn new(mut rects: Vec<(Id, Rect)>, mut seq: Vec<usize>, names: Vec<(Id, Rect)>, raised: &HashSet<Id>, covers: Vec<(Rect, usize)>) -> Self {
         if !raised.is_empty() {
             let lift = |id: &Id| raised.contains(id) && !names.iter().any(|(n, _)| n == id);
-            let up: Vec<(Id, Rect)> = rects.iter().filter(|(id, _)| lift(id)).copied().collect();
-            if !up.is_empty() {
-                rects.retain(|(id, _)| !lift(id));
-                rects.extend(up);
-            }
+            let (up, down): (Vec<usize>, Vec<usize>) = (0..rects.len()).partition(|&k| lift(&rects[k].0));
+            let order: Vec<usize> = down.into_iter().chain(up.iter().copied()).collect();
+            let top: HashSet<usize> = up.into_iter().collect();
+            seq = order.iter().map(|&k| if top.contains(&k) { usize::MAX } else { seq[k] }).collect();
+            rects = order.iter().map(|&k| rects[k]).collect();
         }
-        Self { rects, names }
+        Self { rects, seq, names, covers }
+    }
+
+    /// p 落在序号 ≥ rank 的卡上：组件是在 rank 张卡之后画的，这些卡压在它上面，p 处的组件就点不到。
+    pub fn above(&self, rank: usize, p: Point) -> bool {
+        self.rects.iter().zip(&self.seq).any(|((id, r), &s)| s >= rank && contains(*r, p) && !self.is_region(*id))
     }
 
     /// 是不是一块展开的区域（屏上一般只有几块，逐个比）。
@@ -46,8 +56,11 @@ impl Index {
     }
 
     /// 点在哪张卡（收起的区域、文件夹也算卡）上；展开的区域的身子不算（那是空白处）。
+    /// 最上面那张卡在这一点上若被更晚画的组件盖住，就没有卡（点到的是组件，去问组件的落点）。
     pub fn top(&self, p: Point) -> Option<Id> {
-        self.rects.iter().rev().find(|(id, r)| contains(*r, p) && !self.is_region(*id)).map(|&(id, _)| id)
+        let (k, &(id, _)) = self.rects.iter().enumerate().rev().find(|(_, (id, r))| contains(*r, p) && !self.is_region(*id))?;
+        let sunk = self.covers.iter().any(|&(r, rank)| rank > self.seq[k] && contains(r, p));
+        (!sunk).then_some(id)
     }
 
     /// 点在哪块展开的区域的名字上。

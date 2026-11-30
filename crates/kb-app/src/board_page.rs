@@ -516,7 +516,7 @@ impl BoardPage {
             if matches!(hits.hit_at(p), Some(kb_scene::components::Hit::Nav(..))) {
                 return Some(Cursor::Hand);
             }
-            if kb_scene::components::pager_at(&hits.pills, p).is_some() {
+            if hits.pager_at(p).is_some() {
                 return Some(Cursor::Grab);
             }
             // 线上的把手能拖（张开的手），线本身点了选中（手）。

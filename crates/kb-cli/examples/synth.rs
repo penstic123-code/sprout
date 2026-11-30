@@ -156,7 +156,7 @@ struct Placed {
 
 impl Nest {
     fn instance(&mut self, p: &Placed, pos: [f64; 2], parent: Option<Id>) {
-        let i = Instance { id: p.inst, node: p.node, region: self.region, parent, pos, size: None, style: None, pad: None };
+        let i = Instance { id: p.inst, node: p.node, region: self.region, parent, pos, size: None, style: None, pad: None, z: None };
         self.changes.push(Change::Instance { before: None, after: Some(i) });
     }
 

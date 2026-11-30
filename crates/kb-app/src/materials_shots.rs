@@ -123,7 +123,7 @@ fn card(snap: &mut Snapshot, ids: &mut Ids, theme: &Theme, parent: Option<Id>, c
     } else {
         CARD
     };
-    snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size: Some(size), style: (!style.is_empty()).then_some(style), pad: None });
+    snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size: Some(size), style: (!style.is_empty()).then_some(style), pad: None, z: None });
     id
 }
 
@@ -131,7 +131,7 @@ fn card(snap: &mut Snapshot, ids: &mut Ids, theme: &Theme, parent: Option<Id>, c
 fn put(snap: &mut Snapshot, ids: &mut Ids, theme: &Theme, m: &Mat, at: [f64; 2]) {
     let frame = ids.next();
     node(snap, frame, "group", m.name, "");
-    snap.instances.push(Instance { id: frame, node: frame, region: Id(0), parent: None, pos: at, size: None, style: Some(format!("frame = \"{}\"", m.look)), pad: None });
+    snap.instances.push(Instance { id: frame, node: frame, region: Id(0), parent: None, pos: at, size: None, style: Some(format!("frame = \"{}\"", m.look)), pad: None, z: None });
     let cards: Vec<Id> = m.cards.iter().map(|c| card(snap, ids, theme, Some(frame), c, [c.5[0] * STEP[0], c.5[1] * STEP[1]])).collect();
     for &(a, b) in &m.links {
         snap.relations.push(Relation::new(cards[a], cards[b], RelationKind::Reference));

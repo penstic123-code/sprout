@@ -1,4 +1,4 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"；留白档（`Act::Pad`）只有浮条"⋯"里有。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、放到最底下、删除，卡多"打开"；留白档（`Act::Pad`）只有浮条"⋯"里有。
 //! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -22,6 +22,8 @@ pub enum Act {
     Focus,
     /// 播放（play_view.rs）：框就播它里面的，卡播它所在的那块、从它开始。
     Play,
+    /// 放到最底下（只改层次，位置不动；design/map.md R5）。
+    ToBottom,
     Delete,
     /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
     Pad(Option<u8>),
@@ -48,6 +50,7 @@ pub fn more(sel: &Sel) -> Vec<Item> {
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
         (one_card, item(Act::Focus, Icon::Focus, "聚焦")),
         (sel.single.is_some(), item(Act::Play, Icon::Play, "播放")),
+        (true, item(Act::ToBottom, Icon::ChevronDown, "放到最底下")),
         (true, item(Act::Delete, Icon::Trash, "删除")),
     ];
     all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
@@ -103,6 +106,13 @@ impl BoardPage {
                 if !steps.is_empty() {
                     _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
                 }
+            }
+            (Act::ToBottom, _) => {
+                // 从上往下一张张放到最底下：一起选的几张彼此的上下顺序不变；位置原样，只写 z。
+                let mut picked: Vec<&kb_domain::Instance> = targets.iter().filter_map(|&i| cx.snap.instance(i)).collect();
+                picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(b.layer(), a.layer()));
+                let steps: Vec<_> = picked.iter().map(|i| json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "z": "bottom" } })).collect();
+                _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
             }
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {

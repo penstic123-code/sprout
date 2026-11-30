@@ -222,8 +222,8 @@ mod tests {
             ]
             .into(),
             instances: vec![
-                Instance { id: board_inst, node: board_node, region: reg, parent: None, pos: [0.0, 0.0], size: Some([600.0, 500.0]), style: Some("frame = \"blackboard\"".into()), pad: None },
-                Instance { id: text_inst, node: text_node, region: reg, parent: Some(board_inst), pos: [0.0, 0.0], size: None, style: None, pad: None },
+                Instance { id: board_inst, node: board_node, region: reg, parent: None, pos: [0.0, 0.0], size: Some([600.0, 500.0]), style: Some("frame = \"blackboard\"".into()), pad: None, z: None },
+                Instance { id: text_inst, node: text_node, region: reg, parent: Some(board_inst), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
             ],
             ..Snapshot::default()
         };

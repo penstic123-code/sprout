@@ -13,7 +13,7 @@ use std::{
     collections::{BinaryHeap, HashMap, HashSet},
 };
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, layer_cmp};
 use kb_motion::Motion;
 use kb_theme::{Lod, Theme};
 
@@ -203,17 +203,18 @@ impl Walk {
         self.blocks_next.clear();
     }
 
-    /// 画序（design/map.md R5）：展开的框按（外层先、同层按 id）排，卡和收起的框按 id 排。
-    /// 挑出来的先后只管展开预算（大的先），不该决定谁盖谁：同一张图谁在上由 id 定，和缩放、预算无关。
+    /// 画序（design/map.md R5）：展开的框按（外层先、同层按 (z, id)）排，卡和收起的框按 (z, id) 排。
+    /// 挑出来的先后只管展开预算（大的先），不该决定谁盖谁：同一张图谁在上由 (z, id) 定，和缩放、预算无关。
     /// 框表重排后，`parent` 下标和 `body` 跟着换（外层始终排在里层前面，下游按下标找父框仍成立）。
     fn order(&mut self, i: &Input, picks: &mut [Pick], opened: &mut Vec<Open>) {
-        picks.sort_unstable_by_key(|p| i.snap.instances[i.sp.items[p.item].inst].id);
+        let layer = |item: usize| i.snap.instances[i.sp.items[item].inst].layer();
+        picks.sort_unstable_by(|a, b| layer_cmp(layer(a.item), layer(b.item)));
         let mut depth = Vec::with_capacity(opened.len());
         for o in opened.iter() {
             depth.push(o.parent.map_or(0, |p| depth[p] + 1));
         }
         let mut perm: Vec<usize> = (0..opened.len()).collect();
-        perm.sort_unstable_by_key(|&k| (depth[k], opened[k].frame));
+        perm.sort_unstable_by(|&a, &b| depth[a].cmp(&depth[b]).then_with(|| layer_cmp(layer(opened[a].item), layer(opened[b].item))));
         let mut at = vec![0; perm.len()];
         for (n, &k) in perm.iter().enumerate() {
             at[k] = n;

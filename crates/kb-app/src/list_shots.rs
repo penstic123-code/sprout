@@ -149,7 +149,7 @@ fn fake() -> Snapshot {
             id(n)
         };
         let pos = [(at % 4) as f64 * 320.0, (at / 4) as f64 * 240.0];
-        snap.instances.push(Instance { id: inst, node, region, parent: parent.map(id), pos, size: None, style: None, pad: None });
+        snap.instances.push(Instance { id: inst, node, region, parent: parent.map(id), pos, size: None, style: None, pad: None, z: None });
     };
     let texts = [
         ("周六的旧书摊", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就剩得不多了。带零钱。"),

@@ -71,7 +71,7 @@ mod tests {
         snap.regions.insert(Id(1), Region { id: Id(1), name: "main".into(), bounds: [0.0; 4], style: None, page: None });
         let mut put = |n: u128, kind: &str, title: &str, parent: Option<u128>, pos: [f64; 2]| {
             snap.nodes.insert(Id(n), Node { id: Id(n), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] });
-            snap.instances.push(Instance { id: Id(n + 100), node: Id(n), region: Id(1), parent: parent.map(|p| Id(p + 100)), pos, size: None, style: None, pad: None });
+            snap.instances.push(Instance { id: Id(n + 100), node: Id(n), region: Id(1), parent: parent.map(|p| Id(p + 100)), pos, size: None, style: None, pad: None, z: None });
         };
         put(2, "note", "右", None, [500.0, 0.0]);
         put(3, "note", "左", None, [0.0, 10.0]);

@@ -1015,6 +1015,34 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
+    /// 拖起一张卡就放到最上面：z 和位置同一步写，一次撤销一起回去（design/map.md R5）。
+    #[test]
+    fn drag_puts_card_on_top_in_one_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-drag-top-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let mut card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance")
+        };
+        let (under, _over) = (card("下", [0.0, 0.0]), card("上", [40.0, 0.0]));
+        let before = vault.snapshot();
+        let moves = crate::board_steps::drop_moves(&before, geometry, &[under], [10.0, 0.0], None, None);
+        let done = e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let after = vault.snapshot();
+        assert_eq!(inst(&after, under).z, Some(1.0), "松手后盖在另一张上面");
+        e.exec("undo", json!({ "op": done["op"].as_str().unwrap() }), &u).unwrap();
+        let back = inst(&vault.snapshot(), under);
+        assert_eq!((back.z, back.pos), (None, inst(&before, under).pos), "一次撤销，位置和层次一起回去");
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     /// 框里拖一张卡：落在松手的地方，框里别的卡在白板上一点不动（框的中心跟着子项变，nest.rs 第 5 条补回去）。
     #[test]
     fn drag_inside_frame_lands_and_siblings_stay() {

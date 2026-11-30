@@ -77,7 +77,7 @@
 - **当前空间永远是根空间**（打开别的地图、小窗时是那个框）。`Board::frame` 的 `here` 参数留着给它们用（第 7、9 节）。
 - **收起的画法**：封面（`frame.rs` `closed`，R2），纸上的字和图走 `glance.rs`。
 - **名字**（已做，样子待主人看图）：`frame::tab` 写在框顶上的名字版面里（R4）。
-- **层次（R5 的做法）**：main 上 picks 按实例下标（快照顺序 = 库里 `ORDER BY id`）画，框底在 `cards.rs opened()` 先画。改成：框底照旧先画；卡、组件、传送门收齐后按 (z, id) 排一次再画。组件今天在 `comps.rs` 单独一遍，并进同一个排序。
+- **层次（R5 的做法，M3 已做）**：框底在 `cards.rs opened()` 先画（展开的框按外层先、同层 (z, id)，`walk.rs order`）；卡（含收起的框）按 (z, id) 画。组件在 `board/comps.rs` 先单独画好，再按它的 (z, id) 插进卡的图元中间（`Laid.start` 记每张卡画之前图元有多长）。点中的顺序同画的顺序：`hit::Index` 给每张卡记它在卡序里排第几，`top` 在最上面那张卡被更晚画的组件盖住时答"没有卡"，组件里的落点（`Hits::pills_at`）被更晚画的卡盖住的不算。传送门是组件，M4 直接走这一条。
 
 ## 5. 镜头和导航（kb-app）
 
@@ -214,13 +214,13 @@
 
 不迁移数据。要加三样：
 
-- **z**：`instance` 表加一列 `z REAL`（空 = 0）。**用新的 meta 键 `instance_z`**，不要接在 `instance` 键后面：paperdesk 已经把 `instance` 键用到第 5 版（加 `form`、改 `form`、加 `ix/iy/ik`，paperdesk 的 kb-store schema.rs，核对过），main 要是写成 `("instance", 3, …)`，paperdesk 开过的库会跳过这步，反过来 paperdesk 也会跳过它的第 3 步。两边的写法都是"写明列名 + ON CONFLICT 只改自己认的列"（两边 kb-store `persist.rs` 的实例写入，核对过），所以互不冲掉。`Instance` 加 `z: Option<f64>`，serde `default` + 空时不写，老操作日志照读。paperdesk 新建的实例 z 为空，会排在最下面，可以接受。
+- **z**：`instance` 表加一列 `z REAL`（空 = 0）。**用新的 meta 键 `instance_z`**（M3 已做；老库打开时 `schema.rs` 加列，z 为空），不要接在 `instance` 键后面：paperdesk 已经把 `instance` 键用到第 5 版（加 `form`、改 `form`、加 `ix/iy/ik`，paperdesk 的 kb-store schema.rs，核对过），main 要是写成 `("instance", 3, …)`，paperdesk 开过的库会跳过这步，反过来 paperdesk 也会跳过它的第 3 步。两边的写法都是"写明列名 + ON CONFLICT 只改自己认的列"（两边 kb-store `persist.rs` 的实例写入，核对过），所以互不冲掉。`Instance` 加 `z: Option<f64>`，serde `default` + 空时不写，老操作日志照读。paperdesk 新建的实例 z 为空，会排在最下面，可以接受。
 - **传送门**：不加表、不加列（组件 JSON）。组件的 z 也写在它的 JSON 里（`z` 字段，缺省 0）。
 - **地图**：不加列（架子 + `kind: map`）；一张界面状态小表 `map_state(map TEXT PRIMARY KEY, x REAL, y REAL, zoom REAL, at INTEGER, ord INTEGER)`（每张地图的镜头、最后到访、排序），不进操作日志、不进撤销（同 paperdesk 的 `seen` 表那种权威表；新表对 paperdesk 无害）。
 
 命令、撤销、AI：
 
-- `move` 加可选 `z`：`"top"`（= 当前最大 + 1）或 `"bottom"`（= 最小 − 1）。拖起一张卡时，松手那条 `move` 带 `z: "top"`，同一次撤销。右键 / 浮条"⋯"的"放到最底下" = 只改 z 的 `move`。
+- `move` 加可选 `z`：`"top"`（= 当前最大 + 1）或 `"bottom"`（= 最小 − 1），"最大 / 最小"是除自己外全部实例和组件的；本来就在那一头（按 (z, id)）就不改，z 不会只增不减。拖起一张卡时，松手那条 `move` 带 `z: "top"`，同一次撤销。右键 / 浮条"⋯"的"放到最底下" = 只改 z 的 `move`（一起选的几张按原来的上下顺序放，一个 batch 一次撤销）。M3 已做。
 - `place`：`pos` 可选，加 `near`（第 8 节）；新命令 `make_room`（界面经 `Request::Act` 发，一批 `move`）；新请求 `Busy`（界面 → 命令线程，不占 pending）。不加新的 AI 工具，tools 说明随 schema 自动更新。
 - CLI、MCP 走同一套命令，自动有。
 
@@ -261,7 +261,7 @@
 | **M0 量** | synth 嵌套库 + 基准"地图"一段 + 基线写进 roadmap（第 10 节） | +350 | 第一个，单独 |
 | **M1 地图核心** | R1 `on_map`；两个样子和唯一的标题规矩（R2）；删换层和进入；主地图当前空间恒为根；位置栏；点名字 / 双击区域 `fit`；R5 的画序（先按 id）；重跑基准，定 `budget` 去留和散卡档 | +500 / −750 | M0 后，单独（动的文件最多） |
 | **M2 导航** | 搜索加区域组、返回栈（`Shot` 带地图 id）、R7 的选中、悬停和屏幕边缘去处签；卡面链接点了飞过去（第 5 节） | +250 / −420 | M1 后；和 M3、M5 并行 |
-| **M3 层次** | z 列（meta 键 `instance_z`）、`Instance.z`、组件 JSON 的 z、`move` 的 `z`、拿起置顶、"放到最底下"、R5 按 (z, id) | +200 | M1 后；和 M2、M5 并行 |
+| **M3 层次** | z 列（meta 键 `instance_z`）、`Instance.z`、组件 JSON 的 z、`move` 的 `z`、拿起置顶、"放到最底下"、R5 按 (z, id) | +200（已做，分支 map-m3） | M1 后；和 M2、M5 并行 |
 | **M5 排版** | `kb_layout::room`、`place` 的 `pos` 可选、busy 集合、"让开"钮和 `make_room`、`nest.rs` 规则 2 换 region；（`keep.rs` / `excerpt` 上架子：没做，和 M9 的架子根上的 `group` 框一起做） | +450 | M1 后；和 M2、M3 并行（主要在 kb-layout、kb-command） |
 | **M4 传送门** | 组件 portal、四枚贴纸（先在实验室描、给主人看）、样式格、封面图、工具条图标、放置、双击传送 | +350（另主题约 8 KB） | M2、M3 后；和 M6、M9 并行 |
 | **M6 小窗** | `demo_popup.rs` → float_window.rs；"在小窗打开"；单张打开走小窗；演示窗（蒙层、弹出、保留飞落） | +400 / −150 | M1、M5 后；和 M4、M9 并行 |

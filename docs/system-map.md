@@ -216,7 +216,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:151`、`kb-store/op_log.rs:156`、`kb-store/op_log.rs:157`、`kb-store/op_log.rs:66`、`kb-store/persist.rs:101`、`kb-store/schema.rs:58`。
+拼出来的表名：`kb-store/op_log.rs:151`、`kb-store/op_log.rs:156`、`kb-store/op_log.rs:157`、`kb-store/op_log.rs:66`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
 
 ## 5. 主题段 → 谁读
 
@@ -282,7 +282,7 @@ graph BT
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
 | `kb-app/books.rs` | 78：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
-| `kb-app/ops.rs` | 242：thread::spawn | 239、272、1118 |
+| `kb-app/ops.rs` | 242：thread::spawn | 239、272、1146 |
 | `kb-app/organize_timer.rs` | 73：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |

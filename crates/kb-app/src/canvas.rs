@@ -147,7 +147,7 @@ impl BoardPage {
             }
             // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
             if board.index().top(pf).is_none()
-                && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(h, snap))
+                && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(&h, snap))
             {
                 self.apply(cx, e);
                 return;

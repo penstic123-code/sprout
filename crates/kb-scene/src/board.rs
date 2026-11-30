@@ -427,9 +427,10 @@ impl Board {
         let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
         reach(&mut self.phase, Phase::Cards);
         if ui.focus.is_none() {
-            comps::paint(&cx, &shown, &mut layers.items, &mut self.hits.pills);
+            comps::paint(&cx, &shown, &laid, &mut layers.items, &mut self.hits.pills, &mut self.hits.over);
         } else {
             self.hits.pills.clear();
+            self.hits.over = comps::Over::default();
         }
         // 跟着卡的笔迹按成员现在的矩形重建：画了的卡用这一帧的真矩形，没画的按位置估（按 id 查，不在界面线程逐个找）。
         let drawn = &self.drawn;
@@ -480,12 +481,16 @@ impl Board {
         let (mut items, drag) = layers.stack(paper_len, far_t >= 0.5);
         // 悬停的节点在命中顺序里也排最后。
         let mut rects = laid.rects;
+        let first = rects.len() - laid.start.len();
+        let mut seq: Vec<usize> = (0..rects.len()).map(|k| k.saturating_sub(first)).collect();
         if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
             let r = rects.remove(i);
             rects.push(r);
+            seq.remove(i);
+            seq.push(usize::MAX);
         }
         reach(&mut self.phase, Phase::Rest);
-        self.hits.index = hit::Index::new(rects, laid.names, ui.selected);
+        self.hits.index = hit::Index::new(rects, seq, laid.names, ui.selected, std::mem::take(&mut self.hits.over.covers));
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
@@ -521,8 +526,8 @@ mod tests {
             ]
             .into(),
             instances: vec![
-                Instance { id: frame_inst, node: frame_node, region: region_id, parent: None, pos: [0.0, 0.0], size: Some([600.0, 500.0]), style: Some("frame = \"blackboard\"".into()), pad: None },
-                Instance { id: child_inst, node: child_node, region: region_id, parent: Some(frame_inst), pos: [0.0, 0.0], size: None, style: None, pad: None },
+                Instance { id: frame_inst, node: frame_node, region: region_id, parent: None, pos: [0.0, 0.0], size: Some([600.0, 500.0]), style: Some("frame = \"blackboard\"".into()), pad: None, z: None },
+                Instance { id: child_inst, node: child_node, region: region_id, parent: Some(frame_inst), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
             ],
             relations: vec![
                 Relation::new(frame_node, child_node, RelationKind::Contains),
@@ -566,7 +571,7 @@ mod tests {
                 let parent = if n == frame { outer } else { Some(Id((frame + 100) as _)) };
                 nodes.push((Id(n as _), Node { id: Id(n as _), kind: kind.into(), status: Status::Confirmed, title: "一张卡".into(), body: "正文".into(), aliases: Vec::new() }));
                 let pos = if n == frame { [0.0, 0.0] } else { [(n - frame) as f64 * 150.0 - 225.0, 0.0] };
-                instances.push(Instance { id: Id((n + 100) as _), node: Id(n as _), region, parent, pos, size, style: None, pad: None });
+                instances.push(Instance { id: Id((n + 100) as _), node: Id(n as _), region, parent, pos, size, style: None, pad: None, z: None });
                 if let Some(p) = parent {
                     relations.push(Relation::new(Id(p.0 - 100), Id(n as _), RelationKind::Contains));
                 }
@@ -593,5 +598,39 @@ mod tests {
         }
         assert!(seen[0][0], "这一缩放下最外层打开：{seen:?}");
         assert!(seen.iter().all(|s| *s == seen[0]), "平移改变了哪些框打开：{seen:?}");
+    }
+
+    /// design/map.md R5：卡和组件按 (z, id) 排成一个序，点中的顺序和画的一致。
+    /// 三个东西叠在 (525, 400)：卡 A（id 101）、组件（id 102）、卡 B（id 103）；调组件和 A 的 z 看谁在上。
+    #[test]
+    fn cards_and_components_stack_by_z_then_id() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        let node = |n: u128| (Id(n), Node { id: Id(n), kind: "note".into(), status: Status::Confirmed, title: "卡".into(), body: "正文".into(), aliases: Vec::new() });
+        let comp = |z: f64| kb_domain::Component { id: Id(102), kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [25.0, 0.0], size: None, data: r#"{"title":"进度","track":"learning","state":"practicing"}"#.into(), z };
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
+        let at = [525.0f32, 400.0];
+        // 返回：组件画在几张卡之后；点 at 处最上面的卡。
+        let run = |a_z: Option<f64>, comp_z: f64| {
+            let inst = |id: u128, n: u128, x: f64, z: Option<f64>| Instance { id: Id(id), node: Id(n), region, parent: None, pos: [x, 0.0], size: None, style: None, pad: None, z };
+            let snap = Arc::new(Snapshot {
+                regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+                nodes: [node(1), node(3)].into(),
+                instances: vec![inst(101, 1, 0.0, a_z), inst(103, 3, 50.0, None)],
+                components: [(Id(102), comp(comp_z))].into(),
+                ..Snapshot::default()
+            });
+            let mut board = Board::new(cfg);
+            let empty = HashSet::new();
+            let ui = Ui { selected: &empty, ..Ui::default() };
+            let view = Viewport { pan: [500.0, 400.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+            let _ = board.frame(&snap, &view, None, &theme, &ui, 1.0);
+            let _ = board.frame(&snap, &view, None, &theme, &ui, 2.0);
+            (board.hits.over.spans.first().map(|s| s.1), board.index().top(at))
+        };
+        assert_eq!(run(None, 0.0), (Some(1), Some(Id(103))), "(0,101) < (0,102) < (0,103)：组件夹在两张卡中间，卡 B 盖住它");
+        assert_eq!(run(None, 1.0), (Some(2), None), "组件 z 最大：在两张卡上面，点到的是组件，不是卡");
+        assert_eq!(run(None, -1.0), (Some(0), Some(Id(103))), "组件 z 最小：在两张卡下面");
+        assert_eq!(run(Some(2.0), 1.0), (Some(1), Some(Id(101))), "卡 A 的 z 最大：盖过 B 和组件，最上面的卡是 A");
     }
 }

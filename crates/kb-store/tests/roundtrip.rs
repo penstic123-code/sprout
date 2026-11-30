@@ -42,7 +42,7 @@ fn roundtrip() {
             let size = (i % 2 == 0).then_some([120.0, 80.25]);
             changes.push(Change::Instance {
                 before: None,
-                after: Some(Instance { id: Id(5000 + i), node: Id(i), region, parent: None, pos: [i as f64 * 1.5, -(i as f64)], size, style: None, pad: (i % 3 == 0).then_some(1) }),
+                after: Some(Instance { id: Id(5000 + i), node: Id(i), region, parent: None, pos: [i as f64 * 1.5, -(i as f64)], size, style: None, pad: (i % 3 == 0).then_some(1), z: (i % 4 == 0).then_some(i as f64) }),
             });
         }
         core.apply(&op(&format!("op{i}"), changes)).unwrap();
@@ -159,7 +159,7 @@ fn persist_preserves_extra_column() {
     let dir = temp("extra-col");
     let mut core = Core::open(&dir).unwrap();
     let reg = Region { id: Id(10), name: "主白板".into(), bounds: [0.0, 0.0, 800.0, 600.0], style: None, page: None };
-    let inst = Instance { id: Id(20), node: Id(1), region: Id(10), parent: None, pos: [10.0, 20.0], size: None, style: None, pad: None };
+    let inst = Instance { id: Id(20), node: Id(1), region: Id(10), parent: None, pos: [10.0, 20.0], size: None, style: None, pad: None, z: None };
     core.apply(&op("init", vec![
         Change::Region { before: None, after: Some(reg) },
         create(note(1, "卡", "正文", vec![])),

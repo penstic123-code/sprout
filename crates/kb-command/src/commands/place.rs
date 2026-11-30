@@ -80,6 +80,6 @@ pub fn put(cx: &Cx, node: Id, region: Option<&str>, pos: [f64; 2], size: Option<
         r.id
     };
     let id = new_id();
-    changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style, pad: None }) });
+    changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style, pad: None, z: None }) });
     Ok((changes, id, region))
 }

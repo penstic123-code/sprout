@@ -31,7 +31,7 @@ pub fn open_or_new<T: DeserializeOwned>(cx: &Cx, kind: &str, noun: &str, id: Opt
     }
     // 没给位置就放在区域的左上角：用户之后自己拖。
     let pos = at.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-    let comp = Component { id: new_id(), kind: kind.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, data: String::new() };
+    let comp = Component { id: new_id(), kind: kind.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, z: 0.0, data: String::new() };
     Ok((None, comp, data))
 }
 

@@ -114,7 +114,7 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
     for (n, title, is_board, region, parent, pos) in boards {
         let kind = if is_board { kb_domain::board::KIND } else { "note" };
         snap.nodes.insert(id(n), Node { id: id(n), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] });
-        snap.instances.push(Instance { id: id(100 + n), node: id(n), region: id(region), parent: parent.map(|p| id(100 + p)), pos, size: None, style: None, pad: None });
+        snap.instances.push(Instance { id: id(100 + n), node: id(n), region: id(region), parent: parent.map(|p| id(100 + p)), pos, size: None, style: None, pad: None, z: None });
     }
     let snap = Arc::new(snap);
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
@@ -178,7 +178,7 @@ fn fake(layer: &kb_reader::TextLayer) -> Snapshot {
         snap.relations.push(Relation::new(id(n), id(0), RelationKind::Semantic(excerpt::RELATION.into())));
         let at = Excerpt { page: Some(1), cfi: None, turn: None, rects, quote: String::new(), at: "2026-11-26".into(), color: None };
         snap.props.insert(id(n), vec![(excerpt::KEY.into(), at.raw())]);
-        snap.instances.push(Instance { id: id(40 + n), node: id(n), region, parent: None, pos: [k as f64 * 300.0, 0.0], size: None, style: None, pad: None });
+        snap.instances.push(Instance { id: id(40 + n), node: id(n), region, parent: None, pos: [k as f64 * 300.0, 0.0], size: None, style: None, pad: None, z: None });
     }
     snap.instances.sort_by_key(|i| i.id);
     snap

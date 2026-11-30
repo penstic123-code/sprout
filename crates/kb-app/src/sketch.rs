@@ -218,7 +218,7 @@ mod tests {
         let theme = kb_theme::load(&[]).unwrap();
         let region = Id(1);
         let node = |id, kind: &str| (Id(id), Node { id: Id(id), kind: kind.into(), status: Status::Confirmed, title: "区域".into(), body: String::new(), aliases: Vec::new() });
-        let inst = |id, n, parent: Option<u128>, pos, size| Instance { id: Id(id), node: Id(n), region, parent: parent.map(Id), pos, size: Some(size), style: None, pad: None };
+        let inst = |id, n, parent: Option<u128>, pos, size| Instance { id: Id(id), node: Id(n), region, parent: parent.map(Id), pos, size: Some(size), style: None, pad: None, z: None };
         let snap = Arc::new(Snapshot {
             regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
             nodes: [node(10, "group"), node(20, "group"), node(30, "note")].into(),

@@ -42,7 +42,7 @@ pub mod usage;
 pub mod view;
 
 pub use id::Id;
-pub use instance::Instance;
+pub use instance::{Instance, layer_cmp};
 pub use node::{Node, Status};
 pub use region::Region;
 pub use relation::{body_version, fnv64, fnv64_bytes, fnv64_parts, Relation, RelationKind, RelationStatus, Source};

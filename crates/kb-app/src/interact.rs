@@ -231,7 +231,7 @@ impl Interact {
         let card_hit = hit;
         let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none() && pick_edge.is_none()));
         // 日历、时间线的画面空处（上面没有卡、名字和线的把手）：这一下拖是翻页，比拖整框、平移优先；没拖照旧是单击。
-        let pager = (card_hit.is_none() && handle.is_none() && !mods.shift).then(|| kb_scene::components::pager_at(&board.hits().pills, pf)).flatten();
+        let pager = (card_hit.is_none() && handle.is_none() && !mods.shift).then(|| board.hits().pager_at(pf)).flatten();
         // 按在任意卡或区域名上可直接拖动（未选中时拖起即单选该卡，避免"先选再拖"导致拖不动或误触发双击）；
         // 按在展开框的空白处仍是平移 / 框选（已选中该框时才整框拖动）。
         self.gesture = match hit {

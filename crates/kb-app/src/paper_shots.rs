@@ -67,7 +67,7 @@ fn node(snap: &mut Snapshot, id: Id, kind: &str, title: &str, body: &str) {
 }
 
 fn place(snap: &mut Snapshot, id: Id, parent: Option<Id>, pos: [f64; 2], size: Option<[f64; 2]>, style: Option<String>) {
-    snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size, style, pad: None });
+    snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size, style, pad: None, z: None });
 }
 
 pub fn snapshot() -> Snapshot {
