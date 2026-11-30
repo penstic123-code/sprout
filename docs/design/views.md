@@ -37,7 +37,7 @@
   - **颜色**：目标自己写了 `color`（区域色名，同卡包）就用；没写用上层目标的，一路往下传；到顶都没写，按顶层那张的 id 从命令层设置 `[view] goal_colors` 取一个（不写回卡上）。目标行自己的那份（哪一级、颜色、进度）在 `Row::level`。
   - **换父** = 命令 `reparent { node, to, from? }`：断开旧的目标父级（写了 `horizon` 的直接父级；写了 `from` 就只断那一条）、挂到 `to` 下，一次操作一次撤销；主题、枢纽收它的那条不动。不能挂到自己或自己下面的卡下面。
   - 出数在 kb-command：`query.rs` 的 `Containment`（两个方向的邻接表，一次扫完关系）、`expand`、`tally`；`crates/kb-command/src/goals.rs` 认级、找所属目标、取颜色；`view_rows.rs` 每行填 `goal`、`level`，`tree` 画法再填 `parent`。
-- **另外两种来源**，产出同样的行，画法按 `Source::fits` 配（卡：除 `bars` `proposals` 外都能；进度：列表、表格、条；待确认：列表、提议）：`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。waiting 的行 id 是消息 id、`Row.index` 是第几块，点钮发 accept / decline；summary 里 waiting 视图的张数目前恒为 0。
+- **另外几种来源**，产出同样的行，画法按 `Source::fits` 配（卡：除 `bars` `proposals` 外都能；进度：列表、表格、条；待确认：列表、提议；卡包和在读：只配条）。`decks`、`reading` 见下面「主页面板」。`progress`（所有进度组件：标题、轨道、状态、done/total，只读，点它聚焦那个组件）、`waiting`（待确认的整理提议：命令线程已经在维护的 `kb_ai::waiting` 那一份，点确认 / 拒绝走 `accept` / `decline`，只有用户本人能点）。视图数据里 `source` 不写就是卡。waiting 的行 id 是消息 id、`Row.index` 是第几块，点钮发 accept / decline；summary 里 waiting 视图的张数目前恒为 0。
 
 ## 存什么
 
@@ -90,7 +90,11 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 - **主页**（`assets/pages/home.toml`）：j 的主页是固定四张纸、一个摆放函数，四块仍是下面这些视图组件，只是摆放先由主题数决定，用户自己搭页面往后放（[ui-redesign.md](ui-redesign.md)「主页规矩」）。打开软件先看主页还是白板，待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节。
 - 主页内容：今天的待办（`today` × `list`）、学习进度（`progress` × `list`）、最近的笔记（全部卡按 `updated` 倒序 × `gallery`，限几张）、待确认的提议（`waiting` × `list`）。
 
-主页面板（主人 2026-11-29 定；弹窗和热力图在分支 `home-pop`，未合）：添加和切换面板用带大预览的弹窗。可选：最近卡片、今天待办、本月日历、热力图（和"我"页同一个）、手填表格、闪卡待复习、最近在读。不做收集盒面板；"全部卡片"从可添加列表里去掉（卡有上千张，翻不过来）。
+主页面板（主人 2026-11-29 定）。页底"加一块"和块 ⋯ 菜单的"切换内容…"是同一个居中弹窗（kb-app `user_page/picker.rs`）：左边种类（只读 `assets/pages/blocks.toml`，加和换同一份清单），右边用真实数据大图预览，确认钮加上或换掉；Esc、点纸外关。换 = `update_page` 一个 batch 里拿掉旧块、原位原大小加新块，撤销一步回来。块 ⋯ 菜单只有"切换内容…"和"拿掉"。
+
+- 可选：最近卡片、今天待办、本月日历、热力图、手填表格、闪卡待复习、最近在读。不做收集盒面板；清单里没有"全部卡片"（卡有上千张，翻不过来），已经摆着的照画。
+- **热力图** = 画法 `heatmap`：不出行，出 `Feed::heat`；格子排法只有 kb-scene `components/view/heat.rs` 一份，个人页记录卡共用。
+- **闪卡待复习**、**最近在读** = 画法 `bars` 配来源 `decks`、`reading`。原料不在快照里，同待确认提议一样由 kb-app 递给出数函数（`Given`，读回答和排行在 `crates/kb-app/src/panel_rows.rs`）：卡包数是现有命令 `decks` 的回答，只列有到期卡的顶层包和未分类（含子包的数，加起来就是今天到期总数），块名后写这个总数；在读是读到哪那张表（[reading.md](reading.md) 第 3 节），最近读的在前，只写页码（总页数没有存）。页上有这两种块或弹窗开着才要原料；回到页面、库或日期变了重新要。点卡包行直接复习那一包（`Hit::Study`），点书行打开那本书、回到那一页（`Hit::Book`）。
 
 ## 一个组件，两个地方
 
@@ -145,6 +149,6 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口。已做：月历、日历、时间线、周历，窗口可翻页（拖画面空处，S10b 的周历同此）。欠：时间线条两头不能拖、卡丢到月格 / 日列只写日期丢了时刻、时间线只按 `due` 过滤、块菜单"怎么排"选日历只给周视图 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
 | VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父。已做：级别用 `horizon` 属性、所属目标 / 颜色 / 进度的规则见上文「目标层级」；`Snapshot::parents`；`reparent` 命令；`Row` 加 `parent`、`level`（`Horizon`、颜色、done/total）；`tree` 画法（`crates/kb-scene/src/components/view/tree.rs`：一层一列、父子折线、节点用 card.rs 的小卡，不画所属目标的小签、第二行写进度；主题 `[component.view_tree]`）；小卡的细条改成"卡是目标用自己的颜色，否则用所属目标的"，第二行多进度；`Hit::Parent(卡)`：视图骨架给目标树的每个节点、别的画法里长期和中期目标的卡都垫一个（短期不收，免得四象限里拖卡撞上别的卡就挂上去），kb-app 松手先认它（`Board::parent_at`）→ `Request::Reparent` → `reparent`（行拖动和白板上拖卡都认）；点亮筛选的入口 kb-app `Views::set_focus(视图, 目标)`，界面状态不存库，盖进 `Feed::focus`。**和上文不同**：换父是专门的 `reparent`，不是界面拼 `connect` + `remove`（一次撤销、旧父由命令按快照认）。未做：目标树里拖卡不知道自己在树里挂在哪个父下，只断目标父级——树里查的是非目标卡时换父会多一个父（目标树之外少见，`from` 留给知道来处的调用方） | 新：kb-scene `components/view/` 下 tree，kb-command `goals`、`commands/reparent`；改：kb-command `query.rs`（展开、合计） |
 | VW7 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
-| VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。VW8b 已做：块 ⋯ 菜单（`user_page/menu.rs`，显示什么取自 `blocks.toml` 预设，第一项「全部」按最近改动排序、不依赖日期 / 进度 / 提议，换预设时整份预设照原样带上不再手挑字段；怎么排按 `Source::fits`）、自建页改名（`user_page/rename.rs`，只对非主页的自建页，主页顶行是日期，没有改名入口）、进度行点了聚焦、待确认行淡出。后续修正：日程页长期 / 中期目标卡自动排版（新建居左上、去掉多余白色垫底框）、四象限点圆点划线标记完成（不直接消失）并去掉拖圆点时的多余残影。未做：提议行动作小字、'最近'相对时间。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
+| VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。VW8b 已做：块 ⋯ 菜单（`user_page/menu.rs`，见上面「主页面板」）、自建页改名（`user_page/rename.rs`，只对非主页的自建页，主页顶行是日期，没有改名入口）、进度行点了聚焦、待确认行淡出。后续修正：日程页长期 / 中期目标卡自动排版（新建居左上、去掉多余白色垫底框）、四象限点圆点划线标记完成（不直接消失）并去掉拖圆点时的多余残影。未做：提议行动作小字、'最近'相对时间。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
 先后：VW1 → VW2 → VW3、VW4、VW7 并行 → VW5、VW6、VW8 并行。VW3、VW4 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 VW5。VW2 和 VW5 各过一次性能门槛。

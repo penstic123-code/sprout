@@ -238,6 +238,13 @@ impl Recall {
         self.session = Some(Study::new(deck, self.inside, path, color, self.reveal));
     }
 
+    /// 从别处直接开始复习（页面的“闪卡待复习”）之前：这页还没读过卡包时先垫上手里这份，复习页的路径和颜色从它取。
+    pub fn seed(&mut self, decks: &Decks) {
+        if self.rev.is_none() {
+            self.decks = decks.clone();
+        }
+    }
+
     /// 复习页开着（外壳按它让导航、聊天退下，Esc 交给它）。
     pub fn studying(&self) -> bool {
         self.session.is_some()

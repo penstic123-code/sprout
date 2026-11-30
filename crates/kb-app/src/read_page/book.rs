@@ -176,8 +176,18 @@ struct BookSearch {
     panel_rect: Option<Rect>,
 }
 
+/// 读到哪（design/reading.md 第 3 节）：进书先等命令线程回上次那页（回来之前不记，免得拿第 1 页盖掉它），
+/// 页码出来后滚过去；之后页码一变就记一次。
+enum Place {
+    Asking,
+    Resume(u32),
+    /// 记过的页码；0 = 还没记过。
+    At(u32),
+}
+
 pub struct Reading {
     pub book: Book,
+    place: Place,
     pub full: bool,
     /// 可拖拽调整的分屏比例（0.26..=1.0）；未拖过时取主题默认 `r.split`。
     split: Option<f32>,
@@ -255,6 +265,7 @@ impl Reading {
     pub fn new(book: Book) -> Self {
         Self {
             book,
+            place: Place::Asking,
             full: false,
             split: None,
             dragging_edge: false,
@@ -340,6 +351,13 @@ impl Reading {
             return true;
         }
         false
+    }
+
+    /// 上次读到第几页回来了（没读过是 None）。只认第一次。
+    pub fn resume(&mut self, page: Option<u32>) {
+        if matches!(self.place, Place::Asking) {
+            self.place = page.map_or(Place::At(0), Place::Resume);
+        }
     }
 
     /// 回跳到这张摘录：滚到那一页、那几个矩形，标记重写一遍。
@@ -450,6 +468,13 @@ impl Reading {
         let height = laid.last().map_or(0.0, |l| l[3] + r.top * d);
         let most = (height - f.win[1]).max(0.0);
 
+        // 回到上次那页的页顶；同一帧还有回跳时下面的回跳盖过它。
+        if let Place::Resume(page) = self.place
+            && let Some(last) = laid.len().checked_sub(1)
+        {
+            self.scroll = laid[(page.saturating_sub(1) as usize).min(last)][1] - r.top * d;
+            self.place = Place::At(0);
+        }
         if let Some((page, rects)) = self.goto.take_if(|(p, _)| (*p as usize) < laid.len()) {
             let k = page as usize;
             let top = rects.iter().map(|x| rect_on(laid[k], sizes[k], *x)[1]).fold(f32::INFINITY, f32::min);
@@ -758,6 +783,13 @@ impl Reading {
         ui.prims([Prim::Unclip]);
 
         let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
+        if let Place::At(saved) = self.place
+            && current > 0
+            && current != saved
+        {
+            self.place = Place::At(current);
+            requests.push(Request::Reading(Some((self.book.id, current))));
+        }
         ui.label(pages_r, &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
         ui.button_as(id("board_open"), board_r, None, board_label, "round_button", Flags::default());
         ui.icon_button_as(id("toc"), toc_r, Icon::Rows, "round_button", Flags { selected: self.toc_open, disabled: false });

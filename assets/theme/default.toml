@@ -2338,6 +2338,27 @@ size    = [0, 32]
 padding = "$s8"
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 选面板弹窗（kb-app user_page/picker.rs，“加一块”和“切换内容”共用）：遮罩用 tree_veil；纸 size 是宽高、padding 纸边、band 左列和预览台的缝；
+# 左列 size 是列宽和右下确认钮的高；预览台 padding 是四周的空，band 是预览最多放到几倍（页面单位 → 逻辑像素）。
+[ui.panel_picker]
+size    = [960, 580]
+radius  = "$r_l"
+padding = "$s16"
+band    = "$s16"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_list]
+size    = [168, 34]
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_stage]
+radius  = "$r_s"
+padding = "$s24"
+fill    = "$inset"
+band    = 1.6
+stroke  = { color = "$clear", width = 0 }
+
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]

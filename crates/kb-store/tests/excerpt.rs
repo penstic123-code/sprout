@@ -83,7 +83,7 @@ fn old_vault_upgrades() {
     let vault = Vault::open(&dir).unwrap();
     let marks = vault.excerpts(book).unwrap();
     assert_eq!((marks.len(), marks[0].0, marks[0].1.cfi.as_deref()), (1, t, Some("epubcfi(/6/14!/4/2/8:31)")));
-    assert_eq!(vault.reading(book).unwrap(), None);
+    assert_eq!(vault.readings().unwrap(), []);
     vault.set_reading(book, "30").unwrap();
-    assert_eq!(vault.reading(book).unwrap().as_deref(), Some("30"));
+    assert_eq!(vault.readings().unwrap(), [(book, "30".to_string())]);
 }

@@ -93,6 +93,9 @@ pub enum Request {
     ActTagged(&'static str, Value, u64),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,
+    /// 读到哪（design/reading.md 第 3 节）：带 (书, 页码) 就先记下；回全部读过的书（`Read("readings", [{book, position}])`，最近读的在前）。
+    /// 单条写入，不进操作日志、不可撤销。
+    Reading(Option<(Id, u32)>),
     /// 整理布局（力导向）：当前空间 space（None = 根空间）里、这块区域的卡按关系重新排，pinned 的不动。按此刻的快照算，带着它的版本号提交，
     /// 期间库被改过就整次作废（命令层的版本检查），不覆盖别人的改动。
     Arrange { space: Option<Id>, region: Id, pinned: Vec<Id>, spacing: f64 },
@@ -498,6 +501,17 @@ impl Worker {
             },
             Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), 0),
             Request::ActTagged(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
+            Request::Reading(mark) => {
+                let store = self.engine.store();
+                if let Some((book, page)) = mark
+                    && let Err(e) = store.set_reading(book, &page.to_string())
+                {
+                    eprintln!("记不下读到哪：{e}");
+                }
+                let list = store.readings().inspect_err(|e| eprintln!("读不出读到哪：{e}")).unwrap_or_default();
+                let list: Vec<Value> = list.into_iter().map(|(book, position)| json!({ "book": book, "position": position })).collect();
+                return Reply::Read("readings", Value::Array(list), 0);
+            }
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };

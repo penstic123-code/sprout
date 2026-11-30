@@ -92,7 +92,7 @@ fn world() -> World {
     crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
     snap.rev = 1;
     let snap = Arc::new(snap);
-    let mut feeds = crate::views::run(&snap, &settings, DAY, &[], &Default::default());
+    let mut feeds = crate::views::run(&snap, &settings, DAY, &Default::default(), &Default::default());
     // 现在是周四 15:40（views.rs 平时每分钟盖真的）。
     crate::shots::pin_clock(feeds.values_mut());
     World { snap, feeds, settings, ids, events }
@@ -313,7 +313,7 @@ impl<'a> Shot<'a> {
         }
         snap.rev += 1;
         self.snap = Arc::new(snap);
-        self.feeds = crate::views::run(&self.snap, self.settings, DAY, &[], &Default::default());
+        self.feeds = crate::views::run(&self.snap, self.settings, DAY, &Default::default(), &Default::default());
         crate::shots::pin_clock(self.feeds.values_mut());
     }
 

@@ -620,6 +620,11 @@ impl Page for BoardPage {
             Opens::Home => o.home.show_home(),
             Opens::Plan => o.plan.show(),
             Opens::Cards => o.recall.show(),
+            Opens::Study(deck) => {
+                o.recall.seed(&o.home.material.decks);
+                o.recall.show();
+                o.recall.study(Some(deck));
+            }
             Opens::Settings => o.settings.show(),
             Opens::Inbox => o.inbox.show(),
             Opens::Read => o.read.show(),
@@ -688,7 +693,7 @@ impl Page for BoardPage {
             self.probe.tick(snap, root, theme.wave.points as usize, &l.window);
         }
         let w = l.window.clone();
-        self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, move || w.request_redraw());
+        self.views.tick(snap, cx.cmd, theme, &cx.chat.pending, &self.overlays.home.material, move || w.request_redraw());
         let w = l.window.clone();
         self.comps.tick(snap, move || w.request_redraw());
         // 正在放（或暂停在）的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画进度点）。
@@ -802,7 +807,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, today: self.views.today(), ai: &ai, import: &self.import };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;
         // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
         let waiting = overlays.inbox.waiting;

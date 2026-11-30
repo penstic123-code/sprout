@@ -1,8 +1,12 @@
-//! 进度条画法（ui-redesign.md「主页规矩」进度；主页的"学习进度"，配 `progress` 来源）：一行 = 区域色签 + 名字，数在右，下面一根细条。
-//! 行里的 done / total 都明确才画数和细条，没有就在右边写状态词（未知进度不猜，同进度组件）。点一行报 `Hit::Focus`（聚焦那个进度组件）。
+//! 进度条画法（ui-redesign.md「主页规矩」进度）：一行 = 色签 + 名字，数在右，下面一根细条。配 `progress` 来源（主页的"学习进度"）、
+//! `decks`（闪卡待复习）、`reading`（最近在读）。行里的 done / total 都明确才画数和细条，没有就在右边写状态词（未知进度不猜，同进度组件）、
+//! 名字居中。点一行去哪按来源：聚焦进度组件、复习那个卡包、打开那本书。行带 `count` 时块名后的数是它们的和（今天到期几张）。
 //! 细条粗细是样式 `rule.width`，条底 fill2，条的颜色取行的色板；色签在 `[component.view_chip]`。
 
-use kb_domain::view::{Row, Show};
+use kb_domain::{
+    view::{Feed, Row, Show, Source},
+    Id,
+};
 
 use crate::{
     components::Hit,
@@ -40,6 +44,11 @@ impl Drawing for Bars {
         Show::Bars
     }
 
+    fn count(&self, feed: &Feed) -> usize {
+        let counted: Vec<f32> = feed.rows.iter().filter_map(|r| num(r, "count")).collect();
+        if counted.is_empty() { feed.rows.len() } else { counted.iter().sum::<f32>() as usize }
+    }
+
     fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {
         let (st, k, theme) = (vx.st, p.k, vx.cx.theme);
         let chip = theme.component_style(kb_domain::view::KIND, "chip");
@@ -50,8 +59,14 @@ impl Drawing for Bars {
         let line_h = st.body.size * st.body.line_height * k;
         for (i, row) in vx.feed.rows[..n].iter().enumerate() {
             let y = b[1] + i as f32 * pitch;
-            hits.push(([b[0], y, b[2], y + pitch], Hit::Focus(row.id)));
-            let top = y + (pitch - line_h - gap - bar_h) / 2.0;
+            let hit = match vx.view.source {
+                Source::Decks => Hit::Study((row.id != Id(0)).then_some(row.id)),
+                Source::Reading => Hit::Book(row.id),
+                _ => Hit::Focus(row.id),
+            };
+            hits.push(([b[0], y, b[2], y + pitch], hit));
+            let done = fraction(row);
+            let top = y + (pitch - line_h - done.map_or(0.0, |_| gap + bar_h)) / 2.0;
             let color = row.chip.as_ref().and_then(|c| card::chip_solid(theme, c));
             let mut x = b[0];
             if let Some(c) = color {
@@ -64,7 +79,7 @@ impl Drawing for Bars {
                 p.text(t, &st.tag, b[2] - tw, top + (line_h - st.tag.size * st.tag.line_height * k) / 2.0, tw + gap, Align::Start, 1.0);
             }
             p.title(&row.title, &st.body, x, top, (b[2] - x - tw - gap * 2.0).max(0.0), Align::Start, 1.0);
-            if let Some(f) = fraction(row) {
+            if let Some(f) = done {
                 let by = top + line_h + gap;
                 card::pill(p, [b[0], by, b[2], by + bar_h], bar_h / 2.0, st.fill2);
                 if let (Some(c), true) = (color, f > 0.0) {
@@ -74,7 +89,8 @@ impl Drawing for Bars {
         }
         if more {
             let y = b[1] + n as f32 * pitch;
-            p.text(&parts::more(vx.feed.rows.len() - n), &st.tag, b[0], parts::text_top(&st.tag, k, y, pitch), b[2] - b[0], Align::Start, 1.0);
+            // 这里一行是一个组件、卡包或书，不是一张卡，不能用“还有 N 张”。
+            p.text(&format!("还有 {} 项", vx.feed.rows.len() - n), &st.tag, b[0], parts::text_top(&st.tag, k, y, pitch), b[2] - b[0], Align::Start, 1.0);
         }
     }
 }

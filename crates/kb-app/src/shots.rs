@@ -203,12 +203,12 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
 pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, (w, h, dpr): (u32, u32, f64)) -> PageIn<'a> {
     static FEEDS: std::sync::LazyLock<Feeds> = std::sync::LazyLock::new(Default::default);
     static COMPS: std::sync::LazyLock<crate::comps::Parsed> = std::sync::LazyLock::new(Default::default);
-    static CMD: std::sync::LazyLock<kb_command::Settings> = std::sync::LazyLock::new(crate::vault::default_settings);
+    static CMD: std::sync::LazyLock<Arc<kb_command::Settings>> = std::sync::LazyLock::new(|| Arc::new(crate::vault::default_settings()));
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
     static IMPORT: crate::transfer::Phase = crate::transfer::Phase::Idle;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let area = layers::board_area(theme, layers::chat_open(theme), win, d);
-    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, today: "", ai: &AI, import: &IMPORT }
+    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, today: "", ai: &AI, import: &IMPORT }
 }
 
 /// 盖页截图的壳（Rig：架子）：聊天面板垫底、盖页压上、导航在最上（窗口里同一条路，layers::run）。页自己的状态由各截图文件管。
