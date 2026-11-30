@@ -143,7 +143,11 @@ impl BoardPage {
             if let Some(from) = self.search.connect_from {
                 cx.out.send(Request::Connect { from, to: node, ty: None, note: None, remove: false });
             } else if self.search.flashcards_only {
-                self.page.open(node, crate::page_view::Origin::Inbox);
+                if kb_domain::deck::Decks::read(cx.snap).get(node).is_some() {
+                    self.overlays.recall.enter(Some(node));
+                } else {
+                    self.page.open(node, crate::page_view::Origin::Inbox);
+                }
             } else {
                 self.jump(cx, node);
             }

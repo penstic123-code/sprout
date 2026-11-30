@@ -153,7 +153,7 @@ pub struct BoardPicker {
 
 impl BoardPicker {
     pub fn new(tag: &'static str) -> Self {
-        Self { pop: TreePopup::new(tag), recent: Vec::new(), previews: Previews::default(), built: None }
+        Self { pop: TreePopup::new(tag, "搜索白板…", "没有匹配的白板"), recent: Vec::new(), previews: Previews::default(), built: None }
     }
 
     pub fn is_open(&self) -> bool {
