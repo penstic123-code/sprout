@@ -29,7 +29,7 @@ use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan, Traits};
-pub use commands::TOPIC_KIND;
+pub use commands::{card_face, TOPIC_KIND};
 pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
 pub use schema::id as id_param;

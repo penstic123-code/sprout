@@ -474,6 +474,12 @@ impl BoardPage {
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
             Effect::ClearImport => self.import = crate::transfer::Phase::Idle,
+            Effect::Gather(ids, to) => {
+                let steps = crate::board_steps::gather_steps(cx.snap, cx.cmd, &ids, to);
+                if !steps.is_empty() {
+                    cx.out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                }
+            }
         }
     }
 
@@ -628,6 +634,7 @@ impl Page for BoardPage {
             Opens::Settings => o.settings.show(),
             Opens::Inbox => o.inbox.show(),
             Opens::Read => o.read.show(),
+            Opens::List(at) => o.list.show(snap, at),
             Opens::Search => self.search.show(self.overlays.recall.open),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
@@ -641,7 +648,10 @@ impl Page for BoardPage {
             cx.out.send(req);
         }
         if let Some(goto) = self.goto.take() {
+            // 盖层页开着时白板不画、也不重建缓存：刚在目录里搬过卡就"在白板上看"，缓存还是旧位置。等它追上快照再跳。
+            let stale = cx.live.as_deref().is_some_and(|l| l.stage.board.rev().is_some_and(|r| r < cx.snap.rev));
             match goto {
+                Opens::Jump(_) if stale => self.goto = Some(goto),
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
@@ -807,7 +817,7 @@ impl Page for BoardPage {
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
         let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, today: self.views.today(), ai: &ai, import: &self.import };
+        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, space: cx.space, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;
         // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
         let waiting = overlays.inbox.waiting;
@@ -1004,6 +1014,11 @@ impl Page for BoardPage {
         inbox.sync(snap.rev);
         let ai_click = crate::ai_board_view::clicked(&out.events, snap, here);
         cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
+        // 右上"白板 | 目录"：进目录停在眼前这块白板（同聊天"这块白板"认的那一块）。
+        // 目录档自己也画这颗钮（点当前那一档照样发事件），所以只认白板露着时的。
+        if !covered && crate::board_list::to_list(&out.events) {
+            cx.open = Some(Opens::List(cx.chat.looking));
+        }
         if let Some(o) = cx.nav.clicked(&out.events) {
             cx.open = Some(o);
         }
@@ -1019,6 +1034,10 @@ impl Page for BoardPage {
                 return;
             }
             // 选白板的弹层开着时只有它的搜索框打字（别的输入框画在最上面，会穿过弹层）。
+            if !page_zen && overlays.list.picking() {
+                crate::overlays::Overlay::field(&mut overlays.list, ctx, &pin);
+                return;
+            }
             if demo_popup.picker_open() || read_board_picker.is_open() {
                 demo_popup.field(ctx, theme, dpr);
                 read_board_picker.field(ctx, theme, dpr);
@@ -1096,6 +1115,8 @@ impl Page for BoardPage {
                 crate::board_picker::Mode::Read => {
                     self.switch_read_board(cx, choice);
                 }
+                // 演示弹窗的切换器只有上面两种。
+                crate::board_picker::Mode::Move => {}
             }
         }
         if let Some(choice) = read_side_pick {

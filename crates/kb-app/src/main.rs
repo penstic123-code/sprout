@@ -11,6 +11,8 @@
 
 mod board_act;
 mod board_menu;
+mod board_list;
+mod list_shots;
 mod board_page;
 mod float_bar;
 mod board_status;

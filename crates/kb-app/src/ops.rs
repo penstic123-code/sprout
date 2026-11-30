@@ -846,6 +846,37 @@ mod tests {
         assert_eq!(h.undo.len(), 4, "换块、别的动作之后不再并");
     }
 
+    /// 目录视图搬一批卡到子白板（board_steps.rs `gather_steps`）：都落到目标上、互不压着，一次撤销全回原处。
+    #[test]
+    fn gathering_cards_onto_a_board_is_one_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-gather-{}", std::process::id()));
+        if dir.exists() {
+            std::fs::remove_dir_all(&dir).unwrap();
+        }
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let e = Engine::new(vault.clone(), settings.clone());
+        let u = Ctx::new(Actor::User);
+        let card = |pos: [f64; 2]| {
+            let out = e.exec("batch", json!({ "commands": crate::board_steps::create(&vault.snapshot(), settings.space.geometry(), pos, None, None, None, None) }), &u).unwrap();
+            id(&out["results"][1], "instance")
+        };
+        let cards = [card([0.0, 0.0]), card([600.0, 0.0])];
+        let steps = crate::board_steps::frame_steps(&vault.snapshot(), settings.space.geometry(), &[], None, None, [0.0, 900.0]);
+        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let frame = id(&out["results"][1], "instance");
+        let before = vault.snapshot().instances.clone();
+        let to = kb_domain::board::Space::Frame { region: inst(&vault.snapshot(), frame).region, frame };
+        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), to);
+        assert_eq!(steps.len(), 2, "目标框自己不挪");
+        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let moved = vault.snapshot();
+        assert!(cards.iter().all(|c| inst(&moved, *c).parent == Some(frame)));
+        assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
+        e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
+        assert_eq!(vault.snapshot().instances, before);
+    }
+
     /// 新建的卡没写就删（Discard）：卡没了，撤销栈里"建"那一项也拿掉（不留一项撤了看不见变化的）；
     /// 建完又做过别的动作时，删除照常记一项，撤销能把卡找回来。空标题命令层收。
     #[test]
