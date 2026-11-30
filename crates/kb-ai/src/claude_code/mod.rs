@@ -143,7 +143,7 @@ impl ClaudeCode {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         Ok(ClaudeCode {
             vault: std::path::absolute(vault).map_err(|e| e.to_string())?,
-            mcp: exe.with_file_name("kb-mcp.exe"),
+            mcp: exe.with_file_name(format!("kb-mcp{}", std::env::consts::EXE_SUFFIX)),
             command: settings.ai.claude_code.command.clone(),
             model: settings.claude.task.chat.model.clone(),
             timeout: Duration::from_secs(settings.ai.claude_code.timeout_secs),
