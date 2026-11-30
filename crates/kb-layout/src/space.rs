@@ -19,12 +19,14 @@ pub struct Geometry {
     pub pads: [f64; 2],
     /// 框顶上留给名字的版面：高 = 框身（下面 `Frame::body`）短边的这么多倍。
     pub title_band: f64,
+    /// 名字版面高的上限：一张卡槽高的这么多倍。大框不让名字跟着框一起变大（盖住上面的卡、又大又空）。
+    pub title_max: f64,
 }
 
 impl Geometry {
-    /// 名字版面有多高（父级坐标）。
+    /// 名字版面有多高（父级坐标）：框身短边的 `title_band` 倍，封顶 `title_max` 张卡槽高。
     pub fn band(&self, body: [f64; 2]) -> f64 {
-        self.title_band * body[0].min(body[1])
+        (self.title_band * body[0].min(body[1])).min(self.title_max * self.slot[1])
     }
 
     /// 框身 → 整个框：宽不变，顶上加名字版面。
@@ -35,7 +37,9 @@ impl Geometry {
     /// 整个框 → 框身（`outer` 反过来）：拉手柄改大小拿到的是整个框，实例的 `size` 存框身。
     pub fn body(&self, [w, h]: [f64; 2]) -> [f64; 2] {
         let r = self.title_band;
-        [w, if h <= w * (1.0 + r) { h / (1.0 + r) } else { h - r * w }]
+        let free = [w, if h <= w * (1.0 + r) { h / (1.0 + r) } else { h - r * w }];
+        // 按比例算出的版面超过上限时，版面就是上限，框身 = 整个框减上限。
+        if self.band(free) < r * free[0].min(free[1]) { [w, h - self.title_max * self.slot[1]] } else { free }
     }
 
     /// 框的留白（父级坐标）：标准 pad × 实例留白档的倍数；没写档或档已不在就是标准。导出摊开框时用同一条。
@@ -245,7 +249,7 @@ mod tests {
     fn id(n: u8) -> Id {
         Id(n as u128)
     }
-    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0], title_band: 0.1 };
+    const G: Geometry = Geometry { slot: [100.0, 80.0], scale: 0.5, pad: 10.0, pads: [0.5, 2.0], title_band: 0.1, title_max: 10.0 };
 
     fn item(n: u8, parent: Option<u8>, pos: [f64; 2]) -> Item {
         Item { id: id(n), parent: parent.map(id), pos, size: None, pad: None, frame: false }
@@ -261,6 +265,13 @@ mod tests {
         for body in [[170.0, 80.0], [80.0, 170.0]] {
             let back = G.body(G.outer(body));
             assert!((back[1] - body[1]).abs() < 1e-9);
+        }
+        // 大框的版面封顶（槽高 80 × 0.25 = 20），整个框 ↔ 框身往返也对得上。
+        let capped = Geometry { title_max: 0.25, ..G };
+        for body in [[1000.0, 900.0], [900.0, 1000.0], [1000.0, 60.0]] {
+            assert!(capped.band(body) <= 20.0);
+            let back = capped.body(capped.outer(body));
+            assert!((back[0] - body[0]).abs() < 1e-9 && (back[1] - body[1]).abs() < 1e-9, "{body:?} {back:?}");
         }
         assert_eq!(s.size(id(2)), [100.0, 80.0]);
         // 局部点 → 根：内容中心 (0,0) 落在框身中心，比框中心低半条版面；(100,0) 往右 50。

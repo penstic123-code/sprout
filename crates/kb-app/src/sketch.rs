@@ -225,7 +225,7 @@ mod tests {
             instances: vec![inst(100, 10, None, [0.0, 0.0], [6000.0, 4400.0]), inst(200, 20, Some(100), [0.0, 0.0], [2000.0, 1500.0]), inst(300, 30, Some(200), [0.0, 0.0], [260.0, 200.0])],
             ..Snapshot::default()
         });
-        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1 }, lines: 3 };
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
         let mut board = Board::new(cfg);
         let empty = HashSet::new();
         let view = Viewport { pan: [500.0, 400.0], zoom: 0.12, dpr: 1.0, size: [1000.0, 800.0] };
