@@ -106,13 +106,14 @@ pub fn start_reader() -> Reader {
     Reader::start(dll_dir())
 }
 
-/// 开发时 dll 在 third_party/pdfium/bin（scripts/fetch-pdfium.ps1 下的），发布版在程序旁边（package.ps1 放的）。
+/// 开发时库在 third_party/pdfium 下（scripts/fetch-pdfium.ps1 下的；Windows 在 bin，macOS 在 lib），发布版在程序旁边
+/// （Windows 是 package.ps1 放的；macOS 的 .app 里是 Contents/MacOS 或 Contents/Frameworks）。
 fn dll_dir() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    match beside {
-        Some(d) if d.join("pdfium.dll").exists() => d,
-        _ => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium/bin"),
-    }
+    let file = kb_reader::library_file();
+    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
+    let mut beside = exe.iter().flat_map(|d| [d.clone(), d.join("../Frameworks")]);
+    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium").join(if cfg!(windows) { "bin" } else { "lib" });
+    beside.find(|d| d.join(&file).exists()).unwrap_or(dev)
 }
 
 /// 交出去还没回信的活，对着缓存里的 (src, 档)。

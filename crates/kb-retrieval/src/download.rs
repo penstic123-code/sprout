@@ -8,7 +8,7 @@ use std::{
 };
 
 pub fn models_dir(model: &str) -> Result<PathBuf, String> {
-    let appdata = std::env::var_os("APPDATA").ok_or("没有 APPDATA 环境变量")?;
+    let appdata = kb_domain::paths::app_data_dir().ok_or("找不到数据目录（APPDATA / HOME）")?;
     Ok(Path::new(&appdata).join("knowledge-engine").join("models").join(model))
 }
 

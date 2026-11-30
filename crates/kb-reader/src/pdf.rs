@@ -49,7 +49,12 @@ impl Tile {
     pub const WHOLE: Tile = Tile { k: 1, col: 0, row: 0 };
 }
 
-/// 绑定 `dir` 里的 pdfium.dll（冷启动约半秒，所以在文档线程上做）。
+/// 这个系统上 PDFium 库的文件名（pdfium.dll / libpdfium.dylib / libpdfium.so），程序据此在自己旁边找它。
+pub fn library_file() -> std::ffi::OsString {
+    Pdfium::pdfium_platform_library_name()
+}
+
+/// 绑定 `dir` 里的 PDFium 库（冷启动约半秒，所以在文档线程上做）。
 pub(crate) fn bind(dir: &Path) -> Result<Pdfium, String> {
     Pdfium::bind_to_library(Pdfium::pdfium_platform_library_name_at_path(dir)).map(Pdfium::new).map_err(err)
 }

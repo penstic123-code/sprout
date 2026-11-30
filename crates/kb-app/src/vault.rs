@@ -8,7 +8,7 @@ use kb_domain::Store;
 use kb_store::Vault;
 
 pub fn default_folder() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
+    let base = kb_domain::paths::app_data_dir().unwrap_or_default();
     base.join("knowledge-engine").join("demo-vault")
 }
 

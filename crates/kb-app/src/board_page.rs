@@ -414,14 +414,21 @@ impl BoardPage {
                 }
                 return consumed;
             }
-            WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
-                let notches = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => *y as f64,
-                    MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
-                };
+            // 滚轮（整格 LineDelta）= 缩放；触控板双指滑动（像素 PixelDelta）= 平移，捏合 = 绕光标缩放（Mac 触控板的习惯）。
+            WindowEvent::MouseWheel { delta: MouseScrollDelta::PixelDelta(p), .. } if !consumed && !on_ui => {
+                l.stage.camera.cancel();
+                l.stage.view.pan = [l.stage.view.pan[0] + p.x, l.stage.view.pan[1] + p.y];
+            }
+            WindowEvent::MouseWheel { delta: MouseScrollDelta::LineDelta(_, y), .. } if !consumed && !on_ui => {
                 let v = &theme.view;
                 let at = l.cursor.unwrap_or([l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0]);
-                l.stage.camera.zoom_by(&mut l.stage.view, at, (notches * v.wheel).exp(), [v.zoom_min, v.zoom_max], theme.spring("zoom"));
+                l.stage.camera.zoom_by(&mut l.stage.view, at, (f64::from(*y) * v.wheel).exp(), [v.zoom_min, v.zoom_max], theme.spring("zoom"));
+            }
+            WindowEvent::PinchGesture { delta, .. } if !consumed && !on_ui => {
+                let v = &theme.view;
+                let at = l.cursor.unwrap_or([l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0]);
+                l.stage.camera.cancel();
+                l.stage.view.zoom_at(at, (1.0 + delta).max(0.05), [v.zoom_min, v.zoom_max]);
             }
             // 聚焦看 / 编辑页走 page_keys.rs 直接读 egui 原始事件，egui 的 consumed 为 false，键盘和输入法必须立刻重画，否则打字要等光标闪烁定时器才上屏。
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => {}

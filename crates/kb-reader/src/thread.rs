@@ -188,7 +188,7 @@ fn with<T>(docs: &mut Result<pdf::Docs, String>, f: impl FnOnce(&mut pdf::Docs) 
 #[cfg(test)]
 pub(crate) fn test_reader() -> std::sync::MutexGuard<'static, Reader> {
     static READER: std::sync::OnceLock<std::sync::Mutex<Reader>> = std::sync::OnceLock::new();
-    let dll = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium/bin");
+    let dll = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium").join(if cfg!(windows) { "bin" } else { "lib" });
     READER.get_or_init(|| std::sync::Mutex::new(Reader::start(dll))).lock().unwrap()
 }
 
