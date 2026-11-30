@@ -5,7 +5,7 @@
 
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Layer, Ui, id::Id as UiId};
 
 /// 一行：点了发 act。
 pub struct Row<A> {
@@ -102,7 +102,10 @@ impl<A, T> PopMenu<A, T> {
         let rows = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head + m.foot.is_some() as usize;
         let size = [w * m.cols.len().max(1) as f32, rows as f32 * ih + pad * 2.0];
         let rect = place(m.at, size, area);
-        ui.pop(self.id("pop"), None, |ui| {
+        // 菜单一律摆在 POPUP 层并占满整个平面：下面各层的按钮（含同层的）这一帧都拿不到指针，点菜单项不会同时点到底下的东西，
+        // 点菜单外面也只是收起、不点穿。层在这里定，各页调用方不用各自记得包。
+        ui.layer(Layer::POPUP, |ui| ui.pop(self.id("pop"), None, |ui| {
+            ui.claim([f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY]);
             ui.surface(self.id("bg"), rect, "board_menu");
             for (c, col) in m.cols.iter().enumerate() {
                 let (l, r) = (rect[0] + c as f32 * w + pad, rect[0] + (c + 1) as f32 * w - pad);
@@ -120,7 +123,7 @@ impl<A, T> PopMenu<A, T> {
             }
             ui.claim(rect);
     rect
-        });
+        }));
         self.rect = Some(rect);
     }
 
