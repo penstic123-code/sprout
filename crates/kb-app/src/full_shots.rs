@@ -37,6 +37,7 @@ pub(crate) struct Win<'a> {
     pub(crate) ai: crate::ai_board::AiBoard,
     pub(crate) motion: crate::ai_motion::AiMotion,
     measure: crate::measure::Measure,
+    pub(crate) room: crate::room_button::RoomButton,
     ui: UiState,
     nav: crate::page::Nav,
     selected: HashSet<Id>,
@@ -131,7 +132,7 @@ impl<'a> Win<'a> {
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
         nav.mark(crate::page::Opens::Page(crate::page::BOARD));
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), room: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
@@ -168,16 +169,18 @@ impl<'a> Win<'a> {
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
+        self.room.update(snap, self.engine.settings(), 0);
         let (area32, measure) = (area.map(|v| v as f32), &mut self.measure);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false };
         let tools = Tools { spot: &self.spot };
         let path = crate::crumbs::located(self.stage.board.index(), snap, area32, here, theme.map.here);
-        let (pane, bar, crumbs, view) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view);
+        let (pane, bar, crumbs, view, room, board) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, &self.room, &self.stage.board);
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::LINES, |ui| ui.prims(marks));
             ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, row, theme, area32, dpr, measure));
+            ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
             layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &path, false, |_| {})
         });
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。

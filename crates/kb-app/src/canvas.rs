@@ -301,6 +301,8 @@ impl BoardPage {
                 let here = l.stage.camera.here();
                 let into = Self::drop_target(cx, &ids).or(here);
                 if cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
+                    // 拖的和落进的框外面各层的区域，松手后压着兄弟就出"让开"钮。
+                    self.room.arm(cx.snap, ids.iter().copied().chain(into));
                     self.gesture.settle(ids, delta);
                 }
             }
@@ -311,7 +313,10 @@ impl BoardPage {
                 }
             }
             Some(Action::Fit(inst)) => self.fit(cx, inst),
-            Some(Action::Resize { id, shift, size, fit }) => Self::resize(cx, id, shift, size, fit),
+            Some(Action::Resize { id, shift, size, fit }) => {
+                Self::resize(cx, id, shift, size, fit);
+                self.room.arm(cx.snap, [id]);
+            }
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
             // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
             Some(Action::Row(node, Some(at))) => {

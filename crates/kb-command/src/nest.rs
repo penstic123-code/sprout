@@ -13,11 +13,13 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use kb_layout::{
-    place::{free_spot, Rect},
+    place::Rect,
+    room::room,
     space::{chain, Item, Spaces},
 };
 
 use crate::{
+    commands::relocate,
     notes::{makes_cycle, note_of, tidy},
     settings::SpaceSettings,
 };
@@ -304,19 +306,45 @@ impl<'a> Work<'a> {
             return;
         };
         let near_nodes = self.adj().get(&inst.node).cloned().unwrap_or_default();
-        let mut rects: Vec<(Id, Rect)> = Vec::new();
-        for k in self.kids_of(Some(f.id)).into_iter().filter(|&k| k != inst.id) {
-            if let Some(k) = self.instance(k) {
-                let s = self.base().size_or(k.id, k.size);
-                rects.push((k.node, Rect { c: k.pos, s }));
+        // 要放进去的空间和往外每一层里摆着的东西（根空间只算在地图上的，R1）；找位置和让地方都交给 `room`。
+        let mut rects: HashMap<Option<Id>, Vec<(Id, Rect)>> = HashMap::new();
+        let spaces: Vec<Option<Id>> = self.chain(f.id).into_iter().map(Some).chain([None]).collect();
+        for space in spaces {
+            let mut here = Vec::new();
+            for k in self.kids_of(space).into_iter().filter(|&k| k != inst.id) {
+                let Some(k) = self.instance(k).filter(|k| space.is_some() || kb_domain::board::on_map(self.snap, k)) else { continue };
+                here.push((k.id, Rect { c: k.pos, s: self.base().size_or(k.id, k.size) }));
+            }
+            rects.insert(space, here);
+        }
+        let levels = self.base().levels(Some(f.id), |p| rects.get(&p).cloned().unwrap_or_default());
+        let mine = &levels[0].sibs;
+        let centre = if mine.is_empty() { [0.0; 2] } else { [0, 1].map(|a| mine.iter().map(|r| r.1.c[a]).sum::<f64>() / mine.len() as f64) };
+        let near = mine.iter().find(|(k, _)| self.instance(*k).is_some_and(|k| near_nodes.contains(&k.node))).map_or(centre, |r| r.1.c);
+        let size = self.base().size_or(inst.id, inst.size);
+        // 只取位置：关系变了把卡收进框不是"AI 加东西"，邻居压着就压着，不自动推（design/space-build.md 第 5 条；要推按"让开"）。
+        let got = room(&levels, size, near, self.cfg.pad, &HashSet::new());
+        self.relocate(Instance { parent: Some(f.id), region: f.region, pos: got.pos, ..inst });
+    }
+
+    /// 实例换进另一块白板的框：和收回架子同一处 `move_::relocate`，一层层往里的子实例、组件、笔迹跟着换区域（框里的东西和框在同一块白板上）。
+    fn relocate(&mut self, new: Instance) {
+        let Some(old) = self.snap_instance(new.id) else { return self.set_instance(new) };
+        let region = new.region;
+        let moved = relocate(self.snap, old, new.clone());
+        self.set_instance(new);
+        for c in moved.into_iter().skip(1) {
+            match c {
+                Change::Instance { after: Some(a), .. } => {
+                    if let Some(now) = self.instance(a.id) {
+                        self.set_instance(Instance { region, ..now });
+                    }
+                }
+                Change::Component { before: Some(b), .. } if self.rehomed.insert(b.id) => self.changes.push(Change::Component { before: Some(b.clone()), after: Some(kb_domain::Component { region, ..b }) }),
+                Change::Stroke { before: Some(b), .. } if self.rehomed.insert(b.id) => self.changes.push(Change::Stroke { before: Some(b.clone()), after: Some(Stroke { region, ..b }) }),
+                _ => {}
             }
         }
-        let centre = if rects.is_empty() { [0.0; 2] } else { [0, 1].map(|a| rects.iter().map(|r| r.1.c[a]).sum::<f64>() / rects.len() as f64) };
-        let near = rects.iter().find(|(n, _)| near_nodes.contains(n)).map_or(centre, |r| r.1.c);
-        let size = self.base().size_or(inst.id, inst.size);
-        let taken: Vec<Rect> = rects.iter().map(|r| r.1).collect();
-        let pos = free_spot(near, size, &taken, self.cfg.pad);
-        self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
     }
 
     /// 第 5 条：白板只扩大不缩小、里面的东西在世界里不动。

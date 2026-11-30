@@ -1,6 +1,6 @@
 //! 命令的形状（plan.md 4.1、6）：意图进，一组 Change 出，不写入。
 
-use kb_domain::{Change, Snapshot, Store};
+use kb_domain::{Change, Id, Snapshot, Store};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
@@ -15,6 +15,15 @@ pub struct Cx<'a> {
     pub settings: &'a crate::Settings,
     /// 谁在做（提议关系时记进来源）。
     pub ctx: &'a crate::Ctx,
+    /// 界面正拖着、正编辑的实例（`Engine::set_busy`）：`room` 不挪它们。
+    pub busy: &'a std::sync::Mutex<std::collections::HashSet<Id>>,
+}
+
+impl Cx<'_> {
+    /// 此刻的"正在动"的集合（规划时读一次）。
+    pub fn busy(&self) -> std::collections::HashSet<Id> {
+        self.busy.lock().expect("busy 锁坏了").clone()
+    }
 }
 
 pub struct Plan {

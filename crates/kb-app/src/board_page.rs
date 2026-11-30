@@ -127,6 +127,8 @@ pub struct BoardPage {
     pub tray: Tray,
     /// AI 演示的白板这边：开讲切镜头、跟随、讲完还原、「AI 改了 N 张」（ai_board.rs，画在 ai_board_view.rs）。
     pub ai: crate::ai_board::AiBoard,
+    /// "让开"钮和"正在动"的实例（room_button.rs）。
+    pub room: crate::room_button::RoomButton,
     ai_measure: crate::measure::Measure,
     /// AI 落卡、挪卡的动画（ai_motion.rs）：白板按它的偏移画；点步骤片重放也走它。
     pub ai_motion: crate::ai_motion::AiMotion,
@@ -161,6 +163,7 @@ impl BoardPage {
             sketch: Sketcher::default(),
             pan: None,
             gesture: Interact::new(),
+            room: Default::default(),
             editing: None,
             pending_edits: Vec::new(),
             pressure: 1.0,
@@ -800,11 +803,24 @@ impl Page for BoardPage {
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = self.place.last().copied().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
         cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
+        // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
+        self.room.update(snap, cx.cmd, cx.out.pending);
+        let mut busy: std::collections::HashSet<Id> = HashSet::new();
+        if drag.is_some() {
+            busy.extend(self.gesture.lifted());
+        }
+        busy.extend(sizing.map(|(_, _, (id, _))| id));
+        if let Some(Editing::Card(e)) = &self.editing {
+            busy.insert(e.inst);
+        }
+        if let Some(b) = self.room.busy(busy) {
+            cx.out.tell(Request::Busy(b));
+        }
         let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
         let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
-        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, place, ui: st, page, ai_measure, .. } = self;
+        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, place, ui: st, page, ai_measure, room, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
@@ -862,6 +878,7 @@ impl Page for BoardPage {
                     ui.prims(ai_marks);
                 });
                 ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
+                ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
                 // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
                 let rise = tray.rise(theme, now, reduced);
@@ -1005,6 +1022,7 @@ impl Page for BoardPage {
         inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));
         inbox.sync(snap.rev);
         let ai_click = crate::ai_board_view::clicked(&out.events, snap, here);
+        let room_click = self.room.clicked(&out.events);
         cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
         // 右上"白板 | 目录"：进目录停在眼前这块白板（同聊天"这块白板"认的那一块）。
         // 目录档自己也画这颗钮（点当前那一档照样发事件），所以只认白板露着时的。
@@ -1132,6 +1150,9 @@ impl Page for BoardPage {
         }
         if let Some(act) = ai_click {
             self.ai_act(cx, act);
+        }
+        if let Some(frame) = room_click {
+            cx.out.send(Request::Act("make_room", serde_json::json!({ "frame": frame })));
         }
         self.intents(cx, &out, send_key, tool);
     }

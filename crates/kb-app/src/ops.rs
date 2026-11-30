@@ -150,6 +150,8 @@ pub enum Request {
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
     /// 用户正在看什么变了（chat/looking.rs）：记着，回答转发来的 `board_summary`、`here` 用。没有回复。
     Viewing(kb_bridge::View),
+    /// 界面此刻正拖着、正编辑的实例（room_button.rs，变了才发）：命令层 AI 排版时不挪它们。没有回复。
+    Busy(std::collections::HashSet<Id>),
     /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
     /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
     Import(Vec<PathBuf>),
@@ -254,6 +256,7 @@ impl Ops {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                     Ok(Request::Remote(call, back)) => w.remote(&call, back),
                     Ok(Request::Viewing(view)) => w.view = view,
+                    Ok(Request::Busy(ids)) => w.engine.set_busy(ids),
                     Ok(req) => reply(w.handle(req)),
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -589,7 +592,7 @@ impl Worker {
                 self.record(ops);
                 return Reply::Transfer(kind, phase);
             }
-            Request::Quit | Request::Remote(..) | Request::Viewing(_) => {}
+            Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) => {}
         }
         Reply::Done
     }

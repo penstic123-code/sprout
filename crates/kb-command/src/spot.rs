@@ -1,20 +1,48 @@
-//! 在一块白板上找空位：kb-layout `free_spot` 加上"哪些算占着"。收集盒照建议放过去的落点、AI 往用户白板上摆这一步的卡
-//! （design/ai-demo.md「目标白板」：永远不压用户的东西）共用这一处。
-//! 占着的 = 这块板上直接摆着的全部实例（框按 kb-layout 现算的真大小）；根空间里看不见的演示板不算。
+//! 找落点（design/map.md 第 8 节）：kb-layout `room` 加上"哪些算占着"。收集盒照建议放过去的落点、AI 往白板上摆东西（`place` 不给坐标）、
+//! 卡搬进框（`nest.rs`）、"让开"钮（`make_room` 命令）共用这一处，不各自拼一份。
+//! 占着的 = 这个空间里直接摆着的全部实例（框按 kb-layout 现算的真大小）；根空间按 R1 只算在地图上的（`board::on_map`），
+//! 所以别的白板、架子上的、没保留的演示板都不算。
 
-use kb_domain::{Id, Snapshot};
+use std::collections::HashSet;
+
+use kb_domain::{Change, Id, Instance, Snapshot};
 use kb_layout::{
-    place::{free_spot, Rect},
+    place::Rect,
+    room::{self, room, Level, Room},
     space::Spaces,
 };
 
 use crate::settings::SpaceSettings;
 
-/// 区域 region 里、框 parent（None = 根空间）这一层上，离 near 最近的一块 size 大的空位（中心，这一层的坐标）。
-/// near 为 None 就取这一层已有东西的中心（空的就是原点）。
-pub fn free_in(snap: &Snapshot, s: &SpaceSettings, region: Id, parent: Option<Id>, near: Option<[f64; 2]>, size: [f64; 2]) -> [f64; 2] {
+/// 空间 `parent`（框的实例，None = 根空间）里直接摆着的实例；`region` 只在根空间里用（架子是它自己的一块区域）。
+pub fn kids_in(snap: &Snapshot, spaces: &Spaces, region: Id, parent: Option<Id>) -> Vec<(Id, Rect)> {
+    let at = |i: &&kb_domain::Instance| i.parent == parent && (parent.is_some() || if region == kb_domain::shelf::ID { i.region == region } else { kb_domain::board::on_map(snap, i) });
+    snap.instances.iter().filter(at).map(|i| (i.id, Rect { c: i.pos, s: spaces.size(i.id) })).collect()
+}
+
+/// 从空间 `parent` 起往外一层层的空间（`room` 的输入）。
+pub fn levels(snap: &Snapshot, spaces: &Spaces, region: Id, parent: Option<Id>) -> Vec<Level> {
+    spaces.levels(parent, |p| kids_in(snap, spaces, region, p))
+}
+
+/// ids 里哪些是区域（有框）、而且压着同一空间的兄弟（"让开"钮出不出，只读快照）。
+pub fn crowded(snap: &Snapshot, s: &SpaceSettings, ids: &[Id]) -> Vec<Id> {
     let spaces = Spaces::of(snap, s.geometry());
-    let taken: Vec<Rect> = snap.instances.iter().filter(|i| i.region == region && i.parent == parent && (parent.is_some() || region == kb_domain::shelf::ID || kb_domain::board::on_map(snap, i))).map(|i| Rect { c: i.pos, s: spaces.size(i.id) }).collect();
-    let centre = || if taken.is_empty() { [0.0; 2] } else { [0, 1].map(|a| taken.iter().map(|r| r.c[a]).sum::<f64>() / taken.len() as f64) };
-    free_spot(near.unwrap_or_else(centre), size, &taken, s.pad)
+    let crowds = |f: &Instance| spaces.frame(f.id).is_some() && room::crowds(&Level { sibs: kids_in(snap, &spaces, f.region, f.parent), frame: None }, f.id);
+    ids.iter().copied().filter(|&id| snap.instance(id).is_some_and(crowds)).collect()
+}
+
+/// `room` 说要挪的兄弟 → 普通的 `move` 改动（同一个 batch，一次撤销）。
+pub fn moved(snap: &Snapshot, moves: &[(Id, [f64; 2])]) -> Vec<Change> {
+    moves.iter().filter_map(|&(id, pos)| snap.instance(id).map(|i| Change::Instance { before: Some(i.clone()), after: Some(Instance { pos, ..i.clone() }) })).collect()
+}
+
+/// 区域 region 里、框 parent（None = 根空间）这一层上，离 near 最近的一块 size 大的位置（中心，这一层的坐标），和因此要挪开的兄弟。
+/// near 为 None 就取这一层已有东西的中心（空的就是原点）。`busy` 里的不挪。
+pub fn room_in(snap: &Snapshot, s: &SpaceSettings, region: Id, parent: Option<Id>, near: Option<[f64; 2]>, size: [f64; 2], busy: &HashSet<Id>) -> Room {
+    let spaces = Spaces::of(snap, s.geometry());
+    let lv = levels(snap, &spaces, region, parent);
+    let sibs = &lv[0].sibs;
+    let centre = || if sibs.is_empty() { [0.0; 2] } else { [0, 1].map(|a| sibs.iter().map(|r| r.1.c[a]).sum::<f64>() / sibs.len() as f64) };
+    room(&lv, size, near.unwrap_or_else(centre), s.pad, busy)
 }

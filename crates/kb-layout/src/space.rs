@@ -6,6 +6,11 @@ use std::collections::HashMap;
 
 use kb_domain::{Id, Instance, Snapshot};
 
+use crate::{
+    place::Rect,
+    room::{Container, Level},
+};
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Geometry {
     /// 一张卡占的格子；没写尺寸的卡按它算，框不小于它。
@@ -170,6 +175,30 @@ impl Spaces {
 
     pub fn frame(&self, id: Id) -> Option<&Frame> {
         self.frames.get(&id)
+    }
+
+    /// 从空间 `space`（框的实例，None = 根空间）起往外一层层的空间，给 `room` 用：每层里直接摆着的东西由 `kids` 给（本层局部坐标），
+    /// 框的外框和框身在这里按真几何算（版面只在这个文件里认）。
+    pub fn levels(&self, space: Option<Id>, kids: impl Fn(Option<Id>) -> Vec<(Id, Rect)>) -> Vec<Level> {
+        let mut out = Vec::new();
+        let mut cur = space;
+        for _ in 0..DEPTH {
+            let frame = cur.and_then(|f| self.container(f));
+            out.push(Level { sibs: kids(cur), frame });
+            match (cur, frame) {
+                (Some(f), Some(_)) => cur = self.items.get(&f).and_then(|i| i.0),
+                _ => break,
+            }
+        }
+        out
+    }
+
+    /// 框 `id` 给 `room` 的几何：整个框在父级里的外框、框身在框里局部坐标中的位置、局部 → 父级的比例。
+    fn container(&self, id: Id) -> Option<Container> {
+        let f = self.frames.get(&id)?;
+        let (_, pos) = self.place(id);
+        let scale = self.g.scale;
+        Some(Container { id, rect: Rect { c: pos, s: f.size }, body: Rect { c: f.body_origin(scale), s: f.body.map(|v| v / scale) }, scale })
     }
 
     /// 框 `frame` 的 (origin, pos)：里面落在框中心的那一点、框在父级里的中心。

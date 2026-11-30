@@ -149,7 +149,7 @@ pub fn gather_steps(snap: &Snapshot, settings: &kb_command::Settings, ids: &std:
         .iter()
         .filter(|i| moving(i))
         .map(|i| {
-            let pos = kb_command::free_in(&work, &settings.space, region, parent, None, sizes.size(i.id));
+            let pos = kb_command::room_in(&work, &settings.space, region, parent, None, sizes.size(i.id), &Default::default()).pos;
             work.instances.push(Instance { region, parent, pos, ..i.clone() });
             let args = match parent {
                 Some(f) => json!({ "instance": i.id, "pos": pos, "parent": f }),

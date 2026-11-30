@@ -5,7 +5,7 @@
 use kb_domain::Id;
 
 /// 中心点 + 大小。
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
     pub c: [f64; 2],
     pub s: [f64; 2],
@@ -22,26 +22,47 @@ impl Rect {
 /// 圈数只到候选点全落在 `taken` 外接框之外为止（再往外一定空）；万一都没找到，就放在外接框右边外面。
 pub fn free_spot(near: [f64; 2], size: [f64; 2], taken: &[Rect], gap: f64) -> [f64; 2] {
     let Some(first) = taken.first() else { return near };
-    let step = [size[0] + gap, size[1] + gap];
-    let (mut lo, mut hi) = (first.c, first.c);
-    for t in taken {
+    let (_, hi) = extent(first, taken);
+    free_spot_in(near, size, taken, gap, None).unwrap_or([hi[0] + gap + size[0] / 2.0, near[1]])
+}
+
+/// 同上，但整张卡必须落在 `within` 里面（容器的框身，`room` 第 1 步）；里面没有空处就是 None。
+/// `within` 为 None 时不限范围，找法同 `free_spot`（没有 `taken` 就是 `near`，圈数用尽返回 None）。
+pub fn free_spot_in(near: [f64; 2], size: [f64; 2], taken: &[Rect], gap: f64, within: Option<Rect>) -> Option<[f64; 2]> {
+    let Some(first) = within.as_ref().or(taken.first()) else { return Some(near) };
+    let (mut lo, mut hi) = extent(first, taken);
+    if let Some(w) = within {
         for a in 0..2 {
-            lo[a] = lo[a].min(t.c[a] - t.s[a] / 2.0);
-            hi[a] = hi[a].max(t.c[a] + t.s[a] / 2.0);
+            lo[a] = lo[a].min(w.c[a] - w.s[a] / 2.0);
+            hi[a] = hi[a].max(w.c[a] + w.s[a] / 2.0);
         }
     }
+    let step = [size[0] + gap, size[1] + gap];
     let rings = (0..2).map(|a| (((hi[a] - near[a]).max(near[a] - lo[a]).max(0.0) + size[a] + gap) / step[a]).ceil() as i32).max().unwrap_or(0) + 1;
-    let free = |c: [f64; 2]| !taken.iter().any(|t| t.overlaps(&Rect { c, s: size }, gap));
+    let inside = |c: [f64; 2]| within.is_none_or(|w| (0..2).all(|a| (c[a] - w.c[a]).abs() + size[a] / 2.0 <= w.s[a] / 2.0 + 1e-9));
+    let free = |c: [f64; 2]| inside(c) && !taken.iter().any(|t| t.overlaps(&Rect { c, s: size }, gap));
     for r in 0..=rings {
         // 第 r 圈：只取边上的格子（四条边各 2r 个），不枚举整个方块。
         let mut ring: Vec<(i32, i32)> = if r == 0 { vec![(0, 0)] } else { (-r..r).flat_map(|k| [(k, -r), (r, k), (-k, r), (-r, -k)]).collect() };
         let at = |(i, j): (i32, i32)| [near[0] + i as f64 * step[0], near[1] + j as f64 * step[1]];
         ring.sort_by(|a, b| dist(at(*a), near).total_cmp(&dist(at(*b), near)));
         if let Some(c) = ring.into_iter().map(at).find(|&c| free(c)) {
-            return c;
+            return Some(c);
         }
     }
-    [hi[0] + gap + size[0] / 2.0, near[1]]
+    None
+}
+
+/// `taken`（加上起点 `first`）的外接框：(左上, 右下)。
+fn extent(first: &Rect, taken: &[Rect]) -> ([f64; 2], [f64; 2]) {
+    let (mut lo, mut hi) = ([0, 1].map(|a| first.c[a] - first.s[a] / 2.0), [0, 1].map(|a| first.c[a] + first.s[a] / 2.0));
+    for t in taken {
+        for a in 0..2 {
+            lo[a] = lo[a].min(t.c[a] - t.s[a] / 2.0);
+            hi[a] = hi[a].max(t.c[a] + t.s[a] / 2.0);
+        }
+    }
+    (lo, hi)
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {

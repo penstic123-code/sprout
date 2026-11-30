@@ -31,7 +31,7 @@
 ## 聊天栏拖宽
 - 抓面板右边一整条（只保留鼠标形状变化，不画黑线、胶囊把手与宽度签装饰）；拖到最窄以下继续拖 = 整个收起（同"收起"钮）。双击这条边回默认宽。数在 `[ui.chat_width]`（最窄 220，最宽 560；拖过最窄再 `fold` 60 松手收起，双击两下间隔 `double_secs`，按下到松手挪过 `slop` 算拖不算点）；宽度和"收起"一样存界面状态。拖动时白板可见区的中心点不动。
 ## 复用
-镜头 `camera.rs` 的 `fly_to`、跳卡 `jump`；框就是普通区域 + 皮肤，远看照普通框走；用户白板上一步的格子整块走 kb-command `free_in` 找空位；写入全走命令层和权限检查（`create`、`place`、`connect`、`move`）；演示板在聊天里是 `CanvasRef` 小条；撤销分组同整理。
+镜头 `camera.rs` 的 `fly_to`、跳卡 `jump`；框就是普通区域 + 皮肤，远看照普通框走；用户白板上一步的格子整块走 kb-command `room_in` 找空位；写入全走命令层和权限检查（`create`、`place`、`connect`、`move`）；演示板在聊天里是 `CanvasRef` 小条；撤销分组同整理。
 
 ## 做法（数据怎么落）
 - 演示板 = 一张 `kind: ai_demo` 的枢纽卡 + 它在根空间的一个实例（框，实例覆盖 `frame = "ai_demo"` 选 `[frame.look.ai_demo]`）。"哪些算白板"只在 kb-domain `board.rs` 判断，"是不是隐藏的演示板"只在 `demo.rs`（`demo::hidden`）判断；kb-scene `space.rs` 建空间时不把它放进根空间的子项（同页面的滤法，只这一处），所以主白板上没有它、空位和点选也碰不到它，相机经 `path` 打开它。

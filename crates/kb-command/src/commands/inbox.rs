@@ -82,7 +82,7 @@ pub fn card_face(body: &str, chars: usize) -> (String, Option<&str>) {
 
 /// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（spot.rs，`[space] slot` 当卡的大小）。
 pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
-    crate::spot::free_in(cx.snap, &cx.settings.space, region, None, None, cx.settings.space.slot)
+    crate::spot::room_in(cx.snap, &cx.settings.space, region, None, None, cx.settings.space.slot, &cx.busy()).pos
 }
 
 /// 收集盒里的白板：区域上有卡、而且全是草稿（主白板不算收集盒白板）；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
