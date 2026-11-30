@@ -8,18 +8,25 @@ use crate::{board_page::BoardPage, ops::Request, page::Cx, stage::Stage};
 impl BoardPage {
     /// 搜索 / 卡片关联跳转：选中它的卡，相机平滑飞过去并放大到能看清卡片（落在聊天栏右侧露出来的白板正中）。
     pub fn jump(&mut self, cx: &mut Cx, node: Id) {
+        // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
+        let drawn = cx.live.as_deref().and_then(|l| l.stage.board.drawn());
+        if let Some(inst) = drawn.and_then(|c| c.snap.instances.iter().find(|i| i.node == node)).map(|i| i.id) {
+            self.jump_instance(cx, inst);
+        }
+    }
+
+    /// 同 `jump`，指定跳到哪一个实例（拖进来的笔记本来就在这块白板上时用）。
+    pub fn jump_instance(&mut self, cx: &mut Cx, inst: Id) {
         let reading = cx.theme.view.reading;
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
-        // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
-        let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
         self.gesture.selected_edge = None;
-        self.gesture.selected = [inst.id].into();
+        self.gesture.selected = [inst].into();
         let zoom = s.view.zoom.max(reading);
-        s.camera.jump_to(inst.id, zoom, area, &mut s.view, c, None, now, cx.theme);
+        s.camera.jump_to(inst, zoom, area, &mut s.view, c, None, now, cx.theme);
         self.search.close();
         l.window.request_redraw();
     }

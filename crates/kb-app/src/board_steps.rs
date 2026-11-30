@@ -37,6 +37,8 @@ pub enum AttachItem {
     Media { file: PathBuf, size: [f64; 2] },
     Note { title: String, body: String, kind: Option<&'static str>, width: f64 },
     Sheet { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, width: f64 },
+    /// 过了导入管线的一张卡（`kb_import::bring`）：先交它的步骤（新建、补来源记录；库里原样已有的没有步骤），再摆上来。
+    Card { steps: Vec<Value>, node: Id, width: f64 },
 }
 
 /// 放文件的那批步骤：落点先换算进鼠标下的框 into（和拖动松手同一份几何，kb-layout `space.rs`），
@@ -50,7 +52,7 @@ pub fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, items
     for item in items {
         let w = match item {
             AttachItem::Media { size, .. } => size[0],
-            AttachItem::Note { width, .. } | AttachItem::Sheet { width, .. } => *width,
+            AttachItem::Note { width, .. } | AttachItem::Sheet { width, .. } | AttachItem::Card { width, .. } => *width,
         };
         if let Some(pw) = prev {
             x += pw / 2.0 + geometry.pad + w / 2.0;
@@ -74,6 +76,10 @@ pub fn attach_steps(snap: &Snapshot, geometry: kb_layout::space::Geometry, items
                 }
                 out.push(json!({ "name": "create", "args": args }));
                 out.push(json!({ "name": "place", "args": place_args(snap, json!(format!("${idx}")), pos, into, None) }));
+            }
+            AttachItem::Card { steps, node, .. } => {
+                out.extend(steps.iter().cloned());
+                out.push(json!({ "name": "place", "args": place_args(snap, json!(node), pos, into, None) }));
             }
             AttachItem::Sheet { title, headers, rows, .. } => {
                 let add_cols: Vec<Value> = headers.iter().enumerate().map(|(i, l)| json!({ "key": format!("c{}", i + 1), "label": l })).collect();

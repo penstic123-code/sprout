@@ -19,7 +19,8 @@ use serde_json::json;
 
 use crate::{
     pipeline::{Pipeline, Shared},
-    tree::Kind,
+    provenance::{Batch, Provenance},
+    tree::{Kind, Tree},
     Settings, Submit,
 };
 
@@ -122,8 +123,21 @@ fn take(store: &dyn Store, path: &Path, name: &str, submit: &mut dyn Submit, rou
         let shared = Shared::new(&snap);
         (snap, shared)
     });
-    let mut pipe = Pipeline::new(path, Status::Draft, snap, shared, store, Some(data))?;
-    let steps: Vec<_> = pipe.units().to_vec().into_iter().flat_map(|u| pipe.steps(u, store)).collect();
+    let from = Provenance::dropped(&Batch::now(), path);
+    let mut pipe = Pipeline::new(Tree::read(path)?, from, Status::Draft, snap, shared, store, Some(data))?;
+    let units = pipe.units().to_vec();
+    let steps: Vec<_> = units.iter().flat_map(|&u| pipe.steps(u)).collect();
+    pipe.keep_exports();
+    // 认不出、读不了、附件放不进：东西还没进库，投递口里的这一份不能删。
+    if pipe.failures() > 0 {
+        return Err("读不了或放不进 files/".into());
+    }
+    if units.is_empty() && pipe.unrecognized() {
+        return Err("认不出：不是 ChatGPT 或 Claude 的对话导出".into());
+    }
+    if units.is_empty() {
+        return Err("里面没有能导入的内容".into());
+    }
     if !steps.is_empty() {
         let done = submit.batch(json!({ "commands": steps }), Some(op));
         *round = None; // 成败都作废：写进去了要看得到新卡，没写成预定的名字和 id 也不能留着

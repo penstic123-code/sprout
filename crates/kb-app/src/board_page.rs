@@ -537,6 +537,14 @@ impl BoardPage {
                 }
             }
             Reply::Pasted(files) => self.drop_files(cx, files, false),
+            Reply::Dropped { found, unread } => {
+                if let Some(inst) = found {
+                    self.jump_instance(cx, inst);
+                }
+                if unread > 0 {
+                    self.bar.notice = Some((format!("{unread} 个文件读不了"), Instant::now()));
+                }
+            }
             Reply::Opened { settings, .. } => {
                 self.sketch.pen = settings.pen.clone();
                 cx.chat.width = settings.look.chat_width;

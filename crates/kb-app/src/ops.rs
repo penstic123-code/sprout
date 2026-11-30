@@ -16,12 +16,12 @@ pub fn next_tag() -> u64 {
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Import, Message, Session, Snapshot, media::{self, Media}};
+use kb_domain::{Actor, Id, Import, Message, Session, Snapshot, media};
 use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, AiInfo}, board_steps as steps, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
+use crate::{ai::{Ai, AiInfo}, attach_files, board_steps as steps, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
 
 
 pub enum Request {
@@ -173,6 +173,8 @@ impl Request {
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
+    /// 文件放上白板的结果：found = 一张也没新摆、因为拖来的那篇本来就在这块白板上（它的实例）；unread = 读不了、放不进的个数。
+    Dropped { found: Option<Id>, unread: usize },
     /// 收集盒新纸的笔记 id（失败为 None）。
     Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
@@ -392,60 +394,12 @@ impl Worker {
             Request::Retitle { node, title, join } => return Reply::Rewrote { node, ok: self.typed("patch", json!({ "node": node, "title": title }), join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
-                let card_w = f64::from(theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style.size[0]);
-                let sheet_w = card_w * 2.0;
-                let mut items = Vec::with_capacity(files.len());
-                for f in files {
-                    let Some(name) = f.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-                    let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.clone());
-                    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-                    if let Some(m) = Media::of(&name) {
-                        let s = crate::drop_in::size(&theme, &f, m);
-                        items.push(steps::AttachItem::Media { file: f, size: s });
-                    } else if ext == "csv" || ext == "tsv" {
-                        let sep = if ext == "tsv" { '\t' } else { ',' };
-                        match std::fs::read(&f) {
-                            Ok(bytes) => {
-                                let text = String::from_utf8_lossy(&bytes);
-                                let csv = crate::drop_in::parse_csv_info(&text, sep);
-                                if csv.truncated {
-                                    match self.engine.store().import_file(Import::Path(&f)) {
-                                        Ok(imported) => {
-                                            let body = crate::drop_in::csv_overflow_note(&name, &imported, &csv);
-                                            items.push(steps::AttachItem::Note { title: stem, body, kind: Some("source"), width: card_w });
-                                        }
-                                        Err(e) => eprintln!("导入超大表格 {name} 失败：{e}"),
-                                    }
-                                } else {
-                                    items.push(steps::AttachItem::Sheet { title: stem, headers: csv.headers, rows: csv.rows, width: sheet_w });
-                                }
-                            }
-                            Err(e) => eprintln!("读不了表格文件 {name}：{e}"),
-                        }
-                    } else if matches!(ext.as_str(), "md" | "markdown" | "txt") {
-                        match std::fs::read(&f) {
-                            Ok(bytes) => {
-                                let text = String::from_utf8_lossy(&bytes);
-                                let (title, body) = if ext == "txt" { (stem, text.into_owned()) } else { crate::drop_in::split_md(&text, &stem) };
-                                items.push(steps::AttachItem::Note { title, body, kind: None, width: card_w });
-                            }
-                            Err(e) => eprintln!("读不了文档 {name}：{e}"),
-                        }
-                    } else {
-                        match self.engine.store().import_file(Import::Path(&f)) {
-                            Ok(imported) => {
-                                let kind = (ext == "pdf").then_some("source");
-                                let label = name.replace(['[', ']'], " ");
-                                let body = format!("[{}](<../{}/{imported}>)\n", label.trim(), media::FILES_DIR);
-                                items.push(steps::AttachItem::Note { title: stem, body, kind, width: card_w });
-                            }
-                            Err(e) => eprintln!("导入附件 {name} 失败：{e}"),
-                        }
-                    }
+                let spot = attach_files::Spot { at, here, into };
+                let plan = attach_files::plan(&*self.engine.shared_store(), &snap, self.engine.settings().space.geometry(), files, &spot, &theme);
+                if !plan.steps.is_empty() {
+                    self.batch(plan.steps);
                 }
-                if !items.is_empty() {
-                    self.batch(steps::attach_steps(&snap, self.engine.settings().space.geometry(), &items, at, here, into));
-                }
+                return Reply::Dropped { found: plan.found, unread: plan.unread };
             }
             Request::Insert { node, files, after } => {
                 self.batch(steps::insert(node, &files, after));

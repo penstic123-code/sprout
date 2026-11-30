@@ -98,6 +98,7 @@ mod measure;
 mod note_edit;
 mod sheet_edit;
 mod board_picker;
+mod attach_files;
 mod board_steps;
 mod demo_popup;
 mod demo_steps;
