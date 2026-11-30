@@ -1,7 +1,7 @@
 //! 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）：
-//! 假卡包（四个卡包 + 两个子卡包 + 收集盒）和假卡直接装进页面（截图没有命令线程）；首页静止、悬停一包（右栏换成它）、
-//! 进一包的网格（带子卡包那一排）、点开「＋」「⋯」菜单、右键一张卡、没有子卡包的包、「未分类」的「⋯」、子卡包里、
-//! 子卡包和单张卡的「移到…」弹层、搜索命中子卡包，两种窗口。
+//! 假卡包（四个卡包，日语下面套了五层子卡包，+ 收集盒）和假卡直接装进页面（截图没有命令线程）；首页静止、悬停一包（右栏换成它）、
+//! 进一包的网格（带子卡包那一排）、点开「＋」「⋯」菜单、右键一张卡、没有子卡包的包、「未分类」的「⋯」、子卡包里、最深一层和从那里开始复习、
+//! 子卡包和单张卡的「移到…」弹层（含搜索）、一层嵌套都没有时和卡包很多时的弹层、搜索命中子卡包，两种窗口。
 //! 每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 闪卡页那一层 + 导航 → 合成（白板被闪卡页盖住，不画）。
 
 use std::collections::HashMap;
@@ -87,6 +87,33 @@ pub fn run(c: &Env) {
         sh.recall.back();
         sh.recall.ask_move(Moving::Card(id(100), Some(id(6))));
         sh.shoot(&mut s, &format!("{tag}-card-move"), None);
+        sh.recall.back();
+        sh.recall.ask_move(Moving::Card(id(100), None));
+        sh.shoot(&mut s, &format!("{tag}-card-move-top"), None);
+        sh.recall.search_move("语");
+        sh.shoot(&mut s, &format!("{tag}-move-search"), None);
+        sh.recall.back();
+        // 最深一层：它自己下面没有子卡包；「＋」里照样能再建。
+        sh.recall.enter(Some(id(10)));
+        sh.shoot(&mut s, &format!("{tag}-deepest"), None);
+        sh.click_header(0);
+        sh.shoot(&mut s, &format!("{tag}-deepest-add"), None);
+        sh.recall.back();
+        sh.recall.ask_move(Moving::Card(id(100), Some(id(10))));
+        sh.shoot(&mut s, &format!("{tag}-deep-card-move"), None);
+        sh.recall.back();
+        sh.recall.study(Some(Some(id(10))));
+        sh.shoot(&mut s, &format!("{tag}-deep-study"), None);
+        sh.recall.leave_study();
+        // 一层嵌套都没有（不要左栏）、和很多卡包（右边要滚动）。
+        for (name, count) in [("flat", 3), ("many", 30)] {
+            let mut sh = Shot::with(&theme, size, plain(count));
+            sh.recall.ask_move(Moving::Deck(id(1)));
+            sh.shoot(&mut s, &format!("{tag}-{name}-move"), None);
+            sh.recall.back();
+            sh.recall.ask_move(Moving::Card(id(100), Some(id(2))));
+            sh.shoot(&mut s, &format!("{tag}-{name}-card-move"), None);
+        }
         let mut sh = Shot::new(&theme, size);
         let mut search = Search::default();
         search.show(true);
@@ -110,9 +137,12 @@ pub(crate) struct Shot<'a> {
 
 impl<'a> Shot<'a> {
     pub(crate) fn new(theme: &'a Theme, size: (u32, u32, f64)) -> Self {
+        Self::with(theme, size, fake())
+    }
+
+    fn with(theme: &'a Theme, size: (u32, u32, f64), (decks, cards): Fake) -> Self {
         let mut nav = Nav::new();
         nav.mark(Opens::Cards);
-        let (decks, cards) = fake();
         let mut recall = Recall::default();
         let snap = std::sync::Arc::new(snapshot(&decks));
         recall.fill(decks, cards, 0);
@@ -193,8 +223,19 @@ fn snapshot(decks: &Decks) -> Snapshot {
     snap
 }
 
+type Fake = (Decks, HashMap<(DeckKey, usize), Vec<Card>>);
+
+/// count 个并排的卡包，谁也不套谁。
+fn plain(count: u64) -> Fake {
+    let colors = ["violet", "sky", "coral", "lime", "teal"];
+    let list = (1..=count)
+        .map(|n| Deck { key: Some(id(n)), title: format!("卡包 {n}"), color: colors[n as usize % colors.len()].into(), cover: None, parent: None, total: 4, due: 0, new: 1, remembered: 1, suggested: 0 })
+        .collect();
+    (Decks { list, due_total: 0 }, HashMap::new())
+}
+
 /// 假数据：四个卡包（同样张的读书、设计心理学、日语、写作）+ 收集盒，每包几张卡。
-fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
+fn fake() -> Fake {
     let deck = |n: u64, title: &str, color: &str, [total, due, new, remembered]: [usize; 4]| Deck {
         key: (n > 0).then(|| id(n)),
         title: title.into(),
@@ -241,6 +282,11 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
     // 日语下面两个子卡包（颜色跟上层）。
     for sub in [deck(6, "N3 语法", "coral", [7, 3, 1, 2]), deck(7, "单词", "coral", [5, 0, 2, 1])] {
         list.push(Deck { parent: Some(id(3)), ..sub });
+    }
+    // N3 语法下面再往下套三层。
+    for (n, title, parent) in [(8, "语法点辨析", 6), (9, "容易混的表达", 8), (10, "に开头的那几个", 9)] {
+        let sub = deck(n, title, "coral", [2, 0, 1, 0]);
+        list.push(Deck { parent: Some(id(parent)), ..sub });
     }
     let inside: Vec<Card> = cards[&(Some(id(3)), 0)].iter().take(4).map(|c| Card { deck: Some(id(6)), ..c.clone() }).collect();
     cards.insert((Some(id(6)), 0), inside);

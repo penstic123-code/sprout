@@ -1,10 +1,10 @@
-//! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多），
+//! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出一两张白纸，
 //! 前片上半是封面，下半名字 + 记住比例条（不写数）。只画，不管点击（点击在 mod.rs）。
-//! 封面：卡包现在没有封面照片的数据（recall.md「卡包」只有名字、颜色、上一层），所以一律是卡包色渐变 + 线图。
+//! 层次靠三样分开：后片是浅一档的卡包色，每张白纸带一道很淡的软影，前片的封面是实一档的平色纸（没有渐变、不描边）。
 
 use std::sync::Arc;
 
-use kb_scene::draw::{Align, Paint, Prim, Rect};
+use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 
 use crate::{paint::{self, sheet, text}};
@@ -55,10 +55,14 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
             }
         }
     }
-    // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。
-    sheet(out, fr_rect, &fr, d);
-    let cover = [fr_rect[0], fr_rect[1], fr_rect[2], fr_rect[1] + fr.band * d];
+    // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。它也是叠在白纸上面的一层，先给同一道往上晕的软影。
     let fr_r = fr.radius * d;
+    for sh in [&peek.shadow2, &peek.shadow] {
+        kb_scene::sheet::under(out, fr_rect, fr_r, sh, d, sh.color.0);
+    }
+    sheet(out, fr_rect, &fr, d);
+    // 封面外扩半个像素、下沿落在整像素上：和前片的白底各自抗锯齿会在边上透出一条白线。
+    let cover = [fr_rect[0] - 0.5, fr_rect[1] - 0.5, fr_rect[2] + 0.5, (fr_rect[1] + fr.band * d).round()];
     let fr_corner = kb_scene::sheet::corner(fr.corner, fr_r, fr_rect, 0.0);
     cover_art(out, theme, c, deck.cover.as_deref(), cover, [fr_r, fr_corner], d);
     // 拖拽闪卡悬停在此卡包上时：给前片外沿画一圈柔和的高亮提示框（走 Pen::border）。
@@ -85,14 +89,12 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
     }
 }
 
-/// 封面：有自定义封面图片时铺满裁剪；没有则画卡包色径向渐变 + 居中闪卡线图。
-pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, cover_src: Option<&str>, r: Rect, [radius, corner]: [f32; 2], d: f32) {
+/// 封面：有自定义封面图片时铺满裁剪；没有则是一张平的卡包色纸 + 居中闪卡线图。
+fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, cover_src: Option<&str>, r: Rect, [radius, corner]: [f32; 2], d: f32) {
     let s = paint::style(theme, &["recall_cover"], Some(color));
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
     out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner });
-    let ring = vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
-    let mid = s.fill.mix(s.fill2, 0.5).0;
-    out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });
+    out.push(Prim::Fill { rect: r, radius: 0.0, corner: 1.0, color: s.fill.0 });
     if let Some(src) = cover_src.filter(|s| !s.is_empty()) {
         out.push(Prim::Image { rect: r, src: Arc::from(src), alpha: 1.0 });
         out.push(Prim::Unclip);

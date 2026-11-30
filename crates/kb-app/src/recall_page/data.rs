@@ -25,11 +25,6 @@ pub struct Deck {
 }
 
 impl Deck {
-    /// 能不能有子卡包：只有顶层的真卡包（卡包最多两层）。
-    pub fn takes_subs(&self) -> bool {
-        self.key.is_some() && self.parent.is_none()
-    }
-
     /// 现在可学的张数（已到期 + 未复习过的新卡）。
     pub fn ready(&self) -> usize {
         self.due + self.new
@@ -61,7 +56,7 @@ impl Card {
     }
 }
 
-/// `decks` 的回答：首页画的全部卡包（收集盒在最后）和今天到期总数。
+/// `decks` 的回答：首页画的全部卡包（收集盒在最后）和今天到期总数。顺序照命令给的（建包先后），页面不另排。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Decks {
     pub list: Vec<Deck>,
@@ -79,6 +74,11 @@ impl Decks {
     /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上收集盒。
     pub fn top(&self) -> impl Iterator<Item = &Deck> {
         self.list.iter().filter(|d| d.parent.is_none())
+    }
+
+    /// 一个卡包直接的下一层。
+    pub fn subs(&self, parent: Id) -> impl Iterator<Item = &Deck> {
+        self.list.iter().filter(move |d| d.parent == Some(parent))
     }
 
     pub fn get(&self, key: DeckKey) -> Option<&Deck> {

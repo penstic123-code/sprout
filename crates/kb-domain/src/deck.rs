@@ -62,7 +62,7 @@ pub struct Deck {
     pub color: Option<String>,
 }
 
-/// 全部卡包，按 id 排（就是建包的先后）。
+/// 全部卡包，按 id 排（就是建包的先后）。页面上卡包的顺序只在这里定，别处照着这个顺序列，不另排。
 pub struct Decks {
     pub list: Vec<Deck>,
     at: HashMap<Id, usize>,
@@ -106,18 +106,15 @@ impl Decks {
         self.at.get(&id).map(|&k| &self.list[k])
     }
 
-    /// 能不能把卡包放进 `to`（`moving` = None 是新建的包；`to` = None 是顶层）。卡包最多两层，只在这一处判：
-    /// 目标得是顶层，带着子卡包的搬不进别的包。这两条同时挡住了环（目标在自己下面 = 自己有子卡包）。
-    pub fn check_nest(&self, moving: Option<Id>, to: Option<Id>) -> Result<(), &'static str> {
-        let Some(to) = to else { return Ok(()) };
-        if moving == Some(to) {
+    /// 能不能把卡包 `moving` 放进 `to`（`to` = None 是顶层）。卡包层数不限，只有一条规则、只在这一处判：
+    /// 不能放进自己或自己下面（否则成环）。从目标往上走到顶，路上碰到自己就是；读出来的树没有环，一定走得完。
+    pub fn check_nest(&self, moving: Id, to: Option<Id>) -> Result<(), &'static str> {
+        if to == Some(moving) {
             return Err("卡包不能放进自己");
         }
-        if moving.is_some_and(|m| self.list.iter().any(|d| d.parent == Some(m))) {
-            return Err("有子卡包的卡包不能放进别的卡包");
-        }
-        if self.get(to).is_some_and(|d| d.parent.is_some()) {
-            return Err("卡包最多两层");
+        let above = std::iter::successors(to, |&id| self.get(id).and_then(|d| d.parent));
+        if above.skip(1).any(|id| id == moving) {
+            return Err("卡包不能放进自己下面的卡包");
         }
         Ok(())
     }
