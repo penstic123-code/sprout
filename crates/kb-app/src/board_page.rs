@@ -474,8 +474,8 @@ impl BoardPage {
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
             Effect::ClearImport => self.import = crate::transfer::Phase::Idle,
-            Effect::Gather(ids, to) => {
-                let steps = crate::board_steps::gather_steps(cx.snap, cx.cmd, &ids, to);
+            Effect::Gather(ids, bring, to) => {
+                let steps = crate::board_steps::gather_steps(cx.snap, cx.cmd, &ids, &bring, to);
                 if !steps.is_empty() {
                     cx.out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
                 }

@@ -821,12 +821,16 @@ mod tests {
         let frame = id(&out["results"][1], "instance");
         let before = vault.snapshot().instances.clone();
         let to = kb_domain::board::Space::Frame { region: inst(&vault.snapshot(), frame).region, frame };
-        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), to);
-        assert_eq!(steps.len(), 2, "目标框自己不挪");
+        // 一张还没上板的卡（"导入的资料"里勾的）：摆上去，和挪过来的互不压着。
+        let loose = id(&e.exec("create", json!({ "title": "还没上板" }), &u).unwrap(), "id");
+        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), &[loose], to);
+        assert_eq!(steps.len(), 3, "目标框自己不挪");
         let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
         let moved = vault.snapshot();
         assert!(cards.iter().all(|c| inst(&moved, *c).parent == Some(frame)));
         assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
+        let placed = moved.instances.iter().find(|i| i.node == loose).expect("摆上去了");
+        assert!(placed.parent == Some(frame) && cards.iter().all(|c| inst(&moved, *c).pos != placed.pos));
         e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
         assert_eq!(vault.snapshot().instances, before);
     }

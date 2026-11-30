@@ -4,7 +4,7 @@
 use kb_scene::draw::{Prim, Rect};
 use kb_ui::{Cursor, Flags, Icon, Layer, TreeRow, Ui, geom::contains};
 
-use super::{BoardList, Built, Drag, data, id, place, switch};
+use super::{BoardList, Built, Drag, FlowKey, data::{self, Spot}, id, imports, place, switch};
 use crate::{
     board_picker::{self, Choice, Key, Mode},
     inbox_page::{
@@ -27,18 +27,46 @@ impl BoardList {
         if self.built.as_ref().is_some_and(|b| b.rev == f.snap.rev && b.board == self.board) {
             return;
         }
-        if self.built.as_ref().is_none_or(|b| b.rev != f.snap.rev) {
-            self.faces.clear();
+        // 快照没换、只是换了选中的一格：树沿用，只重分节。
+        let (boards, roots, imported) = match self.built.take().filter(|b| b.rev == f.snap.rev) {
+            Some(b) => (b.boards, b.roots, b.imported),
+            None => {
+                self.faces.clear();
+                self.tree_stale = true;
+                let boards = board_picker::forest(f.snap, None);
+                let imported = imports::build(f.snap, &mut self.records);
+                let roots = data::tree(&boards, imported.as_ref());
+                (boards, roots, imported)
+            }
+        };
+        if let Some(root) = &imported
+            && let Some(cards) = self.reveal.take()
+        {
+            let path = imports::holding(root, &cards);
+            for &k in &path {
+                self.closed.remove(&Spot::Import(k));
+            }
+            self.board = Spot::Import(path[path.len() - 1]);
+            self.picked.clear();
+            (self.fresh, self.tree_stale) = (true, true);
         }
-        let roots = board_picker::forest(f.snap, None);
-        // 选着的白板被删了（撤销、AI 改了）：回主白板。
-        if data::find(&roots, self.board).is_none() {
-            self.board = Key::Main;
+        // 选着的那一格没了（撤销、白板删了）：回主白板。
+        let there = match self.board {
+            Spot::Board(key) => data::find(&boards, key).is_some(),
+            Spot::Import(k) => imported.as_ref().is_some_and(|r| imports::find(r, k).is_some()),
+        };
+        if !there {
+            self.board = Spot::Board(Key::Main);
         }
-        let sections = data::sections(f.snap, &roots, self.board, f64::from(f.theme.ui.play.row));
-        let there: std::collections::HashSet<_> = sections.iter().flat_map(|s| s.cards.iter().map(|c| c.0)).collect();
+        let sections = match (self.board, &imported) {
+            (Spot::Board(key), _) => data::sections(f.snap, &boards, key, f64::from(f.theme.ui.play.row)),
+            (Spot::Import(k), Some(root)) => data::imported(f.snap, root, k),
+            (Spot::Import(_), None) => Vec::new(),
+        };
+        let there: std::collections::HashSet<_> = sections.iter().flat_map(|s| s.cards.iter().map(|c| c.key)).collect();
         self.picked.retain(|i| there.contains(i));
-        self.built = Some(Built { rev: f.snap.rev, board: self.board, roots, sections });
+        self.serial += 1;
+        self.built = Some(Built { rev: f.snap.rev, board: self.board, boards, roots, imported, sections });
     }
 
     pub(super) fn draw(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
@@ -70,8 +98,10 @@ impl BoardList {
         }
         if self.picker.is_open() {
             let current = match self.board {
-                Key::Board(id) => Choice::Board { id, name: String::new() },
-                _ => Choice::Main,
+                Spot::Board(Key::Board(id)) => Choice::Board { id, name: String::new() },
+                Spot::Board(_) => Choice::Main,
+                // 在看导入的资料：弹层里没有哪块算"现在这块"。
+                Spot::Import(_) => Choice::Book,
             };
             self.picker.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &current, None);
         }
@@ -105,7 +135,9 @@ impl BoardList {
         let row_h = ui.size("list_item")[1];
         ui.surface(id("tree"), r, "board_list_tree");
         let Some(b) = &self.built else { return };
-        self.tree = tree_rows::visible(&b.roots, &self.closed);
+        if std::mem::take(&mut self.tree_stale) {
+            self.tree = tree_rows::visible(&b.roots, &self.closed);
+        }
         let scroll = id("tree-scroll");
         if fresh && let Some(at) = self.tree.iter().position(|row| row.key == self.board) {
             let top = at as f32 * row_h;
@@ -121,11 +153,15 @@ impl BoardList {
             for (k, row) in rows.iter().enumerate().take(last).skip(first) {
                 let y = inner[1] + k as f32 * row_h - top;
                 let at = [inner[0], y, inner[2], y + row_h];
-                let aimed = dragging && row.key != board && pointer.is_some_and(|q| contains(inner, q) && contains(at, q));
-                if aimed {
-                    over = Some(row.key);
+                // 卡只能拖到白板上；导入的那几格不是白板。
+                let onto = match row.key {
+                    Spot::Board(key) if dragging && row.key != board && pointer.is_some_and(|q| contains(inner, q) && contains(at, q)) => Some(key),
+                    _ => None,
+                };
+                if onto.is_some() {
+                    over = onto;
                 }
-                let line = TreeRow { indent: row.depth as f32 * indent, fold: row.fold, icon: None, name: &row.name, note: "", selected: row.key == board, cursor: aimed };
+                let line = TreeRow { indent: row.depth as f32 * indent, fold: row.fold, icon: None, name: &row.name, note: &row.note, selected: row.key == board, cursor: onto.is_some() };
                 ui.tree_row(id("tree-row").child(k), at, &line);
             }
         });
@@ -148,7 +184,12 @@ impl BoardList {
             ui.label([r[0] + gap, r[1] + gap, r[2], r[1] + gap + h], "还没有卡片", "input_hint");
             return;
         }
-        let flow = place::flow(theme, r[2] - r[0], d, b.sections.iter().map(|s| (s.cards.len(), self.folded.contains(&s.key))));
+        let key = FlowKey { serial: self.serial, width: (r[2] - r[0]).to_bits(), dpr: d.to_bits(), theme: theme.version };
+        if self.flow.as_ref().is_none_or(|(have, _)| *have != key) {
+            let folded = &self.folded;
+            self.flow = Some((key, place::flow(theme, r[2] - r[0], d, b.sections.iter().map(|s| (s.cards.len(), folded.contains(&s.key))))));
+        }
+        let Some((_, flow)) = &self.flow else { return };
         let (check, go) = (ui.size("check"), theme.ui_style("board_list_go", &[]));
         let [go_w, go_h] = go.size.map(|v| v * d);
         let (sections, folded, picked, faces, shown, measure, drag) = (&b.sections, &self.folded, &self.picked, &mut self.faces, &mut self.shown, &mut self.measure, &mut self.drag);
@@ -166,7 +207,8 @@ impl BoardList {
                         ui.tree_row(id("head").child(*k), [left, y, r[2] - flow.gap, y + flow.head], &line);
                     }
                     place::Row::Cards(k, range) => {
-                        for (col, &(inst, node)) in sections[*k].cards[range.clone()].iter().enumerate() {
+                        for (col, &c) in sections[*k].cards[range.clone()].iter().enumerate() {
+                            let node = c.node;
                             let x = left + col as f32 * (flow.cell[0] + flow.gap);
                             let cell = [x, y, x + flow.cell[0], y + flow.cell[1]];
                             if !faces.contains_key(&node) {
@@ -183,7 +225,7 @@ impl BoardList {
                             // 长正文不出纸。
                             ui.prims(std::mem::take(&mut prims));
                             let n = shown.len();
-                            let on = picked.contains(&inst);
+                            let on = picked.contains(&c.key);
                             let pad = go.padding * d;
                             let box_r = [cell[2] - pad - check[0], cell[1] + pad, cell[2] - pad, cell[1] + pad + check[1]];
                             let go_r = [cell[2] - pad - go_w, cell[3] - pad - go_h, cell[2] - pad, cell[3] - pad];
@@ -191,15 +233,17 @@ impl BoardList {
                             if on || hover {
                                 ui.check(id("check").child(n), box_r, on, false);
                             }
-                            if hover {
+                            // 还没上板的卡没有"在白板上看"。
+                            let go_shown = hover && c.inst.is_some();
+                            if go_shown {
                                 ui.button(id("go").child(n), go_r, None, "在白板上看", Flags::default());
                             }
                             ui.cursor_over(cell, Cursor::Arrow);
                             ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
-                            if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || contains(go_r, q)) {
+                            if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
                                 *drag = over.map(|from| Drag { from, on: false, over: None });
                             }
-                            shown.push((inst, node));
+                            shown.push(c);
                         }
                     }
                 }

@@ -83,8 +83,8 @@ pub enum Effect {
     Cell(Id, String, String),
     /// 点掉导入出错提示（收集盒与书架共用状态，统一清回 Idle）。
     ClearImport,
-    /// 目录视图：把这些实例搬到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
-    Gather(HashSet<Id>, kb_domain::board::Space),
+    /// 目录视图：把这些实例搬到、这些还没上板的卡摆到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
+    Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
 }
 
 impl Effect {
