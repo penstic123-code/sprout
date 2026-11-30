@@ -5,7 +5,7 @@
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
 
-use kb_scene::draw::Rect;
+use kb_scene::{components::view::heat, draw::Rect};
 use kb_theme::{NodeStyle, Theme};
 use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
 use winit::event::WindowEvent;
@@ -193,19 +193,13 @@ impl Pen<'_> {
         let me = &self.theme.ui.me;
         let (weeks, gap) = (me.weeks as usize, self.px(me.cell_gap));
         let cell = (grid[2] - grid[0] - (weeks as f32 - 1.0) * gap) / weeks as f32;
-        let wd = me_data::weekday(&data.today);
         let looks: Vec<[NodeStyle; 2]> = ["0", "1", "2", "3", "4"].iter().map(|l| [self.theme.ui_style("me_cell", &[l]), self.theme.ui_style("me_cell", &[l, "now"])]).collect();
-        for c in 0..weeks {
-            let x = grid[0] + c as f32 * (cell + gap);
-            for r in 0..7 {
-                let Some(back) = ((weeks - 1 - c) * 7 + wd).checked_sub(r) else { continue };
-                let n = data.days.len().checked_sub(1 + back).map_or(0, |i| data.days[i]);
-                let y = grid[1] + r as f32 * (cell + gap);
-                ui.styled(id("cell").child(c * 7 + r), [x, y, x + cell, y + cell], &looks[me_data::level(n, &me.levels)][usize::from(back == 0)]);
-                if let Some((month, 1)) = me_data::day_back(&data.today, back) {
-                    ui.label([x, months[1], months[2], months[3]], &format!("{month} 月"), "me_meta");
-                }
-            }
+        let (cells, marks) = heat::cells(&data.heat, [grid[0], grid[1]], cell, gap, weeks, &me.levels);
+        for (i, c) in cells.iter().enumerate() {
+            ui.styled(id("cell").child(i), c.rect, &looks[c.level][usize::from(c.now)]);
+        }
+        for (x, month) in marks {
+            ui.label([x, months[1], months[2], months[3]], &format!("{month} 月"), "me_meta");
         }
     }
 

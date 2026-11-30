@@ -8,7 +8,8 @@ use kb_theme::Theme;
 
 #[rustfmt::skip]
 pub const PARTS: &[&str] = &[
-    "board_bar", "board_count", "board_item", "board_menu", "board_zoom", "button", "chat", "chat_accept",
+    "board_bar", "board_count", "board_item", "board_list", "board_list_act", "board_list_count", "board_list_drag", "board_list_go",
+    "board_list_switch", "board_list_tree", "board_menu", "board_zoom", "panel_picker", "panel_picker_list", "panel_picker_stage", "button", "chat", "chat_accept",
     "chat_accept_selected", "chat_bubble", "chat_canvas", "chat_canvas_hover", "chat_canvas_now", "chat_canvas_now_hover",
     "chat_canvas_now_selected", "chat_chip", "chat_chip_mini", "chat_chip_mini_frame", "chat_chip_x", "chat_chips",
     "chat_day", "chat_demo", "chat_demo_hover", "chat_edge", "chat_edge_handle", "chat_fab", "chat_fab_dot", "chat_head", "chat_head_arrow", "chat_input", "chat_new",
@@ -34,8 +35,9 @@ pub const PARTS: &[&str] = &[
     "page_record", "page_scroll", "page_scroll_on", "page_scroll_thumb", "page_scroll_tick", "page_status", "palette", "palette_cell", "palette_cell_selected", "palette_hue", "palette_mark", "palette_sv",
     "plan_item", "plan_switch", "play_bar", "play_count", "proposal_accept", "proposal_decline", "read_count", "read_cover_dark", "read_cover_light", "read_floor",
     "read_head", "read_open", "read_mark", "read_tip", "read_pages", "read_slot", "read_spine_dark", "read_spine_light", "recall", "recall_bar", "recall_card",
-    "recall_card_tab", "recall_cover", "recall_dot", "recall_enter", "recall_filter", "recall_float", "recall_float_hover", "recall_folder",
-    "recall_folder_hover", "recall_front", "recall_key", "recall_meter", "recall_peek", "recall_peek_line", "recall_peek_rule",
+    "recall_card_tab", "recall_cover", "recall_deck_ghost", "recall_dot", "recall_enter", "recall_filter", "recall_float", "recall_float_hover", "recall_folder",
+    "recall_folder_hover", "recall_front", "recall_key", "recall_lip", "recall_meter", "recall_mover", "recall_mover_back", "recall_mover_body", "recall_mover_front", "recall_mover_here", "recall_mover_mark",
+    "recall_mover_side", "recall_mover_tile", "recall_mover_tile_hover", "recall_peek", "recall_peek_line", "recall_peek_rule",
     "recall_plus", "recall_search", "recall_side", "recall_start", "recall_tab", "recall_today", "round_button", "scroll", "search",
     "search_chip", "search_group", "search_input", "search_row", "search_snippet", "search_swatch",
     "search_tag", "search_veil", "segmented", "segmented_item", "settings", "settings_caption", "settings_desk",

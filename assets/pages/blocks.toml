@@ -1,15 +1,9 @@
-# 页面底下"加一块"能选的几种：只保留最常用的几块，放出来就有内容。
+# 页面的几种面板，按这里的顺序列：“加一块”和块菜单“切换内容”的选单都只读这一份（kb-app user_page/picker.rs）。
 [[block]]
 name = "最近卡片"
 kind = "view"
 size = [15, 7]
 data = { title = "最近卡片", show = "gallery", limit = 6, query = { sort = [{ key = "updated", desc = true }] } }
-
-[[block]]
-name = "全部卡片"
-kind = "view"
-size = [15, 8]
-data = { title = "全部卡片", show = "list", query = { sort = [{ key = "updated", desc = true }] } }
 
 [[block]]
 name = "今天待办"
@@ -29,6 +23,24 @@ kind = "sheet"
 size = [15, 7]
 data = { title = "表格", cols = [{ key = "a", label = "名称" }, { key = "b", label = "数量" }, { key = "c", label = "日期" }], rows = [{ key = "r1" }, { key = "r2" }, { key = "r3" }] }
 
+[[block]]
+name = "热力图"
+kind = "view"
+size = [24, 7]
+data = { title = "热力图", show = "heatmap" }
+
+[[block]]
+name = "闪卡待复习"
+kind = "view"
+size = [15, 8]
+data = { title = "闪卡待复习", show = "bars", source = "decks" }
+
+[[block]]
+name = "最近在读"
+kind = "view"
+size = [15, 8]
+data = { title = "最近在读", show = "bars", source = "reading", limit = 5 }
+
 # 画法的名字：每种 view::Show 一行。
 [shows]
 list = "列表"
@@ -42,3 +54,4 @@ tree = "目标树"
 todo = "待办"
 proposals = "提议"
 bars = "进度条"
+heatmap = "热力图"

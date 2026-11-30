@@ -92,6 +92,45 @@ fn decks_survive_rebuild_and_delete_undo() {
     remove(dir);
 }
 
+/// 卡包层数不限：带着子卡包的整串能搬进别的包，计数和复习含所有下层；放进自己或自己下面（隔几层也一样）挡住；
+/// 搬进去、搬回顶层（回顶层的补上原来看到的颜色）各一次撤销往返。
+#[test]
+fn deck_move_nests_any_depth_without_cycles_and_undoes() {
+    let dir = temp("deck-move");
+    let e = Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap());
+    let ctx = Ctx::new(Actor::User);
+    let run = |name: &str, args: Value| e.exec(name, args, &ctx).unwrap();
+    let decks = || run("decks", json!({}))["decks"].clone();
+    let make = |title: &str, parent: Option<&Value>| run("deck_create", json!({ "title": title, "parent": parent }))["id"].clone();
+    // 甲 / 丙 / 丁 / 戊 一串四层，乙单独在顶层；卡放在最深的戊里。
+    let a = make("甲", None);
+    let b = make("乙", None);
+    let c = make("丙", Some(&a));
+    let d = make("丁", Some(&c));
+    let deep = make("戊", Some(&d));
+    run("create", json!({ "title": "深处的卡", "body": "答" }));
+    run("flashcard", json!({ "nodes": ["深处的卡"], "on": true, "deck": deep }));
+    let before = decks();
+    for (m, to) in [(&a, &a), (&a, &c), (&a, &deep), (&c, &deep)] {
+        assert!(e.exec("deck_move", json!({ "move_deck": m, "deck": to }), &ctx).is_err(), "{m} -> {to}");
+    }
+    assert_eq!(decks(), before);
+
+    let nest = run("deck_move", json!({ "move_deck": a, "deck": b }));
+    assert_eq!(decks()[0]["parent"], b);
+    assert_eq!(decks()[1]["total"], 1, "隔了四层的卡也算进最上面那包");
+    assert_eq!(run("review_queue", json!({ "deck": b }))["new_total"], 1);
+    run("undo", json!({ "op": nest["op"] }));
+    assert_eq!(decks(), before);
+
+    let out = run("deck_move", json!({ "move_deck": c }));
+    assert_eq!((&decks()[2]["parent"], &decks()[2]["color"]), (&Value::Null, &before[0]["color"]));
+    run("undo", json!({ "op": out["op"] }));
+    assert_eq!(decks(), before);
+    drop(e);
+    remove(dir);
+}
+
 /// 一篇笔记装几张卡：第一次复习在同一次操作里给那段补 `^id`，一次撤销 id 和记录一起回去；
 /// 再评一次后在软件外改这篇、重开库，复习记录按 (笔记, 卡片 id) 还对得上。
 #[test]

@@ -27,9 +27,11 @@ pub enum Show {
     Proposals,
     /// 名字 + 数 + 一根细条：主页的"学习进度"（配 `progress` 来源）。
     Bars,
+    /// 近一年每天新建几张的格子（同个人页记录卡）：页面的“热力图”。不出行，出 `Feed::heat`。
+    Heatmap,
 }
 
-pub const SHOWS: [Show; 11] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree, Show::Todo, Show::Proposals, Show::Bars];
+pub const SHOWS: [Show; 12] = [Show::List, Show::Table, Show::Board, Show::Gallery, Show::Matrix, Show::Timeline, Show::Calendar, Show::Tree, Show::Todo, Show::Proposals, Show::Bars, Show::Heatmap];
 
 impl Show {
     /// 序列化名，也是命令参数的取值。
@@ -46,6 +48,7 @@ impl Show {
             Show::Todo => "todo",
             Show::Proposals => "proposals",
             Show::Bars => "bars",
+            Show::Heatmap => "heatmap",
         }
     }
 }
@@ -61,7 +64,7 @@ pub enum Span {
 
 pub const SPANS: [&str; 3] = ["month", "week", "day"];
 
-/// 行从哪来（design/views.md「另外两种来源」）：卡、进度组件、待确认的整理提议。后两种不走查询，行的字段见各自的出行函数。
+/// 行从哪来（design/views.md「另外几种来源」）：卡、进度组件、待确认的整理提议、有到期卡的卡包、最近在读的书。只有卡走查询。
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Source {
@@ -69,9 +72,13 @@ pub enum Source {
     Cards,
     Progress,
     Waiting,
+    /// 今天有到期卡的卡包（页面的“闪卡待复习”）。
+    Decks,
+    /// 读过的书，最近读的在前（页面的“最近在读”）。
+    Reading,
 }
 
-pub const SOURCES: [Source; 3] = [Source::Cards, Source::Progress, Source::Waiting];
+pub const SOURCES: [Source; 5] = [Source::Cards, Source::Progress, Source::Waiting, Source::Decks, Source::Reading];
 
 impl Source {
     /// 序列化名，也是命令参数的取值。
@@ -80,19 +87,31 @@ impl Source {
             Source::Cards => "cards",
             Source::Progress => "progress",
             Source::Waiting => "waiting",
+            Source::Decks => "decks",
+            Source::Reading => "reading",
         }
     }
 }
 
 impl Source {
-    /// 这种来源的行能用哪些画法画（块的 ⋯ 菜单只列这些）：卡来源不出 bars / proposals 的行，进度只配列表、表格、条，待确认只配列表、提议。
+    /// 这种来源的行能用哪些画法画（块的 ⋯ 菜单只列这些）：卡来源不出 bars / proposals 的行，进度只配列表、表格、条，待确认只配列表、提议，卡包和在读只配条（点一行的去处只有条画法认）。
     pub fn fits(self, show: Show) -> bool {
         match self {
             Source::Cards => !matches!(show, Show::Bars | Show::Proposals),
             Source::Progress => matches!(show, Show::List | Show::Table | Show::Bars),
             Source::Waiting => matches!(show, Show::List | Show::Proposals),
+            Source::Decks | Source::Reading => show == Show::Bars,
         }
     }
+}
+
+/// 热力图要画的数：`days` 从旧到今天每天几张；`weekday` 今天星期几（周一 = 0）；
+/// `months` 是落在窗口里的每个 1 号：（往前几天，几月）。日历换算在命令层做（这里不依赖日期库）。
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Heat {
+    pub days: Vec<u64>,
+    pub weekday: usize,
+    pub months: Vec<(usize, u32)>,
 }
 
 /// 一条还没点的整理提议（`waiting` 来源的原料）：在哪条消息的第几块、给人看的一句话。库在命令线程那边，快照里没有，由 kb-app 递来。
@@ -138,6 +157,16 @@ impl View {
     pub fn summary(&self, cards: usize) -> String {
         format!("「{}」{} {cards} 张卡", self.title, self.show.key())
     }
+}
+
+/// 不在快照里的原料（库在命令线程那边），由 kb-app 递给出数函数：待确认提议、到期卡包的行、在读书的行。
+#[derive(Clone, Debug, Default)]
+pub struct Given {
+    pub waiting: std::sync::Arc<[Pending]>,
+    /// `decks` 来源的行：`id` 是卡包（`Id(0)` = 未分类）。
+    pub due: std::sync::Arc<[Row]>,
+    /// `reading` 来源的行：`id` 是书卡。
+    pub reading: std::sync::Arc<[Row]>,
 }
 
 /// 视图出的一行：一张卡。`props` 先是规范字段（due、done……，值取自卡上对应名字的属性，缺就不在），再是列。
@@ -227,6 +256,8 @@ pub struct Goal {
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct Feed {
     pub rows: Vec<Row>,
+    /// 热力图的按天数（别的画法是 None）。
+    pub heat: Option<Heat>,
     /// 表格的列（属性名，标题不算）：视图写了 `columns` 就是它，否则是行里出现过的全部，按第一次出现的顺序。
     pub columns: Vec<String>,
     /// 表格各列的显示名，标题列在前（表格组件的 `Sheet::feed` 给）；空 = 视图的表格：列头就是属性名，标题列没有列头。

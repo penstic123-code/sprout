@@ -20,7 +20,6 @@ pub struct Deck {
     pub total: usize,
     pub due: usize,
     pub new: usize,
-    pub learning: usize,
     pub remembered: usize,
     pub suggested: usize,
 }
@@ -57,7 +56,7 @@ impl Card {
     }
 }
 
-/// `decks` 的回答：首页画的全部卡包（收集盒在最后）和今天到期总数。
+/// `decks` 的回答：首页画的全部卡包（收集盒在最后）和今天到期总数。顺序照命令给的（建包先后），页面不另排。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Decks {
     pub list: Vec<Deck>,
@@ -75,6 +74,11 @@ impl Decks {
     /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上收集盒。
     pub fn top(&self) -> impl Iterator<Item = &Deck> {
         self.list.iter().filter(|d| d.parent.is_none())
+    }
+
+    /// 一个卡包直接的下一层。
+    pub fn subs(&self, parent: Id) -> impl Iterator<Item = &Deck> {
+        self.list.iter().filter(move |d| d.parent == Some(parent))
     }
 
     pub fn get(&self, key: DeckKey) -> Option<&Deck> {
@@ -99,7 +103,6 @@ fn deck(v: &Value, key: DeckKey) -> Option<Deck> {
         total: count(&v["total"]),
         due: count(&v["due"]),
         new: count(&v["new"]),
-        learning: count(&v["learning"]),
         remembered: count(&v["remembered"]),
         suggested: count(&v["suggested"]),
     })

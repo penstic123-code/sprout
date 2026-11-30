@@ -62,7 +62,7 @@ pub struct Deck {
     pub color: Option<String>,
 }
 
-/// 全部卡包，按 id 排（就是建包的先后）。
+/// 全部卡包，按 id 排（就是建包的先后）。页面上卡包的顺序只在这里定，别处照着这个顺序列，不另排。
 pub struct Decks {
     pub list: Vec<Deck>,
     at: HashMap<Id, usize>,
@@ -104,6 +104,28 @@ impl Decks {
 
     pub fn get(&self, id: Id) -> Option<&Deck> {
         self.at.get(&id).map(|&k| &self.list[k])
+    }
+
+    /// 能不能把卡包 `moving` 放进 `to`（`to` = None 是顶层）。卡包层数不限，只有一条规则、只在这一处判：
+    /// 不能放进自己或自己下面（否则成环）。从目标往上走到顶，路上碰到自己就是；读出来的树没有环，一定走得完。
+    pub fn check_nest(&self, moving: Id, to: Option<Id>) -> Result<(), &'static str> {
+        if to == Some(moving) {
+            return Err("卡包不能放进自己");
+        }
+        let above = std::iter::successors(to, |&id| self.get(id).and_then(|d| d.parent));
+        if above.skip(1).any(|id| id == moving) {
+            return Err("卡包不能放进自己下面的卡包");
+        }
+        Ok(())
+    }
+
+    /// 从顶层到这个包的名字："日语 / N3 语法"。
+    pub fn path(&self, id: Id) -> String {
+        match self.get(id) {
+            Some(Deck { title, parent: Some(p), .. }) => format!("{} / {title}", self.path(*p)),
+            Some(d) => d.title.clone(),
+            None => String::new(),
+        }
     }
 
     /// 卡（或卡包）所在的包；None = 收集盒（卡）或顶层（卡包）。

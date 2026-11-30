@@ -2,6 +2,7 @@
 //! 只在这里认命令回答的字段；规矩（格子几档、柱怎么分两种）也在这里，画法在 me_page.rs，摆放在 me_layout.rs。
 //! 读不到的字段当 0 / 空：命令失败时页面照样画出空的卡，不报错（失败已在命令线程打日志）。
 
+use kb_domain::view::Heat;
 use serde_json::Value;
 
 /// 一个区域：色是数据到达时按 `Theme::region_solid` 算好的（每帧不再解析样式），名字和张数照命令。
@@ -26,8 +27,8 @@ pub struct MeData {
     pub total: u64,
     pub month: u64,
     pub streak: u64,
-    /// 最近每天新建几张，从旧到今天。
-    pub days: Vec<u64>,
+    /// 记录卡的格子（排法同热力图块）。
+    pub heat: Heat,
     pub regions: Vec<RegionCount>,
     /// 本月每天的花费 [对话, 整理]（美元），一月几天就几项；今天以后是 None。
     pub spend: Vec<Option<[f64; 2]>>,
@@ -55,7 +56,7 @@ impl MeData {
             total: n(&notes["total"]),
             month: n(&notes["month"]),
             streak: n(&notes["streak"]),
-            days: notes["days"].as_array().into_iter().flatten().map(n).collect(),
+            heat: heat(&today, notes["days"].as_array().into_iter().flatten().map(n).collect()),
             regions,
             spend,
             tasks,
@@ -74,9 +75,11 @@ impl MeData {
     }
 }
 
-/// 一天 n 张算第几档深浅：levels 是第 1–4 档的门槛（[ui.me] levels），0 张是第 0 档。
-pub fn level(n: u64, levels: &[f32; 4]) -> usize {
-    levels.iter().filter(|&&t| n as f32 >= t).count()
+/// 命令给的按天数（从旧到今天）补上星期几和各月 1 号的位置；日期读不懂就是空格子。
+fn heat(today: &str, days: Vec<u64>) -> Heat {
+    let mut out = kb_command::calendar_of(today, days.len() as u32, |_| 0).unwrap_or_default();
+    out.days = days;
+    out
 }
 
 /// 本月每天的花费和两种活的合计。一月几天按今天所在的月算（chrono 只在这里用来数天数和星期）。
@@ -104,19 +107,6 @@ fn month_usage(today: &str, usage: &Value) -> (Vec<Option<[f64; 2]>>, [TaskSum; 
         t.cost += cost;
     }
     (spend, tasks)
-}
-
-/// 今天是星期几（周一 = 0）：格子一列一周、周一在上，最后一列只排到今天。
-pub fn weekday(today: &str) -> usize {
-    use chrono::Datelike;
-    chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").map_or(6, |d| d.weekday().num_days_from_monday() as usize)
-}
-
-/// 往前 k 天是几月几号（格子顶上的月份标在每月 1 号所在的那一列）。
-pub fn day_back(today: &str, k: usize) -> Option<(u32, u32)> {
-    use chrono::Datelike;
-    let d = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d").ok()?.checked_sub_days(chrono::Days::new(k as u64))?;
-    Some((d.month(), d.day()))
 }
 
 /// token 数写短：1.9M、820K。

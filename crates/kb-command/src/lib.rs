@@ -29,7 +29,7 @@ use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
 pub use command::{Command, Cx, Plan, Traits};
-pub use commands::TOPIC_KIND;
+pub use commands::{card_face, TOPIC_KIND};
 pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
 pub use schema::id as id_param;
@@ -38,7 +38,7 @@ pub use spot::free_in;
 pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
 pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
-pub use view_rows::{feed as view_feed, rows as view_rows};
+pub use view_rows::{calendar_of, feed as view_feed, rows as view_rows};
 
 #[derive(Debug)]
 pub enum Error {

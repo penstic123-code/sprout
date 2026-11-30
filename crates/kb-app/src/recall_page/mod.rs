@@ -1,14 +1,18 @@
 //! 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。
 //! 首页：左栏卡包文件夹，右栏锁定预览当前包（微歪斜卡片，点卡直接打开编辑、点标题进卡包，悬停切换但不窜回）；
-//! 单击文件夹 = 进卡包，右键文件夹 = 重命名 / 换颜色 / 删除卡包；右上 ＋ 建卡包（先起名）或新建闪卡（进「未分类」并打开编辑）。
-//! 卡包里：点「开始复习」复习本包待学（到期 + 新卡），点「新建闪卡」建入本包并打开编辑，点「从笔记选卡」挑选白板已有卡片加入本包；
-//! 网格里的卡片可左键打开编辑、右键移动卡包或取消闪卡。
+//! 单击文件夹 = 进卡包，右键文件夹 = 重命名 / 换颜色 / 移到… / 删除卡包，把一个文件夹拖到另一个上 = 放进去；
+//! 右上 ＋ 建卡包（先起名）或新建闪卡（进「未分类」并打开编辑）。卡包按建包先后排。
+//! 卡包里：顶行「⋯」（卡包操作、筛选、排序）、「＋」（新建闪卡、从笔记选卡、新建子卡包）、「开始复习」（本包到期 + 新卡）；
+//! 卡包层数不限：有子卡包就在下面出一排（右键同文件夹），返回每次回上一层；
+//! 网格里的卡片可左键打开编辑、右键编辑、「移到…」或取消闪卡。
 
 mod data;
 mod dialogs;
 mod floats;
 mod folder;
 mod grid;
+mod mover;
+mod mover_tiles;
 mod place;
 mod study;
 mod study_card;
@@ -19,7 +23,7 @@ mod study_place;
 use std::{collections::HashMap, path::PathBuf};
 
 use chrono::{Local, TimeZone};
-use kb_domain::Id;
+use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
@@ -29,6 +33,8 @@ use serde_json::{Value, json};
 pub use data::{Card, Deck, DeckKey, Decks};
 use dialogs::{Picker, Prompt, PromptKind};
 use grid::{FILTERS, Filter, SORTS};
+use mover::Mover;
+pub use mover::Moving;
 pub use study::{Grade, Reveal, Study};
 pub use study_data::{Ask, Face, Kind, rich};
 
@@ -43,24 +49,31 @@ use crate::{
     pop_menu::{Col, PopMenu, Row, column},
 };
 
-/// 首页右上 ＋ 钮弹出的新建菜单。
+/// 「＋」钮弹出的新建菜单（首页和卡包里共用）。
 #[derive(Clone, Copy)]
 enum PlusAct {
-    Card,
+    /// 新建闪卡，进这一包。
+    Card(DeckKey),
+    /// 从笔记选卡，加进这一包。
+    Pick(DeckKey),
     Deck,
+    SubDeck(Id),
 }
 
-/// 卡包或卡片右键菜单的动作。
+/// 「⋯」菜单和卡包、卡片右键菜单的动作。
 #[derive(Clone, Copy)]
 enum CtxAct {
     RenameDeck(Id),
     SetCover(Id),
     ClearCover(Id),
     ColorDeck(Id, usize),
+    MoveDeck(Id),
     DeleteDeck(Id),
     EditCard(Id),
     MoveCard(Id, DeckKey),
     UnmarkCard(Id),
+    Show(Filter),
+    Sort(usize),
 }
 
 /// 右侧未分类闪卡的时间筛选档位。
@@ -111,6 +124,20 @@ struct DragCard {
     dragging: bool,
 }
 
+/// 首页里拖着的一个文件夹（拖到另一个上 = 放进去）。
+struct DragDeck {
+    deck: Deck,
+    start: [f32; 2],
+    grab: [f32; 2],
+    size: [f32; 2],
+    dragging: bool,
+}
+
+/// 按下后指针挪开了这么远才算拖（卡和文件夹同一条），不到就还是点击。
+fn pulled(from: [f32; 2], to: [f32; 2], d: f32) -> bool {
+    (to[0] - from[0]).hypot(to[1] - from[1]) > 5.0 * d
+}
+
 /// 切换右栏预览卡包时的过渡时长（秒）：旧卡原地淡出，新卡从右侧平缓滑入淡入。
 const SWITCH_SECS: f64 = 0.36;
 /// 鼠标离开左侧卡包文件夹后退回默认「未分类」前的短暂防抖窗口（秒），避免斜着移向右侧预览区时闪烁。
@@ -123,7 +150,7 @@ fn id(name: &str) -> kb_ui::Id {
 
 /// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
 pub fn folder_rects(theme: &Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
-    place::places(theme, area, dpr, n).folders
+    place::places(theme, area, dpr, n, &[]).folders
 }
 
 #[derive(Default)]
@@ -151,16 +178,19 @@ pub struct Recall {
     fade_out_prims: Vec<Prim>,
     /// 从右侧拖拽卡片到左侧卡包的状态。
     drag_card: Option<DragCard>,
-    /// 刚完成一次卡片拖拽，吞掉紧随其后的点击打开事件。
-    suppress_float_click: bool,
+    drag_deck: Option<DragDeck>,
+    /// 刚完成一次拖拽（卡或文件夹），吞掉紧随其后的点击打开事件。
+    suppress_click: bool,
+    /// 开着的「移到…」弹层。
+    mover: Option<Mover>,
     /// 更换卡包封面时的系统选图弹窗（目标卡包 id + 选图结果通道）。
     cover_pick: Option<(Id, Pick<Option<PathBuf>>)>,
     /// 本帧右侧预览区显示的卡包和卡片节点（给点击 / 右键事件取目标）。
     float_deck: Option<DeckKey>,
     float_nodes: Vec<Id>,
-    /// 右上 ＋ 钮、卡包「⋯」钮的锚点，以及弹出菜单。
+    /// 「＋」钮、卡包里「⋯」钮的锚点，以及弹出菜单。
     plus_rect: Rect,
-    more_rect: Option<Rect>,
+    more_rect: Rect,
     plus_menu: Option<PopMenu<PlusAct, ()>>,
     ctx_menu: Option<PopMenu<CtxAct, ()>>,
     /// 卡包起名 / 重命名弹窗、从笔记选卡弹窗。
@@ -208,12 +238,21 @@ impl Recall {
     pub fn study(&mut self, deck: Option<DeckKey>) {
         let named = deck.and_then(|k| self.decks.get(k));
         let mut path = vec!["闪卡".to_string()];
-        if let Some(parent) = named.and_then(|d| d.parent).and_then(|p| self.decks.get(Some(p))) {
-            path.push(parent.title.clone());
+        // 从这一包往上走到顶层，再倒过来。
+        let mut chain: Vec<String> = std::iter::successors(named, |d| self.decks.get(Some(d.parent?))).map(|d| d.title.clone()).collect();
+        if chain.is_empty() {
+            chain.push("未分类".to_string());
         }
-        path.push(named.map_or_else(|| "未分类".to_string(), |d| d.title.clone()));
+        path.extend(chain.into_iter().rev());
         let color = named.map(|d| d.color.clone());
         self.session = Some(Study::new(deck, self.inside, path, color, self.reveal));
+    }
+
+    /// 从别处直接开始复习（页面的“闪卡待复习”）之前：这页还没读过卡包时先垫上手里这份，复习页的路径和颜色从它取。
+    pub fn seed(&mut self, decks: &Decks) {
+        if self.rev.is_none() {
+            self.decks = decks.clone();
+        }
     }
 
     /// 复习页开着（外壳按它让导航、聊天退下，Esc 交给它）。
@@ -242,11 +281,37 @@ impl Recall {
         self.serial += 1;
     }
 
+    /// 截图用：卡包里「＋」「⋯」两个钮这一帧在哪。
+    pub fn header_buttons(&self) -> [Rect; 2] {
+        [self.plus_rect, self.more_rect]
+    }
+
+    /// 截图用：在开着的「移到…」弹层里当作打了这些字。
+    pub fn search_move(&mut self, q: &str) {
+        if let Some(m) = self.mover.as_mut() {
+            m.set_query(q);
+        }
+    }
+
+    /// 打开「移到…」弹层。
+    pub fn ask_move(&mut self, what: Moving) {
+        self.mover = Some(Mover::open(what));
+    }
+
     fn send(&mut self, req: Request) {
         self.effects.push(Effect::Send(req));
     }
 
+    /// 从卡包里返回：子卡包回到上一层，别的回首页。
+    fn go_up(&mut self) {
+        let parent = self.inside.flatten().and_then(|k| self.decks.get(Some(k))?.parent);
+        self.inside = parent.map(Some);
+        // 页面上看不出开着哪档筛选，不能带着它进另一层。
+        self.filter = Filter::All;
+    }
+
     fn close_popups(&mut self) {
+        self.mover = None;
         if let Some(m) = self.plus_menu.as_mut() {
             m.close();
         }
@@ -267,15 +332,18 @@ impl Recall {
         self.send(Request::Act("create", json!({ "title": "", "props": props })));
     }
 
-    /// 打开卡包操作菜单（重命名、更换封面、删除、换颜色）。
-    fn open_deck_menu(&mut self, theme: &Theme, anchor: Rect, deck: &Deck) {
-        let Some(did) = deck.key else { return };
+    /// 一个卡包的菜单列：操作、颜色。
+    fn deck_cols(theme: &Theme, snap: &Snapshot, deck: &Deck) -> Vec<Col<CtxAct>> {
+        let Some(did) = deck.key else { return Vec::new() };
         let mut rows = vec![
             Row { act: CtxAct::RenameDeck(did), icon: Some(Icon::Pen), label: "重命名".into(), selected: false },
             Row { act: CtxAct::SetCover(did), icon: Some(Icon::Image), label: "更换封面".into(), selected: false },
         ];
         if deck.cover.is_some() {
             rows.push(Row { act: CtxAct::ClearCover(did), icon: Some(Icon::Reset), label: "恢复默认封面".into(), selected: false });
+        }
+        if mover::has_target(snap, did) {
+            rows.push(Row { act: CtxAct::MoveDeck(did), icon: Some(Icon::Tree), label: "移到…".into(), selected: false });
         }
         rows.push(Row { act: CtxAct::DeleteDeck(did), icon: Some(Icon::Trash), label: "删除卡包".into(), selected: false });
         let acts = Col { head: "卡包", rows };
@@ -289,35 +357,39 @@ impl Recall {
                 .map(|(i, c)| Row { act: CtxAct::ColorDeck(did, i), icon: None, label: c.name.clone(), selected: deck.color == c.id })
                 .collect(),
         };
-        let m = self.ctx_menu.get_or_insert_with(|| PopMenu::new("recall_ctx_menu"));
-        m.open(anchor, vec![acts, colors], None, ());
+        vec![acts, colors]
     }
 
-    /// 打开闪卡操作菜单（编辑、取消闪卡、移动到其他卡包 / 未分类）。
-    fn open_card_menu(&mut self, anchor: Rect, card: &Card) {
-        let acts = Col {
-            head: "闪卡",
-            rows: vec![
-                Row { act: CtxAct::EditCard(card.node), icon: Some(Icon::Pen), label: "编辑卡片".into(), selected: false },
-                Row { act: CtxAct::UnmarkCard(card.node), icon: Some(Icon::Trash), label: "取消闪卡".into(), selected: false },
-            ],
-        };
-        let mut dests: Vec<Row<CtxAct>> = self
-            .decks
-            .list
+    /// 卡包里「⋯」的另外两列：筛选、排序，当前档标着。
+    fn view_cols(&self) -> [Col<CtxAct>; 2] {
+        let show = FILTERS.iter().map(|&(f, name)| Row { act: CtxAct::Show(f), icon: None, label: name.into(), selected: f == self.filter }).collect();
+        let sort = SORTS
             .iter()
-            .filter(|d| d.key != card.deck)
-            .map(|d| Row { act: CtxAct::MoveCard(card.node, d.key), icon: Some(Icon::Book), label: d.title.clone(), selected: false })
+            .zip([Icon::Reset, Icon::History])
+            .enumerate()
+            .map(|(i, (&(_, name), icon))| Row { act: CtxAct::Sort(i), icon: Some(icon), label: name.into(), selected: i == self.sort })
             .collect();
-        if card.deck.is_some() && !dests.iter().any(|r| matches!(r.act, CtxAct::MoveCard(_, None))) {
-            dests.push(Row { act: CtxAct::MoveCard(card.node, None), icon: Some(Icon::Inbox), label: "未分类".into(), selected: false });
+        [Col { head: "筛选", rows: show }, Col { head: "排序", rows: sort }]
+    }
+
+    fn open_ctx(&mut self, anchor: Rect, cols: Vec<Col<CtxAct>>) {
+        self.ctx_menu.get_or_insert_with(|| PopMenu::new("recall_ctx_menu")).open(anchor, cols, None, ());
+    }
+
+    fn open_plus(&mut self, rows: Vec<Row<PlusAct>>) {
+        let anchor = self.plus_rect;
+        self.plus_menu.get_or_insert_with(|| PopMenu::new("recall_plus_menu")).open(anchor, column(rows), None, ());
+    }
+
+    /// 打开闪卡操作菜单（编辑、移到别的卡包 / 未分类、取消闪卡）。
+    fn open_card_menu(&mut self, anchor: Rect, card: &Card) {
+        let mut rows = vec![Row { act: CtxAct::EditCard(card.node), icon: Some(Icon::Pen), label: "编辑卡片".into(), selected: false }];
+        // 已经在「未分类」又一个卡包都没有：没别处可去。
+        if card.deck.is_some() || self.decks.list.iter().any(|d| d.key.is_some()) {
+            rows.push(Row { act: CtxAct::MoveCard(card.node, card.deck), icon: Some(Icon::Tree), label: "移到…".into(), selected: false });
         }
-        let mut cols = vec![acts];
-        if !dests.is_empty() {
-            cols.push(Col { head: "移到卡包", rows: dests });
-        }
-        let m = self.ctx_menu.get_or_insert_with(|| PopMenu::new("recall_ctx_menu"));
-        m.open(anchor, cols, None, ());
+        rows.push(Row { act: CtxAct::UnmarkCard(card.node), icon: Some(Icon::Trash), label: "取消闪卡".into(), selected: false });
+        self.open_ctx(anchor, vec![Col { head: "闪卡", rows }]);
     }
 
     /// 要这一包这一档排序的卡（还没有、也没在等就发 `deck_cards`）。
@@ -348,6 +420,10 @@ impl Recall {
         self.decks.top().filter(|d| d.key.is_some()).cloned().collect()
     }
 
+    fn subs(&self, parent: Id) -> Vec<Deck> {
+        self.decks.subs(parent).cloned().collect()
+    }
+
     /// 构造右栏展示用的未分类卡包摘要（即便目前没有未分类闪卡也能平稳显示）。
     fn unclassified_deck(&self, theme: &Theme) -> Deck {
         let default_color = theme.recall.deck_colors.first().map_or_else(|| "sun".into(), |c| c.id.clone());
@@ -360,7 +436,6 @@ impl Recall {
             total: 0,
             due: 0,
             new: 0,
-            learning: 0,
             remembered: 0,
             suggested: 0,
         })
@@ -384,14 +459,14 @@ impl Overlay for Recall {
     }
 
     fn undo(&self) -> bool {
-        !self.studying() && self.prompt.is_none() && self.picker.is_none()
+        !self.studying() && self.prompt.is_none() && self.picker.is_none() && self.mover.is_none()
     }
 
     /// 画一帧；返回还有没有过渡在跑。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.sync(f.snap.rev);
         self.now = f.now;
-        self.suppress_float_click = false;
+        self.suppress_click = false;
         if let Some((did, mut pick)) = self.cover_pick.take() {
             if let Some(chosen) = pick.take() {
                 if let Some(file) = chosen {
@@ -422,11 +497,13 @@ impl Overlay for Recall {
                 self.kept = Some((key, cards));
             }
         }
+        let subs = inside.as_ref().and_then(|k| k.key).map_or_else(Vec::new, |k| self.subs(k));
+        let sub_widths = grid::sub_widths(ui, theme, &mut self.measure, &subs, d);
         let mine: &[Card] = self.kept.as_ref().filter(|_| inside.is_some()).map_or(&[], |(_, c)| c.as_slice());
-        let p = place::places(theme, f.area, d, shown.len());
+        let p = place::places(theme, f.area, d, shown.len(), &sub_widths);
         let page = theme.ui_style("recall", &[]);
         let menu_open = self.plus_menu.as_ref().is_some_and(PopMenu::is_open) || self.ctx_menu.as_ref().is_some_and(PopMenu::is_open);
-        let modal_open = self.prompt.is_some() || self.picker.is_some();
+        let modal_open = self.prompt.is_some() || self.picker.is_some() || self.mover.is_some();
 
         // 先收掉点击菜单外的按下。
         if f.input.pressed
@@ -441,15 +518,19 @@ impl Overlay for Recall {
         }
 
         let mut busy = false;
-        self.more_rect = None;
         let mut open_card_ctx = None;
         let mut open_deck_ctx = None;
 
         if let Some(deck) = &inside {
-            self.drag_card = None;
-            let view = grid::View { deck, cards: mine, filter: self.filter, sort: self.sort, now: f.unix, input: f.input, pointer: (!menu_open && !modal_open).then_some(f.pointer).flatten() };
+            (self.drag_card, self.drag_deck) = (None, None);
+            let view = grid::View { deck, subs: &subs, cards: mine, now: f.unix, input: f.input, pointer: (!menu_open && !modal_open).then_some(f.pointer).flatten() };
             let drawn = grid::draw(ui, theme, &mut self.measure, &view, &p, d);
-            self.more_rect = drawn.more;
+            (self.more_rect, self.plus_rect) = (drawn.more, drawn.plus);
+            if let Some(k) = drawn.right_sub.and_then(|i| subs.get(i))
+                && let Some(pt) = f.pointer
+            {
+                open_deck_ctx = Some(([pt[0], pt[1], pt[0], pt[1]], k.clone()));
+            }
             if let Some((r, idx)) = drawn.right_card
                 && let Some(c) = mine.get(idx)
             {
@@ -465,19 +546,25 @@ impl Overlay for Recall {
             // 正在拖拽右侧闪卡时先推进拖拽态，让左侧文件夹在当前帧即可响应拖入高亮。
             let active_ptr = (!menu_open && !modal_open).then_some(f.pointer).flatten();
             if let Some(dc) = self.drag_card.as_mut() {
-                if f.input.down {
-                    if let Some(pt) = active_ptr
-                        && !dc.dragging
-                    {
-                        let dist = (pt[0] - dc.start[0]).hypot(pt[1] - dc.start[1]);
-                        if dist > 5.0 * d {
-                            dc.dragging = true;
-                        }
-                    }
+                if f.input.down
+                    && let Some(pt) = active_ptr
+                    && pulled(dc.start, pt, d)
+                {
+                    dc.dragging = true;
                 }
             }
             let dragging_card = self.drag_card.as_ref().is_some_and(|dc| dc.dragging);
-            if dragging_card && f.input.down {
+            if let Some(dd) = self.drag_deck.as_mut()
+                && f.input.down
+                && let Some(pt) = active_ptr
+                && pulled(dd.start, pt, d)
+            {
+                dd.dragging = true;
+            }
+            // 拖着的文件夹能放进哪几包，和命令问同一条规则。
+            let moving = self.drag_deck.as_ref().filter(|dd| dd.dragging).and_then(|dd| dd.deck.key);
+            let rules = moving.map(|m| (m, kb_domain::deck::Decks::read(f.snap)));
+            if (dragging_card || moving.is_some()) && f.input.down {
                 ui.cursor_hold(Cursor::Grabbing);
             }
             let drag_from_deck = self.drag_card.as_ref().map(|dc| dc.from_deck);
@@ -487,7 +574,7 @@ impl Overlay for Recall {
             let spec = theme.transition("hover");
             let mut hovered: Option<Id> = None;
             let mut drop_target: Option<Id> = None;
-            let (lift_m, measure) = (&mut self.lift, &mut self.measure);
+            let (lift_m, drag_deck) = (&mut self.lift, &mut self.drag_deck);
             ui.scroll(id("folders_scroll"), p.folder_area, p.folder_content, |ui, top| {
                 let mut out = Vec::new();
                 if shown.is_empty() {
@@ -508,20 +595,28 @@ impl Overlay for Recall {
                     let on = over_folders.is_some_and(|q| contains(r, q));
                     if on && let Some(did) = k.key {
                         hovered = Some(did);
-                        if dragging_card && drag_from_deck != Some(Some(did)) {
+                        let takes_card = dragging_card && drag_from_deck != Some(Some(did));
+                        let takes_deck = rules.as_ref().is_some_and(|(m, r)| mover::movable(r, *m, Some(did)));
+                        if takes_card || takes_deck {
                             drop_target = Some(did);
+                        }
+                        if f.input.pressed
+                            && drag_deck.is_none()
+                            && let Some(pt) = over_folders
+                        {
+                            *drag_deck = Some(DragDeck { deck: k.clone(), start: pt, grab: [pt[0] - r[0], pt[1] - r[1]], size: [r[2] - r[0], r[3] - r[1]], dragging: false });
                         }
                     }
                     // 文件夹的浮起由下面的 lift 轨道管（拖卡进来时也要抬）。
                     ui.hit(id("folder").child(i), r, "recall_folder", Flags::default(), Cursor::Hand);
-                    if !dragging_card && f.input.context && on && k.key.is_some() {
+                    if !dragging_card && moving.is_none() && f.input.context && on && k.key.is_some() {
                         let pt = over_folders.unwrap_or([r[0], r[1]]);
                         open_deck_ctx = Some(([pt[0], pt[1], pt[0], pt[1]], k.clone()));
                     }
                     let key = id("lift").child(i).0;
                     let is_drop = drop_target.is_some() && drop_target == k.key;
                     let lift = lift_m.drive(key, if on || is_drop { 1.0 } else { 0.0 }, spec, f.now);
-                    folder::draw(&mut out, theme, measure, k, r, lift, is_drop, d);
+                    folder::draw(&mut out, theme, k, r, lift, is_drop, d);
                 }
                 ui.prims(out);
             });
@@ -532,14 +627,25 @@ impl Overlay for Recall {
                 && let Some(dc) = self.drag_card.take()
                 && dc.dragging
             {
-                self.suppress_float_click = true;
+                self.suppress_click = true;
                 if let Some(did) = drop_target {
                     self.send(Request::Act("deck_move", json!({ "cards": [dc.card.node], "deck": did })));
                 }
             }
 
+            // 鼠标松手：拖着的文件夹放进指着的那一包。
+            if !f.input.down
+                && let Some(dd) = self.drag_deck.take()
+                && dd.dragging
+            {
+                self.suppress_click = true;
+                if let (Some(from), Some(to)) = (dd.deck.key, drop_target) {
+                    self.send(Request::Act("deck_move", json!({ "move_deck": from, "deck": to })));
+                }
+            }
+
             // 右栏预览切换逻辑：拖拽过程中冻结右栏来源；平时默认展示「未分类」，移到左侧卡包时切到该卡包，移回空白处平滑退回「未分类」。
-            if self.drag_card.is_none() {
+            if self.drag_card.is_none() && moving.is_none() {
                 if let Some(did) = hovered {
                     self.preview = Some(did);
                     self.leave_at = None;
@@ -686,6 +792,21 @@ impl Overlay for Recall {
                 ui.prims(ghost);
             }
 
+            // 拖着的文件夹跟着指针走，缩小、半透明，好看清底下指着哪一包。
+            if let Some(dd) = self.drag_deck.as_ref().filter(|dd| dd.dragging)
+                && let Some(pt) = f.pointer
+            {
+                let ghost = theme.ui_style("recall_deck_ghost", &[]);
+                let k = ghost.scale;
+                let at = [pt[0] - dd.grab[0] * k, pt[1] - dd.grab[1] * k];
+                // 画在原点、整组缩放挪过去；clip 按变换前的坐标，四边放出一圈给影子。
+                let [w, h] = dd.size;
+                let mut out = vec![Prim::Layer { clip: [-w, -h, w * 2.0, h * 2.0], alpha: ghost.opacity, transform: [k, 0.0, 0.0, k, at[0], at[1]] }];
+                folder::draw(&mut out, theme, &dd.deck, [0.0, 0.0, w, h], 0.0, false, d);
+                out.push(Prim::Unlayer);
+                ui.prims(out);
+            }
+
             busy |= self.lift.sweep();
         }
 
@@ -694,7 +815,8 @@ impl Overlay for Recall {
             self.open_card_menu([pt[0], pt[1], pt[0], pt[1]], &c);
         }
         if let Some((r, deck)) = open_deck_ctx {
-            self.open_deck_menu(theme, r, &deck);
+            let cols = Self::deck_cols(theme, f.snap, &deck);
+            self.open_ctx(r, cols);
         }
 
         // 所有弹出菜单与弹窗一律画在最顶层，绝不被下面的按钮或筛选条遮住。
@@ -703,6 +825,9 @@ impl Overlay for Recall {
         }
         if let Some(m) = self.ctx_menu.as_mut() {
             m.frame(ui, theme, d, f.area);
+        }
+        if let Some(m) = self.mover.as_mut() {
+            m.frame(ui, theme, &mut self.measure, d, f.win, f.snap, &self.decks, f.pointer);
         }
         if let Some(pr) = self.prompt.as_mut() {
             pr.frame(ui, theme, f.win, f.input, f.pointer, d);
@@ -745,12 +870,27 @@ impl Overlay for Recall {
             }
             return;
         }
+        if let Some(m) = self.mover.as_mut() {
+            let picked = m.handle(events, f.snap);
+            if !m.is_open() {
+                self.mover = None;
+            }
+            if let Some(args) = picked {
+                self.send(Request::Act("deck_move", args));
+            }
+            return;
+        }
         if let Some(m) = self.plus_menu.as_mut()
             && let Some((act, ())) = m.handle(events)
         {
             match act {
-                PlusAct::Card => self.create_card(None),
+                PlusAct::Card(target) => self.create_card(target),
+                PlusAct::Pick(target) => {
+                    let title = self.decks.get(target).map_or_else(|| "未分类".into(), |d| d.title.clone());
+                    self.picker = Some(Picker::open(target, title));
+                }
                 PlusAct::Deck => self.prompt = Some(Prompt::create_deck()),
+                PlusAct::SubDeck(parent) => self.prompt = Some(Prompt::create_sub_deck(parent)),
             }
             return;
         }
@@ -767,6 +907,9 @@ impl Overlay for Recall {
                     pick.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
                     self.cover_pick = Some((did, pick));
                 }
+                CtxAct::MoveDeck(did) => self.ask_move(Moving::Deck(did)),
+                CtxAct::Show(filter) => self.filter = filter,
+                CtxAct::Sort(sort) => self.sort = sort,
                 CtxAct::ClearCover(did) => {
                     self.send(Request::Act("set_property", json!({ "node": did, "key": "cover" })));
                 }
@@ -777,7 +920,7 @@ impl Overlay for Recall {
                 }
                 CtxAct::DeleteDeck(did) => {
                     if self.inside == Some(Some(did)) {
-                        self.inside = None;
+                        self.go_up();
                     }
                     if self.preview == Some(did) {
                         self.preview = None;
@@ -785,13 +928,7 @@ impl Overlay for Recall {
                     self.send(Request::Act("deck_delete", json!({ "deck": did })));
                 }
                 CtxAct::EditCard(nid) => self.effects.push(Effect::Open(nid, Origin::Note)),
-                CtxAct::MoveCard(nid, to) => {
-                    let args = match to {
-                        Some(did) => json!({ "cards": [nid], "deck": did }),
-                        None => json!({ "cards": [nid] }),
-                    };
-                    self.send(Request::Act("deck_move", args));
-                }
+                CtxAct::MoveCard(nid, from) => self.ask_move(Moving::Card(nid, from)),
                 CtxAct::UnmarkCard(nid) => self.send(Request::Act("flashcard", json!({ "nodes": [nid], "on": false }))),
             }
             return;
@@ -801,34 +938,33 @@ impl Overlay for Recall {
         let grid_len = self.kept.as_ref().map_or(0, |(_, c)| c.len());
         for e in events {
             match *e {
-                Event::Clicked(i) if i == id("plus") => {
-                    let m = self.plus_menu.get_or_insert_with(|| PopMenu::new("recall_plus_menu"));
-                    let rows = vec![
-                        Row { act: PlusAct::Card, icon: Some(Icon::Cards), label: "新建闪卡（进未分类）".into(), selected: false },
-                        Row { act: PlusAct::Deck, icon: Some(Icon::Book), label: "新建卡包".into(), selected: false },
-                    ];
-                    m.open(self.plus_rect, column(rows), None, ());
+                Event::Clicked(i) if i == id("plus") => self.open_plus(vec![
+                    Row { act: PlusAct::Card(None), icon: Some(Icon::Cards), label: "新建闪卡（进未分类）".into(), selected: false },
+                    Row { act: PlusAct::Deck, icon: Some(Icon::Book), label: "新建卡包".into(), selected: false },
+                ]),
+                Event::Clicked(i) if i == id("deck_add") => {
+                    if let Some(k) = self.inside {
+                        let mut rows = vec![
+                            Row { act: PlusAct::Card(k), icon: Some(Icon::Cards), label: "新建闪卡".into(), selected: false },
+                            Row { act: PlusAct::Pick(k), icon: Some(Icon::Pick), label: "从笔记选卡".into(), selected: false },
+                        ];
+                        // 「未分类」不是卡包，下面建不了子卡包。
+                        if let Some(parent) = k {
+                            rows.push(Row { act: PlusAct::SubDeck(parent), icon: Some(Icon::Book), label: "新建子卡包".into(), selected: false });
+                        }
+                        self.open_plus(rows);
+                    }
                 }
                 Event::Clicked(i) if i == id("start") => {
                     if let Some(k) = self.inside {
                         self.study(Some(k));
                     }
                 }
-                Event::Clicked(i) if i == id("deck_new") => {
-                    if let Some(k) = self.inside {
-                        self.create_card(k);
-                    }
-                }
-                Event::Clicked(i) if i == id("deck_pick") => {
-                    if let Some(k) = self.inside {
-                        let title = self.decks.get(k).map_or_else(|| "未分类".into(), |d| d.title.clone());
-                        self.picker = Some(Picker::open(k, title));
-                    }
-                }
                 Event::Clicked(i) if i == id("deck_more") => {
-                    if let (Some(anchor), Some(deck)) = (self.more_rect, self.inside.and_then(|k| self.decks.get(k).cloned())) {
-                        self.open_deck_menu(f.theme, anchor, &deck);
-                    }
+                    // 「未分类」没有卡包操作，只有筛选、排序两列。
+                    let mut cols = self.inside.flatten().and_then(|k| self.decks.get(Some(k))).map_or_else(Vec::new, |deck| Self::deck_cols(f.theme, f.snap, deck));
+                    cols.extend(self.view_cols());
+                    self.open_ctx(self.more_rect, cols);
                 }
                 Event::Clicked(i) if i == id("deck_rename") => {
                     if let Some(Some(did)) = self.inside {
@@ -837,7 +973,7 @@ impl Overlay for Recall {
                     }
                 }
                 Event::Clicked(i) if i == id("back") => {
-                    self.inside = None;
+                    self.go_up();
                     self.close_popups();
                 }
                 Event::Clicked(i) if i == id("float_head") => {
@@ -849,18 +985,20 @@ impl Overlay for Recall {
                     self.preview = None;
                     self.leave_at = None;
                 }
-                Event::Picked(i, n) if i == id("sort") => self.sort = n.min(SORTS.len() - 1),
                 Event::Clicked(i) => {
+                    let subs = self.inside.flatten().map_or_else(Vec::new, |k| self.subs(k));
                     if let Some(n) = (0..shown.len()).find(|&n| i == id("folder").child(n)) {
-                        self.enter(shown[n].key);
+                        if !self.suppress_click {
+                            self.enter(shown[n].key);
+                        }
+                    } else if let Some(n) = (0..subs.len()).find(|&n| i == id("sub").child(n)) {
+                        self.enter(subs[n].key);
                     } else if let Some(n) = (0..TIME_RANGES.len()).find(|&n| i == id("time_range").child(n)) {
                         self.time_range = TIME_RANGES[n].0;
-                    } else if !self.suppress_float_click
+                    } else if !self.suppress_click
                         && let Some(n) = (0..self.float_nodes.len()).find(|&n| i == id("float_card").child(n))
                     {
                         self.effects.push(Effect::Open(self.float_nodes[n], Origin::Note));
-                    } else if let Some(n) = (0..FILTERS.len()).find(|&n| i == id("filter").child(n)) {
-                        self.filter = FILTERS[n].0;
                     } else if let Some(n) = (0..grid_len).find(|&n| i == id("grid_card").child(n))
                         && let Some(c) = self.kept.as_ref().and_then(|(_, cs)| cs.get(n))
                     {
@@ -878,6 +1016,13 @@ impl Overlay for Recall {
             s.fields(ctx, f.theme, f.dpr, self.now);
             s.keys(ctx, self.now);
             return;
+        }
+        if let Some(m) = self.mover.as_mut() {
+            m.field(ctx, f.theme, f.dpr);
+            // Esc 在弹层自己里收起。
+            if !m.is_open() {
+                self.mover = None;
+            }
         }
         if let Some(pr) = self.prompt.as_mut() {
             pr.field(ctx, f.theme, f.dpr);
@@ -923,7 +1068,7 @@ impl Overlay for Recall {
 
     /// Esc：依次收弹窗、收菜单、离开复习页、从卡包退回首页。
     fn back(&mut self) {
-        if self.prompt.take().is_some() || self.picker.take().is_some() {
+        if self.prompt.take().is_some() || self.picker.take().is_some() || self.mover.take().is_some() {
             return;
         }
         if self.plus_menu.as_mut().is_some_and(PopMenu::close) || self.ctx_menu.as_mut().is_some_and(PopMenu::close) {
@@ -932,7 +1077,7 @@ impl Overlay for Recall {
         if self.studying() {
             self.leave_study();
         } else {
-            self.inside = None;
+            self.go_up();
         }
     }
 }
@@ -953,6 +1098,7 @@ impl Recall {
             }
             match kind {
                 PromptKind::CreateDeck => self.send(Request::Act("deck_create", json!({ "title": title }))),
+                PromptKind::CreateSubDeck(parent) => self.send(Request::Act("deck_create", json!({ "title": title, "parent": parent }))),
                 PromptKind::RenameDeck(did) => self.send(Request::Act("deck_edit", json!({ "deck": did, "title": title }))),
             }
         }

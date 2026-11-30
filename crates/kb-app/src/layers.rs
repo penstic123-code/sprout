@@ -186,9 +186,12 @@ pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, to
     if !zen {
         ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, path, area, dpr));
         ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+        ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false));
         // 左下的张数在聊天收起后让开左下角的圆钮。
         let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
-        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, area, left, dpr));
+        // 缩放百分比让开右上的"白板 | 目录"。
+        let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
+        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
     }
     page(ui);
     chat(ui, pane, snap, theme, win, dpr)

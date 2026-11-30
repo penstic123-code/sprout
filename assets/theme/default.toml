@@ -101,6 +101,8 @@ sh_e1_far   = { blur = 22, dy = 10, spread = -8,  color = "mix($shade, $clear, 0
 sh_e2_near  = { blur = 3,  dy = 2,  spread = 0,   color = "mix($shade, $clear, 0.9)" }
 sh_e2_far   = { blur = 44, dy = 22, spread = -12, color = "mix($shade, $clear, 0.66)" }
 sh_peek_far = { blur = 32, dy = 15, spread = -10, color = "mix($shade, $clear, 0.68)" }
+sh_leaf     = { blur = 6,  dy = -1, spread = 0,   color = "mix($shade, $clear, 0.84)" }   # 叠着的薄纸：影往上晕，落在后面那层上
+sh_lip      = { blur = 9,  dy = -2, spread = 0,   color = "mix($shade, $clear, 0.72)" }   # 夹子前片的上沿：前后同是浅色，影比薄纸深一点点
 sh_press    = { blur = 1,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.86)" }   # 按下：贴回桌面，只剩接触影
 sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.9)" }    # 凹槽上沿的内影
 sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.95)" }   # 区域平纸：比卡低一档，贴地一线
@@ -341,6 +343,10 @@ shadow2 = "$sh_peek_far"
 bevel   = "$bevel"
 shadow  = "$sh_e2_near"
 shadow2 = "$sh_e2_far"
+[elev.leaf]     # 叠在一起的薄纸（闪卡文件夹夹口露出的白纸）：往上晕开一道很淡的软影，压在后面那层上看得出前后
+shadow  = "$sh_leaf"
+[elev.lip]      # 闪卡文件夹前片往上晕的软影：浅色封面压在同色后片上，靠它分前后
+shadow  = "$sh_lip"
 [elev.press]    # 按下：贴回桌面，只剩接触影
 bevel   = "$bevel"
 shadow  = "$sh_press"
@@ -1952,6 +1958,46 @@ fill    = "$desk"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
+# 白板页"目录"档（kb-app board_list/）。board_list：size = [左边树宽, 节头高]，padding = 页边，band = 卡之间的空；卡是 [ui.inbox_card_tray]，size 就是格子的最小宽和高。
+[ui.board_list]
+size    = [240, 36]
+padding = "$s28"
+band    = "$s14"
+# 右上"白板 | 目录"的大小，样子用 [ui.segmented]。
+[ui.board_list_switch]
+size    = [144, 32]
+# 树垫的那张纸。
+[ui.board_list_tree]
+radius  = "$r_m"
+padding = "$s8"
+fill    = "$panel"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+opacity = 1
+# 批量操作：size = 一颗钮，padding = 钮之间的空；board_list_count 的 size 宽 = "已选 N 张"占多宽。
+[ui.board_list_act]
+size    = [128, 32]
+padding = "$s8"
+[ui.board_list_count]
+size    = [84, 0]
+padding = 0
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+# 卡上指着才出的"在白板上看"：size = 钮，padding = 它和勾选框离卡边。
+[ui.board_list_go]
+size    = [108, 30]
+padding = "$s8"
+# 拖卡时跟着指针的小签：padding = 离指针多远，band = 按下后挪过多远才算拖。
+[ui.board_list_drag]
+size    = [72, 32]
+radius  = "$r_ctl"
+padding = "$s12"
+band    = 6
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 # 阅读页目录用的浮纸：padding 是纸边的空。
 [ui.chat_target_list]
 size    = [0, 260]
@@ -2341,6 +2387,27 @@ size    = [0, 32]
 padding = "$s8"
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 选面板弹窗（kb-app user_page/picker.rs，“加一块”和“切换内容”共用）：遮罩用 tree_veil；纸 size 是宽高、padding 纸边、band 左列和预览台的缝；
+# 左列 size 是列宽和右下确认钮的高；预览台 padding 是四周的空，band 是预览最多放到几倍（页面单位 → 逻辑像素）。
+[ui.panel_picker]
+size    = [960, 580]
+radius  = "$r_l"
+padding = "$s16"
+band    = "$s16"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_list]
+size    = [168, 34]
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+[ui.panel_picker_stage]
+radius  = "$r_s"
+padding = "$s24"
+fill    = "$inset"
+band    = 1.6
+stroke  = { color = "$clear", width = 0 }
+
 # 建议关系线上的悬停按钮：一块小底（edge_actions，padding 是底边到按钮、两个按钮之间的空隙），里面确认、拒绝两个图标。
 [ui.edge_actions]
 size    = [0, 0]
@@ -2787,7 +2854,7 @@ title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1
 scale   = 1
 opacity = 1
 # 文件夹（一包）：size = 整个文件夹，padding = 文件夹之间的距离，lift = 悬停抬起；底色 = 后片（卡包色）。
-# title = 名字，body = 到期数，minor = "/ 总数"。
+# title = 名字。
 [ui.recall_folder]
 size    = [224, 200]
 radius  = "$r_card"
@@ -2796,8 +2863,6 @@ lift    = 4
 fill    = "@deck"
 elev    = "flat"
 title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-body    = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 后片的页签：size = 宽高（高从后片上沿往上量）。
 [ui.recall_tab]
 size    = [100, 14]
@@ -2813,19 +2878,21 @@ lift    = 3
 fill    = "$face"
 elev    = "card"
 stroke  = { color = "$clear", width = 0 }
-# 封面（没有照片时）：卡包色径向渐变，fill = 中心、fill2 = 边上；正中一枚线图（size = 图边长，stroke = 线色线宽）。
+# 封面（没有照片时）：一张平的浅色纸，和后片同色（主人嫌实色太重）；正中一枚线图（size = 图边长，stroke = 线色线宽）。
 [ui.recall_cover]
 size    = [30, 30]
-fill    = "@solid"
-fill2   = "@soft"
+fill    = "@deck"
 stroke  = { color = "@line", width = "$w_ico" }
+# 前片上沿往上晕的软影（只取 elev）。
+[ui.recall_lip]
+elev    = "lip"
 # 夹口露出的卡：size = [两边各缩进, 每张往上露多少]，lift = 悬停时往上抽。
 [ui.recall_peek]
-size    = [10, 6]
+size    = [10, 8]
 radius  = "$r_m"
 lift    = 10
 fill    = "$face"
-elev    = "flat"
+elev    = "leaf"
 stroke  = { color = "$clear", width = 0 }
 # 最靠前那张露出的卡上的两道字条：size = [条高, 条间距（也是离卡顶）]，padding = 离卡左右，scale / lift = 两条各占卡宽的比例，band = 这张多露出的高度（整叠一起往上）。
 [ui.recall_peek_line]
@@ -2839,7 +2906,7 @@ fill    = "$track"
 # 露几张：band = 每几张卡露一张，lift = 最多露几张（只是两个数，不是尺寸）。
 [ui.recall_peek_rule]
 band    = 4
-lift    = 3
+lift    = 2
 # 记住比例条：size = 宽高；fill = 记住的那段（卡包色），fill2 = 槽。
 [ui.recall_meter]
 size    = [52, 4]
@@ -2857,7 +2924,7 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
-# 右栏：size[0] = 至少多宽，scale = 占页宽多少（只是比例）；title = 卡包名，minor = "n 张到期 · 共 m 张"，band = 名字那一行高。
+# 右栏：size[0] = 至少多宽，scale = 占页宽多少（只是比例）；title = 卡包名，minor = 名字后的小字，band = 名字那一行高。
 [ui.recall_side]
 size    = [380, 0]
 scale   = 0.44
@@ -2911,9 +2978,60 @@ lift    = 3
 fill    = "$inset"
 elev    = "card"
 lift    = 2
-# 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
+# 闪卡页的小片（首页「未分类」的时间筛选、返回「未分类」）；size[0] 也是页里钮之间的间距。
 [ui.recall_filter]
 size    = [8, 32]
+# 「移到…」弹层（kb-app recall_page/mover*.rs，外壳同 [ui.tree_pop]）。纸的大小随内容走：recall_mover 的 size 是最大宽高；
+# recall_mover_side 的 size[0] = 左边树那一栏的宽；recall_mover_body 的 size = 右边最小宽高。
+[ui.recall_mover]
+size    = [880, 540]
+[ui.recall_mover_side]
+size    = [232, 0]
+[ui.recall_mover_body]
+size    = [432, 116]
+# 右边的一块：size = 宽高，padding = 块之间和四周的空，band = 一行最多几块（只是个数）；指着时浮起。
+[ui.recall_mover_tile]
+size    = [128, 92]
+padding = "$s12"
+band    = 4
+[ui.recall_mover_tile_hover]
+lift    = 3
+# 小文件夹的后片和页签：size = 页签宽高，band = 前片从块顶往下多少。
+[ui.recall_mover_back]
+size    = [48, 8]
+band    = 24
+radius  = "$r_m"
+fill    = "@deck"
+elev    = "flat"
+# 小文件夹的前片：白纸写名字（最多两行），padding = 字离左右。
+[ui.recall_mover_front]
+radius  = "$r_m"
+padding = "$s8"
+fill    = "$face"
+elev    = "card"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 2 }
+# "放在这里" / 「未分类」那一块：往下凹的一格，图标在上字在下（padding = 两者的空）。
+[ui.recall_mover_here]
+radius  = "$r_m"
+padding = "$s8"
+fill    = "$inset"
+elev    = "well"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 现在待着的那一块右上的勾：size = 圆的大小，band = 里面勾的边长，padding = 离块角；title 的颜色 = 勾的颜色。
+[ui.recall_mover_mark]
+size    = [20, 20]
+band    = 12
+radius  = "$r_pill"
+padding = "$s8"
+fill    = "$ink"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_meta", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 拖着一个文件夹时跟指针走的那份：缩到 scale、半透明。
+[ui.recall_deck_ghost]
+scale   = 0.8
+opacity = "$o_half"
 
 # 闪卡复习页（ui-redesign.md「闪卡规矩」复习那几行，kb-app recall_page/study*.rs）：卡、钮、字的样子在这里，摆放和手势的数在 [recall.study]。
 # 卡：title = 短问题（≤ short 字）、body = 长问题、minor = 左上卡包名（band = 色条宽）。
@@ -3035,6 +3153,7 @@ tilt       = 0.06
 tilt_max   = 14
 fly        = 140
 judged     = 0.9
+crumbs     = 4
 fold       = 22
 option_h   = 50
 option_gap = 8

@@ -1,7 +1,7 @@
 //! 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）：
 //! 假白板的卡写上 due / done（fake::with_views），再照 assets/pages/home.toml 建主页（和 update_page 同一个换算函数），另加一张"规划"页；
 //! 行由 views.rs 同一个出数函数当场算好。静止、指着一块（拿掉钮 + 改大小角标）、拖着一块（跟手 + 落点淡底 + 下面的被推开）、
-//! 拉角改大小、"加一块"展开、"规划"页，两种窗口。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 页面那一层 + 导航。
+//! 拉角改大小、"规划"页；热力图、闪卡待复习、最近在读那一页（有数据、空的各一张）、它上面的选面板弹窗（加一块、切换内容），两种窗口。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 页面那一层 + 导航。
 
 use std::sync::Arc;
 
@@ -15,6 +15,8 @@ use crate::{
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
     shots::{Rig, DAY, Env, SIZES, Shooter},
+    panel_rows::Material,
+    recall_page::Decks,
     user_page::UserPages,
 };
 
@@ -39,7 +41,8 @@ fn world() -> World {
     let snap = Arc::new(snap);
     // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
     let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
-    let mut feeds = crate::views::run(&snap, &settings, day, &waiting, &Default::default());
+    let given = kb_domain::view::Given { waiting: waiting.into(), ..Default::default() };
+    let mut feeds = crate::views::run(&snap, &settings, day, &given, &Default::default());
     crate::shots::pin_clock(feeds.values_mut());
     // 表格组件（design/views.md「表格组件」）：一张只有手填表的页面，格子里数字、日期、是非各按值认。
     let sheet = r#"{ "kind": "sheet", "at": [0, 0], "size": [15, 8], "data": { "title": "采购", "cols": [{ "key": "a", "label": "名称" }, { "key": "b", "label": "数量" }, { "key": "c", "label": "日期" }, { "key": "d", "label": "买了" }], "rows": [{ "key": "r1", "cells": { "a": "稿纸", "b": "12", "c": "2026-11-30", "d": "true" } }, { "key": "r2", "cells": { "a": "墨水", "b": "3", "c": "2026-12-02", "d": "false" } }, { "key": "r3" }] } }"#;
@@ -59,9 +62,56 @@ pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_
     }
 }
 
+/// 四块靠原料或日期的面板摆成一页（顶替主页）。filled：假白板上添一年里零散建的卡（热力图数它们的建卡日），
+/// 三张卡当读过的书，再给一份卡包到期数；不 filled 是什么都还没有的样子（连卡也没有）。
+fn panels_world(base: &World, filled: bool) -> (Arc<Snapshot>, Material, Feeds) {
+    let mut snap = if filled { (*base.snap).clone() } else { Snapshot::default() };
+    let mut material = Material::default();
+    if filled {
+        let mut books: Vec<Id> = snap.nodes.keys().copied().collect();
+        books.sort();
+        books.truncate(3);
+        for (id, title) in books.iter().zip(["设计心理学", "乡土中国", "置身事内"]) {
+            snap.nodes.get_mut(id).expect("刚取的卡").title = title.into();
+        }
+        material.set_reading(books.into_iter().zip([42, 7, 183]).collect());
+        let deck = |n: u128, title: &str, color: &str, due: u64| serde_json::json!({ "id": Id(n).to_string(), "title": title, "color": color, "due": due, "total": 30 });
+        material.set_decks(Decks::read(&serde_json::json!({
+            "decks": [deck(0xdec1, "认知心理学", "sun", 12), deck(0xdec2, "日语单词", "sage", 5), deck(0xdec3, "经济学原理", "sky", 3), deck(0xdec4, "今天没有到期", "coral", 0)],
+            "inbox": { "color": "coral", "due": 2, "total": 4 },
+            "due_total": 22,
+        })));
+        // 建卡时间在 ULID 高 48 位：每个有记录的那天放几张空白卡的拷贝。
+        let spare = snap.nodes.values().next().expect("假白板有卡").clone();
+        let day = chrono::NaiveDate::parse_from_str(DAY, "%Y-%m-%d").expect("截图的日期");
+        let noon = day.and_hms_opt(12, 0, 0).expect("正午").and_utc().timestamp_millis() as u128;
+        for back in 0..260u128 {
+            for n in 0..(back * 37 % 11).saturating_sub(4) {
+                let id = Id(((noon - back * 86_400_000) << 80) | (n + 1));
+                let mut node = spare.clone();
+                (node.id, node.title) = (id, "记录".into());
+                snap.nodes.insert(id, node);
+            }
+        }
+    }
+    let region = Id(0x9a9e_0000);
+    add_page(&mut snap, &base.settings.page, region.0, "主页", "home", Some(r#"{ "kind": "view", "at": [0, 0], "size": [24, 7], "data": { "title": "热力图", "show": "heatmap" } }"#));
+    for (i, (name, at)) in [("闪卡待复习", [0.0, 7.0]), ("最近在读", [15.0, 7.0])].into_iter().enumerate() {
+        let preset = page_template::presets().iter().find(|p| p.name == name).expect("清单里有这一种");
+        let mut c = page_template::component(&preset.block, at, region, &base.settings.page).expect("清单里的块");
+        c.id = Id(region.0 * 16 + 1 + i as u128);
+        snap.components.insert(c.id, c);
+    }
+    snap.rev = 1;
+    let snap = Arc::new(snap);
+    let feeds = crate::views::run(&snap, &base.settings, DAY, &material.given(&snap, Default::default()), &Default::default());
+    (snap, material, feeds)
+}
+
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
-    let World { snap, with_sheet, feeds, settings } = world();
+    let base = world();
+    let (snap, with_sheet, feeds, settings) = (&base.snap, &base.with_sheet, &base.feeds, &base.settings);
     let day = DAY;
     let mut s = Shooter::new(&snap, c.dir);
     for size in SIZES {
@@ -80,9 +130,32 @@ pub fn run(c: &Env) {
         let g = sh.grip(0);
         sh.drag(&mut s, &format!("{tag}-resize"), g, [g[0] + (second[2] - second[0]) * 0.6, g[1] + (first[3] - first[1]) * 0.3]);
         Shot::new(&theme, &with_sheet, &feeds, &settings.page, &day, size).shoot(&mut s, &format!("{tag}-sheet"), Input::default());
-        let mut sh = new();
-        sh.click_add();
-        sh.shoot(&mut s, &format!("{tag}-adding"), Input::default());
+        // 靠原料和日期的几块：有数据、什么都没有各一页；弹窗里各指一种看预览；再从块菜单进“切换内容”。
+        for filled in [true, false] {
+            let (snap, material, feeds) = panels_world(&base, filled);
+            let state = if filled { "data" } else { "empty" };
+            let panels = || {
+                let mut sh = Shot::new(&theme, &snap, &feeds, &base.settings.page, day, size);
+                sh.pages.material = material.clone();
+                sh.step(Input::default());
+                sh
+            };
+            panels().shoot(&mut s, &format!("{tag}-panels-{state}"), Input::default());
+            let mut sh = panels();
+            sh.click_add();
+            for (i, p) in page_template::presets().iter().enumerate() {
+                sh.pick_kind(i);
+                sh.shoot(&mut s, &format!("{tag}-{state}-add-{i}-{}", p.name), Input::default());
+            }
+            let mut sh = panels();
+            sh.open_menu(1);
+            sh.shoot(&mut s, &format!("{tag}-{state}-block-menu"), Input::default());
+            sh.click_switch();
+            sh.shoot(&mut s, &format!("{tag}-{state}-switch"), Input::default());
+            // 从“闪卡待复习”换指到“最近在读”：确认钮亮起来。
+            sh.pick_kind(page_template::presets().len() - 1);
+            sh.shoot(&mut s, &format!("{tag}-{state}-switch-picked"), Input::default());
+        }
         let mut sh = new();
         sh.open_plan();
         sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
@@ -189,10 +262,33 @@ impl<'a> Shot<'a> {
         self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
     }
 
+    /// 弹窗里指第 i 种，等后台的预览出来。
+    fn pick_kind(&mut self, i: usize) {
+        let r = self.pages.picker_item(i).expect("弹窗开着");
+        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+        for _ in 0..200 {
+            self.step(Input::default());
+            if !self.pages.picker_pending() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     /// 点页底"我的页面"里的第一张（规划）。
     fn open_plan(&mut self) {
         let r = self.pages.row_button("page").expect("页底有规划");
         self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
+    }
+
+    /// 块菜单开着时点第一项“切换内容”（纸上两行：它和“拿掉”）。
+    fn click_switch(&mut self) {
+        let r = self.pages.menu_paper().expect("块菜单开着");
+        self.click([(r[0] + r[2]) / 2.0, r[1] + (r[3] - r[1]) * 0.28]);
+        // 菜单淡出、弹窗淡入走完再拍。
+        for _ in 0..30 {
+            self.step(Input::default());
+        }
     }
 
     /// 指着第 i 块、点它右上的 ⋯。

@@ -125,8 +125,8 @@ pub trait Store: Send + Sync {
     fn long_id(&self, n: u32) -> Result<Option<Id>, StoreError>;
     /// 一本书上全部摘录的位置（`excerpt_index`，只有位置，没有 quote 和日期）；书上画标记时查它。
     fn excerpts(&self, book: Id) -> Result<Vec<(Id, Excerpt)>, StoreError>;
-    /// 读到哪：页码或 CFI 的文本；没读过是 None。
-    fn reading(&self, book: Id) -> Result<Option<String>, StoreError>;
+    /// 读到哪：读过的书和各自的页码或 CFI 文本，最近记的在前。
+    fn readings(&self) -> Result<Vec<(Id, String)>, StoreError>;
     /// 记读到哪：由写入线程落盘，不进操作日志、不可撤销。
     fn set_reading(&self, book: Id, position: &str) -> Result<(), StoreError>;
     /// 这份文件（内容哈希 `fnv64_bytes`）取过文字没有。

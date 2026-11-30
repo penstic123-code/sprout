@@ -358,7 +358,7 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
     let mut frame = |stage: &mut Stage, views: &mut crate::views::Views, cur: &Arc<Snapshot>, f: usize, count: bool| {
         let t0 = Instant::now();
         stage.take_built();
-        views.tick(cur, &settings, theme, &Default::default(), || {});
+        views.tick(cur, &settings, theme, &Default::default(), &Default::default(), || {});
         let ui = Ui { views: Some(views.feeds()), ..Default::default() };
         let list = stage.draw(cur, theme, &ui, f as f64 / 60.0).list;
         let tb = Instant::now();

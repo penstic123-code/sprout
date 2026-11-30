@@ -1,5 +1,5 @@
-//! 选白板的弹层（阅读页、演示白板弹窗共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
-//! 弹层本身是 tree_popup.rs。树按真实层级：区域是根，框（子白板、演示板）挂在它所在的区域或父框下；
+//! 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
+//! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板、演示板）挂在它所在的区域或父框下；
 //! 每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
@@ -33,6 +33,8 @@ pub enum Choice {
 pub enum Mode {
     Demo,
     Read,
+    /// 目录视图把选中的卡移到哪（board_list/）：没有置顶项。
+    Move,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -86,27 +88,38 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、主白板和它下面的、其余区域。有最近时下面另起"全部白板"一组。
-fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
+/// 主白板和它下面的、其余区域（按名字），各带自己的框。skip：另外摆了的区域（本书专属）。
+pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
     let frames = Frames::of(snap);
     let mut seen = HashSet::new();
-    let mut region_node = |key, name: &str, region: Option<Id>| TreeNode { kids: region.map(|r| frames.under(r, None, &mut seen)).unwrap_or_default(), ..TreeNode::leaf(key, name) };
     let main = snap.region_named("main").map(|r| r.id);
-    let book = book_title.filter(|_| mode == Mode::Read).and_then(|t| snap.region_named(t)).map(|r| r.id).filter(|b| Some(*b) != main);
-    let top = match mode {
-        Mode::Demo => TreeNode::leaf(Key::NewDemo, "新演示白板"),
-        Mode::Read => region_node(Key::Book, "本书专属白板", book),
-    };
     let mut regions: Vec<_> = snap
         .regions
         .values()
-        .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != main && Some(r.id) != book && !r.name.trim().is_empty())
+        .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != main && Some(r.id) != skip && !r.name.trim().is_empty())
         .collect();
     regions.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-    let mut rest = vec![region_node(Key::Main, "主白板", main)];
-    rest.extend(regions.into_iter().map(|r| region_node(Key::Board(r.id), &r.name, Some(r.id))));
+    let mut node = |key, name: &str, region: Option<Id>| TreeNode { kids: region.map(|r| frames.under(r, None, &mut seen)).unwrap_or_default(), ..TreeNode::leaf(key, name) };
+    let mut out = vec![node(Key::Main, "主白板", main)];
+    out.extend(regions.into_iter().map(|r| node(Key::Board(r.id), &r.name, Some(r.id))));
+    out
+}
 
-    let mut roots = vec![top];
+/// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
+fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
+    let main = snap.region_named("main").map(|r| r.id);
+    let book = book_title.filter(|_| mode == Mode::Read).and_then(|t| snap.region_named(t)).map(|r| r.id).filter(|b| Some(*b) != main);
+    let top = match mode {
+        Mode::Demo => Some(TreeNode::leaf(Key::NewDemo, "新演示白板")),
+        Mode::Read => {
+            let kids = book.map(|r| Frames::of(snap).under(r, None, &mut HashSet::new())).unwrap_or_default();
+            Some(TreeNode { kids, ..TreeNode::leaf(Key::Book, "本书专属白板") })
+        }
+        Mode::Move => None,
+    };
+    let rest = forest(snap, book);
+
+    let mut roots: Vec<_> = top.into_iter().collect();
     // 最近：只写名字；树里有同名的才在右端淡字写所在位置。
     let all = tree_rows::visible(&rest, &HashSet::new());
     let shortcuts: Vec<_> = recent
@@ -128,8 +141,17 @@ fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) ->
     roots
 }
 
+/// 树里的一项落在哪个空间（置顶项和小标题不是现成的白板）。
+pub fn space_of(snap: &Snapshot, key: Key) -> Option<board::Space> {
+    match key {
+        Key::NewDemo | Key::Book | Key::Heading(_) => None,
+        Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
+        Key::Board(id) => board::space(snap, id).map(|(s, _)| s),
+    }
+}
+
 /// 调用方记着的"当前白板"换成树里的键（演示板枢纽卡 id 换成它的框，主白板的区域 id 换成 Main）。
-fn key_of(snap: &Snapshot, choice: &Choice) -> Key {
+pub fn key_of(snap: &Snapshot, choice: &Choice) -> Key {
     match choice {
         Choice::Book => Key::Book,
         Choice::NewDemo => Key::NewDemo,
@@ -153,7 +175,7 @@ pub struct BoardPicker {
 
 impl BoardPicker {
     pub fn new(tag: &'static str) -> Self {
-        Self { pop: TreePopup::new(tag), recent: Vec::new(), previews: Previews::default(), built: None }
+        Self { pop: TreePopup::new(tag, "搜索白板…", "没有匹配的白板"), recent: Vec::new(), previews: Previews::default(), built: None }
     }
 
     pub fn is_open(&self) -> bool {
@@ -219,12 +241,7 @@ impl BoardPicker {
         let margin = theme.ui_style("tree_preview", &[]).padding * d;
         let mut draw = |ui: &mut Ui, rect: Rect, key: &Key| {
             ui.surface(kb_ui::id::Id::new("tree_preview"), rect, "tree_preview");
-            let at = match key {
-                Key::NewDemo | Key::Heading(_) => None,
-                Key::Book => book.map(board::Space::Root),
-                Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
-                Key::Board(id) => board::space(snap, *id).map(|(s, _)| s),
-            };
+            let at = if *key == Key::Book { book.map(board::Space::Root) } else { space_of(snap, *key) };
             let Some(at) = at else { return };
             let size = [rect[2] - rect[0], rect[3] - rect[1]];
             if let Some(art) = previews.space(snap, theme, at, size, margin, d as f64) {

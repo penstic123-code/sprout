@@ -47,7 +47,7 @@ pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top:
     (Spots { head, cards: hits }, rects)
 }
 
-/// 画右栏顶部标题行（卡包色块 + 名称 + 待学/总张数）。
+/// 画右栏顶部标题行（卡包色块 + 名称 + 一行小字：卡包是待学 / 总张数，「未分类」是拖放说明）。
 pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, side: Rect, d: f32) {
     let s = theme.ui_style("recall_side", &[]);
     let key = paint::style(theme, &["recall_key"], Some(&deck.color));
@@ -59,7 +59,7 @@ pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Dec
     let x = side[0] + kw * 2.0;
     text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
     let minor = if deck.key.is_none() {
-        format!("共 {} 张 · 可拖入左侧卡包", deck.total)
+        "可拖入左侧卡包".to_string()
     } else {
         format!("{} 张待学 · 共 {} 张", deck.ready(), deck.total)
     };

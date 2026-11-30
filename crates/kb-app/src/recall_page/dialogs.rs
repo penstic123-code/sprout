@@ -18,6 +18,7 @@ use super::{DeckKey, id};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PromptKind {
     CreateDeck,
+    CreateSubDeck(Id),
     RenameDeck(Id),
 }
 
@@ -33,6 +34,10 @@ pub struct Prompt {
 impl Prompt {
     pub fn create_deck() -> Self {
         Self { kind: PromptKind::CreateDeck, text: String::new(), fresh: true, input_rect: [0.0; 4], submit: false, cancel: false }
+    }
+
+    pub fn create_sub_deck(parent: Id) -> Self {
+        Self { kind: PromptKind::CreateSubDeck(parent), ..Self::create_deck() }
     }
 
     pub fn rename_deck(deck: Id, title: String) -> Self {
@@ -58,6 +63,7 @@ impl Prompt {
             ui.surface(id("prompt_panel"), box_r, "search");
             let heading = match self.kind {
                 PromptKind::CreateDeck => "新建卡包",
+                PromptKind::CreateSubDeck(_) => "新建子卡包",
                 PromptKind::RenameDeck(_) => "重命名卡包",
             };
             ui.label([left + pad, top, left + w - pad, top + gh], heading, "search_group");

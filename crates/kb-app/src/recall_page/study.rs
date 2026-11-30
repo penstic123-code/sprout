@@ -331,7 +331,7 @@ impl Study {
         });
         let p = study_place::places(theme, f.win, d, &shape);
         ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "round_button", Flags::default());
-        let names: Vec<&str> = self.path.iter().map(String::as_str).collect();
+        let names = crumbs(&self.path, theme.recall.study.crumbs as usize);
         ui.path(p.path, &names, false, &mut self.measure);
         if self.finished() {
             let t = *self.ended.get_or_insert(f.now);
@@ -565,6 +565,15 @@ fn hint_of(dx: [f32; 2], r: &kb_theme::StudyRule, d: f32) -> Option<usize> {
         return None;
     }
     Some(if ay > ax { Grade::Hard.index() } else if dx[0] > 0.0 { Grade::Good.index() } else { Grade::Again.index() })
+}
+
+/// 路径最多写 keep 格：超出时留开头和结尾几格，中间收成一格"…"。
+fn crumbs(path: &[String], keep: usize) -> Vec<&str> {
+    let mut names: Vec<&str> = path.iter().map(String::as_str).collect();
+    if names.len() > keep && keep >= 3 {
+        names.splice(1..names.len() - (keep - 2), ["…"]);
+    }
+    names
 }
 
 /// 填空判对错：去掉两头空白、不分大小写。

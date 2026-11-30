@@ -1,13 +1,13 @@
-//! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多），
-//! 前片上半是封面，下半名字 + 到期数 / 总数 + 记住比例条。只画，不管点击（点击在 mod.rs）。
-//! 封面：卡包现在没有封面照片的数据（recall.md「卡包」只有名字、颜色、上一层），所以一律是卡包色渐变 + 线图。
+//! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出一两张白纸，
+//! 前片上半是封面，下半名字 + 记住比例条（不写数）。只画，不管点击（点击在 mod.rs）。
+//! 层次靠三样分开：后片是浅一档的卡包色，每张白纸带一道很淡的软影，前片上叠一道往上晕的软影（封面和后片同是浅色，靠它分前后；没有渐变、不描边）。
 
 use std::sync::Arc;
 
-use kb_scene::draw::{Align, Paint, Prim, Rect};
+use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 
-use crate::{measure::Measure, paint::{self, sheet, text, width}};
+use crate::{paint::{self, sheet, text}};
 
 use super::{
     data::Deck,
@@ -21,7 +21,7 @@ pub fn front(theme: &Theme, r: Rect, lift: f32, d: f32) -> Rect {
     [r[0], r[3] - fr.size[1] * d - up + down, r[2], r[3] - up + down]
 }
 
-pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r: Rect, lift: f32, drop_target: bool, d: f32) {
+pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32, drop_target: bool, d: f32) {
     let c = deck.color.as_str();
     let (f, tab, peek, rule, fr) = (paint::style(theme, &["recall_folder"], Some(c)), paint::style(theme, &["recall_tab"], Some(c)), theme.ui_style("recall_peek", &[]), theme.ui_style("recall_peek_rule", &[]), theme.ui_style("recall_front", &[]));
     let up = f.lift * lift * d;
@@ -55,10 +55,13 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
             }
         }
     }
-    // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。
-    sheet(out, fr_rect, &fr, d);
-    let cover = [fr_rect[0], fr_rect[1], fr_rect[2], fr_rect[1] + fr.band * d];
+    // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。它也是叠在白纸上面的一层，先给同一道往上晕的软影。
     let fr_r = fr.radius * d;
+    let lip = theme.ui_style("recall_lip", &[]).shadow;
+    kb_scene::sheet::under(out, fr_rect, fr_r, &lip, d, lip.color.0);
+    sheet(out, fr_rect, &fr, d);
+    // 封面外扩半个像素、下沿落在整像素上：和前片的白底各自抗锯齿会在边上透出一条白线。
+    let cover = [fr_rect[0] - 0.5, fr_rect[1] - 0.5, fr_rect[2] + 0.5, (fr_rect[1] + fr.band * d).round()];
     let fr_corner = kb_scene::sheet::corner(fr.corner, fr_r, fr_rect, 0.0);
     cover_art(out, theme, c, deck.cover.as_deref(), cover, [fr_r, fr_corner], d);
     // 拖拽闪卡悬停在此卡包上时：给前片外沿画一圈柔和的高亮提示框（走 Pen::border）。
@@ -69,21 +72,15 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
         let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent.0, width: 2.2 * d, dpr: d, seed: 0 };
         pen.border(out, ring, fr_r + pad, d, false, [0.0, 0.0]);
     }
-    // 名字、到期 / 总数、记住比例条。
+    // 名字、记住比例条。
     let pad = fr.padding * d;
     let (x0, x1) = (fr_rect[0] + pad, fr_rect[2] - pad);
     let name_y = cover[3] + pad * 0.75;
     text(out, theme, [x0, name_y], x1 - x0, &deck.title, &f.title, d, Align::Start);
-    let num_y = name_y + f.title.line(d);
-    let ready = deck.ready().to_string();
-    text(out, theme, [x0, num_y], x1 - x0, &ready, &f.body, d, Align::Start);
-    let ready_w = width(m, theme, &ready, &f.body) * d;
-    let minor_y = num_y + f.body.line(d) - f.minor.line(d);
-    text(out, theme, [x0 + ready_w + pad / 2.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
     let meter = paint::style(theme, &["recall_meter"], Some(c));
     let [mw, mh] = meter.size.map(|v| v * d);
-    let my = num_y + f.body.line(d) / 2.0 - mh / 2.0;
-    let bar = [x1 - mw, my, x1, my + mh];
+    let my = name_y + f.title.line(d) + pad / 2.0;
+    let bar = [x0, my, x0 + mw, my + mh];
     let share = if deck.total == 0 { 0.0 } else { deck.remembered as f32 / deck.total as f32 };
     out.push(Prim::Fill { rect: bar, radius: meter.radius * d, corner: 1.0, color: meter.fill2.0 });
     if share > 0.0 {
@@ -91,14 +88,12 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
     }
 }
 
-/// 封面：有自定义封面图片时铺满裁剪；没有则画卡包色径向渐变 + 居中闪卡线图。
-pub fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, cover_src: Option<&str>, r: Rect, [radius, corner]: [f32; 2], d: f32) {
+/// 封面：有自定义封面图片时铺满裁剪；没有则是一张平的浅色纸 + 居中闪卡线图。
+fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, cover_src: Option<&str>, r: Rect, [radius, corner]: [f32; 2], d: f32) {
     let s = paint::style(theme, &["recall_cover"], Some(color));
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
     out.push(Prim::Clip { rect: [r[0], r[1], r[2], r[3] + radius], radius, corner });
-    let ring = vec![[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
-    let mid = s.fill.mix(s.fill2, 0.5).0;
-    out.push(Prim::Area { rings: vec![ring], paint: Paint::Radial { center: [cx, cy], radius: (r[2] - r[0]) / 2.0, stops: [(0.0, s.fill.0), (0.6, mid), (1.0, s.fill2.0)] } });
+    out.push(Prim::Fill { rect: r, radius: 0.0, corner: 1.0, color: s.fill.0 });
     if let Some(src) = cover_src.filter(|s| !s.is_empty()) {
         out.push(Prim::Image { rect: r, src: Arc::from(src), alpha: 1.0 });
         out.push(Prim::Unclip);

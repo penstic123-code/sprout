@@ -68,10 +68,16 @@ impl Command for Inbox {
 /// 一张卡：id、标题、种类、记录时间（Unix 秒，ULID 里的）、正文头几行（去掉附件那一行）、附件名、建议去处。
 fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     let n = &cx.snap.nodes[&id];
-    let text: String = n.body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
-    let file = n.body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
+    let (text, file) = card_face(&n.body, chars);
     let dest = prop::of(cx.snap, id, DEST).map(|v| v.words().concat()).and_then(|d| d.parse::<Id>().ok().and_then(|i| cx.snap.regions.get(&i)).or_else(|| cx.snap.region_named(&d))).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
     json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
+}
+
+/// 一张卡面上的正文头几行（去掉附件那一行，最多 chars 个字）和附件名；目录视图的卡（kb-app board_list/）也用它。
+pub fn card_face(body: &str, chars: usize) -> (String, Option<&str>) {
+    let text = body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
+    let file = body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
+    (text, file)
 }
 
 /// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（spot.rs，`[space] slot` 当卡的大小）。
