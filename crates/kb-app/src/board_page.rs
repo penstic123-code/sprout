@@ -140,6 +140,12 @@ pub struct BoardPage {
 }
 
 impl BoardPage {
+    /// 撤销 / 重做（快捷键、工具条、盖层页都走这里）：可能让一块区域又压回兄弟（比如撤掉"让开"），落地后让"让开"钮重新判一遍。
+    pub(crate) fn undo(&mut self, snap: &kb_domain::Snapshot, out: &mut crate::page::Outbox, r: Request) {
+        self.room.arm_all(snap);
+        out.send(r);
+    }
+
     pub fn new(notice: Option<String>, read: ReadPage) -> Self {
         let mut bar = Bar::default();
         bar.notice = notice.map(|n| (n, Instant::now()));
@@ -319,9 +325,7 @@ impl BoardPage {
                 }
                 let Key::Character(c) = &event.logical_key else { return false };
                 if let Some(r) = undo_key(c, l.ctrl, l.shift) {
-                    // 撤销 / 重做可能让一块区域又压回兄弟（比如撤掉"让开"）：落地后让"让开"钮重新判一遍。
-                    self.room.arm_all(cx.snap);
-                    cx.out.send(r);
+                    self.undo(cx.snap, cx.out, r);
                     return true;
                 }
                 match (c.to_ascii_lowercase().as_str(), l.ctrl, l.shift) {
@@ -1092,8 +1096,8 @@ impl Page for BoardPage {
         let media_opens: Vec<_> = self.page.take_media().into_iter().chain(self.focus.take_media()).collect();
         let audio_seeks: Vec<_> = self.page.take_seeks().into_iter().chain(self.focus.take_seeks()).collect();
         match typed.1 {
-            Some(End::Undo) => _ = cx.out.send(Request::Undo),
-            Some(End::Redo) => _ = cx.out.send(Request::Redo),
+            Some(End::Undo) => self.undo(cx.snap, cx.out, Request::Undo),
+            Some(End::Redo) => self.undo(cx.snap, cx.out, Request::Redo),
             _ => {}
         }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();

@@ -68,7 +68,7 @@ impl BoardPage {
             toolbar::Act::Sheet => self.create_sheet(cx),
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Attach => self.files.open(),
-            toolbar::Act::Undo => _ = cx.out.send(Request::Undo),
+            toolbar::Act::Undo => self.undo(cx.snap, cx.out, Request::Undo),
         }
     }
 
