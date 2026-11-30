@@ -33,16 +33,16 @@
 
 ## 2026-11-30 状态（接手先看这一节）
 
-最新的一条线是分支 `map-m3`（`C:ust\wt\map-m3`），**还没合进 main、主人没点头合**：地图（不进入子白板、点名字飞过去、远看封面、名字没有屏上最小字号）、「让开」钮、卡的上下层（z）、审查修复、`kb-app <库> --empty`（空库不写演示卡）。地图的决定和文档以这个分支的 `docs/design/map.md`、`docs/decisions.md` 2026-11-30 条为准。
+最新的一条线是分支 `map-m3`（`C:\rust\wt\map-m3`），**还没合进 main、主人没点头合**：地图（不进入子白板、点名字飞过去、远看封面、名字没有屏上最小字号）、「让开」钮、卡的上下层（z）、审查修复、`kb-app <库> --empty`（空库不写演示卡）。地图的决定和文档以这个分支的 `docs/design/map.md`、`docs/decisions.md` 2026-11-30 条为准。
 
 主人 2026-11-30 在真窗口试用（`map-m5` 的试用版、空的新库），反馈记在 `map-m3` 的 `docs/review/bug-ledger-2026-11-28.md` 末尾 T1–T10。修复都从 `map-m3` 切出，都没合：
 
 | 分支 | 工作区 | 内容 | 验证 |
 |---|---|---|---|
-| `fix-board` | `C:ust\wtix-board` | T8 新卡一拖就消失、T9 打字时缩放、T1 表格能拖 + 改成放置工具、T6 只出靠近那一边的一个连接点、T2 新建卡片排第二 | 编译、测试、check 过；T6"连着线的卡不出点"离屏没复现，要真窗口看；表格选中后没有选中框和手柄 |
-| `fix-recall` | `C:ust\wtix-recall` | T3 弹出菜单点穿（`PopMenu` 进 POPUP 层，所有菜单受益）、T4 删说明字 | 编译、测试、check 过 |
-| `fix-inbox` | `C:ust\wtix-inbox` | T10 第一步：单卡收回收集盒放到架子上，保留实例和样式；摆回搬同一个实例；"节点在哪块白板"改走一个辅助函数 | **只编译过，没测、没跑 check**；第二步（收集盒和托盘用白板卡同一套画法）没做 |
-| `mac` | `C:ust\wt\mac` | `map-m3` + Mac 移植；私有仓库 `penstic123-code/knowledge-engine`，只推 `main` 和 `mac`（主人同意） | GitHub 上 Mac 编译、测试、打包绿，产物 `Knowledge-Engine-macos-arm64`；没在真 Mac 上开过；OCR 是桩 |
+| `fix-board` | `C:\rust\wt\fix-board` | T8 新卡一拖就消失、T9 打字时缩放、T1 表格能拖 + 改成放置工具、T6 只出靠近那一边的一个连接点、T2 新建卡片排第二 | 编译、测试、check 过；T6"连着线的卡不出点"离屏没复现，要真窗口看；表格选中后没有选中框和手柄 |
+| `fix-recall` | `C:\rust\wt\fix-recall` | T3 弹出菜单点穿（`PopMenu` 进 POPUP 层，所有菜单受益）、T4 删说明字 | 编译、测试、check 过 |
+| `fix-inbox` | `C:\rust\wt\fix-inbox` | T10 第一步：单卡收回收集盒放到架子上，保留实例和样式；摆回搬同一个实例；"节点在哪块白板"改走一个辅助函数 | **只编译过，没测、没跑 check**；第二步（收集盒和托盘用白板卡同一套画法）没做 |
+| `mac` | `C:\rust\wt\mac` | `map-m3` + Mac 移植；私有仓库 `penstic123-code/knowledge-engine`，只推 `main` 和 `mac`（主人同意） | GitHub 上 Mac 编译、测试、打包绿，产物 `Knowledge-Engine-macos-arm64`；没在真 Mac 上开过；OCR 是桩 |
 
 **没做、等主人的**
 - T5 卡加进闪卡没反馈：ui-redesign.md 早写了"做成闪卡的卡底下多露一张卡边"，从没画出来；画之前给主人看样子。
