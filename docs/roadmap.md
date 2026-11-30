@@ -44,17 +44,18 @@
 | 日历和时间线：拖动翻页、点年月回当前、去掉箭头和圆点、「⋯」不再重叠 | d76daef9 | [design/views.md](design/views.md) |
 | 收集盒时间视图：年 → 月 → 周小格 → 卡（按天分） | 00325bc8（前两版 d7d4540c、bc6a8802 已被取代） | [design/inbox.md](design/inbox.md) 第 2 节 |
 | 风格统一（悬停和选中、三档动效、弹层开合、圆角）和切换白板弹窗；主人认可改后的颜色，**配色先不再改** | 6757a156 | [design/visual-language.md](design/visual-language.md)、[design/ai-demo.md](design/ai-demo.md) |
+| 闪卡卡包两层（主人同意） | fa640557 | [design/recall.md](design/recall.md) |
+| 主页面板（弹窗、热力图、闪卡待复习、最近在读）和白板目录视图（主人同意；离屏截图看过） | a9f30802 | [design/views.md](design/views.md)、[design/space.md](design/space.md) |
 
 **做了一部分、没合**
 
 | 分支 | 状态 |
 |---|---|
-| `home-pop` | 主页面板做完：添加 / 切换弹窗、热力图、闪卡待复习、最近在读（连带阅读页记住读到第几页），[design/views.md](design/views.md)「主页面板」。已合过 main；窗口里没试过 |
 | `map-m1` | 地图 M1：封面和白板名牌带已按主人要求恢复。这一版性能没重测，见下面「一张大地图」 |
 
 **主人已同意、还没开工**（按这个顺序；界面要整洁：常驻控件少，批量操作选中后才出现，不放说明句，有好默认值的选项不给开关，空状态安静）
 
-1. 白板页里的目录视图已做在分支 `board-list`（未合；离屏截图看过，真窗口没试）。同一棵树的闪卡"从笔记选卡"还没做：[design/space.md](design/space.md)「第三种视图」
+1. 闪卡"从笔记选卡"用目录视图的同一棵树，还没做：[design/space.md](design/space.md)「第三种视图」
 2. 整块白板加进卡包、复习时回白板（卡包两层、拖放和树状弹层搬卡包已做，置顶没有）：[design/recall.md](design/recall.md)「已定、未做」
 3. 演示白板改成和主白板同一套交互（等 `map-m1` 合了做）：[design/ai-demo.md](design/ai-demo.md)
 
