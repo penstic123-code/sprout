@@ -382,8 +382,11 @@ impl BoardPage {
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {
-                        // 点到输入框外面：先保存当前编辑，再照常处理这一下点击。
-                        self.finish_edit(cx);
+                        // 点到输入框外面：先保存当前编辑，再照常处理这一下点击；按在正编辑的这张卡自己身上（边、空隙）不收口：
+                        // 收口会把还空着的新卡删掉，接着的拖动就拖在一张没了的卡上。编辑跟着卡走，不打断打字。
+                        if !self.on_editing_card(l) {
+                            self.finish_edit(cx);
+                        }
                         self.press(cx);
                     }
                     (MouseButton::Left, ElementState::Released) => self.release(cx),
@@ -414,7 +417,8 @@ impl BoardPage {
                 }
                 return consumed;
             }
-            WindowEvent::MouseWheel { delta, .. } if !consumed && !on_ui => {
+            // 打字的卡上滚轮：egui 的输入框把滚轮当成自己的（consumed），白板照样缩放；卡里的字不靠滚轮翻（卡随字长高）。
+            WindowEvent::MouseWheel { delta, .. } if (!consumed || self.on_editing_card(l)) && !on_ui => {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
@@ -428,6 +432,12 @@ impl BoardPage {
             _ => return consumed,
         }
         true
+    }
+
+    /// 指针此刻是不是按在正编辑的那张卡上（卡的矩形来自上一帧的命中表）。
+    fn on_editing_card(&self, l: &crate::window::Live) -> bool {
+        let Some(p) = l.cursor else { return false };
+        l.stage.board.index().top(p.map(|v| v as f32)).is_some_and(|top| self.editing.as_ref().is_some_and(|e| e.is_card(top)))
     }
 
     /// 盖层页交回的事（overlays.rs `Effect`）：只在这里路由；要去哪里交给外壳 `route`（导航跟着亮）。
