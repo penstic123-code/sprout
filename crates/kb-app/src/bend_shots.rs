@@ -49,22 +49,22 @@ pub fn run(c: &Env) {
         let v = view(1.0);
         // 弯之前：先画一帧知道线在哪，鼠标放到它的把手上，再画一帧出墨点。
         let mut stage = Shooter::stage(v);
-        stage.draw(&plain_snap, &theme, &plain(None), None, 0.0);
+        stage.draw(&plain_snap, &theme, &plain(None), 0.0);
         let board = &stage.board;
         let Some(handle) = board.hits().edges.lines.iter().find(|l| key.is(board.hits().edges.relation(l))).map(|l| l.handle) else { continue };
-        let list = stage.draw(&plain_snap, &theme, &plain(Some(handle)), None, 0.0).list;
+        let list = stage.draw(&plain_snap, &theme, &plain(Some(handle)), 0.0).list;
         s.save(&format!("{tag}-before"), &list, [size.0, size.1]);
         // 拖动中：把手往上拖，线跟着鼠标弯。
         let to = [handle[0], handle[1] - 160.0 * size.2 as f32];
         let ui = kb_scene::Ui { bend: Some((&key, to)), ..plain(None) };
-        let list = stage.draw(&plain_snap, &theme, &ui, None, 0.0).list;
+        let list = stage.draw(&plain_snap, &theme, &ui, 0.0).list;
         s.save(&format!("{tag}-drag"), &list, [size.0, size.1]);
         // 带批注：把手在批注外面，鼠标放上去出墨点。
         let mut stage = Shooter::stage(v);
-        stage.draw(&noted, &theme, &plain(None), None, 0.0);
+        stage.draw(&noted, &theme, &plain(None), 0.0);
         let board = &stage.board;
         if let Some(h) = board.hits().edges.lines.iter().find(|l| key.is(board.hits().edges.relation(l))).map(|l| l.handle) {
-            let list = stage.draw(&noted, &theme, &plain(Some(h)), None, 0.0).list;
+            let list = stage.draw(&noted, &theme, &plain(Some(h)), 0.0).list;
             s.save(&format!("{tag}-noted"), &list, [size.0, size.1]);
         }
         // 存下之后、挪卡之后：几个缩放。

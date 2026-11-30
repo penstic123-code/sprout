@@ -275,10 +275,12 @@ impl<'a> Shot<'a> {
         let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, at: None, sk: Default::default() };
         sh.settle(None);
         let parent = inst.parent.expect("框里的卡");
-        sh.stage.fly_in(parent, [0.0, 0.0, w as f64, h as f64], None, sh.now, theme);
+        sh.stage.fit(parent, [0.0, 0.0, w as f64, h as f64], sh.now, theme);
         sh.settle(None);
         sh.stage.view.zoom = 1.0;
-        sh.stage.view.center_on(inst.pos);
+        let c = sh.stage.board.drawn().expect("缓存已换上");
+        let at = crate::camera::placed(c, c.spaces.at[&inst.id], None).0;
+        sh.stage.view.center_on(at);
         sh
     }
 
@@ -293,8 +295,8 @@ impl<'a> Shot<'a> {
     fn step(&mut self, wheel: Option<f32>) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
-        self.stage.begin(None, self.now, false);
-        let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, None, self.now);
+        self.stage.begin(self.now, false);
+        let frame = self.stage.draw(self.snap, theme, &kb_scene::Ui { selected: &self.selected, ..plain(None) }, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let press = self.press.take();
         let input = Input { pointer: Some(self.at.unwrap_or([w * 0.75, h * 0.5])), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };

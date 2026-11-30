@@ -38,7 +38,7 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看和子白板的交叉淡化（focus）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看（focus）；空间：收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
 const GROUPS: [(&str, &[(&str, Scene)]); 21] = [
     ("board", &[
         ("board", crate::board_shots::board),
@@ -56,7 +56,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 21] = [
     ("float", &[("float", crate::float_shots::run)]),
     ("focus", &[("focus", crate::focus_shots::run)]),
     ("play", &[("play", crate::play_shots::run)]),
-    ("space", &[("camera", crate::camera_shots::run), ("peek", crate::peek_shots::run)]),
+    ("space", &[("peek", crate::peek_shots::run)]),
     ("line", &[("edge-note", crate::edge_note_shots::run), ("bend", crate::bend_shots::run)]),
     ("ink", &[("brush", crate::brush_shots::run)]),
     ("toolbar", &[("toolbar", crate::toolbar_shots::run)]),
@@ -133,7 +133,7 @@ impl<'a> Shooter<'a> {
         let mut list = None;
         for (view, ui, now) in steps {
             stage.view = *view;
-            list = Some(stage.draw(snap, theme, ui, None, *now).list);
+            list = Some(stage.draw(snap, theme, ui, *now).list);
         }
         let view = steps[steps.len() - 1].0;
         // 先画一遍让渲染器把图都解完：有解不开的图，白板照着重画最后一步（同窗口里下一帧）。
@@ -144,7 +144,7 @@ impl<'a> Shooter<'a> {
             stage.board.set_missing(missing);
             let (view, ui, now) = &steps[steps.len() - 1];
             stage.view = *view;
-            list = Some(stage.draw(snap, theme, ui, None, *now).list);
+            list = Some(stage.draw(snap, theme, ui, *now).list);
         }
         self.save(name, &list.expect("至少一步"), [view.size[0] as u32, view.size[1] as u32]);
     }

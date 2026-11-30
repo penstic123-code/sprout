@@ -1,9 +1,11 @@
-//! 面包屑（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：从"首页"起，进了哪些框，一行小字，层级之间一枚 › 箭头。
-//! 只摆控件、把点了哪一层变成意图；路径在 camera.rs。根空间里也画（只有"首页"一格，是当前层）。
-//! 纯文字，没有框、没有底：上面几层是 `[ui.crumb]`（淡、可点），当前层是 `[ui.crumb_current]`（大一档、墨色）；
+//! 位置栏（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：从"首页"起，眼前在哪几层区域里，一行小字，层级之间一枚 › 箭头。
+//! 在哪里每帧从画出来的东西算（`located`，只读这一帧摊开的区域，不另查）；这里只摆控件、把点了哪一格变成意图，飞过去在 nav.rs `crumb_go`。
+//! 纯文字，没有框、没有底：外面几格是 `[ui.crumb]`（淡），最里面一格是 `[ui.crumb_current]`（大一档、墨色），每一格都能点；
 //! 箭头是 `[ui.crumb_arrow]`；离窗口边、行高跟 `[ui.board_bar]`。
 
 use kb_domain::{Id, Snapshot};
+use kb_layout::space::ancestors;
+use kb_scene::{draw::Rect, hit::Index};
 use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Measure as _, Ui, font_of, id::Id as UiId};
 
@@ -17,6 +19,23 @@ pub struct Crumbs {
     key: (u64, Vec<Id>),
 }
 
+/// 眼前在哪几层框里（从外往里的实例 id）：从里往外找第一块"包含 area 中心、而且屏上短边不小于 area 短边 share 倍、或只当背景（walk.rs，名字不在地图上）"的区域，连它外面各层。
+/// 一块都够不上就是开着的单独的板 `here`（主地图上是空）。
+pub fn located(index: &Index, snap: &Snapshot, area: Rect, here: Option<Id>, share: f32) -> Vec<Id> {
+    let short = |r: Rect| (r[2] - r[0]).min(r[3] - r[1]);
+    let least = short(area) * share;
+    let deepest = index.region_at([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
+    let big = deepest.and_then(|hit| ancestors(snap, hit).find(|i| index.rect(i.id).is_some_and(|r| short(r) >= least)));
+    match big {
+        Some(inner) => {
+            let mut path: Vec<Id> = ancestors(snap, inner.id).map(|i| i.id).collect();
+            path.reverse();
+            path
+        }
+        None => here.into_iter().collect(),
+    }
+}
+
 /// 第一格的字：根空间之上的"首页"。
 const HOME: &str = "首页";
 
@@ -24,12 +43,8 @@ fn id(level: usize) -> UiId {
     UiId::new("crumbs").child(level)
 }
 
-fn home_id() -> UiId {
-    UiId::new("crumbs").part("home")
-}
-
 impl Crumbs {
-    /// path：进了哪些框（名字按 `names` 取，换了快照或路径才重取）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
+    /// path：眼前在哪几层框里（名字按 `names` 取，换了快照或路径才重取）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], area: kb_scene::draw::Rect, d: f32) {
         if self.key.0 != snap.rev || self.key.1 != path {
             self.names = names(snap, path);
@@ -42,7 +57,7 @@ impl Crumbs {
         // 第 0 格是"首页"，后面是 names（第 k 格是 names 的第 k - 1 层）。相邻两层同名（白板里放着同名的框）只留深的那一格，点它到深的那层。
         let mut cells: Vec<(&str, UiId)> = Vec::new();
         for (k, name) in std::iter::once(HOME).chain(names.iter().map(String::as_str)).enumerate() {
-            let cid = if k == 0 { home_id() } else { id(k - 1) };
+            let cid = id(k);
             match cells.last_mut() {
                 Some(prev) if prev.0 == name => *prev = (name, cid),
                 _ => cells.push((name, cid)),
@@ -63,21 +78,16 @@ impl Crumbs {
             // 向上取整到整像素：刚好卡着量出来的宽，小数舍入后一行放不下会被折掉（缩放 1.5 时"首页"只剩"首"）。
             let w = (measure.width(name, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
             let cell = [x, top, x + w, top + h];
-            if k == last {
-                ui.label_faded(cell, name, part, fade);
-            } else {
-                ui.button_faded(cid, cell, None, name, part, Flags::default(), fade);
-            }
+            ui.button_faded(cid, cell, None, name, part, Flags::default(), fade);
             ui.claim(cell);
             x = cell[2];
         }
     }
 
-    /// 点了哪一层（0 = 根空间）；当前层不是按钮。
+    /// 点了哪一格：0 = "首页"，1 = 区域名，k + 2 = path[k]。depth：path 有几层。
     pub fn handle(&self, events: &[Event], depth: usize) -> Option<usize> {
         events.iter().find_map(|e| match *e {
-            Event::Clicked(i) if i == home_id() => Some(0),
-            Event::Clicked(i) => (0..depth).find(|&level| i == id(level)),
+            Event::Clicked(i) => (0..depth + 2).find(|&level| i == id(level)),
             _ => None,
         })
     }

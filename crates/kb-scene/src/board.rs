@@ -123,10 +123,6 @@ pub struct Frame {
     pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
     pub animating: bool,
-    /// 有个展开的框盖满了视口：界面该进到这个框里（换坐标系，画面不跳）。
-    pub enter: Option<Id>,
-    /// 当前框缩到放得下以下：界面该退到上一层。
-    pub exit: bool,
 }
 
 /// 这一帧各遍都读的：缓存里的快照和空间、视口、主题、界面状态，和由它们定下的级别、远看档、悬停。
@@ -378,7 +374,7 @@ impl Board {
         }
     }
 
-    /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机路径（design/space-build.md「相机和路径」）。
+    /// here：当前空间（框的实例 id；None = 根空间），唯一来源是界面的相机（kb-app camera.rs `here`）。
     /// ui：界面的临时状态（悬停、选中、拖动预览、框选、编辑）。now：秒。
     /// snap 是最新的快照：缓存按它重建，做好之前画的是缓存里那份。
     pub fn frame(&mut self, snap: &Arc<Snapshot>, view: &Viewport, here: Option<Id>, theme: &Theme, ui: &Ui, now: f64) -> Frame {
@@ -402,13 +398,11 @@ impl Board {
         let paper_len = layers.items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true, enter: None, exit: false };
+            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true };
         };
         let (snap, sp) = (&*cull.snap, &cull.spaces);
-        // 当前框没了（删掉、合并、撤销）：报退出，界面退回上一层；这一帧先画根空间。
-        let found = here.map(|id| sp.at.get(&id).and_then(|&k| sp.items[k].frame));
-        let lost = found == Some(None);
-        let cur = found.flatten().unwrap_or(0);
+        // 当前框没了（删掉、撤销）：先画根空间（相机换上这份缓存时自己回地图，camera.rs `sync`）。
+        let cur = here.and_then(|id| sp.at.get(&id)).and_then(|&k| sp.items[k].frame).unwrap_or(0);
         // 远看三档按当前空间里卡片正文的屏上像素（逻辑像素）定，整块白板同一档（样张也是一起切）：框里的卡和散卡同一个大小
         // （设置 [space] scale = 1），不用逐张判。框什么时候收成一块另按框里的卡标题逐框判（walk.rs）。
         let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
@@ -421,7 +415,7 @@ impl Board {
         let mut opened = std::mem::take(&mut self.opened);
         reach(&mut self.phase, Phase::Begin);
         let skip = self.pull.update(&cx, cull.key);
-        let input = walk::Input { sp, snap, cur, view, theme, level, far: far != Far::Near, now, skip, drag: ui.drag, shift: ui.shift };
+        let input = walk::Input { sp, snap, cur, view, theme, level, now, skip, drag: ui.drag, shift: ui.shift };
         self.walk.run(&input, &mut picks, &mut opened);
         self.probe = Probe { picks: picks.len(), opened: opened.len(), lift_redone: false };
         reach(&mut self.phase, Phase::Walk);
@@ -495,22 +489,10 @@ impl Board {
         // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
         marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
-        // 当前框的内容缩到视口的 exit 倍以下，或者当前框没了：报退出。
-        // 缩到最远（zoom_min）也退出、也不进：大框在最远时仍可能大于 exit 倍，不退就再也缩不出去（"深层摊开"卡死在第一层）；
-        // 最远时不进，免得极大的框在外面又盖满视口、一退一进来回跳。
-        let scale = sp.config.geometry.scale;
-        let floor = zoom <= theme.view.zoom_min;
-        let exit = lost
-            || sp.spaces[cur].owner.is_some_and(|o| {
-                let z = sp.items[o].size;
-                let (w, h) = (z[0] / scale * zoom * dpr as f64, z[1] / scale * zoom * dpr as f64);
-                floor || (w / screen[2] as f64).max(h / screen[3] as f64) < theme.frame.exit as f64
-            });
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
         reach(&mut self.phase, Phase::Rest);
-        // 仅允许通过进入按钮进入子空间，缩放放大不再自动切入子空间。
-        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, enter: None, exit }
+        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating }
     }
 }
 
@@ -548,7 +530,7 @@ mod tests {
             ],
             ..Snapshot::default()
         });
-        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0] }, lines: 3 };
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1 }, lines: 3 };
         let mut board = Board::new(cfg);
         let empty = HashSet::new();
         let ui = Ui { selected: &empty, ..Ui::default() };
@@ -565,5 +547,51 @@ mod tests {
             _ => false,
         });
         assert!(has_dark_backdrop, "进入黑板子空间后必须绘制全视口深色容器底面");
+    }
+
+    /// design/map.md「唯一的判断」：平移不改变哪些框打开（同一缩放下，没撞到总量上限）。
+    #[test]
+    fn panning_does_not_change_which_frames_show() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        // 四层套框 10 ⊃ 20 ⊃ 30 ⊃ 40，每层另有两张卡（框里多半是卡，读不读得出按卡算）。
+        let sizes = [[16000.0, 12000.0], [6000.0, 4400.0], [3600.0, 2600.0], [1800.0, 1400.0]];
+        let mut nodes = Vec::new();
+        let mut instances = Vec::new();
+        let mut relations = Vec::new();
+        for (level, size) in sizes.iter().enumerate() {
+            let frame = (level as i64 + 1) * 10;
+            let outer = (level > 0).then(|| Id((frame - 10 + 100) as _));
+            for (n, kind, size) in [(frame, "group", Some(*size)), (frame + 1, "note", None), (frame + 2, "note", None)] {
+                let parent = if n == frame { outer } else { Some(Id((frame + 100) as _)) };
+                nodes.push((Id(n as _), Node { id: Id(n as _), kind: kind.into(), status: Status::Confirmed, title: "一张卡".into(), body: "正文".into(), aliases: Vec::new() }));
+                let pos = if n == frame { [0.0, 0.0] } else { [(n - frame) as f64 * 150.0 - 225.0, 0.0] };
+                instances.push(Instance { id: Id((n + 100) as _), node: Id(n as _), region, parent, pos, size, style: None, pad: None });
+                if let Some(p) = parent {
+                    relations.push(Relation::new(Id(p.0 - 100), Id(n as _), RelationKind::Contains));
+                }
+            }
+        }
+        let snap = Arc::new(Snapshot {
+            regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: nodes.into_iter().collect(),
+            instances,
+            relations,
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1 }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let ui = Ui { selected: &empty, ..Ui::default() };
+        let mut seen = Vec::new();
+        for (n, pan) in [[500.0, 400.0], [250.0, 250.0], [760.0, 560.0], [500.0, 400.0]].into_iter().enumerate() {
+            let view = Viewport { pan, zoom: 0.3, dpr: 1.0, size: [1000.0, 800.0] };
+            // 等展开 / 收起走完再看。
+            let _ = board.frame(&snap, &view, None, &theme, &ui, 10.0 * (n + 1) as f64);
+            let _ = board.frame(&snap, &view, None, &theme, &ui, 10.0 * (n + 1) as f64 + 5.0);
+            seen.push([10, 20, 30, 40].map(|n| board.index().is_region(Id(n + 100))));
+        }
+        assert!(seen[0][0], "这一缩放下最外层打开：{seen:?}");
+        assert!(seen.iter().all(|s| *s == seen[0]), "平移改变了哪些框打开：{seen:?}");
     }
 }

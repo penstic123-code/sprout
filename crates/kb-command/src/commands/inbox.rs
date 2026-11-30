@@ -82,7 +82,7 @@ pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
 /// 收集盒里的白板：区域上有卡、而且全是草稿（主白板不算收集盒白板）；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
 fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
     let mut on: HashMap<Id, Vec<Id>> = HashMap::new();
-    for i in snap.instances.iter().filter(|i| !kb_domain::demo::hidden(snap, i)) {
+    for i in snap.instances.iter().filter(|i| kb_domain::board::on_map(snap, i)) {
         on.entry(i.region).or_default().push(i.node);
     }
     let book_of: HashMap<Id, Id> = snap.relations.iter().filter(|x| x.live() && x.kind == RelationKind::Semantic(excerpt::RELATION.into())).map(|x| (x.from, x.to)).collect();
@@ -101,7 +101,7 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
             draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r), "book": book })))
         })
         .collect();
-    // AI 演示板（design/ai-demo.md）：没保留的一块一条，不管里面是不是草稿；frame 是它的框实例，点开经相机路径进去。
+    // AI 演示板（design/ai-demo.md）：没保留的一块一条，不管里面是不是草稿；frame 是它的框实例，点开单独打开。
     for node in snap.nodes.values().filter(|n| kb_domain::demo::is_demo(n)) {
         let Some(f) = snap.instances.iter().find(|i| i.node == node.id) else { continue };
         let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();

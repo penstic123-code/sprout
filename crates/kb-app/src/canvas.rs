@@ -193,11 +193,12 @@ impl BoardPage {
         // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
         let readonly = cx.out.ops.is_none();
         let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit, placing);
-        // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；框仅通过进入按钮进入子空间，双击不自动切入。
+        // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；双击区域（空地、名字、收起的框）= 飞过去装下它。
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
-            Some(Action::Edit(inst)) if frame(inst) => {}
+            Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
+            Some(Action::Fit(inst)) => self.fit(cx, inst),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
             Some(Action::Edit(inst)) => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
@@ -309,6 +310,7 @@ impl BoardPage {
                     self.views.step(view, nav);
                 }
             }
+            Some(Action::Fit(inst)) => self.fit(cx, inst),
             Some(Action::Resize { id, shift, size, fit }) => Self::resize(cx, id, shift, size, fit),
             Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
             // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
@@ -353,6 +355,7 @@ impl BoardPage {
     }
 
     /// 改大小松手：中心挪 shift、新尺寸 size（实例所在空间的局部单位，框里的卡也一样，interact.rs 已换好）。
+    /// 子白板拉的是整个框，实例存的是框身（顶上的名字版面现算）。
     /// 自由文字（fit）只改宽：高按文字重算（fit.rs，和放进来时同一份量法），上边留在原处。
     fn resize(cx: &mut Cx, id: Id, shift: [f64; 2], size: [f64; 2], fit: bool) {
         let (snap, theme) = (cx.snap, cx.theme);
@@ -363,6 +366,9 @@ impl BoardPage {
             let h = snap.nodes.get(&i.node).map_or(s[1], |n| fit::height(theme, &kind, &n.title, &n.body, size[0], None));
             pos[1] += (h - s[1]) / 2.0;
             size[1] = h;
+        }
+        if cx.live.as_deref().is_some_and(|l| l.stage.board.is_frame(id)) {
+            size = cx.space.geometry.body(size);
         }
         cx.out.send(Request::Resize { inst: id, pos, size });
     }
@@ -395,7 +401,7 @@ impl BoardPage {
     }
 
     /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（和拖进文件同一个判断 `frame_at`）。
-    /// 卡片级时镜头不动；远看时镜头平滑飞到卡片级、对准新卡（主人：不许瞬间跳近），好在上面写字。飞近后白板自己进了框，编辑照常（board_page.rs 的"离开"只看卡还在不在当前空间里）。
+    /// 卡片级时镜头不动；远看时镜头平滑飞到卡片级、对准新卡（主人：不许瞬间跳近），好在上面写字。飞近后编辑照常（board_page.rs 的"离开"只看卡还在不在当前空间里）。
     /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
     pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
         let area = self.board_area(cx);

@@ -1,7 +1,7 @@
-//! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、面包屑、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
+//! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
 //! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
-//! 快捷键：F 聚焦选中的卡，P 播放（play_view.rs；播放开着时键盘只给它），回车打开选中的那一张（卡聚焦看、文件夹和区域进子白板），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
+//! 快捷键：F 聚焦选中的卡，P 播放（play_view.rs；播放开着时键盘只给它），回车打开选中的那一张（卡聚焦看；区域不走回车，点它的名字飞过去），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
@@ -57,10 +57,12 @@ pub struct BoardPage {
     pub bar: Bar,
     /// 搜索框里的字和结果。
     pub search: Search,
-    /// 聚焦的临时位置：按当前空间（`Self::here`，相机路径）的坐标排，每帧按它取后台结果。
+    /// 聚焦的临时位置：按当前空间（`Self::here`）的坐标排，每帧按它取后台结果。
     pub spot: Spotlight,
-    /// 顶部的面包屑（进了哪些框）。
+    /// 左上角的位置栏。
     pub crumbs: Crumbs,
+    /// 眼前在哪几层框里（从外往里，每帧按画出来的算，crumbs.rs `located`）：位置栏、聊天的"这块白板"、整理、播放认它。
+    pub place: Vec<Id>,
     /// 建议关系线上的悬停按钮。
     pub edges: EdgeBar,
     /// 提议按钮（和建议线的按钮同一层）。
@@ -144,6 +146,7 @@ impl BoardPage {
             search: Search::default(),
             spot: Spotlight::default(),
             crumbs: Crumbs::default(),
+            place: Vec::new(),
             edges: EdgeBar::default(),
             props: ProposalBar::default(),
             float: FloatBar::default(),
@@ -185,7 +188,7 @@ impl BoardPage {
         }
     }
 
-    /// 白板的当前空间（相机路径，唯一来源）和 `[space]` 设置：聚焦的临时位置按它的坐标排（spotlight.rs）。
+    /// 白板的当前空间（`Camera::here`，唯一来源）和 `[space]` 设置：聚焦的临时位置按它的坐标排（spotlight.rs）。
     pub fn here(cx: &Cx) -> Here {
         (cx.live.as_ref().and_then(|l| l.stage.camera.here()), cx.space)
     }
@@ -198,11 +201,6 @@ impl BoardPage {
     /// 悬着的文件松手会进收集盒时有几个（蒙层要出）；沉浸编辑页开着时它们插进纸里，不出。covered：有盖层页盖着白板。
     fn hover_imports(&self, covered: bool) -> Option<usize> {
         (!self.page.zen() && !self.hover.is_empty() && crate::drop_in::imports(&self.hover, covered)).then_some(self.hover.len())
-    }
-
-    /// 临时排布里每个实例画在哪（相机进出框换坐标系用）。
-    pub fn shown(&self, _here: Option<Id>) -> crate::camera::Shown<'_> {
-        None
     }
 
     /// 命令线程发来的设置（开机、设置页改完）：设置页显示它，白板的笔换成默认笔和颜色。
@@ -460,9 +458,10 @@ impl BoardPage {
                         crate::nav::fit_region(&mut l.stage, cx.snap, cx.theme, cx.space.geometry, region, side);
                     }
                     kb_domain::board::Space::Frame { frame, .. } => {
+                        let now = l.start.elapsed().as_secs_f64();
                         let s = &mut l.stage;
                         if let Some(c) = s.board.drawn() {
-                            s.camera.open(frame, cx.theme.ai_demo.fill as f64, target_area, &mut s.view, c);
+                            s.camera.open(frame, cx.theme.ai_demo.fill as f64, target_area, &mut s.view, c, now, cx.theme);
                         }
                     }
                 }
@@ -640,7 +639,7 @@ impl Page for BoardPage {
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
-                Opens::Demo(frame) => self.open_demo(cx, frame),
+                Opens::Demo(frame) => self.open_frame(cx, frame),
                 _ => {}
             }
         }
@@ -670,8 +669,8 @@ impl Page for BoardPage {
         let reduced = crate::os_motion::reduced();
         // 聊天栏拖宽：白板露出来那块左边挪了多少，镜头跟着挪一半，那块的中心点不动。
         l.stage.view.pan[0] += f64::from(cx.chat.take_shift()) * l.stage.view.dpr / 2.0;
-        // 相机飞一步（到了就进框）；工具条按飞完的当前空间取后台结果。
-        l.stage.begin(self.shown(l.stage.camera.here()), now, reduced);
+        // 相机飞一步；工具条按飞完的当前空间取后台结果。
+        l.stage.begin(now, reduced);
         // AI 演示：开讲切到演示板、讲完还原、跟新卡（ai_board.rs）。
         self.ai.tick(cx.chat, snap, &mut l.stage, area64, cx.space.geometry, now, theme);
         // AI 新放的卡落下、挪的卡滑过去（ai_motion.rs）：按白板正在画的那份快照比。
@@ -751,12 +750,11 @@ impl Page for BoardPage {
             || self.overlays.recall.studying()
             || (self.overlays.read.zen() && !self.overlays.read.half());
         let mut frame = if opaque_cover {
-            kb_scene::board::Frame { list: kb_scene::DrawList::default(), drag: Vec::new(), edit: None, animating: false, enter: None, exit: false }
+            kb_scene::board::Frame { list: kb_scene::DrawList::default(), drag: Vec::new(), edit: None, animating: false }
         } else {
             // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
             l.stage.board.set_missing(l.surface.missing_images());
-            // 白板报的进入 / 退出：换坐标系（下一帧画面不动）。
-            l.stage.draw(snap, theme, &ui, self.shown(here), now)
+            l.stage.draw(snap, theme, &ui, now)
         };
         // 非主动拖动（改大小或松手等待快照回写）时把卡片图元并回白板层；主动拖动时在下方浮到收集盒托盘与工具条之上。
         let mut drag_prims = if drag.is_some() {
@@ -775,29 +773,19 @@ impl Page for BoardPage {
         let picked = if paintable { &self.gesture.selected } else { &none };
         let picked_edge = paintable.then_some(self.gesture.selected_edge.as_ref()).flatten();
         let editing_note = matches!(self.editing, Some(Editing::Note(_)));
-        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 面包屑、工具条、聊天栏；右键菜单盖在它们上面。
-        let (board, view, path) = (&l.stage.board, &l.stage.view, l.stage.camera.path());
-        // 左上角白板层级路径：优先跟随视野正中命中的最深展开白板（含祖先链），不在展开白板内时回退到相机路径。
-        let mid = [(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0];
-        let crumb_path: Vec<Id> = match board.index().region_at(mid) {
-            Some(hit) => {
-                let mut p: Vec<Id> = kb_layout::space::ancestors(snap, hit).map(|i| i.id).collect();
-                p.reverse();
-                p
-            }
-            None => path.to_vec(),
-        };
+        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
+        let (board, view) = (&l.stage.board, &l.stage.view);
+        self.place = crate::crumbs::located(board.index(), snap, area, here, theme.map.here);
         let tools = Tools { spot: &self.spot };
         let ai = cx.chat.ai.clone();
-        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（在框里是框，在根空间是露出来那块中心的区域，同 nav.rs `open_board`）。
-        let shown = l.stage.camera.here().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
+        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是露出来那块中心的区域，同 nav.rs `open_board`）。
+        let shown = self.place.last().copied().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
         cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
-        cx.chat.looking = crumb_path.last().copied().or(shown);
         let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
         let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
-        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, ui: st, page, ai_measure, .. } = self;
+        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, place, ui: st, page, ai_measure, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
@@ -845,7 +833,7 @@ impl Page for BoardPage {
             if let Some(c) = board_held {
                 ui.cursor_hold(c);
             }
-            // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、面包屑、张数都退下（桌面盖着，也不该再接指针）。
+            // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、位置栏、张数都退下（桌面盖着，也不该再接指针）。
             covered = zen || covers;
             if !covered {
                 ui.layer(LINES, |ui| {
@@ -909,7 +897,7 @@ impl Page for BoardPage {
                 }
                 demo_busy |= demo_popup.frame(ui, &demo_in);
             }
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &crumb_path, covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
             });
             if let Some(n) = drop_n {
@@ -1049,9 +1037,6 @@ impl Page for BoardPage {
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         let presented = l.surface.present(&list, egui);
-        if !opaque_cover {
-            l.stage.keep(list);
-        }
         // 编辑页的写回先发，撤销 / 重做跟在后面（撤的是刚写回的那次）。
         for r in self.page.take_requests().into_iter().chain(self.focus.take_requests()) {
             cx.out.send(r);
@@ -1109,8 +1094,7 @@ impl Page for BoardPage {
         if frame.animating || ai_moving || page_busy || focus_busy || focus_acted || demo_busy || self.goto.is_some() || play_busy || cover_busy || tray_busy || float_busy || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
-        // 编辑的卡不在当前空间里了（退出它所在的框、进了别的框）：输入框没处放，保存并结束。
-        // 进了装着它的框（飞近新建的卡时白板自己进框）卡照样画着，编辑接着。
+        // 编辑的卡不在当前空间里了（关掉了它所在的单独的板、开了别的）：输入框没处放，保存并结束。
         let here = l.stage.camera.here();
         let left = matches!(&self.editing, Some(Editing::Card(e)) if here.is_some_and(|h| !kb_layout::space::ancestors(snap, e.inst).skip(1).any(|i| i.id == h)));
         if done || left {
@@ -1119,7 +1103,7 @@ impl Page for BoardPage {
         if let Some(act) = ai_click {
             self.ai_act(cx, act);
         }
-        self.intents(cx, &out, send_key, &crumb_path, tool);
+        self.intents(cx, &out, send_key, tool);
     }
 }
 

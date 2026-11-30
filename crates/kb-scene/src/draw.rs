@@ -126,7 +126,7 @@ pub enum Prim {
     Unturn,
     /// 透明度层开始（restyle-v3.md 2.7）：之后的图元先画成一组，整组乘 alpha、做一次仿射 transform
     /// （kurbo 的六个系数 [a, b, c, d, e, f]：x' = a·x + c·y + e，y' = b·x + d·y + f），只在 clip（变换前的屏幕像素）里画，
-    /// 直到配对的 `Unlayer`。子白板进出的交叉淡化、拖起的整块半透明用；只在动画那几百毫秒里出现。可以嵌套，必须配对。
+    /// 直到配对的 `Unlayer`。拖起的整块半透明用；只在动画那几百毫秒里出现。可以嵌套，必须配对。
     Layer { clip: Rect, alpha: f32, transform: [f32; 6] },
     Unlayer,
 }

@@ -1,10 +1,20 @@
 //! "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、
 //! 演示板的枢纽卡（经它的框实例）。聊天的目标白板、步骤块的 `board`、可搜索的白板列表都按这里认，不各写一套。
 
-use crate::{demo, Id, Node, Snapshot};
+use crate::{demo, Id, Instance, Node, Snapshot};
 
-/// 用户新建子白板（空框）的枢纽卡 kind；空着时 kb-layout 也把它当框画出来，可拖卡进去、可双击飞进去。
+/// 用户新建子白板（空框）的枢纽卡 kind；空着时 kb-layout 也把它当框画出来，可拖卡进去、可双击飞过去。
 pub const KIND: &str = "group";
+
+/// 实例在不在主地图上（design/map.md R1），只在这里判断：建根空间、找空位、数卡都调它。
+/// 看它和每一层父级：在页面上、在架子上（shelf.rs）、是没保留的演示板（demo.rs），子树里的都不算。
+pub fn on_map(snap: &Snapshot, inst: &Instance) -> bool {
+    std::iter::successors(Some(inst), |i| i.parent.and_then(|p| snap.instance(p))).all(|i| {
+        !crate::shelf::holds(i)
+            && snap.regions.get(&i.region).is_none_or(|r| r.page.is_none())
+            && !snap.nodes.get(&i.node).is_some_and(crate::demo::is_demo)
+    })
+}
 
 /// 这张枢纽卡即使还没有子卡也是一块白板（新建的空子白板，或 AI 演示板）。
 pub fn is_board(node: &Node) -> bool {

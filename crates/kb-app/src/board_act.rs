@@ -15,7 +15,6 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Open,
-    Enter,
     Connect,
     Duplicate,
     Lock(bool),
@@ -54,13 +53,9 @@ pub fn more(sel: &Sel) -> Vec<Item> {
     all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
 }
 
-/// 右键菜单：只放操作，卡多"打开"，区域和文件夹多"进入"（排在最前）。frame：指着的是框（区域 / 文件夹）。
+/// 右键菜单：只放操作，卡多"打开"（排在最前）。frame：指着的是框（区域 / 文件夹），去看它是点名字、双击空地。
 pub fn menu(sel: &Sel, frame: bool) -> Vec<Item> {
-    let head = match (sel.single, frame) {
-        (Some(_), true) => Some(item(Act::Enter, Icon::Enter, "进入")),
-        (Some(_), false) => Some(item(Act::Open, Icon::Pointer, "打开")),
-        (None, _) => None,
-    };
+    let head = (sel.single.is_some() && !frame).then(|| item(Act::Open, Icon::Pointer, "打开"));
     head.into_iter().chain(more(sel)).collect()
 }
 
@@ -72,9 +67,9 @@ impl BoardPage {
     }
 
     /// 开始播放：inst 是里面放着东西的框就播它里面的、从第一张开始；是卡就播它所在的那块、从它开始；None 播当前空间。
-    /// 顺序只看位置（play_order.rs），根空间也一样。
+    /// 都没指就播眼前这块（位置栏最里面那个框，不在框里是根空间）。顺序只看位置（play_order.rs），根空间也一样。
     pub fn start_play(&mut self, cx: &mut Cx, inst: Option<Id>) {
-        let here = cx.live.as_ref().and_then(|l| l.stage.camera.here());
+        let here = self.place.last().copied();
         let (frame, start) = match inst.and_then(|i| cx.snap.instance(i)) {
             Some(i) if cx.snap.instances.iter().any(|c| c.parent == Some(i.id)) => (Some(i.id), None),
             Some(i) => (i.parent, Some(i.id)),
@@ -89,7 +84,6 @@ impl BoardPage {
         let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
         match (act, single) {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
-            (Act::Enter, Some(inst)) => self.fly_in(cx, inst),
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),

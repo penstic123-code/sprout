@@ -21,7 +21,7 @@ pub fn canvas_summary(snap: &Snapshot, settings: &Settings, canvas: Option<Id>, 
     let inside = |i: &Instance| match frame {
         Some(f) => std::iter::successors(i.parent, |p| snap.instance(*p).and_then(|x| x.parent)).any(|p| p == f.id),
         // 没保留的演示板不在主白板上（kb-domain demo.rs `hidden`）：它和板里的卡不当这块白板的卡报给 AI。
-        None => !kb_domain::demo::hidden(snap, i),
+        None => kb_domain::board::on_map(snap, i),
     };
     let mut seen: HashSet<Id> = HashSet::new();
     let nodes: Vec<Id> = snap.instances.iter().filter(|i| i.region == region.id && inside(i)).map(|i| i.node).filter(|n| seen.insert(*n)).collect();

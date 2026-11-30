@@ -13,6 +13,7 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 use crate::{
     basis::Basis,
     channel,
+    glance,
     components::{self, Component},
     draw::{Point, Rect},
     lod,
@@ -139,9 +140,8 @@ impl SpaceView {
         for k in 0..items.len() {
             let parent = snap.instances[items[k].inst].parent.and_then(|p| at.get(&p)).and_then(|&p| items[p].frame);
             items[k].space = parent.unwrap_or(0);
-            // 演示板不画进主白板（design/ai-demo.md「做法」），收回收集盒的子白板也不画（在架子上，kb-domain shelf.rs）：
-            // 根空间不收它们，只这一处；它们自己的空间照建，相机经 path 打开。
-            if items[k].space == 0 && (snap.nodes.get(&items[k].node).is_some_and(kb_domain::demo::is_demo) || kb_domain::shelf::holds(&snap.instances[items[k].inst])) {
+            // 根空间只收在地图上的（kb-domain board.rs `on_map`：演示板、架子上的不收）；它们自己的空间照建，相机单独打开（kb-app camera.rs `sheet`）。
+            if items[k].space == 0 && !kb_domain::board::on_map(snap, &snap.instances[items[k].inst]) {
                 continue;
             }
             spaces[items[k].space].children.push(k);
@@ -188,8 +188,9 @@ impl SpaceView {
         s
     }
 
-    /// 空间 `i` 的 `title`：直接子卡的远看标题字号（`lod::title_size`，同卡上真写的），子框代进它自己的 `title`（换到这一层的单位），取中位数。
-    /// 子框不按框的大小算：框里的东西读不出时子框都收成了块，外面这个框该整个收成一块，不是一托盘小块。
+    /// 空间 `i` 的 `title`（缩放 1 时，这一层的局部单位）：里面各样东西"远看标题写多大"的中位数，walk.rs 拿它判这个框读不读得出
+    /// （design/map.md「唯一的判断」）。卡：它远看时标题的字号。子框：它收起后封面上标题的字号（同一个版面，`cover_title`），
+    /// 且至少是它自己 `title` 的 2 倍——子框先收成封面，外面这个框更晚才收。
     /// memo 记算过的（Some），正在算的先记无穷大，坏数据里的环不会无限递归。
     fn titles(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, i: usize, memo: &mut [Option<f64>]) -> f64 {
         if let Some(t) = memo[i] {
@@ -200,28 +201,16 @@ impl SpaceView {
         for &k in &self.spaces[i].children {
             let paper = &self.papers[self.items[k].paper as usize];
             match self.items[k].frame {
-                // 子白板收起后会用整张框的面积画大封面标题：父白板的折叠门槛按子白板封面大标题的可读尺寸算（至少为子层的 2 倍），
-                // 从而缩放时低层子白板先收为略缩图、高层父白板更晚才折叠。
                 Some(f) => {
                     let sub = self.titles(snap, theme, basis, f, memo) * self.config.geometry.scale;
-                    let f_size = self.items[k].size.map(|v| v as f32);
-                    let k_ratio = (f_size[0] / paper.size[0]).min(f_size[1] / paper.size[1]).max(1.0);
-                    let f_name = snap.nodes.get(&self.items[k].node).map_or("", |n| n.title.as_str());
-                    let f_name = f_name.split('·').next().unwrap_or(f_name).trim();
-                    let card_room = lod::title_room(paper.size, &theme.lod);
-                    let cover_t = if f_name.is_empty() {
-                        sub * 2.0
-                    } else {
-                        lod::title_size(f_name, &paper.title, paper.body.size, card_room, &theme.lod) as f64 * k_ratio as f64
-                    };
-                    t.push(cover_t.max(sub * 2.0));
+                    t.push(self.cover_title(snap, theme, basis, k, f).map_or(sub * 2.0, |c| c.max(sub * 2.0)));
                 }
                 // 卡：远看标题的字号（lod.rs `title_size`），同远看卡上真写的（glance.rs）。没纸、没字的不算。
                 None if paper.fill.0[3] > 0.0 => {
                     let text = basis.contents.get(&self.items[k].node).map_or("", |c| c.far_title());
                     if !text.is_empty() {
                         let room = lod::title_room(self.sheet(snap, k).map(|v| v as f32), &theme.lod);
-                        t.push(lod::title_size(text, &paper.title, paper.body.size, room, &theme.lod) as f64);
+                        t.push(lod::title_size(text, &paper.title, room, 0.0, lod::title_cap(paper.body.size, &theme.lod)) as f64);
                     }
                 }
                 None => {}
@@ -236,6 +225,38 @@ impl SpaceView {
         };
         memo[i] = Some(v);
         v
+    }
+
+    /// 框 `k`（里面是空间 `inner`）收起时封面上标题的字号（它所在那一层的局部单位），和 frame.rs `index_card` 画的同一个版面：
+    /// 一张放大的卡（`glance::cover_unit`），有封面图时标题写在图下面那一截。没名字是 None。
+    fn cover_title(&self, snap: &Snapshot, theme: &Theme, basis: &Basis, k: usize, inner: usize) -> Option<f64> {
+        let item = &self.items[k];
+        let name = snap.nodes.get(&item.node).map_or("", |n| n.title.as_str());
+        if name.is_empty() {
+            return None;
+        }
+        let paper = &self.papers[item.paper as usize];
+        let size = item.size.map(|v| v as f32);
+        let unit = glance::cover_unit(size, paper.size);
+        let instance = snap.instances[item.inst].id;
+        let mode = basis.patches.get(&instance).and_then(|p| p.as_ref()?.cover.as_deref());
+        // 图解不解得开这里不知道（运行时才报）：按解得开算。
+        let image = match mode {
+            Some("mark" | "line" | "text") => false,
+            Some(_) => true,
+            None => self.has_image(basis, inner, 0),
+        };
+        let top = if image { theme.frame.cover.top } else { 0.0 };
+        let room = lod::title_room([size[0] / unit, size[1] / unit * (1.0 - top)], &theme.lod);
+        Some(f64::from(lod::title_size(name, &paper.title, room, 0.0, lod::title_cap(paper.body.size, &theme.lod)) * unit))
+    }
+
+    fn has_image(&self, basis: &Basis, space: usize, depth: usize) -> bool {
+        depth <= 8
+            && self.spaces[space].children.iter().any(|&c| {
+                basis.contents.get(&self.items[c].node).is_some_and(|ct| ct.image_src.is_some())
+                    || self.items[c].frame.is_some_and(|f| self.has_image(basis, f, depth + 1))
+            })
     }
 
     /// 卡 `k` 的纸在它那一层多大（局部单位）：实例写了尺寸（照片按比例、自由文字按字、四角缩放）就是它，否则是卡片级皮肤的纸。远看的纸、框里标题读不读得出都按它。

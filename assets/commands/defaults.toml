@@ -95,6 +95,8 @@ slot = [260.0, 240.0]
 scale = 1.0
 pad = 30.0
 pads = [0.4, 2.0]
+# 每块白板顶上留给名字的版面，高 = 框身短边的这么多倍；名字写在里面（上下的空见主题 [frame] tab.pad），内容从版面下面开始。
+title_band = 0.1
 lines = 3
 
 # 存好的属性查询（design/properties.md），命令 query 的 view 参数按名字取。

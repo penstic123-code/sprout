@@ -12,7 +12,7 @@ pub fn keep(snap: &Snapshot, g: Geometry, gap: f64, board: Id, centre: [f64; 2])
     let Some(frame) = demo::frame(snap, board).and_then(|f| snap.instance(f)) else { return Vec::new() };
     let spaces = Spaces::of(snap, g);
     let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(frame.id)).map(|i| i.node).collect();
-    let root = |i: &&kb_domain::Instance| i.region == frame.region && i.parent.is_none() && !demo::hidden(snap, i);
+    let root = |i: &&kb_domain::Instance| i.region == frame.region && i.parent.is_none() && kb_domain::board::on_map(snap, i);
     let taken: Vec<Rect> = snap.instances.iter().filter(root).map(|i| Rect { c: i.pos, s: spaces.size(i.id) }).collect();
     let near: Vec<[f64; 2]> = snap.instances.iter().filter(root).filter(|i| inside.contains(&i.node)).map(|i| i.pos).collect();
     let near = if near.is_empty() { centre } else { [0, 1].map(|a| near.iter().map(|p| p[a]).sum::<f64>() / near.len() as f64) };

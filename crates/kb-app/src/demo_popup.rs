@@ -260,7 +260,7 @@ impl DemoPopup {
         if show_key != self.opened_key {
             if let Some(fid) = frame_id {
                 if let Some(c) = stage.board.drawn() {
-                    stage.camera.open(fid, f64::from(f.theme.ai_demo.fill), [0.0, 0.0, cw, ch], &mut stage.view, c);
+                    stage.camera.open(fid, f64::from(f.theme.ai_demo.fill), [0.0, 0.0, cw, ch], &mut stage.view, c, f.now, f.theme);
                     self.opened_key = Some(fid);
                 }
             } else if let Some(rid) = book_region {
@@ -309,13 +309,13 @@ impl DemoPopup {
             return false;
         }
 
-        stage.begin(None, f.now, f.reduced);
+        stage.begin(f.now, f.reduced);
         let board_ui = BoardUi {
             cursor: f.input.pointer.filter(|&p| contains(canvas, p) && !self.picker.is_open()).map(|p| [p[0] - canvas[0], p[1] - canvas[1]]),
             ..Default::default()
         };
         let frame = if show_key.is_some() {
-            Some(stage.draw(f.snap, f.theme, &board_ui, None, f.now))
+            Some(stage.draw(f.snap, f.theme, &board_ui, f.now))
         } else {
             None
         };

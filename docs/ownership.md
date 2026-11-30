@@ -35,7 +35,7 @@
 | 单个实例、区域的外观覆盖 | 同"实例、区域"一行；覆盖文本的改法归 kb-theme（`patch_text.rs`） | 快照 | `style` | 写入第 3 步 | SQLite `instance`、`region` 的样式列 |
 | 设置 | 已裁决，包 19：命令线程（kb-app ops.rs Worker，经 Ai 持有一份 Arc<Settings>） | （包 19 前）六处各自读盘 | 启动读一次（kb-command 在 vault.rs，kb-ai 与 [link] 在 Ai::reload），改设置（换模型、改整理时间）写完再重读；界面经 Reply::Opened / Reply::Ai 拿同一份，不读盘；写是 settings.toml.tmp + rename，只有 NotFound 才当没有文件 | 不固定 | `.kb/settings.toml`（默认值编进程序） |
 | 当前空间（进了哪些框） | kb-app `Camera.path`（camera.rs），白板每帧经 `Board::frame` 收 `here`（包 18） | — | — | 一帧的相机更新 | 内存，不存盘 |
-| 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 进出框只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion；双击、Esc、面包屑换层时记 `Switch`，`stage.rs` 收去做交叉淡化（`subboard.rs`，用 `keep` 交回的上一帧图元） | 一帧的相机更新 | 内存，不存盘 |
+| 视口、相机路径 | 界面线程（kb-app `camera.rs`） | 界面 | 飞到框、飞到全部、飞到卡只有 `camera.rs` 一个入口；飞相机的插值交给 kb-motion；主地图只有一个空间，点区域名、双击区域空地、点位置栏都是镜头飞过去 | 一帧的相机更新 | 内存，不存盘 |
 | 后台计算结果（裁剪缓存、聚焦排布、聊天预览、视图出数、媒体探测） | 各自的后台线程（`background.rs`，一处一条） | 界面每帧不等锁地取 | 界面只交"最新的一份输入"，中间被盖掉的丢掉 | 界面交出后若干帧；没好之前画上一份 | 内存（ArcSwap） |
 | 位图缓存 | kb-render `images.rs`（渲染器持有，解码线程只解码） | 渲染器 | 每帧查表，缺的按 src 前缀交给像素来源：文件给解码线程，`page:` 给 kb-reader 文档线程（来源由 kb-app 注册） | 一帧的绘制；帧末淘汰 | 内存 |
 | 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last`；整理跑完时 `organize` 自己另写 `.kb/organize-rev`（快照版本号，整理线程） |
