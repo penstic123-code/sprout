@@ -126,7 +126,7 @@ impl BoardPage {
         // 关系白板里引用了卡的节点：点它就聚焦那张卡（卡在别的白板上也行，取它的第一个实例）。
         let pf = p.map(|v| v as f32);
         let board = &l.stage.board;
-        let from_pill = || board.hits().pill_at(pf).and_then(|n| snap.instances.iter().find(|i| i.node == n)).map(|i| i.id);
+        let from_pill = || board.hits().pill_at(pf).and_then(|n| kb_domain::board::placed(snap, n).next()).map(|i| i.id);
         if self.spot.active() {
             if let Some(inst) = board.index().top(pf).or_else(from_pill) {
                 self.gesture.selected = [inst].into();
@@ -328,7 +328,7 @@ impl BoardPage {
                 }
             }
             Some(Action::Row(node, None)) => {
-                if let Some(inst) = cx.snap.instances.iter().find(|i| i.node == node).map(|i| i.id) {
+                if let Some(inst) = kb_domain::board::placed(cx.snap, node).next().map(|i| i.id) {
                     let h = Self::here(cx);
                     self.gesture.selected = [inst].into();
                     self.spot.enter(inst, cx.snap, cx.theme, h);

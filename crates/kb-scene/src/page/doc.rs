@@ -75,7 +75,7 @@ impl Doc {
     /// aspect：库里的相对路径 → 画面比例（读不出是 None，按主题 [ui.page_print] blank）。节点不在快照里是 None。
     pub fn build(snap: &Snapshot, theme: &Theme, node: Id, inst: Option<Id>, crumbs: Vec<String>, aspect: &mut dyn FnMut(&str) -> Option<f32>) -> Option<Doc> {
         let n = snap.nodes.get(&node)?;
-        let at_inst = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        let at_inst = inst.and_then(|i| snap.instance(i)).or_else(|| kb_domain::board::placed(snap, node).next());
         // 纸的样式严格走和白板 Looks::get 同一套合并顺序：区域覆盖 → 树分支配色（basis.colors）→ 所在框的 tint → 实例覆盖 → 节点状态。
         let reg_patch = at_inst
             .and_then(|i| snap.regions.get(&i.region))
@@ -125,7 +125,7 @@ impl Doc {
         // 功能名只给特别的功能（闪卡、书、待办……）写；普通笔记是默认，不标（主人 2026-11-26）。
         let kind = (n.kind != kb_domain::node::NOTE).then(|| theme.kind_name(&n.kind).to_string());
         let meta = date.into_iter().chain(kind).filter(|m| !m.is_empty()).collect();
-        let at = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        let at = inst.and_then(|i| snap.instance(i)).or_else(|| kb_domain::board::placed(snap, node).next());
         let region = at.and_then(|i| snap.regions.get(&i.region)).map(|r| (r.name.clone(), theme.region_solid(r.style.as_deref())));
         let blocks = markdown::parse(&n.body);
         let blank = theme.ui.page_print.blank;

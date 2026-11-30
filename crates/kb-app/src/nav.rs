@@ -15,7 +15,7 @@ impl BoardPage {
         // 按白板正在画的那份快照找（路径要和画出来的空间一致）。
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
-        let Some(inst) = c.snap.instances.iter().find(|i| i.node == node) else { return };
+        let Some(inst) = kb_domain::board::placed(&c.snap, node).next() else { return };
         self.gesture.selected_edge = None;
         self.gesture.selected = [inst.id].into();
         let zoom = s.view.zoom.max(reading);

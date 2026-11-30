@@ -16,6 +16,28 @@ pub fn on_map(snap: &Snapshot, inst: &Instance) -> bool {
     })
 }
 
+/// 这张卡摆在白板上的实例（不含架子上的，shelf.rs）：找"它在哪块白板"都调它，不要自己 `instances.iter().find(|i| i.node == ..)`——
+/// 收回收集盒的卡留着一个架子实例（记着它的样式，摆回来原样），那个实例不在任何白板上。
+pub fn placed(snap: &Snapshot, node: Id) -> impl Iterator<Item = &Instance> + '_ {
+    snap.instances.iter().filter(move |i| i.node == node && !crate::shelf::holds(i))
+}
+
+/// 这个实例是框：下面挂着子实例，或笔记本身是白板（`is_board`）。
+pub fn is_frame(snap: &Snapshot, inst: &Instance) -> bool {
+    snap.instances.iter().any(|c| c.parent == Some(inst.id)) || snap.nodes.get(&inst.node).is_some_and(is_board)
+}
+
+/// 收回收集盒的单张卡留下的架子实例（根上、不是框）：卡的样式和大小存在它上面，摆回白板时原样用（命令 place `put`）。
+/// 架子上的框和框里的东西不算：它们按白板整块收回（命令 unplace）。
+pub fn shelved_card(snap: &Snapshot, node: Id) -> Option<&Instance> {
+    snap.instances.iter().find(|i| i.node == node && is_shelved_card(snap, i))
+}
+
+/// `shelved_card` 的判断：这个实例是不是收回的单张卡留下的架子实例。
+pub fn is_shelved_card(snap: &Snapshot, i: &Instance) -> bool {
+    crate::shelf::holds(i) && i.parent.is_none() && !is_frame(snap, i)
+}
+
 /// 这张枢纽卡即使还没有子卡也是一块白板（新建的空子白板，或 AI 演示板）。
 pub fn is_board(node: &Node) -> bool {
     node.kind == KIND || demo::is_demo(node)

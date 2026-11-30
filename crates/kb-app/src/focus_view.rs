@@ -681,7 +681,7 @@ impl FocusView {
         self.flip = Motion::default();
         o.history.push((o.inst, o.node, o.from));
         o.node = target;
-        if let Some(inst) = snap.instances.iter().find(|i| i.node == target).map(|i| i.id) {
+        if let Some(inst) = kb_domain::board::placed(snap, target).next().map(|i| i.id) {
             o.inst = inst;
         }
         (o.flipped, o.scroll) = (false, 0.0);

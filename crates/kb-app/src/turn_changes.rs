@@ -29,7 +29,7 @@ pub fn outside_demo(store: &dyn Store, snap: &Snapshot, ops: &[String]) -> Touch
     let in_demo = |i: &kb_domain::Instance| i.parent.is_some_and(|p| frames.contains(&p)) || frames.contains(&i.id);
     // 只在演示板上有实例的卡（AI 为讲解新建的草稿）改字也不算。
     let only_demo = |n: Id| {
-        let mut on = snap.instances.iter().filter(|i| i.node == n).peekable();
+        let mut on = kb_domain::board::placed(snap, n).peekable();
         on.peek().is_some() && on.all(in_demo)
     };
     let mut out = Touched::default();
@@ -41,7 +41,7 @@ pub fn outside_demo(store: &dyn Store, snap: &Snapshot, ops: &[String]) -> Touch
                     if let Some(n) = n.filter(|n| !demo::is_demo(n) && !only_demo(n.id)) {
                         out.cards.insert(n.id);
                         // 改字：这张卡摆着的那几块板（演示板里那份不算）。
-                        out.boards.extend(snap.instances.iter().filter(|i| i.node == n.id && !in_demo(i)).map(|i| i.parent));
+                        out.boards.extend(kb_domain::board::placed(snap, n.id).filter(|i| !in_demo(i)).map(|i| i.parent));
                     }
                 }
                 Change::Instance { before, after } => {

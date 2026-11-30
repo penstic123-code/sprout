@@ -46,7 +46,7 @@ impl Command for Search {
                 let snippet = if gist.is_empty() { h.snippet.as_str() } else { "" };
                 let mut hit = json!({ "id": n.id, "title": n.title, "kind": n.kind, "status": n.status.word(), "gist": gist, "snippet": snippet, "related": h.related });
                 // 卡摆在哪块白板：第一个实例所在区域的名字；没摆（收集盒里的）不写
-                if let Some(r) = cx.snap.instances.iter().find(|i| i.node == n.id).and_then(|i| cx.snap.regions.get(&i.region)) {
+                if let Some(r) = kb_domain::board::placed(cx.snap, n.id).next().and_then(|i| cx.snap.regions.get(&i.region)) {
                     hit["region"] = r.name.clone().into();
                     hit["region_id"] = r.id.to_string().into();
                 }
