@@ -6,7 +6,7 @@
 //! - CSV / TSV → 可编辑表格组件（`update_sheet`）；
 //! - Markdown / TXT → 和批量导入同一套内容处理（kb-import），摆在鼠标处；
 //! - PDF 及其他附件 → 复制进 `files/` 并生成带链接的卡片（PDF 为 `source`），直接落在当前白板。
-//! 拖进来的是文件夹、或有别的盖层页盖着白板时，整批走收集盒批量导入（`Request::Import`）。
+//! 拖进来的是文件夹、或有别的盖层页盖着白板时，整批走收集盒批量导入：先清点、让用户确认（`Request::Scan`）。
 
 use std::{path::{Path, PathBuf}, sync::Arc};
 
@@ -48,7 +48,7 @@ impl BoardPage {
             return self.page.insert(files, at);
         }
         if imports(&files, self.covers()) {
-            cx.out.send(Request::Import(files));
+            cx.out.send(Request::Scan(files));
             cx.open = Some(Opens::Inbox);
             return;
         }

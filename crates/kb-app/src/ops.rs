@@ -6,7 +6,7 @@
 //! kb-cli、kb-mcp 经本机管道转发来的命令调用（kb-bridge）也排进这个线程：和界面的动作一个队列、进同一份撤销历史，
 //! 写完快照照常发布，界面马上看到。
 
-use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
 
 /// 为异步 Read / Act 请求生成单调递增代际标签，供接收端丢弃过期回包。
 pub fn next_tag() -> u64 {
@@ -150,12 +150,15 @@ pub enum Request {
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
     /// 用户正在看什么变了（chat/looking.rs）：记着，回答转发来的 `board_summary`、`here` 用。没有回复。
     Viewing(kb_bridge::View),
+    /// 导入之前先清点来源里有什么（kb-import `scan`，在自己的线程上；新的清点顶掉旧的，已经在导就不理）。
+    /// 回 Done；先推一个"清点中"，数完推"等确认"（都是 `Reply::Transfer`）。
+    Scan(Vec<PathBuf>),
     /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
     /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
     Import(Vec<PathBuf>),
     /// 导出到库外的文件夹（design/export.md）：notes = Markdown + 附件，boards = JSON Canvas。只读库，不进撤销。回 Done。
     Export { dir: PathBuf, notes: bool, boards: bool },
-    /// 停下导入或导出（停在当前批 / 当前单元之后）。回 Done。
+    /// 停下导入（连同清点）或导出（停在当前批 / 当前单元之后）。回 Done。
     Stop(Kind),
     /// 导入、导出线程送回来的进度和结果（内部请求，界面不发）：导入做完时 ops 记成一次动作。回 Transfer。
     Transfer { kind: Kind, phase: Phase, ops: Vec<String> },
@@ -300,9 +303,17 @@ struct Worker {
 struct Jobs {
     import: Option<kb_import::Handle>,
     export: Option<kb_import::Handle>,
+    /// 正在清点的那一次：置上就是不要结果了。
+    scan: Option<Arc<AtomicBool>>,
 }
 
 impl Jobs {
+    fn drop_scan(&mut self) {
+        if let Some(stop) = self.scan.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
     fn slot(&mut self, kind: Kind) -> &mut Option<kb_import::Handle> {
         match kind {
             Kind::Import => &mut self.import,
@@ -532,9 +543,18 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::Import(sources) => self.import(sources),
+            Request::Scan(sources) => self.scan(sources),
+            Request::Import(sources) => {
+                self.jobs.drop_scan();
+                self.import(sources)
+            }
             Request::Export { dir, notes, boards } => self.export(dir, notes, boards),
-            Request::Stop(kind) => self.jobs.slot(kind).iter().for_each(kb_import::Handle::cancel),
+            Request::Stop(kind) => {
+                if kind == Kind::Import {
+                    self.jobs.drop_scan();
+                }
+                self.jobs.slot(kind).iter().for_each(kb_import::Handle::cancel)
+            }
             Request::Transfer { kind, phase, ops } => {
                 if !phase.running() {
                     // 线程发完最后一个事件就退出：这里放手，不等它。
@@ -550,6 +570,26 @@ impl Worker {
 
     fn record(&mut self, ops: Vec<String>) {
         self.history.record(ops);
+    }
+
+    /// 清点来源（只读库外文件）：数完把"等确认"推给界面。
+    fn scan(&mut self, sources: Vec<PathBuf>) {
+        if self.jobs.import.is_some() || sources.is_empty() {
+            return;
+        }
+        self.jobs.drop_scan();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.jobs.scan = Some(stop.clone());
+        self.push(Kind::Import, Phase::Scanning);
+        let back = self.back.clone();
+        std::thread::spawn(move || {
+            let stopped = || stop.load(Ordering::Relaxed);
+            let counts = kb_import::scan(&sources, &stopped);
+            if !stopped() {
+                let phase = Phase::Confirm(Arc::new(transfer::Asked { sources, counts }));
+                let _ = back.send(Request::Transfer { kind: Kind::Import, phase, ops: Vec::new() });
+            }
+        });
     }
 
     /// 起一次导入：库外的东西是用户已有的，直接 confirmed（不让每日整理逐张过）。批次在导入线程上由命令层执行，

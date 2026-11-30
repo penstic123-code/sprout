@@ -346,9 +346,7 @@ impl Overlay for ReadPage {
                 if let Some(book) = self.shelf.handle(events, f.import) {
                     self.open_book(f.snap, book);
                 }
-                if std::mem::take(&mut self.shelf.clear_import) {
-                    self.effects.push(Effect::ClearImport);
-                }
+                self.effects.append(&mut self.shelf.effects);
             }
         }
     }
@@ -373,7 +371,6 @@ impl Overlay for ReadPage {
 
     fn take(&mut self) -> Vec<Effect> {
         self.out.extend(self.shelf.take().map(Request::Import));
-        self.out.append(&mut self.shelf.asks);
         let mut res: Vec<Effect> = self.out.drain(..).map(Effect::Send).collect();
         res.append(&mut self.effects);
         res

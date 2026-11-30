@@ -1,11 +1,15 @@
 //! 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。
-//! 后台线程（kb-import 的 `spawn`，ops.rs 起）各自报自己的事件；这里把它们折成界面只认的一种 `Phase`：
-//! 闲着 / 跑着（n / 总数）/ 导出做完（要打开的文件夹）/ 出错（一句原因）。收集盒的进度行和设置页的导出一节只读它。
-//! 导入做完不留状态（卡已经落在页上，进度行收掉）；取消同样回到闲着。
+//! 后台线程（kb-import 的 `scan` / `spawn`，ops.rs 起）各自报自己的事件；这里把它们折成界面只认的一种 `Phase`：
+//! 闲着 / 清点中 / 等确认（来源里有什么）/ 跑着（n / 总数）/ 导入做完（结果，点掉才收）/ 导出做完（要打开的文件夹）/ 出错（一句原因）。
+//! 收集盒和书架的进度行、设置页的导出一节只读它。
 
-use std::path::{Path, PathBuf};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
-use kb_import::{export, Event};
+use kb_domain::Id;
+use kb_import::{export, Counts, Event};
 
 /// 哪一件活。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -14,11 +18,31 @@ pub enum Kind {
     Export,
 }
 
+/// 清点完、等用户点头的一次导入。
+#[derive(Debug, PartialEq)]
+pub struct Asked {
+    pub sources: Vec<PathBuf>,
+    pub counts: Counts,
+}
+
+/// 一次导入的结果。
+#[derive(Debug, Default, PartialEq)]
+pub struct Outcome {
+    pub added: usize,
+    pub skipped: usize,
+    pub failed: usize,
+    /// 新建的和认到已有的内容卡："查看"按它们找到"导入的资料"里的位置。
+    pub cards: Arc<[Id]>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Phase {
     #[default]
     Idle,
+    Scanning,
+    Confirm(Arc<Asked>),
     Running { done: usize, total: usize },
+    Imported(Arc<Outcome>),
     /// 导出做完了，文件夹在这（"打开文件夹"开它）。
     Exported(PathBuf),
     Failed(String),
@@ -37,13 +61,24 @@ impl Phase {
     pub fn running(&self) -> bool {
         matches!(self, Phase::Running { .. })
     }
+
+    /// 正忙着（清点或在导）：这时不再起新的。
+    pub fn busy(&self) -> bool {
+        matches!(self, Phase::Scanning | Phase::Running { .. })
+    }
 }
 
-/// 导入线程的事件 → 界面状态；做完时带上所有批次的操作 id（命令线程记成一次撤销）。
+/// 导入线程的事件 → 界面状态；做完时带上所有批次的操作 id（命令线程记成一次撤销）。中途取消也报结果：停下前建的卡留着。
 pub fn import_phase(e: Event) -> (Phase, Vec<String>) {
     match e {
         Event::Progress { done, total } => (Phase::Running { done, total }, Vec::new()),
-        Event::Finished(Ok(r)) => (r.failed.map_or(Phase::Idle, Phase::Failed), r.ops),
+        Event::Finished(Ok(r)) => {
+            let phase = match r.failed {
+                Some(why) => Phase::Failed(why),
+                None => Phase::Imported(Arc::new(Outcome { added: r.added, skipped: r.skipped, failed: r.unread, cards: r.cards.into() })),
+            };
+            (phase, r.ops)
+        }
         Event::Finished(Err(e)) => (Phase::Failed(e), Vec::new()),
     }
 }

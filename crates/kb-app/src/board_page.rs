@@ -474,6 +474,10 @@ impl BoardPage {
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
             Effect::ClearImport => self.import = crate::transfer::Phase::Idle,
+            Effect::ShowImported(cards) => {
+                self.overlays.list.reveal(cards);
+                cx.open = Some(Opens::List(None));
+            }
             Effect::Gather(ids, bring, to) => {
                 let steps = crate::board_steps::gather_steps(cx.snap, cx.cmd, &ids, &bring, to);
                 if !steps.is_empty() {
@@ -551,7 +555,12 @@ impl BoardPage {
                 self.look(&settings);
             }
             Reply::Look(settings) => self.look(&settings),
-            Reply::Transfer(Kind::Import, phase) => self.import = phase,
+            // 清点被取消后才到的结果不算数：只有还显示着"清点中"才接"等确认"。
+            Reply::Transfer(Kind::Import, phase) => {
+                if !matches!(phase, crate::transfer::Phase::Confirm(_)) || self.import == crate::transfer::Phase::Scanning {
+                    self.import = phase;
+                }
+            }
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
             Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
             Reply::Read(name, v, tag) => {

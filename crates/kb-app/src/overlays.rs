@@ -81,8 +81,10 @@ pub enum Effect {
     Light(Id, Option<Id>),
     /// 点了表格组件的一个格子（组件、行、列）：外壳照它开输入框。
     Cell(Id, String, String),
-    /// 点掉导入出错提示（收集盒与书架共用状态，统一清回 Idle）。
+    /// 收掉导入那一行（取消确认、点掉结果和出错；收集盒与书架共用状态，统一清回 Idle）。
     ClearImport,
+    /// 导入结果的"查看"：进目录，停在"导入的资料"里装得下这些卡的那一层。
+    ShowImported(std::sync::Arc<[Id]>),
     /// 目录视图：把这些实例搬到、这些还没上板的卡摆到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
     Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
 }

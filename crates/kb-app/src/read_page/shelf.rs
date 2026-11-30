@@ -15,7 +15,7 @@ use kb_theme::{ReadRule, Rgba, Theme};
 use kb_ui::{Event, Flags, Ui, id::Id as UiId};
 
 use super::Book;
-use crate::{image_pick::Pick, interact::DOUBLE_CLICK, ops::Request, overlays::PageIn, progress_row, transfer::{Kind, Phase}};
+use crate::{image_pick::Pick, interact::DOUBLE_CLICK, overlays::{Effect, PageIn}, progress_row, transfer::Phase};
 
 fn id(part: &str) -> UiId {
     UiId::new("read_shelf").part(part)
@@ -37,10 +37,8 @@ pub struct Shelf {
     rects: Vec<(Id, Rect)>,
     /// 加书的选文件框（选完由 `take` 交出文件，ReadPage 发导入）。
     pick: Pick<Vec<PathBuf>>,
-    /// 这一帧要发的命令（× 停掉导入）。
-    pub asks: Vec<Request>,
-    /// 点掉了导入出错提示（由 ReadPage 转成 Effect::ClearImport，同步清掉收集盒和书架）。
-    pub clear_import: bool,
+    /// 导入那一行上点出来的事（停、收掉、查看），ReadPage 原样交给外壳。
+    pub effects: Vec<Effect>,
 }
 
 /// 一本书的书脊宽、书高、封面宽（逻辑像素）：宽按页数，高按书 id 在 tall 里定一个（同一本书总是同样高）。
@@ -117,7 +115,7 @@ impl Shelf {
         if *f.import != Phase::Idle {
             let row = theme.ui_style("import_row", &[]).size[1] * d;
             let rect = [hx, hy + hh, f.area[2] - hx, hy + hh + row];
-            progress_row::frame(ui, rect, &progress_row::In { theme, d, phase: f.import, verb: "导入", stop: id("import-stop"), right: false });
+            progress_row::frame(ui, rect, &progress_row::In { theme, d, phase: f.import, verb: "导入", go: id("import-go"), stop: id("import-stop"), right: false });
         }
         if books.is_empty() {
             let (w, h) = (r.slot[0] * d, r.slot[1] * d);
@@ -186,13 +184,7 @@ impl Shelf {
         if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("add"))) {
             self.pick_books();
         }
-        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id("import-stop"))) {
-            if import.running() {
-                self.asks.push(Request::Stop(Kind::Import));
-            } else {
-                self.clear_import = true;
-            }
-        }
+        self.effects.extend(progress_row::clicks(events, import, id("import-go"), id("import-stop")));
         self.opened.take()
     }
 }
