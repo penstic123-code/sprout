@@ -7,7 +7,7 @@
 Environment (Git Bash):
   export PATH="/c/rust/cargo/bin:$PATH" RUSTUP_HOME='C:\rust\rustup' CARGO_HOME='C:\rust\cargo'
   export CARGO_TARGET_DIR='Z:\rust\target\<package>'   # your own target dir, never main's
-Work ONLY in your worktree C:\rust\wt\<package> (branch <package>, based on main ae23f1d). Never touch the main checkout at C:\Users\彭诗迪\Desktop\Personal Brain\knowledge-engine.
+Work ONLY in your worktree C:\rust\wt\<package> (branch <package>, based on current main). Never touch the main checkout at C:\Users\彭诗迪\Desktop\Personal Brain\knowledge-engine.
 
 Rules:
 - Read knowledge-engine/CLAUDE.md first, then the design doc section named in your brief. Load the lean-change skill.
