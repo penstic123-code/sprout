@@ -109,6 +109,7 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
         (15, "军事自强", false, 1, Some(11), [320.0, 0.0]),
         (16, "民用工业", false, 1, Some(11), [160.0, 220.0]),
         (17, "条约时间线", true, 2, None, [0.0, 0.0]),
+        (18, "福州船政局", false, 1, Some(12), [0.0, 0.0]),
     ];
     for (n, title, is_board, region, parent, pos) in boards {
         let kind = if is_board { kb_domain::board::KIND } else { "note" };

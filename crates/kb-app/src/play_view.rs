@@ -16,7 +16,7 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 use kb_domain::{Id, Snapshot};
 use kb_motion::{Motion, Springs};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, sheet};
-use kb_theme::{PlayRule, Rgba, Theme};
+use kb_theme::{PlayRule, Theme};
 use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, geom::contains, id::Id as UiId};
 
 use crate::{
