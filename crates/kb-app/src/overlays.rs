@@ -4,7 +4,7 @@
 //! 加一页 = 写一个 `impl Overlay` + 在 `Overlays` 里登记一行（字段和 `all`）。
 //! 托盘、聚焦看不在表里：它们是白板自己的工具（开着时白板照样收快捷键，盖层页开着时它们收起）。
 
-use std::{path::Path, sync::Arc};
+use std::{collections::HashSet, path::Path, sync::Arc};
 
 use kb_command::PageSettings;
 use kb_domain::{Id, Snapshot, view::{Feeds, Nav}};
@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::{
     ai::AiInfo,
+    board_list::BoardList,
     comps::Parsed,
     inbox_page::InboxPage,
     layers::COVER,
@@ -51,6 +52,9 @@ pub struct PageIn<'a> {
     /// 页面上的组件（快照换了才在后台解析，comps.rs）。
     pub comps: &'a Parsed,
     pub cfg: &'a PageSettings,
+    /// 命令层的整份设置（目录视图的卡面正文截多长）、白板的 `[space]`（"移到…"弹层右边的预览）。
+    pub cmd: &'a kb_command::Settings,
+    pub space: kb_scene::space::Config,
     pub today: &'a str,
     /// AI 的状态（设置页的模型、密钥末四位）。
     pub ai: &'a AiInfo,
@@ -78,6 +82,8 @@ pub enum Effect {
     Cell(Id, String, String),
     /// 点掉导入出错提示（收集盒与书架共用状态，统一清回 Idle）。
     ClearImport,
+    /// 目录视图：把这些实例搬到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
+    Gather(HashSet<Id>, kb_domain::board::Space),
 }
 
 impl Effect {
@@ -131,16 +137,18 @@ pub struct Overlays {
     pub plan: PlanPage,
     pub inbox: InboxPage,
     pub read: ReadPage,
+    /// 白板页右上"目录"那一档（board_list/）。
+    pub list: BoardList,
 }
 
 impl Overlays {
     pub fn new(read: ReadPage) -> Self {
-        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), read }
+        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), read, list: BoardList::default() }
     }
 
     /// 表里的每一页（登记在这里）。
-    pub fn all(&mut self) -> [&mut dyn Overlay; 6] {
-        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.read]
+    pub fn all(&mut self) -> [&mut dyn Overlay; 7] {
+        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.read, &mut self.list]
     }
 
     /// 开着的那一页（同时只开一个）。

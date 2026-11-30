@@ -39,7 +39,7 @@ pub struct Env<'a> {
 type Scene = fn(&Env);
 
 /// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看和子白板的交叉淡化（focus）；空间：进出框、树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
-const GROUPS: [(&str, &[(&str, Scene)]); 21] = [
+const GROUPS: [(&str, &[(&str, Scene)]); 22] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -64,6 +64,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 21] = [
     ("page", &[("page", crate::page_shots::run)]),
     ("cards", &[("cards", crate::recall_shots::run), ("study", crate::study_shots::run)]),
     ("inbox", &[("inbox", crate::inbox_shots::run)]),
+    ("list", &[("list", crate::list_shots::run)]),
     ("tray", &[("tray", crate::tray_shots::run)]),
     ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
@@ -208,7 +209,7 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     static IMPORT: crate::transfer::Phase = crate::transfer::Phase::Idle;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let area = layers::board_area(theme, layers::chat_open(theme), win, d);
-    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, today: "", ai: &AI, import: &IMPORT }
+    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, cmd: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT }
 }
 
 /// 盖页截图的壳（Rig：架子）：聊天面板垫底、盖页压上、导航在最上（窗口里同一条路，layers::run）。页自己的状态由各截图文件管。

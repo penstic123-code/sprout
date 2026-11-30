@@ -342,6 +342,7 @@ impl DemoPopup {
                 };
                 (label.to_string(), self.read_choice.clone())
             }
+            Mode::Move => unreachable!("这个弹窗只开演示、阅读两种"),
         };
         let btn_style = f.theme.ui_style("button", &[]);
         let btn_h = ui.size("button")[1];

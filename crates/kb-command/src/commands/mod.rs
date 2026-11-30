@@ -141,6 +141,7 @@ pub(crate) fn check_size(s: [f64; 2]) -> Result<[f64; 2], String> {
 }
 
 pub use propose_topic::KIND as TOPIC_KIND;
+pub use inbox::card_face;
 
 pub fn find(name: &str) -> Option<&'static dyn Command> {
     ALL.iter().copied().find(|c| c.name() == name)

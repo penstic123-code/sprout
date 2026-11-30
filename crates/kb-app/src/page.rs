@@ -100,6 +100,8 @@ pub enum Opens {
     Focus(Id),
     /// 书架（read_page/）：同收集盒盖在白板露出来的那块上；打开一本书是沉浸的阅读页。
     Read,
+    /// 白板页右上的"目录"档（board_list/）：停在这块白板（区域 id 或框实例；None = 主白板）。导航还亮"白板"。
+    List(Option<Id>),
     /// 直接打开这本书的阅读页（收集盒里点了读书白板）：导航亮"阅读"。
     Book(Id),
     /// 打开一块 AI 演示板（框实例）：它不在主白板上，镜头经路径直接进去（design/ai-demo.md）。
@@ -152,7 +154,7 @@ impl Nav {
     /// 只有外壳 `route` 调它（截图取景也用：整窗截图拍的是白板，导航要亮"白板"）。
     pub fn mark(&mut self, what: Opens) {
         let row = match what {
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Demo(_) => Opens::Page(BOARD),
+            Opens::Jump(_) | Opens::Focus(_) | Opens::Demo(_) | Opens::List(_) => Opens::Page(BOARD),
             Opens::Book(_) => Opens::Read,
             w if w.is_place() => w,
             _ => return,
