@@ -1,5 +1,6 @@
 //! 卡包里：顶上返回钮 + 卡包名（普通包点名字可改名）+ 右侧「从笔记选卡」「新建闪卡」「开始复习」和「⋯」；
-//! 第二行状态片（全部 / 新 / 学习中 / 记住了 / 到期）+ 排序（到期先后 / 创建时间）；
+//! 顶层卡包下面多一排子卡包（点进去，右键管理）和末尾的「＋ 子卡包」；
+//! 再一行状态片（全部 / 新 / 学习中 / 记住了 / 到期）+ 排序（到期先后 / 创建时间）；
 //! 下面卡片网格：左键点卡直接打开编辑，右键可移动卡包或取消闪卡。
 
 use kb_domain::recall::State;
@@ -56,6 +57,8 @@ pub const SORTS: [(&str, &str); 2] = [("due", "到期先后"), ("created", "创�
 
 pub struct View<'a> {
     pub deck: &'a Deck,
+    /// 这个包的子卡包（和 `Places::subs` 同序；那里多出的最后一格是新建钮）。
+    pub subs: &'a [Deck],
     /// 已按排序和筛选挑好的卡。
     pub cards: &'a [Card],
     pub filter: Filter,
@@ -69,8 +72,31 @@ pub struct View<'a> {
 pub struct Drawn {
     /// 顶栏「⋯」钮的矩形（弹卡包菜单的锚点）。
     pub more: Option<Rect>,
+    /// 这一帧右键点到了第几个子卡包。
+    pub right_sub: Option<usize>,
     /// 这一帧右键点到了网格里第几张卡（及其屏幕矩形）。
     pub right_card: Option<(Rect, usize)>,
+}
+
+/// 带图标的钮多宽：字 + 图标位 + 左右内边距，不窄于部件最小宽（物理像素）。
+fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str, d: f32) -> f32 {
+    let s = theme.ui_style(part, &[]);
+    (width(m, theme, label, &s.title).ceil() * d + ui.size("icon")[0] * 2.0 + s.padding * 2.0 * d).max(s.size[0] * d)
+}
+
+const SUB_NEW: &str = "子卡包";
+
+fn sub_label(deck: &Deck) -> String {
+    format!("{}  {}", deck.title, deck.total)
+}
+
+/// 子卡包那一排每个钮的宽。只有顶层的真卡包有这一排（卡包最多两层）。
+pub fn sub_widths(ui: &Ui, theme: &Theme, m: &mut Measure, deck: &Deck, subs: &[Deck], d: f32) -> Vec<f32> {
+    if deck.key.is_none() || deck.parent.is_some() {
+        return Vec::new();
+    }
+    let labels = subs.iter().map(sub_label).chain([SUB_NEW.to_string()]);
+    labels.map(|l| button_width(ui, theme, m, "button", &l, d)).collect()
 }
 
 pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d: f32) -> Drawn {
@@ -85,7 +111,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let start_s = theme.ui_style("recall_start", &[]);
     let ready = v.deck.ready();
     let start_label = if ready > 0 { format!("开始复习 {ready}") } else { "开始复习".into() };
-    let sw = (width(m, theme, &start_label, &start_s.title).ceil() * d + icon_w * 2.0 + start_s.padding * 2.0 * d).max(start_s.size[0] * d);
+    let sw = button_width(ui, theme, m, "recall_start", &start_label, d);
     let sh = start_s.size[1] * d;
     let start_r = [rx - sw, mid - sh / 2.0, rx, mid + sh / 2.0];
     ui.button_as(id("start"), start_r, Some(Icon::Play), &start_label, "recall_start", Flags { disabled: ready == 0, ..Flags::default() });
@@ -94,13 +120,13 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let btn_s = theme.ui_style("button", &[]);
     let bh = btn_s.size[1] * d;
     let new_label = "新建闪卡";
-    let nw = (width(m, theme, new_label, &btn_s.title).ceil() * d + icon_w * 2.0 + btn_s.padding * 2.0 * d).max(btn_s.size[0] * d);
+    let nw = button_width(ui, theme, m, "button", new_label, d);
     let new_r = [rx - nw, mid - bh / 2.0, rx, mid + bh / 2.0];
     ui.button_as(id("deck_new"), new_r, Some(Icon::Plus), new_label, "button", Flags::default());
     rx = new_r[0] - gap;
 
     let pick_label = "从笔记选卡";
-    let pw = (width(m, theme, pick_label, &btn_s.title).ceil() * d + icon_w * 2.0 + btn_s.padding * 2.0 * d).max(btn_s.size[0] * d);
+    let pw = button_width(ui, theme, m, "button", pick_label, d);
     let pick_r = [rx - pw, mid - bh / 2.0, rx, mid + bh / 2.0];
     ui.button_as(id("deck_pick"), pick_r, Some(Icon::Pick), pick_label, "button", Flags::default());
     rx = pick_r[0] - gap;
@@ -138,6 +164,18 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
         text(&mut out, theme, [nx, title_r[3] - side.minor.line(d)], rx - nx, &v.deck.total.to_string(), &side.minor, d, Align::Start);
     }
     ui.prims(out);
+
+    let right = |r: Rect| v.input.context && v.pointer.is_some_and(|q| contains(r, q));
+    let mut right_sub = None;
+    for (i, (k, r)) in v.subs.iter().zip(&p.subs).enumerate() {
+        ui.button_as(id("sub").child(i), *r, Some(Icon::Book), &sub_label(k), "button", Flags::default());
+        if right(*r) {
+            right_sub = Some(i);
+        }
+    }
+    if let Some(r) = p.subs.get(v.subs.len()) {
+        ui.button_as(id("sub_new"), *r, Some(Icon::Plus), SUB_NEW, "button", Flags::default());
+    }
 
     // 状态片一排，右边排序（图标用时钟 History，不再用易误解的 Plus）。
     let chip = theme.ui_style("chip", &["selected"]);
@@ -178,7 +216,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
             ui.prims(out);
         });
     }
-    Drawn { more, right_card }
+    Drawn { more, right_sub, right_card }
 }
 
 /// 一张卡：顶上一截卡包色页签；问题居中（短问题大字，长的小一号）；左下状态点 + 下次同一行。

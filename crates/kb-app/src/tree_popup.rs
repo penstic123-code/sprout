@@ -16,6 +16,9 @@ use crate::{
 
 pub struct TreePopup<K> {
     tag: &'static str,
+    /// 搜索框空着时的提示、什么都没搜到时的那一行。
+    hint: &'static str,
+    none: &'static str,
     open: bool,
     query: String,
     /// 上一帧列的是哪个搜索词（换了词光标回到第一条）。
@@ -36,9 +39,11 @@ pub struct TreePopup<K> {
 }
 
 impl<K: Clone + Eq + Hash> TreePopup<K> {
-    pub fn new(tag: &'static str) -> Self {
+    pub fn new(tag: &'static str, hint: &'static str, none: &'static str) -> Self {
         Self {
             tag,
+            hint,
+            none,
             open: false,
             query: String::new(),
             listed: String::new(),
@@ -154,6 +159,7 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
         let (pop_id, panel_id, row_id, away) = (self.id("pop"), self.id("panel"), self.id("row"), self.id("away"));
         let (rows, cursor) = (&self.rows, &mut self.cursor);
         let empty_query = self.query.is_empty();
+        let (hint, none) = (self.hint, self.none);
         ui.layer(Layer::POPUP, |ui| {
             ui.pop(pop_id, Some((full, "tree_veil")), |ui| {
                 ui.claim(full);
@@ -161,11 +167,11 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
                 let side = ui.size("icon")[0];
                 ui.icon([line[0], line[1], line[0] + side, line[3]], Icon::Search, "tree_find");
                 if empty_query {
-                    ui.label([line[0] + side + find.padding * d, line[1], line[2], line[3]], "搜索白板…", "input_hint");
+                    ui.label([line[0] + side + find.padding * d, line[1], line[2], line[3]], hint, "input_hint");
                 }
 
                 if rows.is_empty() {
-                    ui.label([list_r[0], list_r[1], list_r[2], list_r[1] + row_h], "没有匹配的白板", "input_hint");
+                    ui.label([list_r[0], list_r[1], list_r[2], list_r[1] + row_h], none, "input_hint");
                 }
                 ui.scroll(scroll, list_r, rows.len() as f32 * row_h, |ui, top| {
                     let first = (top / row_h).floor() as usize;

@@ -1,10 +1,11 @@
 //! 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）：
-//! 假卡包（四个卡包 + 收集盒）和假卡直接装进页面（截图没有命令线程）；首页静止、悬停一包（右栏换成它）、进一包的网格，两种窗口。
+//! 假卡包（四个卡包 + 两个子卡包 + 收集盒）和假卡直接装进页面（截图没有命令线程）；首页静止、悬停一包（右栏换成它）、
+//! 进一包的网格（带子卡包那一排）、子卡包里、子卡包的「移到…」弹层、搜索命中子卡包，两种窗口。
 //! 每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 闪卡页那一层 + 导航 → 合成（白板被闪卡页盖住，不画）。
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, recall::State};
+use kb_domain::{Id, Node, Snapshot, Status, deck, prop, recall::State};
 use kb_theme::Theme;
 use kb_ui::Input;
 
@@ -13,6 +14,7 @@ use crate::{
     layers,
     page::{Nav, Opens},
     overlays::{Overlay, PageIn},
+    search::Search,
     recall_page::{Card, Deck, DeckKey, Decks, Recall},
     shots::{Rig, Env, SIZES, Shooter},
 };
@@ -43,12 +45,30 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size);
         sh.shoot(&mut s, &format!("{tag}-home"), None);
-        // 悬停第三个文件夹（日语）：它抬起、右栏换成它的卡。
-        let p = sh.folder_center(2);
+        // 悬停第二个文件夹（日语）：它抬起、右栏换成它的卡。
+        let p = sh.folder_center(1);
         sh.settle(p);
         sh.shoot(&mut s, &format!("{tag}-hover"), p);
-        sh.recall.enter(Some(id(2)));
+        // 把第三个文件夹（写作）拖到日语上：跟手的那份和能放进去的高亮。
+        let (from, to) = (sh.folder_center(2), sh.folder_center(1));
+        sh.settle(None);
+        sh.frame(&Input { pointer: from, pressed: true, down: true, ..Input::default() });
+        let held = Input { pointer: to.map(|p| [p[0] + 40.0, p[1] + 30.0]), down: true, ..Input::default() };
+        sh.shoot_after(&mut s, &format!("{tag}-drag"), &held, 60);
+        sh.frame(&Input::default());
+        sh.recall.enter(Some(id(3)));
         sh.shoot(&mut s, &format!("{tag}-deck"), None);
+        sh.recall.enter(Some(id(6)));
+        sh.shoot(&mut s, &format!("{tag}-subdeck"), None);
+        sh.recall.ask_move(id(6));
+        sh.shoot(&mut s, &format!("{tag}-move"), None);
+        let mut sh = Shot::new(&theme, size);
+        let mut search = Search::default();
+        search.show(true);
+        search.query = "n3".into();
+        search.search_flashcards(search.query.clone(), &sh.snap, &theme);
+        sh.cover.search = Some(search);
+        sh.shoot(&mut s, &format!("{tag}-search"), None);
     }
 }
 
@@ -59,6 +79,8 @@ pub(crate) struct Shot<'a> {
     cover: Rig,
     pub(crate) recall: Recall,
     now: f64,
+    /// 和假数据一致的卡包笔记和几张卡：「移到…」和搜索读它。
+    snap: std::sync::Arc<Snapshot>,
 }
 
 impl<'a> Shot<'a> {
@@ -67,9 +89,10 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Cards);
         let (decks, cards) = fake();
         let mut recall = Recall::default();
+        let snap = std::sync::Arc::new(snapshot(&decks));
         recall.fill(decks, cards, 0);
         recall.show();
-        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0 }
+        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0, snap }
     }
 
     /// 首页第 i 个文件夹的中心（指针放这里就是悬停它）。
@@ -84,8 +107,7 @@ impl<'a> Shot<'a> {
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
     pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
         let zen = self.recall.studying();
-        let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
-        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(self.theme, &snap, input, self.size) };
+        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
         let recall = &mut self.recall;
         let (out, busy) = self.cover.frame(&f, zen, |ui| recall.frame(ui, &f));
         self.recall.handle(&out.events, &f);
@@ -118,6 +140,26 @@ fn id(n: u64) -> Id {
     Id(0x5eed_0000 + n as u128)
 }
 
+fn snapshot(decks: &Decks) -> Snapshot {
+    let mut snap = Snapshot::default();
+    let mut add = |id: Id, kind: &str, title: &str, body: &str, props: Vec<(&str, String)>| {
+        let node = Node { id, kind: kind.into(), status: Status::Confirmed, title: title.into(), body: body.into(), aliases: vec![] };
+        snap.nodes.insert(id, node);
+        snap.props.insert(id, props.into_iter().map(|(k, v)| (k.to_string(), v)).collect());
+    };
+    let under = |p: Option<Id>| p.map(|p| (deck::DECK, prop::text_raw(&p.to_string())));
+    for d in &decks.list {
+        if let Some(key) = d.key {
+            add(key, deck::KIND, &d.title, "", under(d.parent).into_iter().collect());
+        }
+    }
+    for (n, question, answer) in [(200, "N3：〜ばかりだ 怎么用", "只朝一个方向变化"), (201, "N3：〜わけではない", "并不是说")] {
+        let props = [(deck::MARK, deck::Mark::Card.raw())].into_iter().chain(under(Some(id(6)))).collect();
+        add(id(n), "note", question, answer, props);
+    }
+    snap
+}
+
 /// 假数据：四个卡包（同样张的读书、设计心理学、日语、写作）+ 收集盒，每包几张卡。
 fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
     let deck = |n: u64, title: &str, color: &str, [total, due, new, learning, remembered]: [usize; 5]| Deck {
@@ -133,8 +175,8 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
         remembered,
         suggested: 0,
     };
-    let list = vec![
-        deck(1, "读书", "violet", [14, 7, 2, 8, 4]),
+    let mut list = vec![
+        deck(1, "读书", "violet", [14, 0, 2, 8, 4]),
         deck(2, "设计心理学", "sky", [9, 8, 1, 6, 2]),
         deck(3, "日语", "coral", [18, 8, 4, 10, 4]),
         deck(4, "写作", "lime", [4, 1, 0, 1, 3]),
@@ -164,7 +206,13 @@ fn fake() -> (Decks, HashMap<(DeckKey, usize), Vec<Card>>) {
             .collect();
         cards.insert((k.key, 0), made);
     }
-    (Decks { list, due_total: 24 }, cards)
+    // 日语下面两个子卡包（颜色跟上层）。
+    for sub in [deck(6, "N3 语法", "coral", [7, 3, 1, 4, 2]), deck(7, "单词", "coral", [5, 0, 2, 2, 1])] {
+        list.push(Deck { parent: Some(id(3)), ..sub });
+    }
+    let inside: Vec<Card> = cards[&(Some(id(3)), 0)].iter().take(4).map(|c| Card { deck: Some(id(6)), ..c.clone() }).collect();
+    cards.insert((Some(id(6)), 0), inside);
+    (Decks { list, due_total: 17 }, cards)
 }
 
 impl Shot<'_> {

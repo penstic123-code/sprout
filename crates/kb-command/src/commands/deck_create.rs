@@ -26,7 +26,7 @@ impl Command for DeckCreate {
 
     fn schema(&self) -> Value {
         obj(
-            "建一个闪卡卡包。写 parent 是建在那个卡包下面的子卡包。返回新卡包的 id。",
+            "建一个闪卡卡包。写 parent 是建在那个卡包下面的子卡包（卡包最多两层）。返回新卡包的 id。",
             &[("title", string("卡包名")), ("color", string("颜色名，只能是设置里卡包可选的颜色；顶层不写自动挑一个，子卡包不写就跟上层")), ("parent", id("上一层卡包的 id 或名字，可省略"))],
             &["title"],
         )
@@ -39,9 +39,10 @@ impl Command for DeckCreate {
         }
         check_color(cx, a.color.as_deref())?;
         let parent = a.parent.map(|p| deck_id(cx.snap, &p)).transpose()?;
+        let decks = Decks::read(cx.snap);
+        decks.check_nest(None, parent)?;
         let colors = &cx.settings.recall.deck_colors;
         let color = a.color.or_else(|| {
-            let decks = Decks::read(cx.snap);
             let used: Vec<&str> = decks.list.iter().filter(|d| d.parent.is_none()).filter_map(|d| d.color.as_deref()).collect();
             parent.is_none().then(|| colors.iter().find(|c| !used.contains(&c.as_str())).or(colors.first()).cloned()).flatten()
         });

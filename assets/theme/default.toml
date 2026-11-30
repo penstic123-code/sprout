@@ -2911,6 +2911,10 @@ lift    = 2
 # 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
 [ui.recall_filter]
 size    = [8, 32]
+# 拖着一个文件夹时跟指针走的那份：缩到 scale、半透明。
+[ui.recall_deck_ghost]
+scale   = 0.8
+opacity = "$o_half"
 
 # 闪卡复习页（ui-redesign.md「闪卡规矩」复习那几行，kb-app recall_page/study*.rs）：卡、钮、字的样子在这里，摆放和手势的数在 [recall.study]。
 # 卡：title = 短问题（≤ short 字）、body = 长问题、minor = 左上卡包名（band = 色条宽）。

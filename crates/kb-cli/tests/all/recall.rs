@@ -92,6 +92,37 @@ fn decks_survive_rebuild_and_delete_undo() {
     remove(dir);
 }
 
+/// 搬卡包：放进去、搬回顶层各一次撤销往返（回顶层的补上原来看到的颜色）；放进自己、第三层、带子卡包的包、成环都挡住。
+#[test]
+fn deck_move_nests_two_layers_and_undoes() {
+    let dir = temp("deck-move");
+    let e = Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap());
+    let ctx = Ctx::new(Actor::User);
+    let run = |name: &str, args: Value| e.exec(name, args, &ctx).unwrap();
+    let decks = || run("decks", json!({}))["decks"].clone();
+    let a = run("deck_create", json!({ "title": "甲" }))["id"].clone();
+    let b = run("deck_create", json!({ "title": "乙" }))["id"].clone();
+    let c = run("deck_create", json!({ "title": "丙", "parent": a }))["id"].clone();
+    let before = decks();
+    for (m, to) in [(&b, &b), (&b, &c), (&a, &b), (&a, &c)] {
+        assert!(e.exec("deck_move", json!({ "move_deck": m, "deck": to }), &ctx).is_err(), "{m} -> {to}");
+    }
+    assert!(e.exec("deck_create", json!({ "title": "丁", "parent": c }), &ctx).is_err(), "第三层");
+    assert_eq!(decks(), before);
+
+    let nest = run("deck_move", json!({ "move_deck": b, "deck": a }));
+    assert_eq!(decks()[1]["parent"], a);
+    run("undo", json!({ "op": nest["op"] }));
+    assert_eq!(decks(), before);
+
+    let out = run("deck_move", json!({ "move_deck": c }));
+    assert_eq!((&decks()[2]["parent"], &decks()[2]["color"]), (&Value::Null, &before[0]["color"]));
+    run("undo", json!({ "op": out["op"] }));
+    assert_eq!(decks(), before);
+    drop(e);
+    remove(dir);
+}
+
 /// 一篇笔记装几张卡：第一次复习在同一次操作里给那段补 `^id`，一次撤销 id 和记录一起回去；
 /// 再评一次后在软件外改这篇、重开库，复习记录按 (笔记, 卡片 id) 还对得上。
 #[test]

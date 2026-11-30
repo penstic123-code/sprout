@@ -71,7 +71,7 @@ fn kind_icon(kind: &str) -> Icon {
     match kind {
         "note" => Icon::Doc,
         "text" => Icon::Text,
-        "source" => Icon::Book,
+        "source" | kb_domain::deck::KIND => Icon::Book,
         _ => Icon::Cards,
     }
 }

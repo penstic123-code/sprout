@@ -216,16 +216,18 @@ pub struct Rig {
     pub ui: UiState,
     pub nav: Nav,
     pub pane: ChatPane,
+    /// 要一起画的搜索浮层。
+    pub search: Option<crate::search::Search>,
 }
 
 impl Rig {
     pub fn new(nav: Nav, pane: ChatPane) -> Self {
-        Rig { ui: UiState::default(), nav, pane }
+        Rig { ui: UiState::default(), nav, pane, search: None }
     }
 
     /// 画一帧：page 摆盖页（返回它还在动没有）；zen 开着（复习页）导航和聊天退下。返回合成好的输出和 page 的返回值。
     pub fn frame(&mut self, f: &PageIn, zen: bool, page: impl FnOnce(&mut kb_ui::Ui) -> bool) -> (kb_ui::Output, bool) {
-        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: None, zen };
+        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen };
         let pane = &mut self.pane;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
