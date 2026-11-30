@@ -162,18 +162,18 @@ fn many(n: u64) -> Snapshot {
     snap
 }
 
-struct Shot<'a> {
+pub(crate) struct Shot<'a> {
     theme: &'a Theme,
     size: (u32, u32, f64),
     cover: Rig,
-    list: BoardList,
+    pub(crate) list: BoardList,
     snap: Arc<Snapshot>,
     now: f64,
     pointer: Option<[f32; 2]>,
 }
 
 impl<'a> Shot<'a> {
-    fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, at: Option<Id>) -> Self {
+    pub(crate) fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, at: Option<Id>) -> Self {
         let mut nav = Nav::new();
         nav.mark(Opens::List(at));
         let mut list = BoardList::default();
@@ -224,7 +224,7 @@ impl<'a> Shot<'a> {
         self.step(input).0
     }
 
-    fn shoot(&mut self, s: &mut Shooter, name: &str) {
+    pub(crate) fn shoot(&mut self, s: &mut Shooter, name: &str) {
         let list = self.settle(&Input { pointer: self.pointer, ..Input::default() });
         s.save(name, &list, [self.size.0, self.size.1]);
     }

@@ -35,10 +35,10 @@ enum Tab {
 
 /// 托盘内展开的某块白板（查看并拖拽里面的单张卡）。
 #[derive(Clone, PartialEq, Eq)]
-struct Expanded {
-    name: String,
-    region: Id,
-    frame: Option<Id>,
+pub struct Expanded {
+    pub name: String,
+    pub region: Id,
+    pub frame: Option<Id>,
 }
 
 /// 整块白板被拖放到主白板上时的载荷。
@@ -71,7 +71,8 @@ pub struct Tray {
     pub to_page: bool,
     tab: Tab,
     by_date: bool,
-    expanded: Option<Expanded>,
+    /// 在托盘里原地展开着的收集盒白板（点它时设；离屏截图直接设）。
+    pub expanded: Option<Expanded>,
     /// 一行卡往左滚了多少（物理像素）。
     scroll: f32,
     press: Option<Press>,
@@ -147,12 +148,8 @@ fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashS
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
-        let text: String = kb_domain::markdown::lead_lines(&node.body, chars, |l| !l.starts_with("!["))
-            .into_iter()
-            .take(3)
-            .collect::<Vec<_>>()
-            .join("\n");
-        let file = kb_domain::media::first(&node.body).map(|(p, _)| p);
+        // 卡面取法和收集盒、目录视图同一份。
+        let (text, file) = kb_command::card_face(&node.body, chars);
         let ts = (node.id.millis() / 1000) as i64;
         out.push(Item {
             id: node.id,

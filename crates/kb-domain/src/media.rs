@@ -79,6 +79,31 @@ pub fn attached(body: &str) -> Vec<String> {
     out
 }
 
+/// 正文里指向 `files/` 的链接和图片，按出现顺序：(整个链接在原文里的字节范围, files/ 里的文件名)。
+/// 不挑格式（zip 这类取不出字的也算附件）；怎么认链接听 `markdown::refs`，路径怎么解听 `path`。
+pub fn links(src: &str) -> Vec<(std::ops::Range<usize>, String)> {
+    let name = |dest: &str| path(dest)?.strip_prefix(FILES_DIR)?.strip_prefix('/').map(str::to_string);
+    crate::markdown::refs(src).into_iter().filter_map(|r| Some((r.src, name(&r.dest)?))).collect()
+}
+
+/// 摘要里的一行：指向 `files/` 的链接换成它的显示文字（图片去掉），不露出链接写法；
+/// 这一行除了这些链接再没有自己的字（附件行）就是 None。
+pub fn own_words(line: &str) -> Option<String> {
+    let found = links(line);
+    if found.is_empty() {
+        return Some(line.to_string());
+    }
+    let plain = |s: &str| crate::markdown::parse(s).iter().map(|b| b.plain()).collect::<String>();
+    let (mut rest, mut shown) = (line.to_string(), line.to_string());
+    // 从后往前换，前面的范围才不动。
+    for (at, _) in found.into_iter().rev() {
+        let label = if line[at.clone()].starts_with('!') { String::new() } else { plain(&line[at.clone()]) };
+        rest.replace_range(at.clone(), "");
+        shown.replace_range(at, &label);
+    }
+    (!plain(&rest).trim().is_empty()).then_some(shown)
+}
+
 /// 图片目标（markdown.rs 读出来的 `Kind::Image` 的 dest：尖括号、标题已去掉）→ 知识库里的相对路径（`/` 分隔），
 /// 照 Markdown 相对链接的读法：相对写法按笔记所在的文件夹（notes/）解析，`/` 开头按知识库根；`..` 可以走到 notes 外，
 /// 但不能走出知识库。认 `%20` 这类转义。网址（http:、data: ……）不是知识库里的文件，Windows 保留设备名不是文件，都是 None。

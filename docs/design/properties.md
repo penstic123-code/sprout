@@ -80,7 +80,7 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 
 绝对路径和用户名不进笔记。
 
-`imported` 是内部属性（哪些算只在 kb-domain `prop::internal`）：表格等视图自动出的列和 `query` 的 `columns` 里没有它；`query`、`read` 给的 `props`、笔记文件和导出里照样有。
+`imported` 和摘录出处 `excerpt_at`（[reading.md](reading.md)）是内部属性（哪些算只在 kb-domain `prop::internal`）：表格等视图自动出的列和 `query` 的 `columns` 里没有它；`query`、`read` 给的 `props`、笔记文件和导出里照样有。
 
 ## 命令
 

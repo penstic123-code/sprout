@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use kb_domain::{Id, Snapshot, deck::Decks};
+use kb_domain::{Id, Snapshot, deck::Decks, markdown::lead_lines};
 use kb_theme::Theme;
 
 /// 一条结果：卡的 id、标题和命中处的摘要（一行）。
@@ -17,6 +17,17 @@ pub struct Hit {
     pub region_id: Option<Id>,
     /// 区域色签的颜色：结果回来时按 `Theme::region_solid` 算一次（`Search::found`），画的时候直接用。
     pub tag_color: Option<[f32; 4]>,
+}
+
+/// `search` 命令的回答 → 浮层里的结果行。命令给的片段是原文（AI 也读它），上屏的这份按卡面同一套取法去掉标题记号。
+pub fn hits(out: &serde_json::Value) -> Vec<Hit> {
+    let one_line = |s: &str| lead_lines(s, usize::MAX, |_| true).join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+    out["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| Some(Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from), region_id: h["region_id"].as_str().and_then(|s| s.parse().ok()), tag_color: None }))
+        .collect()
 }
 
 /// 一个搜到的对话：id、标题、命中处的摘要。
@@ -183,15 +194,12 @@ pub fn fuzzy_score(title: &str, body: &str, query: &str) -> Option<u32> {
 
 /// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行，否则取第一行非空正文。
 fn body_snippet(body: &str, query: &str) -> String {
+    const CHARS: usize = 60;
     let first_tok = query.split_whitespace().next().unwrap_or("").to_lowercase();
-    let picked = body
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .find(|l| !first_tok.is_empty() && l.to_lowercase().contains(&first_tok))
-        .or_else(|| body.lines().map(str::trim).find(|l| !l.is_empty()))
-        .unwrap_or("");
-    picked.chars().take(60).collect()
+    // 标题记号和卡面一样不上屏；先去记号再认命中词，挑出来的行里一定还看得见它。
+    let hit = lead_lines(body, CHARS, |l| !first_tok.is_empty() && l.to_lowercase().contains(&first_tok)).into_iter().next();
+    let picked = hit.or_else(|| lead_lines(body, CHARS, |_| true).into_iter().next()).unwrap_or_default();
+    picked.chars().take(CHARS).collect()
 }
 
 /// text 里命中查询词（按空白分词、不分大小写；子串未命中时回退到按序字符高亮）的字节范围，已合并、从左到右。

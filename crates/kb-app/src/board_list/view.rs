@@ -19,7 +19,7 @@ use crate::{
 fn face(f: &PageIn, node: kb_domain::Id) -> Option<Item> {
     let n = f.snap.nodes.get(&node)?;
     let (text, file) = kb_command::card_face(&n.body, f.settings.inbox.text_chars);
-    Some(Item { id: node, title: n.title.clone(), kind: n.kind.clone(), ts: (node.millis() / 1000) as i64, text, file: file.map(str::to_string), dest: None, tint: None })
+    Some(Item { id: node, title: n.title.clone(), kind: n.kind.clone(), ts: (node.millis() / 1000) as i64, text, file, dest: None, tint: None })
 }
 
 impl BoardList {

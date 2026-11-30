@@ -113,6 +113,9 @@ impl Prompt {
     }
 }
 
+/// 选卡弹层一行摘要取正文开头这么多字（一行放不下的由控件截）。
+const SNIPPET_CHARS: usize = 60;
+
 /// 从已有笔记 / 白板卡片中挑选加入卡包的弹窗。
 pub struct Picker {
     pub deck: DeckKey,
@@ -209,7 +212,8 @@ impl Picker {
                     let Some(n) = snap.nodes.get(&nid) else { continue };
                     let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
                     let (title, fade) = theme.shown_title(&n.title);
-                    let snippet = n.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                    let snippet = kb_domain::markdown::lead_lines(&n.body, SNIPPET_CHARS, |_| true).into_iter().next().unwrap_or_default();
+                    let snippet = snippet.as_str();
                     let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
                     let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };
                     let ic = if in_here { Icon::Check } else { Icon::Doc };
