@@ -119,6 +119,7 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
     let snap = Arc::new(snap);
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
     let tag = crate::shots::tag(size);
+    demo_window(theme, size, &snap, id(111), &tag, s);
     for (name, query) in [("picker", ""), ("picker-search", "近代")] {
         let mut p = BoardPicker::new("shot_picker");
         p.remember(id(114));
@@ -135,6 +136,25 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
+    }
+}
+
+/// 演示白板弹窗：空的一张、装着一块白板的一张（纸面、画布裁剪看这两张）。
+fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
+    let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
+        let mut p = crate::demo_popup::DemoPopup::default();
+        p.open(shown);
+        let (mut state, input) = (UiState::default(), Input::default());
+        let mut list = None;
+        for _ in 0..3 {
+            let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
+            let area = [0.0, 0.0, win[0], win[1]];
+            let cx = crate::demo_popup::In { theme, snap, area, win, input: &input, dpr: d, now: 0.0, reduced: true, target: kb_ai::Target::NewDemo, space_cfg: crate::vault::default_space() };
+            p.frame(&mut ui, &cx);
+            list = Some(ui.finish().list);
         }
         s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
     }
