@@ -1,6 +1,6 @@
 //! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出一两张白纸，
 //! 前片上半是封面，下半名字 + 记住比例条（不写数）。只画，不管点击（点击在 mod.rs）。
-//! 层次靠三样分开：后片是浅一档的卡包色，每张白纸带一道很淡的软影，前片的封面是实一档的平色纸（没有渐变、不描边）。
+//! 层次靠三样分开：后片是浅一档的卡包色，每张白纸带一道很淡的软影，前片上叠一道往上晕的软影（封面和后片同是浅色，靠它分前后；没有渐变、不描边）。
 
 use std::sync::Arc;
 
@@ -57,9 +57,8 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
     }
     // 前片：面 + 封面（顶上两角跟着前片圆，裁在前片里）。它也是叠在白纸上面的一层，先给同一道往上晕的软影。
     let fr_r = fr.radius * d;
-    for sh in [&peek.shadow2, &peek.shadow] {
-        kb_scene::sheet::under(out, fr_rect, fr_r, sh, d, sh.color.0);
-    }
+    let lip = theme.ui_style("recall_lip", &[]).shadow;
+    kb_scene::sheet::under(out, fr_rect, fr_r, &lip, d, lip.color.0);
     sheet(out, fr_rect, &fr, d);
     // 封面外扩半个像素、下沿落在整像素上：和前片的白底各自抗锯齿会在边上透出一条白线。
     let cover = [fr_rect[0] - 0.5, fr_rect[1] - 0.5, fr_rect[2] + 0.5, (fr_rect[1] + fr.band * d).round()];
@@ -89,7 +88,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
     }
 }
 
-/// 封面：有自定义封面图片时铺满裁剪；没有则是一张平的卡包色纸 + 居中闪卡线图。
+/// 封面：有自定义封面图片时铺满裁剪；没有则是一张平的浅色纸 + 居中闪卡线图。
 fn cover_art(out: &mut Vec<Prim>, theme: &Theme, color: &str, cover_src: Option<&str>, r: Rect, [radius, corner]: [f32; 2], d: f32) {
     let s = paint::style(theme, &["recall_cover"], Some(color));
     let [cx, cy] = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];

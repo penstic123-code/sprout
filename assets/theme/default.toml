@@ -102,6 +102,7 @@ sh_e2_near  = { blur = 3,  dy = 2,  spread = 0,   color = "mix($shade, $clear, 0
 sh_e2_far   = { blur = 44, dy = 22, spread = -12, color = "mix($shade, $clear, 0.66)" }
 sh_peek_far = { blur = 32, dy = 15, spread = -10, color = "mix($shade, $clear, 0.68)" }
 sh_leaf     = { blur = 6,  dy = -1, spread = 0,   color = "mix($shade, $clear, 0.84)" }   # 叠着的薄纸：影往上晕，落在后面那层上
+sh_lip      = { blur = 9,  dy = -2, spread = 0,   color = "mix($shade, $clear, 0.72)" }   # 夹子前片的上沿：前后同是浅色，影比薄纸深一点点
 sh_press    = { blur = 1,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.86)" }   # 按下：贴回桌面，只剩接触影
 sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.9)" }    # 凹槽上沿的内影
 sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "mix($shade, $clear, 0.95)" }   # 区域平纸：比卡低一档，贴地一线
@@ -342,6 +343,8 @@ shadow  = "$sh_e2_near"
 shadow2 = "$sh_e2_far"
 [elev.leaf]     # 叠在一起的薄纸（闪卡文件夹夹口露出的白纸）：往上晕开一道很淡的软影，压在后面那层上看得出前后
 shadow  = "$sh_leaf"
+[elev.lip]      # 闪卡文件夹前片往上晕的软影：浅色封面压在同色后片上，靠它分前后
+shadow  = "$sh_lip"
 [elev.press]    # 按下：贴回桌面，只剩接触影
 bevel   = "$bevel"
 shadow  = "$sh_press"
@@ -2872,11 +2875,14 @@ lift    = 3
 fill    = "$face"
 elev    = "card"
 stroke  = { color = "$clear", width = 0 }
-# 封面（没有照片时）：一张平的卡包色纸；正中一枚线图（size = 图边长，stroke = 线色线宽）。
+# 封面（没有照片时）：一张平的浅色纸，和后片同色（主人嫌实色太重）；正中一枚线图（size = 图边长，stroke = 线色线宽）。
 [ui.recall_cover]
 size    = [30, 30]
-fill    = "@solid"
+fill    = "@deck"
 stroke  = { color = "@line", width = "$w_ico" }
+# 前片上沿往上晕的软影（只取 elev）。
+[ui.recall_lip]
+elev    = "lip"
 # 夹口露出的卡：size = [两边各缩进, 每张往上露多少]，lift = 悬停时往上抽。
 [ui.recall_peek]
 size    = [10, 8]
