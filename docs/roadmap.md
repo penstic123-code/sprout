@@ -21,7 +21,7 @@
 | 视觉重做（样张 j）与全库审查修复（包 1–20 / 批审 9–10） | 已合 | 纸面编辑视觉语言 [design/visual-language.md](design/visual-language.md)、[design/restyle-v3.md](design/restyle-v3.md)；历史审查归档见 [review/2026-11-25-topdown.md](review/2026-11-25-topdown.md)、[review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)、[review/2026-11-26-batch10.md](review/2026-11-26-batch10.md) |
 | AI 演示板与聊天交互 | 已合 | 演示板、目标白板星芒菜单、选中小片、一轮一撤销、「AI 改了 N 张」撤回、AI 落卡 / 挪卡动画，[design/ai-demo.md](design/ai-demo.md) |
 | P17–P18 备份同步、手机快速记录 | 未开始 | 主人 2026-11-26 定暂不做；设计见 [design/sync.md](design/sync.md) |
-| macOS / Linux 移植 | 未开始 | 待做完 Windows 主线后排期 |
+| macOS 版 | 进行中（`mac` 分支，基于 map-m3） | 主人没有 Mac，推到私有 GitHub 仓库由 macOS 机器编、打成 .app；OCR 暂无；手感要真机试，[design/macos.md](design/macos.md)。Linux 未开始 |
 
 ## 2. 近期主线修复与收口（2026-11-27 ~ 11-28）
 

@@ -12,7 +12,9 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 |---|---|---|
 | `src/board_context.rs` | 48 | 白板概要随用户发话走（design/tokens.md 第 1 节）：用户每说一句，在这条消息最前面附一个隐藏块 `Block::Context`。 |
 | `src/claude_code/mod.rs` | 255 | 聊天走用户本机装的 Claude Code（design/chat-ai.md「本机 Claude Code」）：用它自己的登录，软件不碰任何密钥。 |
-| `src/claude_code/process.rs` | 109 | 找到用户装的 Claude Code，起它、读它、停它。只用它公开的命令行；登录和凭据全归它自己，这里不读、不传任何密钥。 |
+| `src/claude_code/process.rs` | 82 | 找到用户装的 Claude Code，起它、读它、停它。只用它公开的命令行；登录和凭据全归它自己，这里不读、不传任何密钥。 |
+| `src/claude_code/process/group.rs` | 41 | 类 Unix（macOS）：CLI 单独放进一个新进程组，结束时对整组发 SIGKILL，连它起的 kb-mcp 一起收掉。 |
+| `src/claude_code/process/job.rs` | 69 | Windows：把 CLI 和它起的 kb-mcp 装进一个 Job，丢掉 Job 句柄系统就杀光里面的进程（软件崩了也一样）；不弹黑窗口。 |
 | `src/claude_code/stream.rs` | 147 | `claude -p --output-format stream-json --include-partial-messages` 一行一个 JSON，读成会话循环要的几种事件。只读不做事。 |
 | `src/claude_code/tests.rs` | 33 | 流的解析：对着真跑录下的样本（内容换过）。起进程、落库、撤销在 kb-cli 的 claude_code 测试里用假 CLI 走。 |
 | `src/compact.rs` | 93 | 长对话自动压缩（design/tokens.md 第 2 节），取代滑动窗口。 |
@@ -67,12 +69,12 @@ Knowledge Engine 程序入口。
 | `src/board_list/place.rs` | 84 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 224 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（inbox_page/card.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 1170 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 1181 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 309 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 29 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。只读状态，不可点，不登记命中表（指针照样给白板）。 |
 | `src/board_steps.rs` | 248 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
-| `src/books.rs` | 228 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
+| `src/books.rs` | 229 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 326 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
 | `src/canvas.rs` | 532 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
@@ -231,7 +233,7 @@ Knowledge Engine 程序入口。
 | `src/views.rs` | 173 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 102 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 383 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
+| `src/window.rs` | 389 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 
 ## kb-bridge
 
@@ -244,7 +246,9 @@ Knowledge Engine 程序入口。
 | `src/call.rs` | 94 | 管道上说的话，和主人怎么回答一次转发来的调用。直接开库的路（自己就是主人）也走这里的 `answer`， |
 | `src/lib.rs` | 13 | 一个库一个主人（docs/architecture.md 3.1）：同一时刻只有一个进程拥有一个知识库（锁在 kb-store `owner.rs`）， |
 | `src/link.rs` | 188 | 谁拥有这个库，别人怎么够到它（docs/architecture.md 3.1「一个库一个主人」）： |
-| `src/pipe.rs` | 219 | 本机命名管道：一条连接只问一句（一帧 JSON 进、一帧 JSON 出），问完就断。 |
+| `src/pipe.rs` | 123 | 本机管道：一条连接只问一句（一帧 JSON 进、一帧 JSON 出），问完就断。 |
+| `src/pipe/unix.rs` | 81 | Unix 域套接字（macOS 和别的类 Unix）：套接字文件放在当前用户自己的临时目录里（macOS 的 TMPDIR 是每用户一份）， |
+| `src/pipe/windows.rs` | 143 | Windows 命名管道：只收本机（PIPE_REJECT_REMOTE_CLIENTS），只许当前用户（DACL 里只有当前用户的 SID）； |
 | `src/view.rs` | 52 | 用户此刻在看什么（哪块白板 / 子白板、选中了什么），和由它排出的文字。只有开着的软件知道，所以由主人带给 `answer`； |
 | `tests/bridge.rs` | 210 | 一个库一个主人（architecture.md 3.1）： |
 
@@ -410,7 +414,7 @@ Knowledge Engine 程序入口。
 | `src/frontmatter.rs` | 72 | frontmatter 的唯一读法（design/data.md 3.2、properties.md）：切出开头、字段、别名。 |
 | `src/id.rs` | 64 | 身份：ULID（128 位）。节点、实例、区域都用它；文本形式是 26 位 Crockford base32， |
 | `src/instance.rs` | 40 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
-| `src/lib.rs` | 62 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
+| `src/lib.rs` | 63 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 50 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 474 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_reveal.rs` | 383 | 编辑页光标所在的块露出 Markdown 符号（design/editor.md「所见即所得的编辑」，实时预览的做法）。 |
@@ -419,6 +423,7 @@ Knowledge Engine 程序入口。
 | `src/node.rs` | 102 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/page_anchor.rs` | 138 | 编辑页上的笔迹挂在哪（design/editor.md「在页上画」）：挂在一块的某个字上、挂在一块的左右页边，或挂在页顶（标题那一带、空纸）。 |
+| `src/paths.rs` | 13 | 软件的数据根目录（默认知识库、本地模型、崩溃日志都放在它下面的 `knowledge-engine/`）。 |
 | `src/progress.rs` | 150 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
 | `src/prop.rs` | 233 | 卡片属性的值和查询的写法（design/properties.md）。属性原文存在 `Note::props`，类型不存，读的时候按值的样子认； |
 | `src/recall.rs` | 130 | 闪卡复习的数据和记忆曲线（roadmap P12，design/recall.md）。 |
@@ -529,12 +534,13 @@ MCP 服务器：工具层在 `server`，`main.rs` 只管接 stdio。
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/extract/feed.rs` | 209 | 取文字的排队和收结果（design/inbox.md 5.5、5.7）：一个 `Client`，只交 `Tier::Import` 的活，所以随时给阅读页让路。 |
-| `src/extract/mod.rs` | 71 | 附件取文字（design/inbox.md 5.5）：文件 → 每页的文字和行框（页面坐标，见 `kb_domain::extract::Page`）。 |
+| `src/extract/mod.rs` | 75 | 附件取文字（design/inbox.md 5.5）：文件 → 每页的文字和行框（页面坐标，见 `kb_domain::extract::Page`）。 |
 | `src/extract/ocr.rs` | 121 | 图片和扫描页的 OCR：Windows 自带的 Windows.Media.Ocr（design/inbox.md 5.5），本地、不联网。 |
+| `src/extract/ocr_none.rs` | 28 | 没有 OCR 的平台（目前是 macOS）：引擎永远建不出来，和"这台电脑没有识别语言"同一条路——扫描页和图片取不到字，其余照常。 |
 | `src/extract/pdf.rs` | 67 | PDF 取字：PDFium 的文字层按行切开；字太少（扫描页）就把这页画成位图交给 OCR，字框换回页面坐标（点）。 |
 | `src/extract/settings.rs` | 26 | 取文字的设置：默认值在 `assets/import/defaults.toml`，知识库 `settings.toml` 的 `[import]` 逐项覆盖（kb-settings）。 |
 | `src/lib.rs` | 54 | 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字；附件取文字（`extract`，design/inbox.md 5.5）。 |
-| `src/pdf.rs` | 204 | 对 PDFium 的全部调用（只在文档线程上跑）：绑定 dll、开书、页尺寸、渲染、文字层。 |
+| `src/pdf.rs` | 209 | 对 PDFium 的全部调用（只在文档线程上跑）：绑定 dll、开书、页尺寸、渲染、文字层。 |
 | `src/queue.rs` | 81 | 文档线程的优先队列（design/reading.md 第 7 节）：打开书最先（要页尺寸才能排版），其余按 `Tier` 取最急的一件。 |
 | `src/select.rs` | 92 | 选字：纯函数，字框表 + 指针位置进，字的下标区间、行矩形、文字出（design/reading.md 第 7 节）。 |
 | `src/text.rs` | 15 | 一页的文字层：按阅读顺序排的逐字框。原生 PDF 由文档线程现取；扫描版没有字（chars 为空）， |
@@ -548,7 +554,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/device.rs` | 36 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
+| `src/device.rs` | 41 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 321 | 图元 → vello 场景，一种图元一段。 |
 | `src/images.rs` | 302 | 位图（`Prim::Image`）：缓存 + 按 src 前缀分发的像素来源（source.rs）。 |
 | `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |

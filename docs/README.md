@@ -33,6 +33,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 手动弯线：把手、存法（布局表 bend）、弦上的坐标规则 | [design/line-bend.md](design/line-bend.md) |
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
 | 〔另一版本，paperdesk 分支〕纸桌面：3D 纸卡原型搬进程序（渲染路、交互对照、性能预算、退役清单；取代白板的平面样子和缩放进框） | [design/paper-desk.md](design/paper-desk.md) |
+| macOS 版：在 GitHub 上编和打包、各处怎么分平台、只能在真 Mac 上看的 | [design/macos.md](design/macos.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
 | 地图行为（唯一依据，施工设计）：区域的远看和画几层、区域名、连线、导航和返回、传送门、小窗、上下层、让开和 AI 自动排、多张地图、性能 | [design/map.md](design/map.md) |
