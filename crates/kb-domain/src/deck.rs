@@ -106,6 +106,31 @@ impl Decks {
         self.at.get(&id).map(|&k| &self.list[k])
     }
 
+    /// 能不能把卡包放进 `to`（`moving` = None 是新建的包；`to` = None 是顶层）。卡包最多两层，只在这一处判：
+    /// 目标得是顶层，带着子卡包的搬不进别的包。这两条同时挡住了环（目标在自己下面 = 自己有子卡包）。
+    pub fn check_nest(&self, moving: Option<Id>, to: Option<Id>) -> Result<(), &'static str> {
+        let Some(to) = to else { return Ok(()) };
+        if moving == Some(to) {
+            return Err("卡包不能放进自己");
+        }
+        if moving.is_some_and(|m| self.list.iter().any(|d| d.parent == Some(m))) {
+            return Err("有子卡包的卡包不能放进别的卡包");
+        }
+        if self.get(to).is_some_and(|d| d.parent.is_some()) {
+            return Err("卡包最多两层");
+        }
+        Ok(())
+    }
+
+    /// 从顶层到这个包的名字："日语 / N3 语法"。
+    pub fn path(&self, id: Id) -> String {
+        match self.get(id) {
+            Some(Deck { title, parent: Some(p), .. }) => format!("{} / {title}", self.path(*p)),
+            Some(d) => d.title.clone(),
+            None => String::new(),
+        }
+    }
+
     /// 卡（或卡包）所在的包；None = 收集盒（卡）或顶层（卡包）。
     pub fn home(&self, snap: &Snapshot, id: Id) -> Option<Id> {
         match self.get(id) {

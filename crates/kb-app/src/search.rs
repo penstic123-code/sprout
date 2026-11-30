@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, deck::Decks};
 use kb_theme::Theme;
 
 /// 一条结果：卡的 id、标题和命中处的摘要（一行）。
@@ -99,8 +99,10 @@ impl Search {
         self.sel = 0;
     }
 
-    /// 闪卡页专用搜索：直接在全库闪卡里做多词 + 子串 + 跳字模糊匹配（不经过全局前 10 条截断，部分字就能立刻命中）。
+    /// 闪卡页专用搜索：直接在全库闪卡和卡包名（含子卡包）里做多词 + 子串 + 跳字模糊匹配
+    /// （不经过全局前 10 条截断，部分字就能立刻命中）。摘要前面带卡包路径。
     pub fn search_flashcards(&mut self, query: String, snap: &Snapshot, theme: &Theme) {
+        let decks = Decks::read(snap);
         let mut scored: Vec<(u32, Hit)> = snap
             .nodes
             .values()
@@ -111,10 +113,17 @@ impl Search {
                 let region_id = inst.map(|i| i.region);
                 let region = region_id.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone());
                 let tag_color = region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
-                let snippet = body_snippet(&n.body, &query);
+                let path = decks.home(snap, n.id).map(|d| decks.path(d));
+                let snippet = [path.unwrap_or_default(), body_snippet(&n.body, &query)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
                 Some((score, Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region, region_id, tag_color }))
             })
             .collect();
+        scored.extend(decks.list.iter().filter_map(|k| {
+            let score = fuzzy_score(&k.title, "", &query)?;
+            // 子卡包写全路径；顶层的名字就是路径，不重复写。
+            let snippet = k.parent.map_or_else(String::new, |_| decks.path(k.id));
+            Some((score, Hit { id: k.id, title: k.title.clone(), snippet, kind: kb_domain::deck::KIND.into(), region: None, region_id: None, tag_color: None }))
+        }));
         scored.sort_by(|(sa, a), (sb, b)| sb.cmp(sa).then_with(|| b.id.cmp(&a.id)));
         scored.truncate(40);
         self.waiting = None;
