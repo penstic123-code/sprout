@@ -2784,7 +2784,7 @@ title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1
 scale   = 1
 opacity = 1
 # 文件夹（一包）：size = 整个文件夹，padding = 文件夹之间的距离，lift = 悬停抬起；底色 = 后片（卡包色）。
-# title = 名字，body = 到期数，minor = "/ 总数"。
+# title = 名字。
 [ui.recall_folder]
 size    = [224, 200]
 radius  = "$r_card"
@@ -2793,8 +2793,6 @@ lift    = 4
 fill    = "@deck"
 elev    = "flat"
 title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-body    = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 后片的页签：size = 宽高（高从后片上沿往上量）。
 [ui.recall_tab]
 size    = [100, 14]
@@ -2854,7 +2852,7 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
-# 右栏：size[0] = 至少多宽，scale = 占页宽多少（只是比例）；title = 卡包名，minor = "n 张到期 · 共 m 张"，band = 名字那一行高。
+# 右栏：size[0] = 至少多宽，scale = 占页宽多少（只是比例）；title = 卡包名，minor = 名字后的小字，band = 名字那一行高。
 [ui.recall_side]
 size    = [380, 0]
 scale   = 0.44
@@ -2908,7 +2906,7 @@ lift    = 3
 fill    = "$inset"
 elev    = "card"
 lift    = 2
-# 卡包里那一行筛选片和排序：size = [片之间, 片那一行高]。
+# 闪卡页的小片（首页「未分类」的时间筛选、返回「未分类」）；size[0] 也是页里钮之间的间距。
 [ui.recall_filter]
 size    = [8, 32]
 # 拖着一个文件夹时跟指针走的那份：缩到 scale、半透明。

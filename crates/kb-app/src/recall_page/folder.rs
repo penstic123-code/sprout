@@ -1,5 +1,5 @@
 //! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出几张卡（张数多露得多），
-//! 前片上半是封面，下半名字 + 到期数 / 总数 + 记住比例条。只画，不管点击（点击在 mod.rs）。
+//! 前片上半是封面，下半名字 + 记住比例条（不写数）。只画，不管点击（点击在 mod.rs）。
 //! 封面：卡包现在没有封面照片的数据（recall.md「卡包」只有名字、颜色、上一层），所以一律是卡包色渐变 + 线图。
 
 use std::sync::Arc;
@@ -7,7 +7,7 @@ use std::sync::Arc;
 use kb_scene::draw::{Align, Paint, Prim, Rect};
 use kb_theme::Theme;
 
-use crate::{measure::Measure, paint::{self, sheet, text, width}};
+use crate::{paint::{self, sheet, text}};
 
 use super::{
     data::Deck,
@@ -21,7 +21,7 @@ pub fn front(theme: &Theme, r: Rect, lift: f32, d: f32) -> Rect {
     [r[0], r[3] - fr.size[1] * d - up + down, r[2], r[3] - up + down]
 }
 
-pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r: Rect, lift: f32, drop_target: bool, d: f32) {
+pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32, drop_target: bool, d: f32) {
     let c = deck.color.as_str();
     let (f, tab, peek, rule, fr) = (paint::style(theme, &["recall_folder"], Some(c)), paint::style(theme, &["recall_tab"], Some(c)), theme.ui_style("recall_peek", &[]), theme.ui_style("recall_peek_rule", &[]), theme.ui_style("recall_front", &[]));
     let up = f.lift * lift * d;
@@ -69,21 +69,15 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, r:
         let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent.0, width: 2.2 * d, dpr: d, seed: 0 };
         pen.border(out, ring, fr_r + pad, d, false, [0.0, 0.0]);
     }
-    // 名字、到期 / 总数、记住比例条。
+    // 名字、记住比例条。
     let pad = fr.padding * d;
     let (x0, x1) = (fr_rect[0] + pad, fr_rect[2] - pad);
     let name_y = cover[3] + pad * 0.75;
     text(out, theme, [x0, name_y], x1 - x0, &deck.title, &f.title, d, Align::Start);
-    let num_y = name_y + f.title.line(d);
-    let ready = deck.ready().to_string();
-    text(out, theme, [x0, num_y], x1 - x0, &ready, &f.body, d, Align::Start);
-    let ready_w = width(m, theme, &ready, &f.body) * d;
-    let minor_y = num_y + f.body.line(d) - f.minor.line(d);
-    text(out, theme, [x0 + ready_w + pad / 2.0, minor_y], x1 - x0, &format!("/ {}", deck.total), &f.minor, d, Align::Start);
     let meter = paint::style(theme, &["recall_meter"], Some(c));
     let [mw, mh] = meter.size.map(|v| v * d);
-    let my = num_y + f.body.line(d) / 2.0 - mh / 2.0;
-    let bar = [x1 - mw, my, x1, my + mh];
+    let my = name_y + f.title.line(d) + pad / 2.0;
+    let bar = [x0, my, x0 + mw, my + mh];
     let share = if deck.total == 0 { 0.0 } else { deck.remembered as f32 / deck.total as f32 };
     out.push(Prim::Fill { rect: bar, radius: meter.radius * d, corner: 1.0, color: meter.fill2.0 });
     if share > 0.0 {
