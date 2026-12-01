@@ -143,7 +143,7 @@ impl Core {
             return Ok(false);
         }
         let id = format!("external-{}", self.rev + 1);
-        self.apply(&Operation { id, actor: Actor::External, session: None, expected_rev: None, undoes: None, changes })?;
+        self.apply(&Operation { id, actor: Actor::External, session: None, expected_rev: None, undoes: Vec::new(), changes })?;
         Ok(true)
     }
 

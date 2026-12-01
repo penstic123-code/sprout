@@ -362,7 +362,7 @@ impl Core {
             for ch in &op.changes {
                 persist::persist(&s.conn, ch)?;
             }
-            if let Some(target) = &op.undoes {
+            for target in &op.undoes {
                 op_log::mark_id(&s.conn, target, OpStatus::Undone)?;
             }
             s.conn.execute("UPDATE meta SET v=?1 WHERE k='rev'", [rev as i64]).map_err(fail)?;
@@ -373,7 +373,7 @@ impl Core {
     /// 第 4、5 步：写 Markdown，然后在一个事务里标记完成、更新索引，再发布快照。重做时同样走这里，幂等。
     fn finish(&mut self, rev: u64, op: &Operation, step: Step) -> Res<()> {
         let limit = if let Step::Files(n) = step { Some(n) } else { None };
-        let done = self.write_files(&op.changes, limit, op.undoes.is_some()).and_then(|all| {
+        let done = self.write_files(&op.changes, limit, !op.undoes.is_empty()).and_then(|all| {
             if all {
                 self.txn(|s| {
                     op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;

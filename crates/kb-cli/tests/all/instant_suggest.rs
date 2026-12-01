@@ -78,7 +78,7 @@ fn chat_created_cards_get_instant_suggestions_capped_undoable_and_rejections_sti
     drop(chat);
     // 整轮一次撤销（倒着撤这一轮的操作）：两张卡和 6 条建议一起没了。
     for op in action.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &user).unwrap();
+        engine.exec("undo", json!({ "ops": [op] }), &user).unwrap();
     }
     let end = engine.store().snapshot();
     assert_eq!((end.nodes.len(), end.relations.len()), (5, 0));

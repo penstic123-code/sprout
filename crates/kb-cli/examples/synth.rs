@@ -348,7 +348,7 @@ fn run() -> Result<(), String> {
         }
         Some(other) => return Err(format!("不认识 layout={other}")),
     };
-    let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes };
+    let op = Operation { id: format!("synth-{n}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: Vec::new(), changes };
     Vault::open(std::path::Path::new(dir)).map_err(|e| e.to_string())?.apply(op).map_err(|e| e.to_string())?;
     println!("写了 {n} 张卡、{edges} 条关系、{hubs} 张连接多的卡；{leaf} 个小类");
     Ok(())

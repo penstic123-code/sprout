@@ -145,7 +145,7 @@ Knowledge Engine 程序入口。
 | `src/nav.rs` | 542 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
 | `src/note_edit.rs` | 40 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
 | `src/notice.rs` | 73 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
-| `src/ops.rs` | 1244 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 1267 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 103 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 38 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/overlays.rs` | 171 | 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环 |
@@ -288,7 +288,7 @@ Knowledge Engine 程序入口。
 | `tests/all/main.rs` | 27 | kb-cli 的全部集成测试合成一个二进制（只链接一次）。只留往返、撤销、并发、崩溃恢复，外加修 bug 真需要的几条（docs/review E19）。 |
 | `tests/all/make_room.rs` | 55 | 让开（design/map.md 第 8 节）：区域压着兄弟，`make_room` 把兄弟往外推开，一次撤销全回去； |
 | `tests/all/nest.rs` | 456 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
-| `tests/all/nest_board.rs` | 68 | 收集盒里的整块白板拖到另一块白板上（design/inbox.md 第 4 节）：摆的是它本身——卡不多出实例、子白板和排版都在、原区域没了；一次撤销全回去。 |
+| `tests/all/nest_board.rs` | 79 | 收集盒里的白板拖到地图上（design/inbox.md 第 4 节，map.md 第 9 节）：「做成白板」留下的是架子上的一个框， |
 | `tests/all/note_clear.rs` | 35 | connect 的 note 写空字符串 = 清掉线上的说明；撤销后说明回来。 |
 | `tests/all/organize.rs` | 89 | 每日整理：假模型跑一轮，草稿转正、建议关系写进库、整轮倒着撤销回到原样、摘要写进固定的"整理"会话。 |
 | `tests/all/organize_hidden.rs` | 79 | 隐藏联系 HC2（design/organize.md）：整理给新卡写概念，找出"概念近、正文远"的一对，判断后写成 `parallels` 建议，理由进证据； |
@@ -300,7 +300,7 @@ Knowledge Engine 程序入口。
 | `tests/all/sheet.rs` | 40 | 表格组件（design/views.md「表格组件」）：update_sheet 建 / 填 / 加减行列、重开库读回、一次调用一次撤销。 |
 | `tests/all/short_id.rs` | 50 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
 | `tests/all/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
-| `tests/all/undo.rs` | 195 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
+| `tests/all/undo.rs` | 230 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
 | `tests/all/views.rs` | 85 | 视图的数据层（design/views.md 包 VW1）：update_view 建 / 改 / 撤销、组件的 size 随 move 存进库并读回、 |
 
 ## kb-command
@@ -316,7 +316,7 @@ Knowledge Engine 程序入口。
 | `src/commands/accept.rs` | 58 | accept：用户确认整理留下的一条"待确认"（消息里的 `Block::Proposal`，design/organize.md 结构变化）。 |
 | `src/commands/accept_card.rs` | 47 | accept_card：收下 AI 出的卡——`flashcard: suggested` 改成 `true`，别的不动（design/recall.md「AI 出的卡」）。只有用户本人能用。 |
 | `src/commands/attach.rs` | 120 | 命令 attach：文件变卡、文件插进笔记，全程序唯一的入口（design/canvas-objects.md「交互」）。 |
-| `src/commands/batch.rs` | 120 | batch：几个命令合成一次操作，全成或全不成。 |
+| `src/commands/batch.rs` | 101 | batch：几个命令合成一次操作，全成或全不成。 |
 | `src/commands/bend.rs` | 50 | 命令 bend：给一条关系的线写或清掉手动弯法（design/line-bend.md）。只是布局，和 move 一样 AI 也能调。 |
 | `src/commands/card.rs` | 39 | card（只读）：揭开一张闪卡时要的全部内容——题型、问题、答案、选项（带对错）、填空的空（design/recall.md「题型和闪卡写法」）。 |
 | `src/commands/chat_append.rs` | 54 | 命令 chat_append：往对话里追加消息（会话和消息也走操作日志）。 |
@@ -357,7 +357,7 @@ Knowledge Engine 程序入口。
 | `src/commands/read.rs` | 134 | 命令 read：读一张或几张卡的完整内容和关系（只读）；卡引用的附件带上取出的文字，可以按页读（design/inbox.md 5.6）。 |
 | `src/commands/read_canvas.rs` | 33 | 命令 read_canvas：读一块白板在某个历史版本时的样子（只读，回放走 replay_cache.rs）。 |
 | `src/commands/read_component.rs` | 33 | read_component：读一个组件在某个历史版本时的数据（聊天里的 ProgressRef 按版本画进度卡）。只读，走回放缓存。 |
-| `src/commands/redo.rs` | 44 | 命令 redo：把被撤销操作的改动作为一次新操作再执行一遍。 |
+| `src/commands/redo.rs` | 55 | 命令 redo：把一批被撤销操作的改动合成一次新操作再执行一遍。 |
 | `src/commands/reject_card.rs` | 32 | reject_card：不要 AI 出的卡——删掉这篇笔记（design/recall.md「AI 出的卡」）。它是 AI 专为这张卡写的，留着只会进收集盒占地方； |
 | `src/commands/reject_relation.rs` | 26 | reject_relation：用户拒绝一条建议关系（suggested → rejected）。留在 frontmatter 里不画，正文没变就不再提议。可撤销。 |
 | `src/commands/reparent.rs` | 80 | 命令 reparent：把一张卡换到另一张卡下面（design/views.md「目标层级」）。目标树、规划页里拖卡挂到别的目标上就是它。 |
@@ -370,7 +370,7 @@ Knowledge Engine 程序入口。
 | `src/commands/style.rs` | 51 | 命令 style：给实例或区域写样式覆盖。 |
 | `src/commands/suggest.rs` | 85 | suggest：提议一条语义关系，写成 `status: suggested`，带来源（谁、模型、把握、证据、正文版本）。 |
 | `src/commands/supersede.rs` | 39 | supersede：新卡和旧卡矛盾、或明显取代了旧卡时，旧卡标 `status: superseded` + `superseded_by`（design/organize.md 过时）。 |
-| `src/commands/undo.rs` | 43 | 命令 undo：撤销一次操作（写入它的逆改动）。 |
+| `src/commands/undo.rs` | 57 | 命令 undo：撤销一批操作（写入它们合起来的逆改动，一个操作、一次事务）。 |
 | `src/commands/unplace.rs` | 94 | 命令 unplace：把白板上的卡片或子白板收回收集盒（笔记和正文都留着；一次操作、一次撤销）。 |
 | `src/commands/update_page.rs` | 107 | update_page：建、改名一张自建页面（删页面是 `delete`，只归用户），往上加块、拿掉块（design/views.md「页面」）。 |
 | `src/commands/update_portal.rs` | 104 | update_portal：建一个传送门组件，或修改它的目的地、贴纸样式与封面图（design/map.md 第 6 节）。 |
@@ -412,7 +412,7 @@ Knowledge Engine 程序入口。
 | `src/block.rs` | 145 | 消息内容块（plan.md 7）。新块类型加在这里。 |
 | `src/board.rs` | 196 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
 | `src/card.rs` | 403 | 闪卡写法：一篇闪卡笔记的正文 → 一张张卡（design/recall.md「题型和闪卡写法」）。纯函数，不碰存储。 |
-| `src/change.rs` | 80 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
+| `src/change.rs` | 98 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
 | `src/chat.rs` | 31 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
 | `src/component.rs` | 37 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/deck.rs` | 166 | 卡包和闪卡标记的键与读法（design/recall.md「卡包」）。全在笔记属性里，不加表： |
@@ -752,7 +752,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/md_props.rs` | 13 | frontmatter 里的属性（design/properties.md）：字段怎么切归 `kb_domain::frontmatter::fields`（导入也用它）， |
 | `src/md_relation.rs` | 125 | frontmatter `relations` 里的一行（design/data.md 3.2）和 `Relation` 互转。 |
 | `src/names.rs` | 84 | 笔记的名字簿：id、文件路径、标题互相查，以及双链 `[[x]]` 指向谁。 |
-| `src/op_log.rs` | 164 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
+| `src/op_log.rs` | 169 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/owner.rs` | 25 | 库的主人锁：同一时刻只有一个进程拥有一个知识库（docs/decisions.md 2026-11-26「一个库一个主人」）。 |
 | `src/persist.rs` | 114 | 一条 Change 写进 SQLite（core.rs 第 3 步）：所有权威表的写入只在这一处。 |
 | `src/reading.rs` | 18 | 读到哪 reading（design/reading.md 第 3 节）：一本书一行，position 是页码或 CFI 的文本。 |

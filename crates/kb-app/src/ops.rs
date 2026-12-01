@@ -268,9 +268,9 @@ impl Ops {
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
             let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default(), failed: Default::default() };
-            // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
+            // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框；之后没有要动的就不写）。系统写入，用 run 不用 act：不进用户的撤销栈。
             // 放在命令线程上，打开知识库不用等它。
-            w.act("settle", json!({}));
+            w.run("settle", json!({}));
             // 固定系统页和模板对齐（模板后来加的块，旧库里的页面补上）：用 run 不用 act，是系统写入，不进撤销栈。
             for page in kb_domain::snapshot::SYSTEM_PAGES {
                 w.run("update_page", json!({ "sync": page }));
@@ -798,9 +798,16 @@ impl Worker {
         }
     }
 
-    /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一个 batch。
+    /// 自由文字保存的第二步：同步标题、按文字重算高度（move 到原位、带 size），合成一个 batch。
+    /// 紧跟在正文写回（`Rewrite`）之后，并进它那一组：一次保存一次撤销，不留"只撤了高度"的半步。
     fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])>) {
-        self.batch(steps::patch(snap, node, title, resize));
+        let steps = steps::patch(snap, node, title, resize);
+        if steps.is_empty() {
+            return;
+        }
+        if let Some(op) = self.run("batch", json!({ "commands": steps })).and_then(|o| o["op"].as_str().map(String::from)) {
+            self.history.typed(op, true);
+        }
     }
 
     /// 编辑页写回一段（Request::Rewrite），返回写进去没有。落点按 kb_domain::rewrite::splice：原处、整块出现的最近处，
@@ -821,15 +828,11 @@ impl Worker {
         true
     }
 
-    /// 撤销最近一次动作：组里的操作倒着撤。中途撤不动（冲突，或最早的几条已归档）就停在那里，
-    /// 已经撤掉的那几条照样能重做——不然整轮 AI 撤了一半，剩下的既撤不动也做不回。
+    /// 撤销最近一次动作。
     fn undo(&mut self) {
         self.history.typing = false;
-        let Some(group) = self.history.undo.pop() else { return };
-        let mut undone: Vec<String> = group.iter().rev().take_while(|op| self.run("undo", json!({ "op": op })).is_some()).cloned().collect();
-        if !undone.is_empty() {
-            undone.reverse();
-            self.history.redo.push(undone);
+        if let Some(group) = self.history.undo.last().cloned() {
+            self.undo_group(group);
         }
     }
 
@@ -841,22 +844,40 @@ impl Worker {
         }
     }
 
-    /// 整轮撤回（`Request::Revert`）：在栈顶就是一次撤销；不在就倒着撤这几条（撤不动的跳过：后来又被改过的对象不强撤），撤成的记成一次动作。
+    /// 整轮撤回（`Request::Revert`）：不一定在栈顶，别的动作之后照样整轮撤掉。
     fn revert(&mut self, ops: Vec<String>) {
-        if self.history.undo.last() == Some(&ops) {
-            return self.undo();
-        }
-        let undone: Vec<String> = ops.iter().rev().filter_map(|op| self.run("undo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
-        self.history.undo.retain(|g| *g != ops);
-        self.record(undone);
+        self.history.typing = false;
+        self.undo_group(ops);
     }
 
-    /// 重做最近撤销的动作：组里的操作按原顺序再做，得到的新操作成为新的一组（中途停下时，做成的那几条照样能再撤销）。
+    /// 撤销一组：整组合成一个操作（命令层 undo，一次事务）。整组撤不动（后来又被改过的对象不强撤，或最早的几条已归档）
+    /// 就退成一条一条试，撤成的进重做栈，撤不动的留在撤销栈里原位——整轮 AI 撤了一半，剩下的既撤不动也做不回，所以不丢。
+    fn undo_group(&mut self, group: Vec<String>) {
+        let undone: Vec<String> = if self.run("undo", json!({ "ops": group })).is_some() {
+            group.clone()
+        } else {
+            let done: Vec<String> = group.iter().rev().filter(|op| self.run("undo", json!({ "ops": [op] })).is_some()).cloned().collect();
+            done.into_iter().rev().collect()
+        };
+        if let Some(at) = self.history.undo.iter().position(|g| *g == group) {
+            let rest: Vec<String> = group.iter().filter(|op| !undone.contains(op)).cloned().collect();
+            if rest.is_empty() {
+                self.history.undo.remove(at);
+            } else {
+                self.history.undo[at] = rest;
+            }
+        }
+        if !undone.is_empty() {
+            self.history.redo.push(undone);
+        }
+    }
+
+    /// 重做最近撤销的动作：整组合成一个新操作，成为新的一组；做不了（后来又改过同一个对象）整组留在重做栈里。
     fn redo(&mut self) {
         let Some(group) = self.history.redo.pop() else { return };
-        let done: Vec<String> = group.iter().map_while(|op| self.run("redo", json!({ "op": op }))?["op"].as_str().map(String::from)).collect();
-        if !done.is_empty() {
-            self.history.undo.push(done);
+        match self.run("redo", json!({ "ops": group })).and_then(|o| o["op"].as_str().map(String::from)) {
+            Some(op) => self.history.undo.push(vec![op]),
+            None => self.history.redo.push(group),
         }
     }
 }
@@ -945,7 +966,7 @@ mod tests {
         assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
         let placed = moved.instances.iter().find(|i| i.node == loose).expect("摆上去了");
         assert!(placed.parent == Some(frame) && cards.iter().all(|c| inst(&moved, *c).pos != placed.pos));
-        e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
+        e.exec("undo", json!({ "ops": [out["op"]] }), &u).unwrap();
         assert_eq!(vault.snapshot().instances, before);
     }
 
@@ -1039,7 +1060,7 @@ mod tests {
         assert!((landed[0] - at[0]).abs() < 1e-6 && (landed[1] - at[1]).abs() < 1e-6, "世界坐标 {:?}，应落在松手处 {at:?}", landed);
         assert!(s.relations.iter().any(|r| r.from == g && r.to == x && r.kind == RelationKind::Contains), "框包含它");
 
-        e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
+        e.exec("undo", json!({ "ops": [out["op"]] }), &u).unwrap();
         let s = vault.snapshot();
         assert_eq!(format!("{:?}", inst(&s, xi)), format!("{loose:?}"), "撤销后回到根空间原位");
         assert_eq!(s.relations.len(), before.relations.len());
@@ -1104,7 +1125,7 @@ mod tests {
         let done = e.exec("batch", json!({ "commands": moves }), &u).unwrap();
         let after = vault.snapshot();
         assert_eq!(inst(&after, under).z, Some(1.0), "松手后盖在另一张上面");
-        e.exec("undo", json!({ "op": done["op"].as_str().unwrap() }), &u).unwrap();
+        e.exec("undo", json!({ "ops": [done["op"].as_str().unwrap()] }), &u).unwrap();
         let back = inst(&vault.snapshot(), under);
         assert_eq!((back.z, back.pos), (None, inst(&before, under).pos), "一次撤销，位置和层次一起回去");
         drop(e);
@@ -1220,8 +1241,10 @@ mod tests {
             _ => panic!("碰了用户的卡要回 AiChanged"),
         }
         assert_eq!(w.history.undo.len(), 1, "整轮一组");
+        let rev = vault.snapshot().rev;
         w.handle(super::Request::Undo);
         assert_eq!(state(&vault.snapshot()), (true, [0.0, 0.0], false), "一次撤销整轮回去：乙回来、甲回原位、演示板没了");
+        assert_eq!(vault.snapshot().rev, rev + 1, "整轮撤销在操作日志里只是一个操作");
         // 重做后又做了别的（建一张草稿），撤回照样整轮撤掉，草稿留着。
         w.handle(super::Request::Redo);
         let redone = w.history.undo.last().cloned().unwrap();
@@ -1229,7 +1252,7 @@ mod tests {
         w.handle(super::Request::Draft);
         w.handle(super::Request::Revert(redone));
         assert_eq!(state(&vault.snapshot()), (true, [0.0, 0.0], false), "撤回整轮，删掉的回来");
-        assert_eq!(w.history.undo.len(), 2, "草稿一项、撤回一项（整轮那组拿掉了）");
+        assert_eq!((w.history.undo.len(), w.history.redo.len()), (1, 1), "撤销栈只剩草稿；撤回的整轮进重做栈，还能做回来");
         drop((w, chat));
         std::fs::remove_dir_all(&dir).ok();
     }

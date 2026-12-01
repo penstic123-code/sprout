@@ -29,7 +29,7 @@ fn make_room_pushes_siblings_apart_and_undoes_in_one_step() {
     let (pa, pb) = (s.instance(a).unwrap(), s.instance(b).unwrap());
     assert_eq!(pa.pos, [0.0, 0.0], "让开的这块不动");
     assert!(pb.pos[0] - pa.pos[0] >= e.settings().space.slot[0], "乙被推到甲外面：{:?}", pb.pos);
-    e.exec("undo", json!({ "op": out["op"] }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [out["op"]] }), &ctx).unwrap();
     assert_eq!(format!("{:?}", e.store().snapshot().instances), format!("{:?}", before.instances), "一次撤销全回去");
     // 没压着：什么也不做。
     let far = card(&e, &ctx, "丙", json!({ "pos": [5000.0, 0.0] }));

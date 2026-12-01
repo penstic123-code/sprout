@@ -35,10 +35,10 @@ fn review_round_trip_and_undo() {
     assert_eq!(run("review_queue", json!({})).unwrap()["new_total"], 1);
 
     // 后来又复习过，前一次不能单独撤销。
-    assert!(run("undo", json!({ "op": first["op"] })).is_err());
-    run("undo", json!({ "op": second["op"] })).unwrap();
+    assert!(run("undo", json!({ "ops": [first["op"]] })).is_err());
+    run("undo", json!({ "ops": [second["op"]] })).unwrap();
     assert_eq!(json!(e.store().last_reviews().unwrap()[0].due), first["due"]);
-    run("undo", json!({ "op": first["op"] })).unwrap();
+    run("undo", json!({ "ops": [first["op"]] })).unwrap();
     assert!(e.store().last_reviews().unwrap().is_empty());
     assert_eq!(progress(&e).evidence.len(), 1);
     drop(e);
@@ -86,7 +86,7 @@ fn decks_survive_rebuild_and_delete_undo() {
     assert_eq!(after["decks"][0]["parent"], Value::Null, "子卡包成顶层");
     assert_eq!(after["decks"][0]["color"], before["decks"][0]["color"], "继承被删包的颜色");
     assert_eq!(after["inbox"]["total"], 2, "顶层卡包的卡回收集盒");
-    run(&e, "undo", json!({ "op": del["op"] }));
+    run(&e, "undo", json!({ "ops": [del["op"]] }));
     assert_eq!(decks(&e), before, "撤销一次全回来");
     drop(e);
     remove(dir);
@@ -120,12 +120,12 @@ fn deck_move_nests_any_depth_without_cycles_and_undoes() {
     assert_eq!(decks()[0]["parent"], b);
     assert_eq!(decks()[1]["total"], 1, "隔了四层的卡也算进最上面那包");
     assert_eq!(run("review_queue", json!({ "deck": b }))["new_total"], 1);
-    run("undo", json!({ "op": nest["op"] }));
+    run("undo", json!({ "ops": [nest["op"]] }));
     assert_eq!(decks(), before);
 
     let out = run("deck_move", json!({ "move_deck": c }));
     assert_eq!((&decks()[2]["parent"], &decks()[2]["color"]), (&Value::Null, &before[0]["color"]));
-    run("undo", json!({ "op": out["op"] }));
+    run("undo", json!({ "ops": [out["op"]] }));
     assert_eq!(decks(), before);
     drop(e);
     remove(dir);
@@ -154,7 +154,7 @@ fn card_id_written_with_review_and_kept() {
     let id = done["card"].as_str().unwrap().to_string();
     assert_eq!(text(&e), format!("首都::北京 ^{id}\n\n哪些是质数？\n- (x) 2\n- 4"));
     assert_eq!(run(&e, "card", json!({ "node": "杂记", "card": id })).unwrap()["answer"], "北京");
-    run(&e, "undo", json!({ "op": done["op"] })).unwrap();
+    run(&e, "undo", json!({ "ops": [done["op"]] })).unwrap();
     assert_eq!(text(&e), body, "一次撤销 id 也回去");
     assert!(e.store().last_reviews().unwrap().is_empty());
 

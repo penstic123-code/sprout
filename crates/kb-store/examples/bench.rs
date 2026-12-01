@@ -33,7 +33,7 @@ fn main() {
     let t = Instant::now();
     for b in 0..n / BATCH {
         let changes = (b * BATCH + 1..=(b + 1) * BATCH).map(|i| Change::Note { before: None, after: Some(card(i)) }).collect();
-        vault.apply(Operation { id: format!("b{b}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes }).unwrap();
+        vault.apply(Operation { id: format!("b{b}"), actor: Actor::Cli, session: None, expected_rev: None, undoes: Vec::new(), changes }).unwrap();
     }
     println!("批量写入 {n} 张卡、{} 条关系（{BATCH} 张一批）：{:.1} 秒", n * 2 - 3, t.elapsed().as_secs_f64());
     drop(vault);

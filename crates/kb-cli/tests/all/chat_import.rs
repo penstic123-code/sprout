@@ -70,7 +70,7 @@ fn chats_import_cite_and_undo() {
 
     // 整次导入一次撤销：对话卡没了，files/ 里的原文件留着；再导回来接着用。
     for op in r.ops.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &user).unwrap();
+        engine.exec("undo", json!({ "ops": [op] }), &user).unwrap();
     }
     assert!(!engine.store().snapshot().nodes.contains_key(&c.id) && dir.join("files/conversations.json").exists());
     assert_eq!(import(&engine, &vault, &[&gpt, &cl]).unwrap().created, 3);

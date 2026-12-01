@@ -95,7 +95,7 @@ fn undo_restores_initial_state() {
     assert_ne!(canon(&e.store().snapshot()), want);
 
     for op in ops.iter().rev() {
-        run("undo", json!({ "op": op })).unwrap();
+        run("undo", json!({ "ops": [op] })).unwrap();
     }
     assert_eq!(canon(&e.store().snapshot()), want);
     assert_eq!(files(&dir), want_files);
@@ -113,11 +113,11 @@ fn undo_conflicts_when_changed_later() {
     let op1 = run("patch", json!({ "node": "甲", "body": "1" })).unwrap()["op"].as_str().unwrap().to_string();
     let op2 = run("patch", json!({ "node": "甲", "body": "2" })).unwrap()["op"].as_str().unwrap().to_string();
 
-    let err = run("undo", json!({ "op": op1 })).unwrap_err();
+    let err = run("undo", json!({ "ops": [op1] })).unwrap_err();
     assert!(matches!(&err, Error::Plan(m) if m.contains("冲突")), "{err}");
     // 先撤销后面的，前面的就能撤销了。
-    run("undo", json!({ "op": op2 })).unwrap();
-    run("undo", json!({ "op": op1 })).unwrap();
+    run("undo", json!({ "ops": [op2] })).unwrap();
+    run("undo", json!({ "ops": [op1] })).unwrap();
     assert_eq!(e.store().snapshot().nodes.values().next().unwrap().body, "0");
     drop(e);
     remove(dir);
@@ -133,12 +133,12 @@ fn redo_reapplies_and_can_be_undone() {
     run("create", json!({ "title": "甲", "body": "0" })).unwrap();
     let op = run("patch", json!({ "node": "甲", "body": "1" })).unwrap()["op"].as_str().unwrap().to_string();
     let body = || e.store().snapshot().nodes.values().next().unwrap().body.clone();
-    run("undo", json!({ "op": op })).unwrap();
+    run("undo", json!({ "ops": [op] })).unwrap();
     assert_eq!(body(), "0");
-    let redo = run("redo", json!({ "op": op })).unwrap()["op"].as_str().unwrap().to_string();
+    let redo = run("redo", json!({ "ops": [op] })).unwrap()["op"].as_str().unwrap().to_string();
     assert_eq!(body(), "1");
-    assert!(run("redo", json!({ "op": op })).is_err());
-    run("undo", json!({ "op": redo })).unwrap();
+    assert!(run("redo", json!({ "ops": [op] })).is_err());
+    run("undo", json!({ "ops": [redo] })).unwrap();
     assert_eq!(body(), "0");
     drop(e);
     remove(dir);
@@ -167,7 +167,7 @@ fn batch_builds_on_earlier_steps_and_undoes_as_one() {
     let snap = e.store().snapshot();
     assert_eq!(snap.instances.len(), 1);
     assert_eq!(snap.relations.len(), 2, "两条关系都落在同一篇笔记上（折成一条改动）");
-    e.exec("undo", json!({ "op": out["op"] }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [out["op"]] }), &ctx).unwrap();
     assert_eq!(canon(&e.store().snapshot()), before);
     drop(e);
     remove(dir);
@@ -184,12 +184,47 @@ fn batch_obeys_command_traits_and_deny() {
     let denied = Ctx { deny: vec!["create".into()], ..Ctx::new(Actor::Ai) };
     let batch = |steps: Value, ctx: &Ctx| e.exec("batch", json!({ "commands": steps }), ctx).unwrap_err().to_string();
     let create = json!({ "name": "create", "args": { "title": "甲" } });
-    assert!(e.exec("undo", json!({ "op": "x" }), &ai).unwrap_err().to_string().contains("用户本人"));
+    assert!(e.exec("undo", json!({ "ops": ["x"] }), &ai).unwrap_err().to_string().contains("用户本人"));
     assert!(batch(json!([create, { "name": "confirm_relation", "args": { "from": "$0", "to": "$0", "type": "supports" } }]), &ai).contains("用户本人"));
     assert!(batch(json!([create]), &denied).contains("create"));
     assert!(batch(json!([create, { "name": "settle", "args": {} }]), &Ctx::new(Actor::User)).contains("settle"));
     assert!(batch(json!([{ "name": "batch", "args": { "commands": [create] } }]), &Ctx::new(Actor::User)).contains("batch"));
     assert_eq!(e.store().snapshot().rev, rev);
+    drop(e);
+    remove(dir);
+}
+
+/// 成组撤销：同一篇笔记连改两次再整组撤销 = 一个操作、回到最初；整组重做 = 一个新操作；
+/// 组里有一条撤不动（后来被别的操作改过）整组不动，不撤一半。
+#[test]
+fn group_undo_is_one_operation_and_all_or_nothing() {
+    let dir = temp("group-undo");
+    let e = engine(&dir);
+    let ctx = Ctx::new(Actor::Cli);
+    let run = |name: &str, args: Value| e.exec(name, args, &ctx);
+    run("create", json!({ "title": "甲", "body": "0" })).unwrap();
+    run("create", json!({ "title": "乙", "body": "0" })).unwrap();
+    let id = |op: Value| op["op"].as_str().unwrap().to_string();
+    let a1 = id(run("patch", json!({ "node": "甲", "body": "1" })).unwrap());
+    let b1 = id(run("patch", json!({ "node": "乙", "body": "1" })).unwrap());
+    let a2 = id(run("patch", json!({ "node": "甲", "body": "2" })).unwrap());
+    let bodies = || {
+        let s = e.store().snapshot();
+        let mut v: Vec<_> = s.nodes.values().map(|n| (n.title.clone(), n.body.clone())).collect();
+        v.sort();
+        v
+    };
+    let rev = e.store().snapshot().rev;
+    let group = vec![a1.clone(), b1.clone(), a2.clone()];
+    run("undo", json!({ "ops": group })).unwrap();
+    assert_eq!(bodies(), vec![("乙".into(), "0".into()), ("甲".into(), "0".into())]);
+    assert_eq!(e.store().snapshot().rev, rev + 1, "整组撤销只写一个操作");
+    let redo = id(run("redo", json!({ "ops": group })).unwrap());
+    assert_eq!(bodies(), vec![("乙".into(), "1".into()), ("甲".into(), "2".into())]);
+    // 后来乙又被改过：含乙那条的整组撤不动，甲也不能单独先回去。
+    run("patch", json!({ "node": "乙", "body": "9" })).unwrap();
+    assert!(run("undo", json!({ "ops": [redo.clone()] })).is_err());
+    assert_eq!(bodies(), vec![("乙".into(), "9".into()), ("甲".into(), "2".into())], "失败不留半截");
     drop(e);
     remove(dir);
 }

@@ -4,9 +4,7 @@
 //! 每一步都过和顶层同一道权限（`crate::admit`）；raw、读存储的命令和 batch 自己不能放进来（`Traits::composable`）。
 //! 同一个对象被改了几次，最后折成一条改动（取第一次的改前、最后一次的改后），保持"一次操作每个对象一条"。
 
-use std::collections::{hash_map::Entry, HashMap};
-
-use kb_domain::{Change, Key};
+use kb_domain::fold_all;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -39,23 +37,6 @@ fn resolve(schema: &Value, v: Value, outputs: &[Value]) -> Result<Value, String>
     })
 }
 
-/// 同一个对象的几条改动折成一条；改前改后都为空（建了又删）的整条去掉。按 Key 查位置，大批量也是线性。
-fn fold(changes: Vec<Change>) -> Vec<Change> {
-    let mut out: Vec<Change> = Vec::new();
-    let mut at: HashMap<Key, usize> = HashMap::new();
-    for ch in changes {
-        match at.entry(ch.key()) {
-            Entry::Occupied(e) => out[*e.get()] = out[*e.get()].span(ch),
-            Entry::Vacant(e) => {
-                e.insert(out.len());
-                out.push(ch);
-            }
-        }
-    }
-    out.retain(|c| *c != c.inverse());
-    out
-}
-
 impl Command for Batch {
     fn name(&self) -> &'static str {
         "batch"
@@ -84,14 +65,14 @@ impl Command for Batch {
             changes.extend(p.changes);
             outputs.push(p.output);
         }
-        Ok(Plan::write(fold(changes), json!({ "results": outputs })))
+        Ok(Plan::write(fold_all(changes), json!({ "results": outputs })))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kb_domain::{Component, Id, Stroke};
+    use kb_domain::{Change, Component, Id, Stroke};
 
     fn comp(x: f64) -> Component {
         Component { id: Id(1), kind: "progress".into(), region: Id(2), parent: None, pos: [x, 0.0], size: None, z: 0.0, data: String::new() }
@@ -110,7 +91,7 @@ mod tests {
             Change::Component { before: Some(comp(1.0)), after: Some(comp(2.0)) },
             Change::Stroke { before: Some(stroke(1.0)), after: Some(stroke(2.0)) },
         ];
-        let out = fold(changes);
+        let out = fold_all(changes);
         assert_eq!(out, vec![
             Change::Component { before: Some(comp(0.0)), after: Some(comp(2.0)) },
             Change::Stroke { before: Some(stroke(0.0)), after: Some(stroke(2.0)) },

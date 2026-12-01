@@ -30,7 +30,7 @@ impl Command for LastOrganize {
         };
         let sid = session.id.to_string();
         let ms = |id: &str| id.parse::<ulid::Ulid>().ok().map(|u| u.timestamp_ms() as i64);
-        let mut ops: Vec<_> = cx.store.readable_ops_after(0).map_err(fail)?.into_iter().filter(|r| r.op.session.as_deref() == Some(&sid) && r.op.actor == Actor::Ai && r.op.undoes.is_none()).filter_map(|r| Some((ms(&r.op.id)?, r))).collect();
+        let mut ops: Vec<_> = cx.store.readable_ops_after(0).map_err(fail)?.into_iter().filter(|r| r.op.session.as_deref() == Some(&sid) && r.op.actor == Actor::Ai && r.op.undoes.is_empty()).filter_map(|r| Some((ms(&r.op.id)?, r))).collect();
         ops.sort_by_key(|(t, _)| *t);
         let gap = cx.settings.inbox.run_gap * 1000;
         // 从最新往前收，隔得太远就是上一轮。

@@ -47,7 +47,7 @@ fn updated_follows_edits_rebuilds_and_undo_moves_forward() {
     assert_eq!((u(&vault, a), u(&vault, b), u(&vault, c)), want);
 
     // 撤销是新操作：甲的值前进到撤销那一版，仍是最新的，不退回改之前。
-    e.exec("undo", json!({ "op": edit["op"] }), &cli).unwrap();
+    e.exec("undo", json!({ "ops": [edit["op"]] }), &cli).unwrap();
     assert_eq!(u(&vault, a), vault.snapshot().rev);
     assert!(u(&vault, a) > want.0);
     assert_eq!(recent(&e), ["甲", "丙", "乙"]);

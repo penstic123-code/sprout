@@ -40,7 +40,7 @@ fn organize_confirms_suggests_and_undoes_as_one() {
 
     // 整轮一次撤销：倒着撤全部操作，回到整理前。
     for op in r.ops.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &user).unwrap();
+        engine.exec("undo", json!({ "ops": [op] }), &user).unwrap();
     }
     let after = engine.store().snapshot();
     assert_eq!(after.nodes, before.nodes);

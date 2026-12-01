@@ -30,10 +30,10 @@ fn unreadable_op_rows_stay_and_block_only_unsafe_undo() {
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     let cx = Ctx::new(Actor::Cli);
     for blocked in ["c1", "c2"] {
-        let err = e.exec("undo", json!({ "op": blocked }), &cx).unwrap_err().to_string();
+        let err = e.exec("undo", json!({ "ops": [blocked] }), &cx).unwrap_err().to_string();
         assert!(err.contains("读不懂"), "{err}");
     }
-    e.exec("undo", json!({ "op": "c3" }), &cx).unwrap();
+    e.exec("undo", json!({ "ops": ["c3"] }), &cx).unwrap();
     let kept: (String, String) = db.query_row("SELECT status, forward FROM op_log WHERE id='c2'", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
     assert_eq!(kept, ("pending".to_string(), "[{\"future\":1}]".to_string()));
     assert!(vault.snapshot().nodes.contains_key(&Id(1)));
@@ -56,7 +56,7 @@ fn stuck_rows_block_only_same_object_and_never_stop_archiving() {
     let vault = Arc::new(Vault::open(&dir).unwrap());
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     let cx = Ctx::new(Actor::Cli);
-    e.exec("undo", json!({ "op": "c1" }), &cx).unwrap();
+    e.exec("undo", json!({ "ops": ["c1"] }), &cx).unwrap();
     drop(e);
     drop(vault);
     // c3 卡成读不懂的 pending：归档越过它往后走，它原样留着。
@@ -88,11 +88,11 @@ fn undo_and_replay_before_checkpoint_fail_clearly() {
     let vault = Arc::new(Vault::open(&dir).unwrap());
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     let cx = Ctx::new(Actor::Cli);
-    let err = e.exec("undo", json!({ "op": "c1" }), &cx).unwrap_err().to_string();
+    let err = e.exec("undo", json!({ "ops": ["c1"] }), &cx).unwrap_err().to_string();
     assert!(err.contains("已归档"), "{err}");
     assert!(vault.ops_after(1).unwrap_err().to_string().contains("已归档"));
     assert_eq!(vault.ops_after(5).unwrap().len(), 3, "检查点之后的记录完整");
-    e.exec("undo", json!({ "op": "c8" }), &cx).unwrap();
+    e.exec("undo", json!({ "ops": ["c8"] }), &cx).unwrap();
     assert!(!vault.snapshot().nodes.contains_key(&Id(8)));
 }
 

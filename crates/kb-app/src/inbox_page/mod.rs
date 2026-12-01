@@ -597,7 +597,7 @@ impl Overlay for InboxPage {
                 }
             }
             if let Some(k) = hit(e, "undo", self.last.placed.len()) {
-                self.asks.push(Request::Act("undo", json!({ "op": self.last.placed[k].op })));
+                self.asks.push(Request::Act("undo", json!({ "ops": [self.last.placed[k].op] })));
                 taken = true;
             }
             if let Some(k) = hit(e, "face", self.drawers.len()) {
