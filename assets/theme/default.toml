@@ -2049,7 +2049,7 @@ fill    = "$desk"
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
-# 白板页"目录"档（kb-app board_list/）。board_list：size = [左边树宽, 节头高]，padding = 页边，band = 卡之间的空；卡是 [ui.inbox_card_tray]，size 就是格子的最小宽和高。
+# 白板页"目录"档（kb-app board_list/）。board_list：size = [左边树宽, 节头高]，padding = 页边，band = 卡之间的空；卡是 [ui.inbox_card_tray]，size[0] 是列宽下限（决定几列），目录不用 size[1]；卡高 = 列宽 × 卡在白板上的高/宽。
 [ui.board_list]
 size    = [240, 36]
 padding = "$s28"
