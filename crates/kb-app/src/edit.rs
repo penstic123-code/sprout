@@ -133,10 +133,10 @@ pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: O
     Outcome::Keep
 }
 
-/// 在 slot 的位置放一个无框输入框；字号、颜色跟着卡片上同一段文字（egui_layer::field）。
+/// 在 slot 的位置放一个无框输入框；字号、字重、颜色跟着卡片上同一段文字（egui_layer::field）。
 fn field(ctx: &egui::Context, name: &str, slot: &Slot, dpr: f32, add: impl FnOnce(&mut egui::Ui, [f32; 2]) -> egui::Response) -> egui::Response {
     let r = slot.rect.map(|v| v / dpr);
-    crate::egui_layer::field(ctx, name, [r[0], r[1]], slot.color, slot.size / dpr, |ui| add(ui, [(r[2] - r[0]).max(1.0), (r[3] - r[1]).max(1.0)]))
+    crate::egui_layer::field(ctx, name, [r[0], r[1]], slot.color, slot.size / dpr, slot.weight, |ui| add(ui, [(r[2] - r[0]).max(1.0), (r[3] - r[1]).max(1.0)]))
 }
 
 #[cfg(test)]

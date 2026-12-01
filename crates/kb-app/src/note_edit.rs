@@ -36,7 +36,7 @@ pub fn show(ctx: &egui::Context, e: &mut NoteEdit, board: &Board, theme: &Theme,
     let k = zoom.max(s.note_min / s.note_size.max(1.0));
     let (size, w) = (s.note_size * k, s.note_width * k);
     let mid = line.mid().map(|v| v / dpr);
-    let r = field(ctx, "edge-note-area", [mid[0] - w / 2.0, mid[1] - size * s.note_line / 2.0], s.note_color.0, size, |ui| {
+    let r = field(ctx, "edge-note-area", [mid[0] - w / 2.0, mid[1] - size * s.note_line / 2.0], s.note_color.0, size, s.note_weight, |ui| {
         ui.add_sized([w, size * s.note_line], bare(TextEdit::singleline(&mut e.text)).align(Align2::CENTER_CENTER).id(Id::unique("edge-note")))
     });
     focus_once(&r, &mut e.fresh);

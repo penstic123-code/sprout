@@ -136,6 +136,7 @@ pub struct Sketch {
 pub struct Slot {
     pub rect: Rect,
     pub size: f32,
+    pub weight: f32,
     pub color: Color,
 }
 

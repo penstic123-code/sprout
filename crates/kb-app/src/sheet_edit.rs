@@ -55,7 +55,7 @@ pub fn show(ctx: &egui::Context, e: &mut SheetEdit, pills: &[(kb_scene::draw::Re
     let k = (r[3] - r[1]) / st.band;
     let r = r.map(|v| v / dpr);
     let w = (r[2] - r[0]).max(1.0);
-    let resp = field(ctx, "sheet-cell-area", [r[0], r[1]], st.body.color.0, st.body.size * k / dpr, |ui| {
+    let resp = field(ctx, "sheet-cell-area", [r[0], r[1]], st.body.color.0, st.body.size * k / dpr, st.body.weight, |ui| {
         ui.add_sized([w, (r[3] - r[1]).max(1.0)], bare(TextEdit::singleline(&mut e.text)).id(Id::unique("sheet-cell")))
     });
     focus_once(&resp, &mut e.fresh);

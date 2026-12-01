@@ -77,22 +77,40 @@ fn style(ctx: &egui::Context) {
     });
 }
 
-/// egui 自带字体没有汉字，读系统的微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"）。
+/// 输入框和画出来的字同一种：程序自带的楷体（kb_text::fonts::KAI，和主题 font_ui 的 "PB Kai" 同两份）。
+/// 普通字重用 Proportional，500 及以上用 MEDIUM 这一族；自带楷体只裁了常用字，缺的字按系统微软雅黑补（ttc 第 1 号是 "Microsoft YaHei UI"）。
 fn load_cjk_font(ctx: &egui::Context) {
-    let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\msyh.ttc") else { return };
-    let mut data = FontData::from_owned(bytes);
-    data.index = 1;
     let mut defs = FontDefinitions::default();
-    defs.font_data.insert("yahei".into(), data.into());
-    for fam in [FontFamily::Proportional, FontFamily::Monospace] {
-        defs.families.entry(fam).or_default().insert(0, "yahei".into());
+    let fallback = std::fs::read(r"C:\Windows\Fonts\msyh.ttc").ok().map(|bytes| {
+        let mut data = FontData::from_owned(bytes);
+        data.index = 1;
+        defs.font_data.insert("yahei".into(), data.into());
+        "yahei".to_string()
+    });
+    for (name, bytes) in [("kai", kb_text::fonts::KAI[0]), ("kai-medium", kb_text::fonts::KAI[1])] {
+        defs.font_data.insert(name.into(), FontData::from_static(bytes).into());
+    }
+    let chain = |first: &str| std::iter::once(first.to_string()).chain(fallback.clone());
+    for (fam, first) in [(FontFamily::Proportional, "kai"), (FontFamily::Monospace, "kai"), (FontFamily::Name(MEDIUM.into()), "kai-medium")] {
+        let list = defs.families.entry(fam).or_default();
+        for (i, f) in chain(first).enumerate() {
+            list.insert(i, f);
+        }
     }
     ctx.set_fonts(defs);
 }
 
-/// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）。
+const MEDIUM: &str = "medium";
+
+/// 字号 size（点）、字重 weight 对应的 egui 字体：和画出来的字同一份楷体、同一档字重。
+fn font(size: f32, weight: f32) -> egui::FontId {
+    let family = if weight >= 500.0 { FontFamily::Name(MEDIUM.into()) } else { FontFamily::Proportional };
+    egui::FontId::new(size, family)
+}
+
+/// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）、字重 weight 同画出来的那段字。
 /// 卡片编辑框（edit.rs）和一行高的输入框（line_field）共用：框都由别处画好，egui 只把字打在上面。
-pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
+pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, weight: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
     let ink = color32(ink);
     egui::Area::new(egui::Id::unique(name))
         .fixed_pos(egui::pos2(pos[0], pos[1]))
@@ -103,7 +121,7 @@ pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size
             v.text_cursor.stroke.color = ink;
             v.selection.bg_fill = ink.gamma_multiply(0.25);
             v.selection.stroke = Stroke::NONE;
-            ui.style_mut().override_font_id = Some(egui::FontId::proportional(size));
+            ui.style_mut().override_font_id = Some(font(size, weight));
             add(ui)
         })
         .inner
@@ -116,7 +134,7 @@ pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, t
     let line = t.line(1.0);
     let r = rect.map(|v| v / dpr);
     let y = (r[1] + r[3] - line) / 2.0;
-    field(ctx, name, [r[0], y], t.color.0, t.size, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))
+    field(ctx, name, [r[0], y], t.color.0, t.size, t.weight, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))
 }
 
 /// 无框、无内边距的输入框：文字正好落在别处画好的位置上。

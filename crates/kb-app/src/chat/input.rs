@@ -14,7 +14,7 @@ pub fn draft(ctx: &egui::Context, text: &mut String, rect: Rect, theme: &Theme, 
     let r = rect.map(|v| v / dpr);
     let (w, h) = ((r[2] - r[0]).max(1.0), (r[3] - r[1]).max(1.0));
     let mut rows = 1;
-    let resp = field(ctx, "chat-draft-area", [r[0], r[1]], t.color.0, t.size, |ui| {
+    let resp = field(ctx, "chat-draft-area", [r[0], r[1]], t.color.0, t.size, t.weight, |ui| {
         let mut resp = None;
         egui::ScrollArea::vertical()
             .max_height(h)

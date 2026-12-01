@@ -103,8 +103,8 @@ impl NodeView<'_> {
         };
         EditBox {
             card: r,
-            title: Slot { rect: title_rect, size: s.title.size * k, color: color(&s.title) },
-            body: Slot { rect: body_rect, size: s.body.size * k, color: color(&s.body) },
+            title: Slot { rect: title_rect, size: s.title.size * k, weight: s.title.weight, color: color(&s.title) },
+            body: Slot { rect: body_rect, size: s.body.size * k, weight: s.body.weight, color: color(&s.body) },
         }
     }
 
