@@ -295,10 +295,6 @@ impl Overlay for SettingsPage {
                 }
                 self.key_open = false;
             }
-            crate::egui_layer::Ending::Cancel => {
-                self.key_draft.clear();
-                self.key_open = false;
-            }
             crate::egui_layer::Ending::Keep => {}
         }
     }

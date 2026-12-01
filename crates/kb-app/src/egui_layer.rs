@@ -148,25 +148,70 @@ pub fn bare(t: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
     t.frame(egui::Frame::NONE).margin(egui::Margin::ZERO)
 }
 
-/// 单行框怎么收尾：Commit = 存了收尾，Cancel = 放弃收尾。
+/// 单行框怎么收尾：Commit = 写完（存了收尾，打过的字不丢），Keep = 还在打。放弃的收尾没有：Esc、回车、Tab、点到外面都是存。
+#[derive(PartialEq)]
 pub enum Ending {
     Keep,
     Commit,
-    Cancel,
 }
 
-/// Esc 的意思，全程序只此一处：true = 存了收尾（打过的字不丢），false = 放弃。
+/// 这一帧按了 Esc（仅当当前输入框持有焦点或刚因按键失焦时生效，避免穿透）。
 /// 只管"写完就存"的框（卡片、批注、格子、页名、密钥）；搜索框的 Esc 是关浮层、闪卡搜索是清空，那是别的动作。
-const ESC_SAVES: bool = true;
-
-/// 这一帧按了 Esc（仅当当前输入框持有焦点或刚因按键失焦时生效，避免穿透）：按 `ESC_SAVES` 说收尾方式，没按是 None。
-pub fn esc_focused(ctx: &egui::Context, focused: bool) -> Option<Ending> {
-    (focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))).then_some(if ESC_SAVES { Ending::Commit } else { Ending::Cancel })
+pub fn esc_focused(ctx: &egui::Context, focused: bool) -> bool {
+    focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
-/// 单行框的收尾键规则：Esc 见 `esc_focused`；回车、Tab、点到外面（框失了焦）都是存。
+/// 单行框的收尾键规则（全程序只此一处）：Esc、回车、Tab、点到外面（框失了焦）都是存。
 pub fn ending(ctx: &egui::Context, resp: &egui::Response) -> Ending {
-    esc_focused(ctx, resp.has_focus() || resp.lost_focus()).unwrap_or(if resp.lost_focus() { Ending::Commit } else { Ending::Keep })
+    if esc_focused(ctx, resp.has_focus() || resp.lost_focus()) || resp.lost_focus() { Ending::Commit } else { Ending::Keep }
+}
+
+/// 就地改一行字的缓冲区：开始时的原文、此刻的字、"刚打开"标记。批注、区域名、表格格子、日程项共用，
+/// 调用方只管放哪（`field` / `line_field`）、字多大、写完变成什么请求。
+pub struct LineEdit {
+    pub was: String,
+    pub text: String,
+    /// 刚进入编辑：第一帧把光标放进去（`select` 时整段选中，直接打字就换掉原文）。
+    fresh: bool,
+    select: bool,
+}
+
+impl LineEdit {
+    pub fn new(was: impl Into<String>) -> Self {
+        let was = was.into();
+        Self { text: was.clone(), was, fresh: true, select: false }
+    }
+
+    /// 打开时整段选中原文。
+    pub fn selecting(mut self) -> Self {
+        self.select = true;
+        self
+    }
+
+    /// 放一个单行输入框（无框、无边距）占 size；style 给它加上这一处特有的样子（对齐、底色、提示字）。
+    pub fn edit(&mut self, ui: &mut egui::Ui, size: [f32; 2], name: &str, style: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>) -> egui::Response {
+        ui.add_sized(size, style(bare(egui::TextEdit::singleline(&mut self.text))).id(egui::Id::unique(name)))
+    }
+
+    /// 抢焦点（只第一帧）并按收尾键规则（`ending`）说写完没有。刚进来那一帧不算收尾：
+    /// 焦点还没到手，上一项的回车、点下去的那一下还在这一帧里。
+    pub fn end(&mut self, ctx: &egui::Context, resp: &egui::Response) -> Ending {
+        let first = self.fresh;
+        if first && self.select {
+            use egui::text::{CCursor, CCursorRange};
+            let mut st = egui::TextEdit::load_state(ctx, resp.id).unwrap_or_default();
+            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(self.text.chars().count()))));
+            st.store(ctx, resp.id);
+        }
+        focus_once(resp, &mut self.fresh);
+        if first { Ending::Keep } else { ending(ctx, resp) }
+    }
+
+    /// 清空缓冲区并回到"刚打开"（日程页回车后接着写下一项）。
+    pub fn restart(&mut self) {
+        self.text.clear();
+        self.fresh = true;
+    }
 }
 
 /// 抢键盘焦点（全程序 `request_focus` 只在这里和 page_keys.rs，check-rules R29）。

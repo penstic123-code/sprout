@@ -39,8 +39,8 @@ pub enum Request {
     /// （命令层 delete，删除规则只有 notes::remove），并进建它的那次动作——建了又删等于没发生，撤销栈里不留一项（`History::fold`）。
     /// 空不空在这条线程上按此刻的快照看：排在它前面的写回（正文、标题）都已经写进去了。
     Discard(Id),
-    /// 保存编辑：只带真的变了的字段。resize：同时把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。
-    Patch { node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])> },
+    /// 改标题并（可选）改尺寸：resize 把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。正文走 Rewrite。
+    Patch { node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])> },
     /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
     /// join：接着上一次写回算同一次撤销（同一块里连续打字）。
     Rewrite { node: Id, range: std::ops::Range<usize>, old: String, new: String, join: bool },
@@ -439,7 +439,7 @@ impl Worker {
                 return Reply::Proposals(self.ai.proposals());
             }
             Request::Draft => return Reply::Drafted(self.act("create", json!({})).and_then(|o| o["id"].as_str()?.parse().ok())),
-            Request::Patch { node, title, body, resize } => self.patch(&snap, node, title, body, resize),
+            Request::Patch { node, title, resize } => self.patch(&snap, node, title, resize),
             Request::Rewrite { node, range, old, new, join } => return Reply::Rewrote { node, ok: self.rewrite(&snap, node, range, &old, &new, join) },
             Request::Retitle { node, title, join } => return Reply::Rewrote { node, ok: self.typed("patch", json!({ "node": node, "title": title }), join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
@@ -798,9 +798,16 @@ impl Worker {
         }
     }
 
-    /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一个 batch。
-    fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])>) {
-        self.batch(steps::patch(snap, node, title, body, resize));
+    /// 自由文字保存的第二步：同步标题、按文字重算高度（move 到原位、带 size），合成一个 batch。
+    /// 紧跟在正文写回（`Rewrite`）之后，并进它那一组：一次保存一次撤销，不留"只撤了高度"的半步。
+    fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])>) {
+        let steps = steps::patch(snap, node, title, resize);
+        if steps.is_empty() {
+            return;
+        }
+        if let Some(op) = self.run("batch", json!({ "commands": steps })).and_then(|o| o["op"].as_str().map(String::from)) {
+            self.history.typed(op, true);
+        }
     }
 
     /// 编辑页写回一段（Request::Rewrite），返回写进去没有。落点按 kb_domain::rewrite::splice：原处、整块出现的最近处，

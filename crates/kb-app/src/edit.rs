@@ -32,24 +32,23 @@ impl Edit {
     }
 
     /// 唯一的保存规则（普通收口、切页、退出窗口共用，避免两份规则分叉）：
-    /// 只发真的变了的字段；自由文字同步重算高度；新建空卡追加 `Discard`。
+    /// 只发真的变了的字段；正文只发改动那几行的 `Rewrite`（编辑期间 AI 改了同一张卡的别处，写回后两边都在，规则见 kb_domain::rewrite）；
+    /// 标题并进正文那次撤销；自由文字标题取正文第一行（kb_domain::free_title），同步重算高度；新建空卡追加 `Discard`。
     pub fn into_requests(self, theme: &Theme, snap: &Snapshot) -> Vec<Request> {
         let mut out = Vec::new();
+        let rewrite = kb_domain::rewrite::changed(&self.start.1, &self.body).map(|(range, old, new)| Request::Rewrite { node: self.node, range, old, new, join: false });
+        let join = rewrite.is_some();
+        out.extend(rewrite);
         if self.free {
-            if self.body != self.start.1 {
-                let first: String = self.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("").chars().take(crate::canvas::TEXT_TITLE_CHARS).collect();
-                let title = Some(first).filter(|t| !t.is_empty() && *t != self.start.0);
+            if join {
+                let title = Some(kb_domain::free_title::of(&self.body)).filter(|t| !t.is_empty() && *t != self.start.0);
                 let shown = title.as_deref().unwrap_or(&self.start.0);
                 let resize = crate::canvas::size_of(theme, snap, self.inst)
                     .map(|(s, kind)| (self.inst, [s[0], fit::height(theme, &kind, shown, &self.body, s[0], None)]));
-                out.push(Request::Patch { node: self.node, title, body: Some(self.body), resize });
+                out.push(Request::Patch { node: self.node, title, resize });
             }
-        } else {
-            let title = Some(self.title).filter(|t| t.trim() != self.start.0.trim());
-            let body = Some(self.body).filter(|b| *b != self.start.1);
-            if title.is_some() || body.is_some() {
-                out.push(Request::Patch { node: self.node, title, body, resize: None });
-            }
+        } else if self.title.trim() != self.start.0.trim() {
+            out.push(Request::Retitle { node: self.node, title: self.title, join });
         }
         if self.created {
             out.push(Request::Discard(self.node));
@@ -88,15 +87,9 @@ impl Editing {
     }
 }
 
-/// 编辑是否结束（Esc 或失焦；点到外面也由窗口那边判断）。
-pub enum Outcome {
-    Keep,
-    Done,
-}
-
 /// boxes 是白板这一帧给的位置（单位物理像素），除以 dpr 就是 egui 的点。卡片在视野外就不画。
-pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Outcome {
-    let Some(b) = boxes else { return Outcome::Keep };
+pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Ending {
+    let Some(b) = boxes else { return Ending::Keep };
     let body_id = Id::unique("edit-body");
     let was_fresh = e.fresh;
     let mut jump_to_body = false;
@@ -122,17 +115,14 @@ pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: O
     let title_has = title_resp.as_ref().is_some_and(|r| r.has_focus());
     let title_lost = title_resp.as_ref().is_some_and(|r| r.lost_focus());
     let focused = title_has || title_lost || body.has_focus() || body.lost_focus();
-    if let Some(end) = esc_focused(ctx, focused) {
-        if matches!(end, Ending::Cancel) {
-            (e.title, e.body) = e.start.clone();
-        }
-        return Outcome::Done;
+    if esc_focused(ctx, focused) {
+        return Ending::Commit;
     }
     // 失焦（例如点进 AI 聊天框或导航栏）自动提交释放编辑态，排除标题↔正文内部切换和刚打开的首帧。
     if !was_fresh && !jump_to_body && ((title_lost && !body.has_focus()) || (body.lost_focus() && !title_has)) {
-        return Outcome::Done;
+        return Ending::Commit;
     }
-    Outcome::Keep
+    Ending::Keep
 }
 
 /// 在 slot 的位置放一个无框输入框；字号、字重、颜色跟着卡片上同一段文字（egui_layer::field）。
@@ -158,20 +148,17 @@ mod tests {
         edited.title = "新标题".into();
         edited.body = "新正文".into();
         let reqs = edited.into_requests(&theme, &snap);
-        assert_eq!(reqs.len(), 1, "标题和正文同时修改应打包为一次原子 Patch 请求");
+        assert_eq!(reqs.len(), 2, "标题和正文同时修改：一次正文 Rewrite + 并进同一次撤销的 Retitle");
+        assert!(matches!(&reqs[1], Request::Retitle { title, join: true, .. } if title == "新标题"));
         match &reqs[0] {
-            Request::Patch { node, title, body, .. } => {
-                assert_eq!(*node, Uid(2));
-                assert_eq!(title.as_deref(), Some("新标题"));
-                assert_eq!(body.as_deref(), Some("新正文"));
-            }
-            _ => panic!("应产出 Request::Patch"),
+            Request::Rewrite { node, old, new, .. } => assert_eq!((*node, old.as_str(), new.as_str()), (Uid(2), "原正文", "新正文")),
+            _ => panic!("应产出 Request::Rewrite"),
         }
 
         // 线在快照里已被删掉时，退出收口不应补发 Connect 把线重新连回来。
         let key = kb_scene::edge_hit::EdgeKey { from: Uid(1), to: Uid(2), ty: "supports".into() };
         let mut note_edit = crate::note_edit::NoteEdit::new(key, None);
-        note_edit.text = "补充说明".into();
+        note_edit.line.text = "补充说明".into();
         assert!(Editing::Note(note_edit).into_requests(&theme, &snap).is_empty(), "已删连线不应被退出收口重建");
     }
 
