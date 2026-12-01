@@ -174,6 +174,13 @@ impl PageView {
         self.out.push(Request::Insert { node, files, after });
     }
 
+    /// 切页：没写回的字交出来，纸还开着（"＋"刚建的空白纸也留着，回来还能写；真关上才 Discard）。
+    pub fn flush(&mut self) -> Vec<Request> {
+        let mut out = self.typing.flush();
+        out.append(&mut self.out);
+        out
+    }
+
     /// 关窗口前：没写回的字与待清理空白新纸全交出来。
     pub fn quit(&mut self) -> Vec<Request> {
         self.leave();

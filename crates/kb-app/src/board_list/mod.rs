@@ -243,16 +243,17 @@ impl Overlay for BoardList {
         std::mem::take(&mut self.out)
     }
 
-    /// Esc：先收弹层、放下拖着的卡、取消选择，最后回白板档。
-    fn back(&mut self) {
+    /// Esc：先收弹层、放下拖着的卡、取消选择；都没有就交给外壳回上一页。
+    fn back(&mut self) -> bool {
         if self.picker.is_open() {
             self.picker.close();
         } else if self.drag.take().is_some() {
         } else if !self.picked.is_empty() {
             self.picked.clear();
         } else {
-            self.out.push(Effect::Go(Opens::Page(crate::page::BOARD)));
+            return false;
         }
+        true
     }
 
     fn undo(&self) -> bool {

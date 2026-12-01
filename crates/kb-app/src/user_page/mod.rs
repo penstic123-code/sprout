@@ -662,8 +662,8 @@ impl Overlay for UserPages {
         self.item_menu.close();
     }
 
-    fn back(&mut self) {
-        _ = self.item_menu.close() || self.menu.close() || self.picker.close();
+    fn back(&mut self) -> bool {
+        self.item_menu.close() || self.menu.close() || self.picker.close()
     }
 
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {

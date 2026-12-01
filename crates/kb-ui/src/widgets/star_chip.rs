@@ -49,7 +49,7 @@ impl Ui<'_> {
     /// keep 里放菜单和星芒片本身：点星芒片是"再点一下收起"，交给它自己的点击，不先被这里收掉又被点开。
     pub fn away(&mut self, id: Id, keep: &[Rect]) {
         let inside = self.input.pointer.is_some_and(|p| keep.iter().any(|r| crate::geom::contains(*r, p)));
-        if (self.input.pressed && !inside) || self.input.key(crate::Key::Escape) {
+        if (self.input.pressed && !inside) || self.take_escape() {
             self.emit(Event::Picked(id.part("away"), 0));
         }
     }

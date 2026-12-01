@@ -150,6 +150,10 @@ pub struct BoardPage {
     /// 点位置栏下拉「＋ 新地图」发出的 `ActTagged` 标签，以及建好后待切过去的地图框实例 id。
     pub new_map_tag: Option<u64>,
     pub pending_map: Option<Id>,
+    /// 盖层页的来源栈：从哪一页切到这一页（Esc 退到头回它，没有就回白板；escape.rs）。
+    pub(crate) came_from: Vec<Opens>,
+    /// 这一次是"回上一页"，不把当前页再记成来源（escape.rs）。
+    pub(crate) returning: bool,
 }
 
 impl BoardPage {
@@ -213,12 +217,26 @@ impl BoardPage {
             maps_loaded: false,
             new_map_tag: None,
             pending_map: None,
+            came_from: Vec::new(),
+            returning: false,
         }
     }
 
     /// 白板的当前空间（`Camera::here`，唯一来源）和 `[space]` 设置：聚焦的临时位置按它的坐标排（spotlight.rs）。
     pub fn here(cx: &Cx) -> Here {
         (cx.live.as_ref().and_then(|l| l.stage.camera.here()), cx.space)
+    }
+
+    /// 没发的写入：卡内编辑（收口成请求）、日程框、编辑页和聚焦看没写回的字。
+    pub(crate) fn flush(&mut self, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> Vec<Request> {
+        let mut out = std::mem::take(&mut self.pending_edits);
+        if let Some(e) = self.editing.take() {
+            out.extend(e.into_requests(theme, snap));
+        }
+        out.extend(self.overlays.plan.flush_edit());
+        out.append(&mut self.page.flush());
+        out.append(&mut self.focus.flush());
+        out
     }
 
     /// 有盖层页盖着白板。
@@ -270,6 +288,8 @@ impl BoardPage {
             _ => {}
         }
         match event {
+            // Esc 不在这里处理：记进 kb-ui 的输入，画那一帧时由部件先用、没人用才轮到 `escape`（escape.rs）。
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !typing_chat && !self.wants_text_input() => return true,
             WindowEvent::Focused(false) => {
                 self.pan = None;
                 self.gesture.cancel();
@@ -277,19 +297,13 @@ impl BoardPage {
                 return true;
             }
             // 搜索浮层开着时独占全部键盘输入（即使搜索框失焦也不穿透 Delete / N / F / Ctrl+Z / Esc 到底层盖层页或白板）。
-            WindowEvent::KeyboardInput { event, .. } if self.search.open => {
-                if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) {
-                    self.search.close();
-                }
-                return true;
-            }
+            WindowEvent::KeyboardInput { .. } if self.search.open => return true,
             // 盖层页开着（沉浸编辑页没盖在它上面）：键盘只给最上面那页，白板的快捷键一个都不管；Esc 在页里退一步，能撤的页留着撤销 / 重做。
             WindowEvent::KeyboardInput { event, .. } if !self.page.zen() && self.covers() => {
                 if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input()
                     && let Some(o) = self.overlays.top()
                 {
                     match &event.logical_key {
-                        Key::Named(NamedKey::Escape) => o.back(),
                         Key::Character(c) if l.ctrl && matches!(c.to_ascii_lowercase().as_str(), "f" | "k") => {
                             self.search.show(self.overlays.recall.open);
                         }
@@ -306,7 +320,6 @@ impl BoardPage {
             // 播放开着（上面没开聚焦看、编辑页）：键盘只给播放——左右换卡、Home / End 到头、回车开中间那张、↑ 退出子框、Esc 退一步；白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && self.play_view.active() && !self.focus.active() && !self.page.zen() => {
                 match &event.logical_key {
-                    Key::Named(NamedKey::Escape) => self.escape(cx),
                     Key::Named(NamedKey::ArrowLeft) => self.play_view.step(-1),
                     Key::Named(NamedKey::ArrowRight) => self.play_view.step(1),
                     Key::Named(NamedKey::Home) => self.play_view.step(i32::MIN),
@@ -324,10 +337,6 @@ impl BoardPage {
             }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
-                if event.logical_key == Key::Named(NamedKey::Escape) {
-                    self.escape(cx);
-                    return false;
-                }
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
                 let zen = self.page.zen() || self.focus.active();
                 // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦时不删。
@@ -435,7 +444,7 @@ impl BoardPage {
                 self.dropped.push(path.clone());
             }
             // 选白板的弹层或地图下拉开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
-            WindowEvent::MouseWheel { .. } if self.crumbs.menu_open() || self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open() => {}
+            WindowEvent::MouseWheel { .. } if self.popup_open() => {}
             WindowEvent::MouseWheel { delta, .. }
                 if self.float_windows.has_visible() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
             {
@@ -487,6 +496,7 @@ impl BoardPage {
                 self.page.open(node, from);
             }
             Effect::Go(to) => cx.open = Some(to),
+            Effect::Back => self.back_page(cx),
             Effect::OpenBookBoard { title, region } => {
                 if self.float_windows.has_read_open() {
                     self.float_windows.close_read();
@@ -681,19 +691,17 @@ impl Page for BoardPage {
         !self.search.open && (self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
     }
 
-    /// 切去别的页面：卡内编辑、没发的写入现在交出去（页面离开后不再画帧，自动保存不会再触发）。和关窗口收尾是同一份。
+    /// 切去别的页面：卡内编辑、没发的写入现在交出去（页面离开后不再画帧，自动保存不会再触发）。
+    /// 只交写入，不关页：沉浸编辑页、聚焦看回来还开着（关窗口才走 `quit`）。
     fn leave(&mut self, cx: &mut Cx) {
-        for r in self.quit(cx.theme, cx.snap) {
+        for r in self.flush(cx.theme, cx.snap) {
             cx.out.send(r);
         }
     }
 
+    /// 关窗口：先交出写入，再把编辑页、聚焦看的空白新纸收尾。
     fn quit(&mut self, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> Vec<Request> {
-        let mut out = std::mem::take(&mut self.pending_edits);
-        if let Some(e) = self.editing.take() {
-            out.extend(e.into_requests(theme, snap));
-        }
-        out.extend(self.overlays.plan.flush_edit());
+        let mut out = self.flush(theme, snap);
         out.append(&mut self.page.quit());
         out.append(&mut self.focus.quit());
         out
@@ -704,6 +712,7 @@ impl Page for BoardPage {
     fn open(&mut self, what: Opens, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> bool {
         // 盖在白板上的几页同时只开一个：去哪一页（或回白板）先把别的都收起，搜索、＋只是动作，不动它们。
         if what.is_place() {
+            self.note_from(what);
             if let Some(e) = self.editing.take() {
                 self.pending_edits.extend(e.into_requests(theme, snap));
             }
@@ -737,6 +746,9 @@ impl Page for BoardPage {
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
             Opens::Jump(_) | Opens::JumpInst(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
+        }
+        if !self.covers() {
+            self.came_from.clear();
         }
         true
     }
@@ -808,6 +820,7 @@ impl Page for BoardPage {
         let area = area64.map(|v| v as f32);
         let side = area[0];
         let covers = self.covers();
+        let picker_open = self.picker_open();
         let drop_n = self.hover_imports(covers);
         let (theme, snap) = (cx.theme, cx.snap);
         let Some(l) = cx.live.as_deref_mut() else { return };
@@ -1192,7 +1205,7 @@ impl Page for BoardPage {
                 crate::overlays::Overlay::field(&mut overlays.list, ctx, &pin);
                 return;
             }
-            if float_windows.picker_open() || read_board_picker.is_open() || portal_picker.is_open() {
+            if picker_open {
                 float_windows.field(ctx, theme, dpr);
                 read_board_picker.field(ctx, theme, dpr);
                 portal_picker.field(ctx, theme, dpr);
@@ -1312,6 +1325,9 @@ impl Page for BoardPage {
             cx.out.send(Request::Act("make_room", serde_json::json!({ "frame": frame })));
         }
         self.intents(cx, &out, send_key, tool);
+        if out.escape {
+            self.escape(cx);
+        }
     }
 }
 

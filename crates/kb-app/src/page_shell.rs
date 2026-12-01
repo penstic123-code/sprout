@@ -61,7 +61,7 @@ impl PageShell {
     /// 摆外壳的控件（编辑页那一层里，纸画完之后）。paper：纸此刻的矩形。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], paper: Rect, d: f32, s: &Shell) {
         let b = back(theme, d);
-        ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
+        crate::page_head::back(ui, theme, id("back"), b, &mut self.measure);
         let names: Vec<&str> = s.path.iter().map(String::as_str).collect();
         ui.path([b[2] + theme.ui.page.bar_gap * d, (b[1] + b[3]) / 2.0], &names, s.inbox, &mut self.measure);
         let row = foot(theme, paper, win, d);

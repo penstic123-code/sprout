@@ -867,7 +867,7 @@ dup_offset    = 24
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
 faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。

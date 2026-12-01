@@ -255,7 +255,7 @@ graph BT
 | `region` | 1 | （没认出） |
 | `palette_alias` | 1 | （没认出） |
 | `float_bar` | 1 | kb-app/board_act.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/frame_look_shots.rs、kb-app/materials_shots.rs、kb-app/toolbar.rs、kb-theme/load.rs |
-| `toolbar` | 1 | kb-app/float_bar/options.rs、kb-app/materials_shots.rs、kb-app/notice.rs、kb-app/toolbar.rs、kb-theme/load.rs |
+| `toolbar` | 1 | kb-app/float_bar/options.rs、kb-app/materials_shots.rs、kb-app/notice.rs、kb-app/page_head.rs、kb-app/toolbar.rs、kb-theme/load.rs |
 | `layout` | 1 | kb-app/nav.rs、kb-app/spotlight.rs |
 | `tree` | 1 | kb-scene/basis.rs、kb-scene/page/doc.rs、kb-scene/space.rs |
 | `edge` | 14 | kb-app/edge_tags.rs、kb-app/note_edit.rs、kb-app/spotlight.rs、kb-scene/basis.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/lift.rs、kb-scene/space.rs |
@@ -290,7 +290,7 @@ graph BT
 | `kb-app/organize_timer.rs` | 78：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
-| `kb-app/settings_page/mod.rs` | 191：thread::spawn | 190 |
+| `kb-app/settings_page/mod.rs` | 196：thread::spawn | 195 |
 | `kb-app/themes.rs` | 76：thread::spawn | — |
 | `kb-app/vault.rs` | 69：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |

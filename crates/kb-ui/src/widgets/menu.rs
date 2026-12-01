@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, Key, Layer, geom, hits::EVERYWHERE, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Layer, geom, hits::EVERYWHERE, ui::Ui};
 
 impl Ui<'_> {
     pub fn menu(&mut self, id: Id, rect: Rect, items: &[&str], current: Option<usize>, disabled: bool) {
@@ -27,7 +27,7 @@ impl Ui<'_> {
         let m = panel.padding * self.dpr;
         let popup = [rect[0], rect[3] + m, rect[2], rect[3] + m + items.len() as f32 * item_h + 2.0 * m];
         let outside = self.input.pointer.is_none_or(|p| !geom::contains(popup, p));
-        if self.input.key(Key::Escape) || (self.input.pressed && outside) {
+        if self.take_escape() || (self.input.pressed && outside) {
             self.st.open = None;
             return;
         }

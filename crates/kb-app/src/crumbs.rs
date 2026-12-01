@@ -76,8 +76,6 @@ pub fn located(index: &Index, snap: &Snapshot, area: Rect, here: Option<Id>, sha
 
 /// 主地图显示名。
 pub const MAIN_MAP: &str = "主地图";
-/// 返回栈非空时位置栏最右端的轻量返回钮（复用 `[ui.crumb]`）。
-const BACK: &str = "← 返回";
 
 /// 位置栏点击意图。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,7 +86,7 @@ pub enum Action {
     Region(Id),
     /// 点了某个区域框格。
     Frame(Id),
-    /// 点了最右端的「← 返回」。
+    /// 点了最右端的返回图标（镜头返回栈）。
     Back,
 }
 
@@ -150,7 +148,7 @@ impl Crumbs {
     }
 
     /// here：当前所在地图（None = 主地图，Some(id) = 独立地图框）；path：当前地图内眼前在哪几层框里；
-    /// has_back：返回栈非空时在最右端画「← 返回」；area：白板露出来的那块（物理像素）。
+    /// has_back：返回栈非空时在最右端画返回图标；area：白板露出来的那块（物理像素）。
     #[allow(clippy::too_many_arguments)]
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, here: Option<Id>, path: &[Id], has_back: bool, area: Rect, d: f32) {
         let bar = theme.ui_style("board_bar", &[]);
@@ -224,9 +222,8 @@ impl Crumbs {
             let top = area[1] + bar.padding * d + (bar.size[1] * d - h) / 2.0;
             let gap = s.padding * d;
             x += gap;
-            let w = (self.measure.width(BACK, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
-            let cell = [x, top, x + w, top + h];
-            ui.button_faded(back_id(), cell, None, BACK, "crumb", Flags::default(), 1.0);
+            let cell = [x, top, x + h, top + h];
+            crate::page_head::back(ui, theme, back_id(), cell, &mut self.measure);
             ui.claim(cell);
         }
         // 地图下拉菜单直接复用 PopMenu（画在 POPUP 层，挡住底层点击）。

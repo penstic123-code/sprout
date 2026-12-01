@@ -249,6 +249,13 @@ impl FocusView {
         self.out.push(Request::Insert { node, files, after });
     }
 
+    /// 切页：没写回的交出来，聚焦看原样留着。
+    pub fn flush(&mut self) -> Vec<Request> {
+        let mut out = self.typing.flush();
+        out.append(&mut self.out);
+        out
+    }
+
     pub fn quit(&mut self) -> Vec<Request> {
         let mut out = self.typing.quit();
         out.append(&mut self.out);

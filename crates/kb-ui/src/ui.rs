@@ -37,6 +37,8 @@ pub struct Output {
     pub cursor: Cursor,
     /// 正拖着东西：这时指针连输入框的 I 形也不让。
     pub cursor_held: bool,
+    /// 这一帧按了 Esc、而且没有部件用掉它：外壳接着处理（escape.rs）。一次 Esc 只有一个消费者。
+    pub escape: bool,
 }
 
 pub struct Ui<'a> {
@@ -69,6 +71,7 @@ impl<'a> Ui<'a> {
         if input.pressed {
             st.focus = None;
         }
+        st.esc_taken = false;
         if st.looks_of != theme.version {
             st.looks.clear();
             st.looks_of = theme.version;
@@ -102,7 +105,15 @@ impl<'a> Ui<'a> {
         self.st.hits.flip();
         self.items.append(&mut self.overlay);
         let cursor = self.held.or(self.cursor).unwrap_or_default();
-        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating, cursor, cursor_held: self.held.is_some() }
+        let escape = self.input.key(Key::Escape) && !self.st.esc_taken;
+        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating, cursor, cursor_held: self.held.is_some(), escape }
+    }
+
+    /// 部件要用这一帧的 Esc（收起自己）：按了且还没人用就返回 true 并记下，后面的部件和外壳都看不到它。
+    pub(crate) fn take_escape(&mut self) -> bool {
+        let hit = self.input.key(Key::Escape) && !self.st.esc_taken;
+        self.st.esc_taken |= hit;
+        hit
     }
 
     /// 在 layer 这一层里摆 f 的内容。层要从下往上摆：后摆的画在上面；谁拿到指针看命中表，和摆的先后无关。

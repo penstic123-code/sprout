@@ -114,6 +114,9 @@ pub struct SettingsPage {
     pub look: Option<Look>,
     /// 往下翻了多少（物理像素）。
     scroll: f32,
+    /// 点了返回钮，这一帧交给外壳回上一页。
+    back_asked: bool,
+    measure: crate::measure::Measure,
     /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；只算一次、在后台算。
     desks: Desks,
     /// 密钥：在换（输入框开着）、刚打开待聚焦、打的字、框在哪（egui 打在上面）。
@@ -167,12 +170,14 @@ impl Overlay for SettingsPage {
         self.key_draft.clear();
     }
 
-    fn back(&mut self) {
-        if self.key_open {
-            self.key_open = false;
-            self.key_fresh = false;
-            self.key_draft.clear();
+    fn back(&mut self) -> bool {
+        if !self.key_open {
+            return false;
         }
+        self.key_open = false;
+        self.key_fresh = false;
+        self.key_draft.clear();
+        true
     }
 
     /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
@@ -200,7 +205,7 @@ impl Overlay for SettingsPage {
             Desks::Ready(c) => c.as_slice(),
             _ => &[],
         };
-        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export);
+        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &mut self.measure);
         matches!(self.desks, Desks::Pending(_))
     }
 
@@ -213,6 +218,7 @@ impl Overlay for SettingsPage {
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
         for e in events {
             match *e {
+                Event::Clicked(i) if i == id("back") => self.back_asked = true,
                 Event::Clicked(i) => {
                     let picked = |ctl: Ctl, n: usize| (0..n).find(|k| i == id(&format!("{}:{k}", ctl.name())));
                     let fonts = &look.fonts.choices;
@@ -306,7 +312,8 @@ impl Overlay for SettingsPage {
     /// 页上点了什么，发给命令线程的请求（导出选位置的框在自己的线程上，关着页也要收）。
     fn take(&mut self) -> Vec<Effect> {
         self.export.poll();
-        self.requests.drain(..).map(Effect::Send).collect()
+        let back = std::mem::take(&mut self.back_asked).then_some(Effect::Back);
+        self.requests.drain(..).map(Effect::Send).chain(back).collect()
     }
 }
 

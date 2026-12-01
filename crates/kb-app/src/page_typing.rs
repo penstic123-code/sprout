@@ -122,6 +122,15 @@ impl Typing {
         self.hits.clear();
     }
 
+    /// 切页：没写回的先交出来，编辑页本身和打字状态原样留着（回来接着写）。
+    pub fn flush(&mut self) -> Vec<Request> {
+        if let Some(s) = self.session.as_mut() {
+            s.cancel_compose(self.text.ts());
+            self.out.extend(s.commit());
+        }
+        self.take_requests()
+    }
+
     /// 关窗口前：没写回的全交出来（调用方发给命令线程，命令线程退出前做完）。
     pub fn quit(&mut self) -> Vec<Request> {
         self.end();

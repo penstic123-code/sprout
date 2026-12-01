@@ -18,6 +18,8 @@ pub struct UiState {
     pub(crate) focus: Option<Id>,
     /// 此刻弹开着的菜单。
     pub(crate) open: Option<Id>,
+    /// 这一帧的 Esc 已被某个部件用掉（`Ui::take_escape`）；一帧一个 Ui，Ui::new 清零。
+    pub(crate) esc_taken: bool,
     pub(crate) scroll: HashMap<Id, f32>,
     /// 每个控件部件的样式过渡（悬停、按下、选中……）。
     pub(crate) styles: Motion<NodeStyle>,

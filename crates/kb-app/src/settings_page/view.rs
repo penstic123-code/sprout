@@ -15,9 +15,12 @@ use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, m: &mut crate::measure::Measure) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
+    if seen(places.back) {
+        crate::page_head::back(ui, p.theme, id("back"), places.back, m);
+    }
     if seen(places.title) {
         ui.label(places.title, "设置", "settings_title");
     }

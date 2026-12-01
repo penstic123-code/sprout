@@ -1076,18 +1076,21 @@ impl Overlay for Recall {
     }
 
     /// Esc：依次收弹窗、收菜单、离开复习页、从卡包退回首页。
-    fn back(&mut self) {
+    fn back(&mut self) -> bool {
         if self.prompt.take().is_some() || self.picker.take().is_some() || self.mover.take().is_some() {
-            return;
+            return true;
         }
         if self.plus_menu.as_mut().is_some_and(PopMenu::close) || self.ctx_menu.as_mut().is_some_and(PopMenu::close) {
-            return;
+            return true;
         }
         if self.studying() {
             self.leave_study();
-        } else {
+        } else if self.inside.is_some() {
             self.go_up();
+        } else {
+            return false;
         }
+        true
     }
 }
 
