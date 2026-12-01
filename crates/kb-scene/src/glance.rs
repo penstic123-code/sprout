@@ -147,10 +147,27 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     let cap = crate::lod::title_cap(s.body.size, lod);
     let Some((size, px, rows)) = titles.on_paper(id, title, t, room, cap, z, lod.title_min) else { return };
     let unit = px * p.dpr;
-    let ts = kb_theme::TextStyle { size, weight: lod.title_weight, ..t.clone() };
+    draw_rows(p, area, s, size, unit, rows, lod.mark, lod.title_weight);
+}
+
+/// 近看卡片的“标题占满”（T7，无正文卡默认 / 装饰主动选大标题）：复用 `Titles::layout` 的同一套居中放大排版。
+pub(crate) fn paint_big_title(p: &mut Painter, area: Rect, s: &NodeStyle, title: &str, lod: &LodRule) {
+    let k = p.k;
+    let room = crate::lod::title_room([(area[2] - area[0]) / k, (area[3] - area[1]) / k], lod);
+    let cap = crate::lod::title_cap(s.body.size, lod);
+    let mut one = Titles::default();
+    let Some((size, rows)) = one.layout(Id(0), title, &s.title, room, 0.0, cap) else { return };
+    draw_rows(p, area, s, size, k, rows, 1.0, lod.title_weight);
+    p.k = k;
+}
+
+/// 把排好的多行居中大标题（含底下的荧光笔 / 下划线）画进 area。
+#[allow(clippy::too_many_arguments)]
+fn draw_rows(p: &mut Painter, area: Rect, s: &NodeStyle, size: f32, unit: f32, rows: &[String], mark_alpha: f32, weight: f32) {
+    let t = &s.title;
+    let ts = kb_theme::TextStyle { size, weight, ..t.clone() };
     // 整组在内容区里横竖居中、各行左齐（近看标题是左齐的）；每行底下压同样的标题装饰（荧光笔 / 下划线，decor.rs，同近看），
-    // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看，颜色淡到 [lod] mark 成。每行一段字、不给宽度上限：
-    // 渲染器按（字、字号、宽度上限）缓存排版、缩放只改变换，宽度随缩放差一点浮点误差就会每帧不中。
+    // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看。每行一段字、不给宽度上限。
     let lh = size * t.line_height * unit;
     let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, size, t.tracking) * unit).collect();
     let block = widths.iter().copied().fold(0.0, f32::max);
@@ -158,7 +175,7 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     let top = (area[1] + area[3]) / 2.0 - lh * rows.len() as f32 / 2.0;
     let hk = size / t.size * unit;
     for (i, w) in widths.iter().enumerate() {
-        decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * lod.mark);
+        decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * mark_alpha);
     }
     p.k = unit;
     for (i, row) in rows.iter().enumerate() {

@@ -65,30 +65,10 @@ impl BoardPage {
     /// 工具条上点的托盘 / 撤销等（文字、卡片、白板是工具，在白板上点一下才建，canvas.rs `release`）：表格直接建在视野正中，附件开选文件框（选完在 `intents` 开头放到当前白板），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
-            toolbar::Act::Sheet => self.create_sheet(cx),
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Attach => self.files.open(),
             toolbar::Act::Undo => self.undo(cx.snap, cx.out, Request::Undo),
         }
-    }
-
-    /// 在当前白板视野正中新建一个可编辑表格组件（3 列 × 2 行，点格子即改、点 + 加行列）。
-    fn create_sheet(&self, cx: &mut Cx) {
-        let Some(l) = cx.live.as_deref() else { return };
-        let area = self.board_area(cx);
-        let at = l.stage.view.to_world([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
-        let here = l.stage.camera.here();
-        let mut args = serde_json::json!({
-            "title": "新表格",
-            "pos": at,
-            "add_cols": [{ "label": "列 1" }, { "label": "列 2" }, { "label": "列 3" }],
-            "add_rows": [{ "cells": {} }, { "cells": {} }],
-        });
-        match here {
-            Some(f) => args["parent"] = serde_json::json!(f),
-            None => args["region"] = cx.snap.region_at(None, at).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
-        }
-        cx.out.send(Request::Act("update_sheet", args));
     }
 
     /// 这一帧画完后：建议线、提议、位置栏、新建卡、工具条、搜索、要预览的历史版本、聊天栏。

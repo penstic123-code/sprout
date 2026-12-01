@@ -6,6 +6,10 @@ use serde::Deserialize;
 
 use crate::color::Rgba;
 
+fn default_board_edge() -> [f32; 2] {
+    [5.0, 6.0]
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RecallRule {
@@ -13,6 +17,9 @@ pub struct RecallRule {
     pub seal: SealRule,
     /// 卡包右键菜单里的可选色板名单（`id` 对应 `[palette]` 色板名）。
     pub deck_colors: Vec<DeckColor>,
+    /// 白板上做成闪卡的卡底下多露一张卡边：[往下露多少, 两边各缩多少]（逻辑像素，ui-redesign.md「闪卡」）。
+    #[serde(default = "default_board_edge")]
+    pub board_edge: [f32; 2],
 }
 
 /// 卡包可选颜色的一格（主题可自定义名单与顺序）。

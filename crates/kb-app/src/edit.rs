@@ -66,6 +66,11 @@ pub enum Editing {
 }
 
 impl Editing {
+    /// 正编辑的是不是 inst 这张卡：按在它身上（边、空隙）不收口编辑——收口会把还空着的新卡删掉，接着的拖动就落在一张没了的卡上。
+    pub fn is_card(&self, inst: Uid) -> bool {
+        matches!(self, Editing::Card(e) if e.inst == inst)
+    }
+
     /// 唯一的保存收口（普通结束编辑、切页、退出窗口共用）；连线批注先核对快照里该线仍存活，绝不把刚删掉的线连回来。
     pub fn into_requests(self, theme: &Theme, snap: &Snapshot) -> Vec<Request> {
         match self {
@@ -166,5 +171,17 @@ mod tests {
         let mut note_edit = crate::note_edit::NoteEdit::new(key, None);
         note_edit.text = "补充说明".into();
         assert!(Editing::Note(note_edit).into_requests(&theme, &snap).is_empty(), "已删连线不应被退出收口重建");
+    }
+
+    /// T8：新建的空卡一收口就删；所以按在这张卡自己身上不能收口（`is_card`），别的卡才收口。
+    #[test]
+    fn pressing_the_card_being_edited_keeps_the_edit_open() {
+        let mut e = Edit::new(Uid(1), Uid(2), String::new(), String::new(), false);
+        e.created = true;
+        let theme = kb_theme::load(&[]).unwrap();
+        let editing = Editing::Card(e);
+        assert!(editing.is_card(Uid(1)) && !editing.is_card(Uid(3)));
+        let reqs = editing.into_requests(&theme, &Snapshot::default());
+        assert!(matches!(reqs.as_slice(), [Request::Discard(n)] if *n == Uid(2)), "空的新卡收口 = 删除，所以拖它之前不能收口");
     }
 }

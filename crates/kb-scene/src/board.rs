@@ -469,10 +469,12 @@ impl Board {
         let anchor_inst = hovered.or_else(|| probe.and_then(|p| self.hits.index.name_at(p).or_else(|| self.hits.index.region_at(p))));
         self.hits.anchors = anchor_inst.filter(|_| level == Lod::Card && ui.focus.is_none() && !ui.ink).and_then(|id| {
             let k = *sp.at.get(&id)?;
-            Some(Anchors { inst: id, rect: drawn.get(k)?.rect, offset: anchor::offset(&theme.edge, dpr), hit: theme.edge.anchor_hit * dpr })
+            let rect = drawn.get(k)?.rect;
+            let side = anchor::nearest_side(rect, probe?);
+            Some(Anchors { inst: id, rect, side, offset: anchor::offset(&theme.edge, dpr), hit: theme.edge.anchor_hit * dpr })
         });
         if let Some(a) = &self.hits.anchors {
-            anchor::paint(&mut layers.top, a.rect, &theme.edge, dpr);
+            anchor::paint(&mut layers.top, a.rect, a.side, &theme.edge, dpr);
         }
         if let Some(l) = ui.link {
             let [r, g, b, a] = theme.edge.anchor_color.0;
