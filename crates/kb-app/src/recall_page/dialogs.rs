@@ -212,7 +212,8 @@ impl Picker {
                     let Some(n) = snap.nodes.get(&nid) else { continue };
                     let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
                     let (title, fade) = theme.shown_title(&n.title);
-                    let snippet = kb_domain::markdown::lead_lines(&n.body, SNIPPET_CHARS, |_| true).into_iter().next().unwrap_or_default();
+                    let (text, file) = kb_command::card_face(&n.body, SNIPPET_CHARS);
+                    let snippet = if !text.is_empty() { text } else { file.unwrap_or_default() };
                     let snippet = snippet.as_str();
                     let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
                     let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };

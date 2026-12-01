@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use kb_domain::{Id, Snapshot, deck::Decks, markdown::lead_lines};
+use kb_domain::{Id, Snapshot, deck::Decks, markdown::lead_lines, media};
 use kb_theme::Theme;
 
 /// 一条结果：卡的 id、标题和命中处的摘要（一行）。
@@ -19,9 +19,13 @@ pub struct Hit {
     pub tag_color: Option<[f32; 4]>,
 }
 
-/// `search` 命令的回答 → 浮层里的结果行。命令给的片段是原文（AI 也读它），上屏的这份按卡面同一套取法去掉标题记号。
+/// `search` 命令的回答 → 浮层里的结果行。命令给的片段是原文（AI 也读它），上屏的这份按卡面同一套取法去掉标题记号和附件链接代码。
 pub fn hits(out: &serde_json::Value) -> Vec<Hit> {
-    let one_line = |s: &str| lead_lines(s, usize::MAX, |_| true).join(" ").split_whitespace().collect::<Vec<_>>().join(" ");
+    let one_line = |s: &str| {
+        let (text, file) = kb_command::card_face(s, usize::MAX);
+        let shown = if !text.is_empty() { text } else { file.unwrap_or_default() };
+        shown.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
     out["hits"]
         .as_array()
         .into_iter()
@@ -192,13 +196,18 @@ pub fn fuzzy_score(title: &str, body: &str, query: &str) -> Option<u32> {
     Some(total)
 }
 
-/// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行，否则取第一行非空正文。
+/// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行（清洗附件链接），否则回退到卡面摘要 / 附件名。
 fn body_snippet(body: &str, query: &str) -> String {
     const CHARS: usize = 60;
     let first_tok = query.split_whitespace().next().unwrap_or("").to_lowercase();
-    // 标题记号和卡面一样不上屏；先去记号再认命中词，挑出来的行里一定还看得见它。
-    let hit = lead_lines(body, CHARS, |l| !first_tok.is_empty() && l.to_lowercase().contains(&first_tok)).into_iter().next();
-    let picked = hit.or_else(|| lead_lines(body, CHARS, |_| true).into_iter().next()).unwrap_or_default();
+    // 标题记号和附件链接代码都不上屏；先清洗再认命中词，挑出来的行里一定还看得见它。
+    let hit = lead_lines(body, CHARS, |l| !first_tok.is_empty() && media::own_words(l).is_some_and(|w| w.to_lowercase().contains(&first_tok)))
+        .into_iter()
+        .find_map(|l| media::own_words(&l));
+    let picked = hit.unwrap_or_else(|| {
+        let (text, file) = kb_command::card_face(body, CHARS);
+        if !text.is_empty() { text } else { file.unwrap_or_default() }
+    });
     picked.chars().take(CHARS).collect()
 }
 
@@ -245,7 +254,9 @@ pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{fuzzy_score, marks};
+    use serde_json::json;
+
+    use super::{body_snippet, fuzzy_score, hits, marks};
 
     #[test]
     fn marks_merge_and_ignore_case() {
@@ -261,5 +272,41 @@ mod tests {
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯降").is_some());
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯度 方向").is_some());
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "不存在").is_none());
+    }
+
+    #[test]
+    fn search_snippets_strip_attachment_links() {
+        let out = json!({
+            "hits": [
+                {
+                    "id": kb_domain::Id(1).to_string(),
+                    "title": "带附件笔记",
+                    "snippet": "## 结论\n数据见 [土壤表](<../files/土壤 记录 (三月).pdf>) 第二页\n![](<../files/图.png>)",
+                    "kind": "note"
+                },
+                {
+                    "id": kb_domain::Id(2).to_string(),
+                    "title": "纯附件卡",
+                    "snippet": "[土壤表](<../files/土壤 记录 (三月).pdf>)",
+                    "kind": "note"
+                }
+            ]
+        });
+        let got = hits(&out);
+        assert_eq!(got.len(), 2);
+        assert!(!got[0].snippet.contains("../files/"), "全局搜索摘要不应露出链接代码：{}", got[0].snippet);
+        assert_eq!(got[0].snippet, "结论 数据见 土壤表 第二页");
+        assert!(!got[1].snippet.contains("../files/"), "纯附件卡搜索摘要不应露出链接代码：{}", got[1].snippet);
+        assert_eq!(got[1].snippet, "土壤 记录 (三月).pdf");
+
+        let body = "## 1 · 我\n\n数据见 [土壤表](<../files/土壤 记录 (三月).pdf>) 第二页\n\n![](<../files/图.png>)\n";
+        let s1 = body_snippet(body, "土壤表");
+        assert!(!s1.contains("../files/"), "闪卡搜索命中行不应露出链接代码：{s1}");
+        assert_eq!(s1, "数据见 土壤表 第二页");
+        let s2 = body_snippet(body, "未命中正文");
+        assert!(!s2.contains("../files/"), "闪卡搜索回退摘要不应露出链接代码：{s2}");
+        assert!(s2.starts_with("1 · 我 数据见 土壤表"));
+        let only = "![](<../files/阳台 照片 (1).png>)\n";
+        assert_eq!(body_snippet(only, "阳台"), "阳台 照片 (1).png");
     }
 }
