@@ -17,7 +17,8 @@ pub struct NavItem<'a> {
 
 impl Ui<'_> {
     /// strip 是整条（窗口顶上一条，高 = nav_strip 的 size[1]）；m 量胶囊里名字的宽。
-    pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], m: &mut dyn Measure) {
+    /// icons_only：窄窗口只留图标，名字只在当前项上写（窗口宽阈值归 layers.rs `nav_icons_only`）。
+    pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], icons_only: bool, m: &mut dyn Measure) {
         let d = self.dpr;
         let (bar, item, corner, row) = (self.look("nav", 0), self.look("nav_item", 0), self.look("nav_corner", 0), self.look("nav_strip", 0));
         let tint = self.look("nav_tint", 0);
@@ -30,7 +31,10 @@ impl Ui<'_> {
             .iter()
             .enumerate()
             .filter(|(_, it)| !it.corner)
-            .map(|(i, it)| (i, 2.0 * ipad + icon + gap + m.width(it.name, &font, item.title.size, item.title.weight, item.title.tracking) * d))
+            .map(|(i, it)| {
+                let text = if icons_only && !it.current { 0.0 } else { gap + m.width(it.name, &font, item.title.size, item.title.weight, item.title.tracking) * d };
+                (i, 2.0 * ipad + icon + text)
+            })
             .collect();
         let (h, ih) = (bar.size[1] * d, item.size[1] * d);
         let total = pill.iter().map(|p| p.1).sum::<f32>() + 2.0 * pad;
@@ -50,7 +54,9 @@ impl Ui<'_> {
                 let tint = it.current.then(|| tint.title.color.alpha(tint.title.opacity * tint.opacity));
                 self.draw_icon_tinted(ic, [left, drawn[1], left + icon, drawn[3]], color, tint, "icon");
             }
-            self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
+            if !icons_only || it.current {
+                self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
+            }
             if r.clicked {
                 self.emit(Event::Picked(id, i));
             }

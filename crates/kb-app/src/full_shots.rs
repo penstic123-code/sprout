@@ -152,6 +152,8 @@ impl<'a> Win<'a> {
     pub(crate) fn step(&mut self) -> DrawList {
         let (snap, config) = (&self.cull.snap.clone(), self.cull.spaces.config);
         let theme = self.theme;
+        let v = &self.stage.view;
+        self.pane.fit(theme, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32);
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
         self.stage.begin(self.now, false);

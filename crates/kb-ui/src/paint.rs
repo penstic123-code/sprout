@@ -56,7 +56,10 @@ impl Ui<'_> {
         // 左边的竖线：贴着框的左沿，全高。
         let lead = s.lead.width * d;
         if lead > 0.0 {
-            out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: s.lead.color.alpha(s.opacity), width: lead });
+            // 竖条裁在面的圆角里：圆角的条左沿跟着弧收进去，不留直角的硬头。
+            out.push(Prim::Clip { rect: r, radius, corner: 1.0 });
+            out.push(Prim::Fill { rect: [r[0], r[1], r[0] + lead, r[3]], radius: 0.0, corner: 1.0, color: s.lead.color.alpha(s.opacity) });
+            out.push(Prim::Unclip);
         }
         // 键盘焦点圈：离面 ring_gap 的一圈，圆角跟着往外长（[ui.state.focus]，平时宽 0）。平放的行没有面也照样画。
         let ring = s.ring.width * d;

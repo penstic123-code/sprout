@@ -1992,17 +1992,17 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-# 星芒片（design/ai-demo.md「目标白板」，kb-ui widgets/star_chip.rs）：输入框上方那排最前面，星芒 + 目标白板的短名。
-# 没选目标时安静（平放、淡字、星芒淡紫）；选了点亮（纸 + s-ctl、墨字、星芒紫），末尾多一个 ×（同小片的 [ui.chat_chip_x]）。
+# 星芒片（design/ai-demo.md「目标白板」，kb-ui widgets/star_chip.rs）：输入框上方那排最前面，星芒 + 目标白板的短名，纸钮（panel + s-ctl，无描边）。
+# 没选目标时淡字、星芒淡紫；选了点亮（墨字、星芒紫），末尾多一个 ×（同小片的 [ui.chat_chip_x]）。
 # size[0] 是最宽（名字再长截断），size[1] 是高（同小片）；padding 是片边到星芒的空，band 是名字和 × 之间的空。
 [ui.chat_target]
-elev    = "row"
+elev    = "ctl"
 size    = [200, 30]
-radius  = "$r_ui"
+radius  = "$r_pill"
 padding = "$s8"
 band    = "$s4"
-fill    = "$clear"
-stroke  = { color = "$track", width = "$w_edge" }
+fill    = "$panel"
+stroke  = { color = "$clear", width = 0 }
 accent  = "mix($palette.violet, $clear, 0.4)"
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -2247,7 +2247,7 @@ scale   = 1
 # 卡名（title）在左，区域名（tag）在右；size[1] 是条高，padding 是字离条边的空，band 是相邻两条之间的距离。
 [ui.chat_ref]
 size    = [0, 32]
-radius  = "$r_ui"
+radius  = "$r_s"
 padding = "$s12"
 band    = "$s6"
 fill    = "$face"
@@ -2296,19 +2296,19 @@ stroke  = { color = "$track", width = "$w_edge" }
 title   = { color = "$ink3" }
 # 消息里嵌的白板预览：size[0] 是白板内容四周留的空（地名、标签不被切掉），size[1] 是高度；
 # tag 是角上的版本号，padding 是它离边的距离。预览最多放大到标签级（太小的卡片字看不清）。
-# 一张小纸（纸色、细边、直角）。
+# 一块内嵌的面（inset 底、圆角、无线）。
 [ui.chat_canvas]
 size    = [56, 168]
-radius  = "$r_paper"
+radius  = "$r_card"
 padding = "$s12"
-fill    = "$face"
-stroke  = { color = "$hair", width = "$w_hair" }
+fill    = "$inset"
+stroke  = { color = "$clear", width = 0 }
 tag     = { size = "$u_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-# 悬停时不换底色（预览本身就是内容），只让边框变深。
+# 悬停时不换底色（预览本身就是内容）。
 [ui.chat_canvas_hover]
-fill    = "$face"
+fill    = "$inset"
 # 预览卡角上的"当前"小按钮（嵌入的不是最新版时才有；亮着 = 正在看最新版）。
 [ui.chat_canvas_now]
 size    = [24, 24]
@@ -2337,8 +2337,10 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_ctrl", weight = 500, color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
+# 没字时：浅墨实心（ink20），不再整钮变淡。
 [ui.chat_send_disabled]
-opacity = "$o_dim"
+fill    = "$ink20"
+opacity = 1
 # 面板顶上的两枚小圆钮（选取、收起）和设置面板里的小钮：平放，悬停、开着垫内嵌色、图标变墨。
 [ui.chat_tool_button]
 elev    = "row"
@@ -2856,7 +2858,10 @@ rest      = 0.001
 # （聊天面板、面包屑从它下面开始），padding 是圆钮之间的空。
 [ui.nav_strip]
 size    = [24, 52]
-padding = "$s10"
+padding = "$s2"
+# 窄窗口规矩（窗口逻辑宽）：size[0] 以下导航只留图标（名字只写在当前项上），size[1] 以下聊天面板自动收起成左下圆钮、内容居中。
+[ui.narrow]
+size    = [1100, 1000]
 # 居中的胶囊：纸 + s-float；size[1] 是高，padding 是胶囊边到里面各项。
 [ui.nav]
 size    = [0, 44]
@@ -2884,7 +2889,7 @@ title   = { color = "$notice", opacity = 1 }
 opacity = 1
 # 右上的圆钮（搜索、新建、设置、我）：平放，悬停垫半层纸色；"我"只在个人页拿起来。
 [ui.nav_corner]
-size    = [40, 40]
+size    = [32, 32]
 radius  = "$r_pill"
 padding = 0
 fill    = "$clear"
