@@ -52,8 +52,17 @@ $rules += @{ Id = 'R3'; Level = '红'; Find = {
 
 # R4 红·基线（查：kb-command、kb-store、tests、examples 以外出现 .store().apply( 或构造 Operation {；
 # 防：绕过 Engine::exec 的第二条写入路径，撤销、权限、快照发布全被跳过。老账：kb-cli synth.rs 直接写库）。
+# 第二半：设计内的旁路写（不进操作日志、不可撤销的单条写：set_reading、set_map_view、import_file、add_usage、put_gists）
+# 只许出现在 $sideWrite 列的文件里；新增调用点要先把文件名加进这张表，让评审看见）。
+$sideWrite = @(
+    'crates/kb-ai/src/organize_ask.rs', 'crates/kb-ai/src/organize_concepts.rs', 'crates/kb-ai/src/session.rs',   # 用量、概念摘要
+    'crates/kb-app/src/ops/mod.rs', 'crates/kb-app/src/ops/read.rs', 'crates/kb-app/src/ops/board.rs',            # 地图镜头、读到哪、导入文件
+    'crates/kb-app/src/attach_files.rs', 'crates/kb-app/src/paste.rs',                                           # 附件、粘贴截图放进 files/
+    'crates/kb-import/src/pipeline.rs'                                                                          # 导入管线放文件
+)
 $rules += @{ Id = 'R4'; Level = '红'; Baseline = $true; Find = {
     Grep '\.store\(\)\.apply\(|(?<!struct )Operation \{' { param($p) $p -notmatch '^crates/(kb-command|kb-store)/' -and $p -notmatch '/(tests|examples)/' }
+    Grep 'store(\(\))?\.(set_reading|set_map_view|import_file|add_usage|put_gists)\(' { param($p) $p -notmatch '^crates/(kb-command|kb-store|kb-domain)/' -and $p -notmatch '/(tests|examples)/' -and $sideWrite -notcontains $p }
 } }
 
 # R5 红（查：kb-command 里 matches!(… "undo"/"redo"/"batch"/"settle"/"review" …)；
@@ -119,11 +128,12 @@ $rules += @{ Id = 'R9'; Level = '红'; Baseline = $true; Find = {
 } }
 
 # R15 黄·基线（查：kb-app 的版面和外壳文件里的浮点字面量（同 R9 的放行）、十六进制色 0x…、Rgba(/rgb( 构造——
-# 文件名单按模式取：layers / board_status / crumbs / toolbar / board_menu / me_layout / *place.rs，
-# 加 float_bar、user_page、plan_page、read_page、recall_page、inbox_page、settings_page 整个目录；截图、测试文件不算；
+# 文件名单按模式取：layers / board_status / crumbs / toolbar / board_menu / me_layout / me_page / tray / tree_popup / board_picker /
+# ink_pop / room_button / progress_row / panel_rows / float_window / *place.rs，
+# 加 float_bar、float_window、board_list、user_page、plan_page、read_page、recall_page、inbox_page、settings_page 整个目录；截图、测试文件不算；
 # 防：版面的尺寸、间距、颜色写死在代码里，以后改版面要翻代码。数字归 theme / settings，代码只算位置。
 # 老账冻在 baseline.txt 只减不增；清完一个文件的老账后，这条改红）。
-$shell = '^crates/kb-app/src/((float_bar|user_page|plan_page|read_page|recall_page|inbox_page|settings_page)/|(layers|board_status|crumbs|toolbar|board_menu|me_layout|\w*place)\.rs$)'
+$shell = '^crates/kb-app/src/((float_bar|float_window|board_list|user_page|plan_page|read_page|recall_page|inbox_page|settings_page)/|(layers|board_status|crumbs|toolbar|board_menu|me_layout|me_page|tray|tree_popup|board_picker|ink_pop|room_button|progress_row|panel_rows|float_window|\w*place)\.rs$)'
 $rules += @{ Id = 'R15'; Level = '黄'; Baseline = $true; Find = {
     $set = $files | Where-Object { $_.Path -match $shell -and $_.Path -notmatch '/tests/|_tests\.rs$|shots\.rs$' }
     Float-Literals $set

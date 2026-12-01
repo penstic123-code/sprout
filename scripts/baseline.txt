@@ -1,15 +1,85 @@
-R15	crates/kb-app/src/board_status.rs	let text = format!("{}%", (zoom * 100.0).round());
+R15	crates/kb-app/src/board_status.rs	let at_100 = percent == 100.0;
+R15	crates/kb-app/src/board_status.rs	let percent = (zoom * 100.0).round();
+R15	crates/kb-app/src/float_window.rs	kb_theme::ColorRef::Rgba(c) => Some(c.0),
+R15	crates/kb-app/src/ink_pop.rs	let inner = span(cols, pick).max(pal_size[0]).max(fav_w).max(dot[0] * 6.0);
 R15	crates/kb-app/src/me_layout.rs	let grid = 7.0 * cell + 6.0 * px(m.cell_gap);
-R15	crates/kb-app/src/read_page/book.rs	let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
-R15	crates/kb-app/src/read_page/book.rs	self.scroll = top - f.win[1] / 3.0;
+R15	crates/kb-app/src/read_page/book/excerpt.rs	items.push(Prim::Fill { rect: r, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: col.alpha(0.28) });
+R15	crates/kb-app/src/read_page/book/excerpt.rs	items.push(Prim::Line { points: vec![[r[0], r[3]], [r[2], r[3]]], color: col.alpha(0.85), width: 1.4 * d });
+R15	crates/kb-app/src/read_page/book/place.rs	[0.0, 0.0, win[0] * split.clamp(0.26, 1.0), win[1]]
+R15	crates/kb-app/src/read_page/book/place.rs	let width = (base * d).min((area[2] - area[0] - 2.0 * r.side * d).max(160.0 * d)) * zoom;
+R15	crates/kb-app/src/read_page/book/state.rs	if self.full { 1.0 } else { self.split.unwrap_or(default).clamp(0.26, 1.0) }
+R15	crates/kb-app/src/read_page/book/state.rs	pub(super) const WIDTHS: [(&str, f32); 3] = [("细", 0.65), ("中", 1.0), ("粗", 1.6)];
+R15	crates/kb-app/src/read_page/book/view.rs	[box_r[0] + 6.0 * d, box_r[1] + (lh - font_sz) / 2.0],
+R15	crates/kb-app/src/read_page/book/view.rs	color: base.alpha(0.65),
+R15	crates/kb-app/src/read_page/book/view.rs	items.push(Prim::Fill { rect: box_r, radius: theme.ui_style("read_tip", &[]).radius * d, corner: 1.0, color: theme.ui_style("page_paper", &[]).fill.alpha(0.92) });
+R15	crates/kb-app/src/read_page/book/view.rs	items.push(Prim::Fill { rect: sr, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: sel_rgba.alpha(0.32) });
+R15	crates/kb-app/src/read_page/book/view.rs	kb_scene::pencil::ring(&mut out, ring, dot / 2.0 + 2.0 * d, 1.0, ink, 1.5 * d);
+R15	crates/kb-app/src/read_page/book/view.rs	kb_scene::pencil::ring(&mut p, ring, (dot / 2.0) + 2.0 * d, 1.0, ink, 1.5 * d);
+R15	crates/kb-app/src/read_page/book/view.rs	let above_y = bb[1] - bar_h - 8.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let act_h = 28.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let act_w = 34.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let alpha = if hi == self.search.index { 0.42 } else { 0.2 };
+R15	crates/kb-app/src/read_page/book/view.rs	let bar_pad = 8.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bar_w = bar_pad * 2.0 + PALETTE.len() as f32 * dot + (PALETTE.len() - 1) as f32 * dot_gap + 10.0 * d + act_w * 2.0 + 6.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bg = 8.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bh = 26.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bh = 32.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let btn_sz = 26.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bw = 200.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bw = 54.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let bw_all = 3.0 * bw + 2.0 * bg;
+R15	crates/kb-app/src/read_page/book/view.rs	let bx = (cx - bar_w / 2.0).clamp(area[0] + 8.0 * d, (area[2] - bar_w - 8.0 * d).max(area[0] + 8.0 * d));
+R15	crates/kb-app/src/read_page/book/view.rs	let bx = p[0].clamp(area[0] + 8.0 * d, (area[2] - bw - 8.0 * d).max(area[0] + 8.0 * d));
+R15	crates/kb-app/src/read_page/book/view.rs	let by = (p[1] - bh / 2.0).clamp(top_bar_h + 4.0 * d, (f.win[1] - bh - 4.0 * d).max(top_bar_h + 4.0 * d));
+R15	crates/kb-app/src/read_page/book/view.rs	let by = if above_y >= top_bar_h + 4.0 * d { above_y } else { (bb[3] + 8.0 * d).min(f.win[1] - bar_h - 68.0 * d) };
+R15	crates/kb-app/src/read_page/book/view.rs	let by = py + ph - bh - 10.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let close_r = [sr[2] - 6.0 * d - btn_sz, by, sr[2] - 6.0 * d, by + btn_sz];
+R15	crates/kb-app/src/read_page/book/view.rs	let count_r = [prev_r[0] - 4.0 * d - count_w, sy, prev_r[0] - 4.0 * d, sy + sh];
+R15	crates/kb-app/src/read_page/book/view.rs	let count_w = 42.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
+R15	crates/kb-app/src/read_page/book/view.rs	let cy = py + 12.0 * d + dot / 2.0;
+R15	crates/kb-app/src/read_page/book/view.rs	let dg = 8.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let dot = 18.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let dot = 20.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let dot_gap = 6.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let edge_slop = 7.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let font_sz = (13.0 * scale).clamp(11.0 * d, 24.0 * d);
+R15	crates/kb-app/src/read_page/book/view.rs	let inp_r = [sr[0] + 10.0 * d, sy + 4.0 * d, (count_r[0] - 4.0 * d).max(sr[0] + 40.0 * d), sy + sh - 4.0 * d];
+R15	crates/kb-app/src/read_page/book/view.rs	let is_wide = (area[2] - area[0]) >= f.win[0] * 0.72;
+R15	crates/kb-app/src/read_page/book/view.rs	let lh = font_sz * 1.4;
+R15	crates/kb-app/src/read_page/book/view.rs	let next = (p[0] / f.win[0].max(1.0)).clamp(0.26, 1.0);
+R15	crates/kb-app/src/read_page/book/view.rs	let note_r = [take_r[2] + 6.0 * d, take_r[1], take_r[2] + 6.0 * d + act_w, take_r[3]];
+R15	crates/kb-app/src/read_page/book/view.rs	let on = (cur_sz - *wval).abs() < 0.05;
+R15	crates/kb-app/src/read_page/book/view.rs	let pad = 10.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let ph = 78.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let pw = 216.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let px = (dock_x + dock_w / 2.0 - pw / 2.0).clamp(area[0] + 8.0 * d, (area[2] - pw - 8.0 * d).max(area[0] + 8.0 * d));
+R15	crates/kb-app/src/read_page/book/view.rs	let py = dock_y - ph - 8.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let sh = 38.0 * d;
+R15	crates/kb-app/src/read_page/book/view.rs	let sw = (280.0 * d).min((area[2] - area[0] - 24.0 * d).max(180.0 * d));
+R15	crates/kb-app/src/read_page/book/view.rs	let sx = (search_r[2] - sw).max(area[0] + 12.0 * d);
+R15	crates/kb-app/src/read_page/book/view.rs	let tr = [area[0] + 12.0 * d, top_bar_h + 6.0 * d, area[0] + 12.0 * d + tw, f.win[1] - 72.0 * d];
+R15	crates/kb-app/src/read_page/book/view.rs	let tw = (260.0 * d).min((area[2] - area[0]) * 0.65);
+R15	crates/kb-app/src/read_page/book/view.rs	let w = (measure::width(txt, font_sz / d, ts.tracking) * d + 12.0 * d).max(40.0 * d);
+R15	crates/kb-app/src/read_page/book/view.rs	self.full = next >= 0.985;
+R15	crates/kb-app/src/read_page/book/view.rs	self.scroll = top - f.win[1] / 3.0;
+R15	crates/kb-app/src/read_page/book/view.rs	width: 1.2 * d,
+R15	crates/kb-app/src/read_page/book/view.rs	x += 4.0 * d;
+R15	crates/kb-app/src/read_page/shelf.rs	if let Some(k) = books.iter().position(|b| Some(b.id) == self.hovered).filter(|&k| turns[k] > 0.6) {
 R15	crates/kb-app/src/read_page/shelf.rs	let k = (id.0 % 997) as f32 / 996.0;
 R15	crates/kb-app/src/read_page/shelf.rs	let spine = (pages as f32 / 100.0 * r.per100).clamp(r.spine[0], r.spine[1]);
 R15	crates/kb-app/src/read_page/shelf.rs	ui.prims([Prim::Shadow { rect: [a[0] - h, y - h / 4.0, z[2] + h, y + h / 4.0], radius: h / 2.0, blur: h, color: fl.fill.0 }]);
+R15	crates/kb-app/src/read_page/side_switch.rs	let bw = (kb_scene::measure::width(&label, bs.title.size, bs.title.tracking) * dpr + ui.size("icon")[0] + pad * 2.5).min((win[0] - split_x - pad * 2.0).max(140.0 * dpr));
+R15	crates/kb-app/src/recall_page/drag.rs	floats::draw_one(&mut ghost, theme, &style, &dc.card, r, center, -0.04, f.unix, d);
+R15	crates/kb-app/src/recall_page/floats.rs	if a <= 0.005 || src.is_empty() {
+R15	crates/kb-app/src/recall_page/floats.rs	let clip = [r[0] - 24.0 * d, r[1] - 24.0 * d, r[2] + 24.0 * d, r[3] + 24.0 * d];
 R15	crates/kb-app/src/recall_page/floats.rs	let unit = |k: u32| ((h >> k) & 0xffff) as f32 / 32767.5 - 1.0;
+R15	crates/kb-app/src/recall_page/floats.rs	out.push(Prim::Layer { clip, alpha: 0.25, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
 R15	crates/kb-app/src/recall_page/folder.rs	let card = [r[0] + inset * k, top, r[2] - inset * k, fr_rect[1] + step * 4.0];
 R15	crates/kb-app/src/recall_page/folder.rs	let name_y = cover[3] + pad * 0.75;
+R15	crates/kb-app/src/recall_page/folder.rs	let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent.0, width: 2.2 * d, dpr: d, seed: 0 };
 R15	crates/kb-app/src/recall_page/study.rs	if ax.max(ay) < 0.25 {
-R15	crates/kb-app/src/recall_page/study.rs	let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
+R15	crates/kb-app/src/recall_page/study.rs	let minutes = ((t - self.started.unwrap_or(t)) / 60.0) as usize;
 R15	crates/kb-app/src/recall_page/study_card.rs	image(out, [area[0], y, area[0] + w, y + h], src, card.radius * d * 0.6, theme);
 R15	crates/kb-app/src/recall_page/study_card.rs	let bh = t.line(d) * 0.45;
 R15	crates/kb-app/src/recall_page/study_card.rs	let h = (w * 2.0 / 3.0).min((area[3] - y) * 0.6);
@@ -20,14 +90,22 @@ R15	crates/kb-app/src/recall_page/study_card.rs	let top = if face.kind == Kind::
 R15	crates/kb-app/src/recall_page/study_card.rs	let y = p.answer[1] - card.padding * d / 4.0;
 R15	crates/kb-app/src/recall_page/study_card.rs	paint::text(&mut out, theme, [c[0], c[1] + card.padding * d / 4.0], c[2] - c[0], GRADES[g].2, &h.title, d, Align::Center);
 R15	crates/kb-app/src/recall_page/study_card.rs	t.size = s.title.size * 0.85;
-R15	crates/kb-app/src/recall_page/study_end.rs	let bar = [p.dots[2] - w, y + h / 2.0, p.dots[2], y + h * 1.5];
 R15	crates/kb-app/src/recall_page/study_end.rs	let ic = s.title.line(d) * 0.8;
 R15	crates/kb-app/src/recall_page/study_end.rs	paint::text(out, theme, [p.pile[0] - w - lh, p.pile[3] - lh * 1.5], w + 1.0, &n, &s.minor, d, Align::Start);
 R15	crates/kb-app/src/recall_page/study_place.rs	let block = eh + 3.0 * er + oh2;
 R15	crates/kb-app/src/recall_page/study_place.rs	let ex = (win[0] - 3.0 * ew - 2.0 * eg) / 2.0;
 R15	crates/kb-app/src/recall_page/study_place.rs	let gx = (win[0] - 3.0 * gw - 2.0 * gg) / 2.0;
 R15	crates/kb-app/src/recall_page/study_place.rs	let stats = [ex, ey + eh + 2.0 * er, ex + 3.0 * ew + 2.0 * eg, ey + eh + 3.0 * er];
-R15	crates/kb-app/src/settings_page/mod.rs	const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
+R15	crates/kb-app/src/tray.rs	let (hw, hh, cy) = (handle.size[0] * d / 3.0, handle.band * d, r.panel[1] + (t.padding * d + handle.size[1] * d) / 2.0);
+R15	crates/kb-app/src/tray.rs	let back_w = 56.0 * d;
+R15	crates/kb-app/src/tray.rs	let chip_h = chip_st.size[1].max(24.0) * d;
+R15	crates/kb-app/src/tray.rs	let date_w = 46.0 * d;
+R15	crates/kb-app/src/tray.rs	let m = 48.0 * d;
+R15	crates/kb-app/src/tray.rs	let nav_gap = 6.0 * d;
+R15	crates/kb-app/src/tray.rs	let row_top = r.row[1].max(nav_y + chip_h + 6.0 * d);
+R15	crates/kb-app/src/tray.rs	let w = ui.text_width("chip", label) + (chip_st.padding * 2.0 + 8.0) * d;
+R15	crates/kb-app/src/tray.rs	ui.label([nx, nav_y, (r.inbox[0] - nav_gap).max(nx + 40.0 * d), nav_y + chip_h], &exp.name, "search_group");
+R15	crates/kb-app/src/tree_popup.rs	[(body[0] + side + 2.0 * pad).min(max[0]), (body[1] + find_h + 3.0 * pad).min(max[1])]
 R15	crates/kb-app/src/user_page/mod.rs	let gap = st.padding * d / 4.0;
 R15	crates/kb-app/src/user_page/place.rs	let widths: Vec<f32> = labels.iter().map(|(l, with_icon)| measure.width(l, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking) * dpr + pad * 2.5 + if *with_icon { icon + pad / 2.0 } else { 0.0 }).collect();
 R9	crates/kb-command/src/commands/draw.rs	(0..p.len()).map(|i| if i == 0 || i + 1 == p.len() { p[i] } else { [0, 1, 2].map(|j| (p[i - 1][j] + p[i][j] + p[i + 1][j]) / 3.0) }).collect()
