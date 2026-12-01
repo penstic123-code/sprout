@@ -81,13 +81,13 @@
 
 ## 5. 镜头和导航（kb-app）
 
-- **已做（M1）**：下面几条里换层、进入、位置栏、`fit` 已照做；不在地图上的板（演示板、收集盒里的板）用 `Camera` 的 `sheet` 单独打开，直接切过去，Esc / "首页"关掉并回到打开前的地图镜头。返回栈、搜索区域组是 M2。
-- **camera.rs 只剩飞**：删 `path`、`pins`、`Switch`、`switched`、`follow`、`fly_in`、`fly_out`、`sync`、`chain`、`transform`、`back`、`space_of`、换坐标系（`Viewport::rebase` 只给小窗开窗那一次用，未核对还有没有别处）。留 `zoom_by`、`fly_to`、`jump_to`（改成只在根空间算）、`save` / `restore`（`Shot` 去掉 path）、`cancel`、`flying`。
-- **飞到区域**：点区域名 = 镜头飞过去装下它。新函数 `fit(inst)`：用 kb-layout `Spaces::convert` 把框换算到根空间的矩形，`fly_to` 装下（留白用已有 `[camera] fill`）。点区域名（`hit.rs name_at` 已有）、双击区域空地、点位置栏一段、搜索选中区域都走它。删右键 / 浮条的"进入"（`board_act.rs Act::Enter`）和选中区域右上角的进入钮（`float_bar/enter.rs` 的区域用法；文件本身还给聚焦看的"展开"用，留着）。
-- **位置栏**（`crumbs.rs` 改写）：左上角"写作 › 大纲"跟着镜头变，点一段飞过去。每帧从镜头算：从根往里，取"包含视口中心、而且屏上短边不小于视口短边 `[map] here` 倍"的最深那一串区域（`[map] here` 进主题，先取 0.5，量过再定）。第一格飞到装下全部（有多张地图后变成地图下拉，第 9 节）。只读这一帧的 `opened`，不另查。
-- **返回**：`nav.rs` 一个 `Vec<Shot>`。搜索跳转、传送门传送之前压一个；有东西时位置栏最右边出一个小字"← 返回"，点了弹一个、飞回去。手动平移缩放不清栈（简单）。
-- **搜索**：全局搜索卡和区域，跳过去后能"返回"。已有的搜索浮层（`search.rs`、`search_overlay.rs`）加一组"区域"：区域的枢纽卡本来就是笔记、搜得到（`kind: group` 有文件，未核对 fts 有没有排除它）；结果按 kind 分到"区域"组，选中走 `fit`。选白板（AI 星芒、阅读页换本书白板、传送门选目的地）用主人 2026-11-29 定的树状弹层（`board_picker.rs`，见 [ai-demo.md](ai-demo.md)），不另给搜索浮层加"挑一个"模式。
-- **卡面上的链接**：卡上的字读得清时，在白板上点带下划线的链接 = 镜头飞过去；点卡的别处照旧选中卡。放满链接的普通卡因此就是目录页，不加新的对象种类（传送门另算）。打开的卡里链接已经能点（`focus_view.rs`、`page_view.rs`）；白板卡面上今天能不能点没找到（未核对）。
+- **已做（M1 / M2 / M9）**：换层、进入已删；位置栏、`fit`、返回栈、搜索「区域」组、白板卡面双链点击、多张地图切换均已合入 `main`。不在地图上的板（演示板、收集盒单张、读书白板）已统一由通用小窗（`float_window.rs`）打开。
+- **camera.rs 只剩飞**：已删 `path`、`pins`、`Switch`、`switched`、`follow`、`fly_in`、`fly_out`、`sync`、`chain`、`transform`、`back`、`space_of`、换坐标系。留 `zoom_by`、`fly_to`、`jump_to`、`open_here`、`fly_shot`、`save` / `restore`（`Shot` 带地图 id）、`cancel`、`flying`。
+- **飞到区域**：点区域名 = 镜头飞过去装下它。`fit(inst)` 用 kb-layout `Spaces::convert` 把框换算到当前空间矩形并 `fly_to` 装下（留白用 `[camera] fill`）。点区域名（`hit.rs name_at`）、双击区域空地、点位置栏一段、搜索选中区域都走它。已删右键 / 浮条「进入」（`Act::Enter`）。
+- **位置栏**（`crumbs.rs`）：左上角第一格为当前地图名 + 下拉（切换主地图 / 独立地图 / 新建地图），后面跟"写作 › 大纲"随镜头变化，点一段飞过去；有返回栈时最右边出小字"← 返回"（同 `Alt+Left`）。每帧从 `opened` 算，不另查。
+- **返回**：`nav.rs` 的 `BackStack`（`Vec<Shot>`，上限 32）。搜索跳转、卡面双链跳转、传送门传送、去处签跳转前压栈；手动平移缩放不清栈；跨地图时切回原地图。
+- **搜索**：全局搜索浮层（`search.rs`、`search_overlay.rs`）并列「区域 / 卡片 / 会话」三组（已核对 FTS 不排除 `kind: group`），非当前地图的结果行尾标明所在地图名，选中跨地图自动切图再 `fit` / `jump`。选白板（AI 星芒、阅读页换本书白板、传送门选目的地）继续用树状弹层（`board_picker.rs`，见 [ai-demo.md](ai-demo.md)）。
+- **卡面上的链接**：卡上正文可见时，白板卡面上的双链 `[[...]]` 悬停切手型指针、单击压返回栈并飞向目标（`content.rs` `BodyLink` + `painter.rs` `styled_links` + `hits.rs` `link_at`）；打开的卡里链接照旧可点（`focus_view.rs`、`page_view.rs`）。
 - **聚焦（spotlight）**：照旧。它把一圈卡拉到"当前空间"里排，现在当前空间是根，代码不用改（`board/pick.rs`）。
 - **聚焦看（focus_view）、编辑页**：不变。
 
