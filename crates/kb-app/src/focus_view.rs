@@ -12,7 +12,7 @@ use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::{Motion, Springs, ease::lerp};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, ui::InkTool};
 use kb_theme::{FocusRule, Theme};
-use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Measure as _, Ui, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, id::Id as UiId};
 
 use crate::{
     float_bar::enter,
@@ -437,10 +437,7 @@ impl FocusView {
         // 返回按钮摆在卡片左边框外侧一点点，避免遮住卡片左上角标题。
         let off = f.theme.ui_style("enter_btn", &[]).padding * d;
         let bsz = ui.size("enter_btn");
-        let add_style = f.theme.ui_style("button", &[]);
-        let add_pad = add_style.padding * d;
-        let add_tw = (self.measure.width("添加连接", kb_ui::font_of(&add_style.title, &f.theme.global.font), add_style.title.size, add_style.title.weight, add_style.title.tracking) * d).ceil();
-        let add_w = ui.size("button")[0].max(add_pad * 2.5 + ui.size("icon")[0] + add_tw);
+        let add_w = ui.size("button")[0].max(ui.labelled_width("button", "添加连接"));
         let add_sz = [add_w, ui.size("button")[1]];
         let (col_left, col_w) = page::layout::column(f.theme, settled[2] - settled[0], Mode::Focus, d);
         let col = [settled[0] + col_left, col_w];

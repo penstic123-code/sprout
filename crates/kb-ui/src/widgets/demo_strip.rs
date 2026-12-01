@@ -5,7 +5,7 @@
 use kb_scene::draw::{Align, Rect};
 use kb_theme::NodeStyle;
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Measure, fit, ui::Ui};
 
 /// 一步讲到哪了。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -37,12 +37,11 @@ fn pill_text(k: usize, s: &Step) -> String {
 pub fn demo_layout(strip: &NodeStyle, step: &NodeStyle, theme: &kb_theme::Theme, width: f32, steps: &[Step], m: &mut dyn Measure) -> StripLayout {
     let (pad, gap, h) = (strip.padding, strip.band, step.size[1]);
     let left = pad + strip.lead.width;
-    let font = font_of(&step.title, &theme.global.font);
     let (mut x, mut y) = (left, strip.size[1]);
     let mut pills = Vec::with_capacity(steps.len());
     for (k, s) in steps.iter().enumerate() {
         let text = pill_text(k, s);
-        let w = (m.width(&text, font, step.title.size, step.title.weight, step.title.tracking).ceil() + 1.0 + 2.0 * step.padding).min(step.size[0]).max(h);
+        let w = (fit(m, &theme.global.font, &step.title, &text, 1.0) + 2.0 * step.padding).min(step.size[0]).max(h);
         if x > left && x + w > width - pad {
             x = left;
             y += h + gap;

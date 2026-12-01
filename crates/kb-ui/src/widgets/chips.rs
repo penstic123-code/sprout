@@ -5,7 +5,7 @@
 use kb_scene::draw::{Align, Point, Prim, Rect};
 use kb_theme::NodeStyle;
 
-use crate::{Flags, Icon, Id, measure::Measure, paint::{fade, font_of}, ui::Ui};
+use crate::{Flags, Icon, Id, Measure, fit, paint::fade, ui::Ui};
 
 /// 一枚小片要的数据：标题（空的按"未命名"显示）、是不是框（缩影换托盘）、缩影上标题线的颜色（区域色；None = 用 mini 自己的淡线色）。
 #[derive(Clone, Copy, Debug)]
@@ -98,9 +98,7 @@ pub fn chips_layout(looks: &ChipLooks, theme: &kb_theme::Theme, width: f32, chip
     let (pad, gap, h) = (c.padding, c.band, c.size[1]);
     let tail = if removable { gap + looks.x.size[0] + pad } else { pad * 2.0 };
     let head = pad + looks.mini.size[0] + gap;
-    let font = font_of(&c.title, &theme.global.font);
-    // 向上取整再多一点：字宽正好等于留的宽时，排版的舍入会把最后一个字折到第二行、被单行截掉。
-    let text_w = |t: &str, m: &mut dyn Measure| m.width(t, font, c.title.size, c.title.weight, c.title.tracking).ceil() + 1.0;
+    let text_w = |t: &str, m: &mut dyn Measure| fit(m, &theme.global.font, &c.title, t, 1.0);
     let widths: Vec<f32> = chips.iter().map(|ch| (head + text_w(theme.shown_title(ch.title).0, m) + tail).min(c.size[0])).collect();
     let max_rows = looks.rows.size[0].max(1.0) as usize;
     let (sx, sy) = (looks.rows.padding, looks.rows.band);

@@ -5,6 +5,7 @@
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
 
+use kb_domain::Snapshot;
 use kb_scene::{components::view::heat, draw::Rect};
 use kb_theme::{NodeStyle, Theme};
 use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
@@ -23,8 +24,6 @@ use crate::{
 #[derive(Default)]
 pub struct MePage {
     data: MeData,
-    /// 命令回的原样（`note_stats`、`usage_days`）：换主题时按它重读，区域色才跟着新主题走。
-    raw: Option<(serde_json::Value, serde_json::Value)>,
     ui: UiState,
     measure: Measure,
     /// 上次要数时的快照版本：快照变了（新建了卡、AI 记了用量）再要一次。
@@ -49,14 +48,7 @@ impl Page for MePage {
                 }
             }
             Event::Reply(Reply::Stats { notes, usage }) => {
-                self.data = MeData::read(&notes, &usage, cx.theme, cx.snap);
-                self.raw = Some((notes, usage));
-            }
-            // 区域色按主题算（me_data.rs）：主题变了用原回答重读。
-            Event::Theme => {
-                if let Some((notes, usage)) = &self.raw {
-                    self.data = MeData::read(notes, usage, cx.theme, cx.snap);
-                }
+                self.data = MeData::read(&notes, &usage);
             }
             Event::Window(WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_), _) | Event::Snap => {}
             Event::Window(_, consumed) => return consumed,
@@ -79,7 +71,7 @@ impl Page for MePage {
         let (data, measure, pane) = (&self.data, &mut self.measure, &mut *cx.chat);
         let area = layers::board_area(theme, pane.side(theme), win, dpr);
         let (fields, out) = layers::run(&pass, &mut self.ui, cx.nav, |ui| {
-            draw(ui, theme, data, area, win, dpr, measure);
+            draw(ui, theme, snap, data, area, win, dpr, measure);
             layers::chat(ui, pane, snap, theme, win, dpr)
         });
         let settings = out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == id("settings")));
@@ -125,7 +117,7 @@ impl Page for MePage {
 }
 
 /// 画整页（窗口和截图共用）；"设置"点了发 Clicked(id("settings"))。
-pub fn draw(ui: &mut Ui, theme: &Theme, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
+pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
     let top = layers::nav_strip(theme, win, d)[3];
     ui.surface(id("bg"), [0.0, 0.0, win[0], win[1]], "me_page");
     let view = [area[0], top, area[2], area[3]];
@@ -135,16 +127,17 @@ pub fn draw(ui: &mut Ui, theme: &Theme, data: &MeData, area: Rect, win: [f32; 2]
             let g = me_layout::place(theme, [view[0], view[1] - dy, view[2], view[3]], data.regions.len(), d);
             ui.label(g.name, "我", "me_name");
             ui.button(id("settings"), g.settings, Some(Icon::Settings), "设置", Flags::default());
-            let mut pen = Pen { theme, d, m };
+            let mut pen = Pen { theme, snap, d, m };
             pen.record(ui, &g.rec, data);
             pen.ai(ui, &g.ai, data);
         });
     });
 }
 
-/// 画卡的那几样：主题、缩放、量字宽。
+/// 画卡的那几样：主题、快照（区域色画的时候才查）、缩放、量字宽。
 struct Pen<'a> {
     theme: &'a Theme,
+    snap: &'a Snapshot,
     d: f32,
     m: &'a mut Measure,
 }
@@ -231,7 +224,8 @@ impl Pen<'_> {
         let row = self.px(me.legend_row);
         let mut x = split[0];
         for (i, r) in data.regions.iter().enumerate() {
-            let paint = |s: &NodeStyle| NodeStyle { fill: r.color.unwrap_or(s.fill), ..s.clone() };
+            let color = r.id.and_then(|id| crate::region_color::solid(self.theme, self.snap, id));
+            let paint = |s: &NodeStyle| NodeStyle { fill: color.unwrap_or(s.fill), ..s.clone() };
             let w = room * r.count as f32 / sum as f32;
             ui.styled(id("seg").child(i), [x, split[1], x + w, split[3]], &paint(&bar));
             x += w + self.px(me.split_gap);

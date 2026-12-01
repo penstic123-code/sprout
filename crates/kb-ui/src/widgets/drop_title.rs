@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Measure, paint::font_of, ui::Ui};
 
 impl Ui<'_> {
     pub fn drop_title(&mut self, id: Id, rect: Rect, text: &str, part: &str, open: bool, m: &mut dyn Measure) {

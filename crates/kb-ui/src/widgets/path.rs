@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Prim};
 
-use crate::{Icon, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Icon, Measure, paint::font_of, ui::Ui};
 
 impl Ui<'_> {
     /// at：这一行的左边和竖直中线（物理像素）；dot：前面画一个色点；m 量字宽。返回画到哪儿（右边的 x）。

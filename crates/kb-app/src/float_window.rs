@@ -14,7 +14,6 @@ use kb_motion::Motion;
 use kb_scene::{
     Board, Viewport,
     draw::{Prim, Rect},
-    measure,
     page::{self, Mode as PageMode, Sheet},
     sheet,
     skins::Sounds,
@@ -536,10 +535,8 @@ impl FloatWindows {
         let sep_c = paper.stroke.color.0;
         let desk = f.theme.global.background.0;
         let grip_c = f.theme.ui_style("scroll", &[]).fill.0;
-        let btn_style = f.theme.ui_style("button", &[]);
         let btn_h = ui.size("button")[1];
         let icon_sz = ui.size("enter_btn");
-        let drop_icon_w = ui.size("icon")[0];
         let spec_panel = f.theme.transition("panel");
         let spec_pop = f.theme.transition("pop");
         let ai_demo_look = f.theme.frame_looks.get("ai_demo");
@@ -674,7 +671,7 @@ impl FloatWindows {
             // 标题栏左侧：演示窗/读书白板是切换器按钮，普通区域/卡片是纯标题字。
             let title_text = w.title(f.snap, f.target);
             let switch_r: Option<Rect> = w.picker_mode().map(|_| {
-                let btn_w = (measure::width(&title_text, btn_style.title.size, btn_style.title.tracking) * d + drop_icon_w + pad * 2.0)
+                let btn_w = (ui.text_width("button", &title_text) + ui.size("icon")[0] + pad * 2.0)
                     .min(pw * rule.title_max)
                     .min((right_edge - x0 - pad * 0.5).max(icon_sz[0]));
                 [x0 + pad * 0.5, y0 + (head_h - btn_h) * 0.5, x0 + pad * 0.5 + btn_w, y0 + (head_h + btn_h) * 0.5]
@@ -922,7 +919,7 @@ impl FloatWindows {
             let max_bw = rule.tray_max_w * d;
             let widths: Vec<f32> = minimized
                 .iter()
-                .map(|(_, t)| (measure::width(t, bar_style.title.size, bar_style.title.tracking) * d + bar_style.padding * d * 2.0).clamp(bar_sz[0] * 0.5, max_bw))
+                .map(|(_, t)| (ui.text_width("window_bar", t) + bar_style.padding * d * 2.0).clamp(bar_sz[0] * 0.5, max_bw))
                 .collect();
             let total_w: f32 = widths.iter().sum::<f32>() + gap * (widths.len().saturating_sub(1) as f32);
             let mut x = ((f.area[0] + f.area[2] - total_w) * 0.5).max(f.area[0] + pad);
