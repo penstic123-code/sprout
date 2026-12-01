@@ -861,7 +861,14 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/search.rs` | 11 | [ui.search_at]：搜索面板摆在哪。面板、输入行、行的样子是普通部件（[ui.search*]）；离窗口顶是窗口高的几分之几， |
 | `src/style.rs` | 457 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 1141 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 325 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme/edge.rs` | 150 | 关系线（[edge]）、树的版面和树角色。 |
+| `src/theme/frame.rs` | 188 | 区域框（[frame]）的结构：线、阴影、页签、封面、照片。 |
+| `src/theme/motion.rs` | 79 | [motion]：弹簧、过渡和缓动。 |
+| `src/theme/pencil.rs` | 63 | [pencil]：手绘笔触。 |
+| `src/theme/rules.rs` | 178 | 各小块规则：波形、浮条、工具条名、镜头、地图、全局、视图、LOD。 |
+| `src/theme/skin.rs` | 165 | 卡片皮肤（[skin.*]）、功能（[kind.*]）和零件名、细节级别。 |
+| `src/theme/ui.rs` | 43 | [ui.*]：控件样式表，和按名取出的 `Look`。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/untitled.rs` | 24 | 标题显示的唯一规则（主人 2026-11-26）：标题是空的（新建的卡没写标题），哪里显示标题都写 `[global.untitled]` 的字、 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
