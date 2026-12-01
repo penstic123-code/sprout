@@ -17,7 +17,7 @@ use std::{
 };
 
 use chrono::{Datelike, Local, Timelike};
-use kb_ai::{secret, Task};
+use kb_ai::{secret, Chat, Models, Task};
 use kb_command::Engine;
 
 use crate::{ai::make_provider, settings::Settings};
@@ -64,8 +64,9 @@ impl Timer {
         if !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
-        // 没有真模型可用（没有密钥；本机 Claude Code 只接聊天）就不整理，也不记今天跑过：不拿假模型去改真库。
-        if secret::get().ok().flatten().is_none() {
+        // 有密钥走接口；没有就走本机 Claude Code（聊天用的同一个判断）；两样都没有就不整理，也不记今天跑过：不拿假模型去改真库。
+        let has_key = secret::get().ok().flatten().is_some();
+        if !has_key && !Chat::claude_code_ready(&settings.ai) {
             return;
         }
         // 先记下今天跑过：失败（离线、模型出错）也不在同一天里每半分钟重试。
@@ -74,7 +75,7 @@ impl Timer {
         }
         let cancel = Arc::new(AtomicBool::new(false));
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
-        let handle = thread::spawn(move || done(run(engine, &settings.ai, &vault, &stop).unwrap_or_default()));
+        let handle = thread::spawn(move || done(run(engine, &settings.ai, has_key, &vault, &stop).unwrap_or_default()));
         self.running = Some(Running { handle, cancel });
     }
 
@@ -95,7 +96,8 @@ impl Timer {
 }
 
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。
-fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
+fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, has_key: bool, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
     let make = |task| make_provider(settings, true, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
-    kb_ai::organize(engine, make(Task::Routine)?, make(Task::Hard)?, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
+    let models = if has_key { Models::Api { routine: make(Task::Routine)?, hard: make(Task::Hard)? } } else { Models::ClaudeCode };
+    kb_ai::organize_with(engine, models, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

@@ -15,7 +15,7 @@
 
 ## 本机 Claude Code（聊天的另一条路，2026-11-29）
 
-给没有 API 密钥、本机装了 Claude Code 并自己登录过的人（本人自用）。设置页 AI 节"连接"两选一：API 密钥（默认，不自动切换）/ 本机 Claude Code，写进 `[ai] chat_backend`。只影响聊天；每日整理照旧走密钥那条路。软件不读、不存、不转发它的任何登录凭据；用原版 CLI 的公开命令行，不用 `--bare`（要密钥），不加任何放开权限的参数。
+给没有 API 密钥、本机装了 Claude Code 并自己登录过的人（本人自用）。设置页 AI 节"连接"两选一：API 密钥（默认，不自动切换）/ 本机 Claude Code，写进 `[ai] chat_backend`。聊天走它；每日整理没有密钥时也走它（见下「每日整理走本机 Claude Code」）。软件不读、不存、不转发它的任何登录凭据；用原版 CLI 的公开命令行，不用 `--bare`（要密钥），不加任何放开权限的参数。
 
 - **接缝**：CLI 自己跑工具循环，所以不是 `ModelProvider`，而是和 API 工具循环并列的一条（`kb-ai/src/claude_code/`）。写用户消息、附白板概要和选中、当场建议、整轮一次撤销（`SessionEvent::Action`）、事件流、消息怎么存，都是同一份代码；消息形状和 API 那条一样（工具名去掉 `mcp__knowledge__` 前缀），两条路可以在一个会话里换着用。
 - **起法**：`claude -p --output-format stream-json --verbose --include-partial-messages --mcp-config <本轮生成> --strict-mcp-config --tools "" --allowedTools mcp__knowledge --setting-sources "" --disable-slash-commands --system-prompt-file <本轮生成> --model <聊天模型> [--resume <id>]`。用户的话走标准输入。工作目录是临时目录下固定的空文件夹 `knowledge-engine-claude\cwd`（CLI 按工作目录归档会话）。它能用的只有知识库工具。
@@ -26,7 +26,16 @@
 - **这条路上没有**：`embed`（对话里嵌白板）、`demo_step`（演示步骤、星芒钮的"演示板"目标；指定了目标白板时 AI 直接用普通命令在那块上做）；长对话压缩由 CLI 自己做。
 - 命令行验证入口：`kb <库> chat "话" --model claude-code [--session <id>]`。
 - AI 新建的正文默认 `status: draft`。
-- 每日整理（P7）：一个没有界面的会话，用同一套工具，列出草稿，决定哪些 `SetStatus → confirmed`、连到哪里。整轮是一个 `batch`，可以一次撤销。触发时间写在 `settings.toml`。已做后端（d0daaed）：`kb_ai::organize(engine, provider, settings)`，系统提示 `assets/prompts/organize.md`；没有草稿就不请模型；整理会话的标题固定为"整理"，摘要是这一轮 AI 说的话，待确认的大改动在最后一条消息里（两步和待确认见 [organize.md](organize.md)）；`[organize] time` 默认关，`due(..)` 判断今天该不该跑，上次运行日期在 `.kb/organize-last`，另有 `.kb/organize-rev` 记上次整理完时的快照版本号，整理只看这之后新建或改过的草稿；手动 `kb <库> organize`（`--model claude` 走真模型）。界面已接（33a5689）：`kb-app/src/organize_timer.rs` 每 30 秒看一次钟，到点在后台线程跑整理（`organize(.., cancel)` 带取消标志，关窗口时置位，整理在当前一步停下，定时器线程被等到退出，知识库有序关闭）；整轮操作经 `Request::Organized` 记成一次撤销动作；"整理"会话在聊天栏的会话列表里（钟面按钮）；设置面板可选整理时间；没有密钥时定时整理不跑（也不记今天跑过）：`fake-organize` 会真的转正草稿、合并卡，只给 `--fake`、手动 `kb organize` 和测试用，绝不碰真库的定时整理；本机 Claude Code 只接聊天，整理要密钥。建议关系写成 `status: suggested`，用户在白板上点确认或拒绝（见 [organize.md](organize.md) 自动连接）。
+- 每日整理（P7）：一个没有界面的会话，用同一套工具，列出草稿，决定哪些 `SetStatus → confirmed`、连到哪里。整轮是一个 `batch`，可以一次撤销。触发时间写在 `settings.toml`。已做后端（d0daaed）：`kb_ai::organize(engine, provider, settings)`，系统提示 `assets/prompts/organize.md`；没有草稿就不请模型；整理会话的标题固定为"整理"，摘要是这一轮 AI 说的话，待确认的大改动在最后一条消息里（两步和待确认见 [organize.md](organize.md)）；`[organize] time` 默认关，`due(..)` 判断今天该不该跑，上次运行日期在 `.kb/organize-last`，另有 `.kb/organize-rev` 记上次整理完时的快照版本号，整理只看这之后新建或改过的草稿；手动 `kb <库> organize`（`--model claude` 走真模型，`--model claude-code` 走本机 Claude Code）。界面已接（33a5689）：`kb-app/src/organize_timer.rs` 每 30 秒看一次钟，到点在后台线程跑整理（`organize(.., cancel)` 带取消标志，关窗口时置位，整理在当前一步停下，定时器线程被等到退出，知识库有序关闭）；整轮操作经 `Request::Organized` 记成一次撤销动作；"整理"会话在聊天栏的会话列表里（钟面按钮）；设置面板可选整理时间；定时整理有密钥走接口，没有密钥但本机 Claude Code 可用（找得到 CLI 和 kb-mcp，聊天用的同一个判断）就走它，两样都没有才不跑（也不记今天跑过）：`fake-organize` 会真的转正草稿、合并卡，只给 `--fake`、手动 `kb organize` 和测试用，绝不碰真库的定时整理。建议关系写成 `status: suggested`，用户在白板上点确认或拒绝（见 [organize.md](organize.md) 自动连接）。
+
+### 每日整理走本机 Claude Code（2026-12-01）
+
+入口只有一个：`kb_ai::organize_with(engine, Models, ..)`（`organize(.., routine, hard, ..)` 是 `Models::Api` 的简写）。`Models::ClaudeCode` 时整理里的两类请求这样走，其余逻辑（出发集合、两步顺序、工具排除、调用上限、待确认 hold、整轮一次撤销、只改草稿和建议）一行没变，只换谁来答：
+
+- 带工具的两步（连接、去重/过时/主题）：`Chat::claude_code_with`，就是聊天那条 CLI 工具循环（kb-mcp 回到本进程，凭据由命令层按整理的 `tools_exclude`、`max_tool_calls`、`confirm` 定），系统提示是 `organize.md`；模型按设置里 routine / hard 两种任务。每一轮都新开 CLI 会话，不续昨天或上一步的（`ClaudeCode.resumable = false`），所以提示体量和 API 路一样。
+- 不带工具的问答（写概念、判断隐藏联系）：`claude_code::Text`，一个普通 `ModelProvider`，同一套找 CLI / 起进程 / 读流的代码，只是不连 kb-mcp、不给任何工具；一条材料进、一段回复出，用量照记。
+
+整理要求本进程开着本机管道（kb-bridge）：软件里跑的定时整理满足；`kb organize --model claude-code` 自己开管道，和 `kb chat` 一样。
 
 ## 标题自动链接（P9 包 ①）
 

@@ -28,9 +28,11 @@ use crate::{
 
 mod process;
 mod stream;
+mod text;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use text::Text;
 use stream::{Event, Parser, SERVER};
 
 /// 等输出时隔这么久醒来看一眼取消和总时限（只是醒来的间隔，不限制等多久）。
@@ -44,6 +46,8 @@ pub(crate) struct ClaudeCode {
     command: String,
     pub(crate) model: String,
     timeout: Duration,
+    /// 接着上一轮的 CLI 会话续聊。聊天要；每日整理不要（每一步只看自己的开场白，不背昨天和上一步的上下文）。
+    resumable: bool,
 }
 
 /// 上一轮是走本机 CLI 的就接着它那个会话：返回（CLI 的会话 id，那个会话开始前的最后一条消息序号）。
@@ -54,6 +58,16 @@ pub(crate) fn resume(history: &[Message]) -> Option<(String, u64)> {
         Block::ClaudeSession { session, since } => Some((session.clone(), *since)),
         _ => None,
     })
+}
+
+/// 临时文件放的地方；工作目录固定在它下面的 cwd（CLI 按它归档会话），里面什么都不放。
+fn home() -> PathBuf {
+    std::env::temp_dir().join("knowledge-engine-claude")
+}
+
+fn cwd() -> std::io::Result<PathBuf> {
+    let cwd = home().join("cwd");
+    std::fs::create_dir_all(&cwd).map(|()| cwd)
 }
 
 /// 这一轮临时用的两个文件；丢掉时删。
@@ -139,14 +153,31 @@ impl Group {
 }
 
 impl ClaudeCode {
-    pub(crate) fn new(vault: &Path, settings: &Settings) -> Result<ClaudeCode, String> {
+    /// 不带工具的问答用的 provider（`task` 定模型）。
+    pub(crate) fn text(vault: &Path, settings: &Settings, task: Task) -> Result<Text, String> {
+        Ok(Text::new(ClaudeCode::new(vault, settings, task, false)?, settings.ai.claude_code.command.clone()))
+    }
+
+    pub(crate) fn resumable(&self) -> bool {
+        self.resumable
+    }
+
+    /// 本机 Claude Code 能不能用：找得到 CLI 和 kb-mcp（聊天和整理共用这一个判断）。
+    pub(crate) fn ready(settings: &Settings) -> bool {
+        let mcp = std::env::current_exe().ok().map(|e| e.with_file_name("kb-mcp.exe"));
+        process::find(&settings.ai.claude_code.command).is_some() && mcp.is_some_and(|m| m.is_file())
+    }
+
+    /// `task` 决定用设置里哪一种任务的模型（聊天 / 整理第 ① 步 / 第 ② 步）。
+    pub(crate) fn new(vault: &Path, settings: &Settings, task: Task, resumable: bool) -> Result<ClaudeCode, String> {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
         Ok(ClaudeCode {
             vault: std::path::absolute(vault).map_err(|e| e.to_string())?,
             mcp: exe.with_file_name("kb-mcp.exe"),
             command: settings.ai.claude_code.command.clone(),
-            model: settings.claude.task.chat.model.clone(),
+            model: settings.claude.task(task).model.clone(),
             timeout: Duration::from_secs(settings.ai.claude_code.timeout_secs),
+            resumable,
         })
     }
 
@@ -155,22 +186,26 @@ impl ClaudeCode {
     fn command(&self, exe: &Path, grant: &TurnGrant, system: &str, deny: &[String], resume: Option<&str>) -> Result<(Command, Files), String> {
         let io = |e: std::io::Error| format!("准备本机 Claude Code 的临时文件失败：{e}");
         // 工作目录固定（CLI 按它归档会话，换了就续不上），里面什么都不放；两个配置文件放在它外面。
-        let home = std::env::temp_dir().join("knowledge-engine-claude");
-        let cwd = home.join("cwd");
-        std::fs::create_dir_all(&cwd).map_err(io)?;
+        let (home, cwd) = (home(), cwd().map_err(io)?);
         let files = Files(home.join(format!("{}.mcp.json", grant.token)), home.join(format!("{}.system.md", grant.token)));
         let server = json!({ "type": "stdio", "command": self.mcp, "args": [self.vault], "env": { ENV_TURN: grant.token, ENV_TURN_DENY: deny.join(",") } });
         std::fs::write(&files.0, json!({ "mcpServers": { SERVER: server } }).to_string()).map_err(io)?;
         std::fs::write(&files.1, system).map_err(io)?;
-        let mut c = Command::new(exe);
-        c.current_dir(cwd).args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
-        c.arg("--mcp-config").arg(&files.0).arg("--strict-mcp-config");
-        c.args(["--tools", "", "--allowedTools", "mcp__knowledge", "--setting-sources", "", "--disable-slash-commands"]);
-        c.arg("--system-prompt-file").arg(&files.1).args(["--model", &self.model]);
+        let mut c = self.base(exe, &cwd, &files.1);
+        c.arg("--mcp-config").arg(&files.0).args(["--allowedTools", "mcp__knowledge"]);
         if let Some(id) = resume {
             c.args(["--resume", id]);
         }
         Ok((c, files))
+    }
+
+    /// 两种用法共有的命令行：内置工具全关、不读用户/项目配置、只认我们给的 MCP 配置（不给就一个都没有）、系统提示整个换掉。
+    fn base(&self, exe: &Path, cwd: &Path, system_file: &Path) -> Command {
+        let mut c = Command::new(exe);
+        c.current_dir(cwd).args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
+        c.args(["--strict-mcp-config", "--tools", "", "--setting-sources", "", "--disable-slash-commands"]);
+        c.arg("--system-prompt-file").arg(system_file).args(["--model", &self.model]);
+        c
     }
 
     /// 跑一轮。用户那条消息已经写进会话；`done_ops`、`created` 交回给会话循环做一次撤销和当场建议。
@@ -186,8 +221,8 @@ impl ClaudeCode {
             _ => None,
         }).collect();
         let ctx = Ctx { session: Some(session.to_string()), model: Some(self.model.clone()), deny: chat.deny.clone(), ..Ctx::new(Actor::Ai) };
-        let grant = chat.engine.grant(ctx, chat.ai.max_tool_calls);
-        let (command, _files) = self.command(&exe, &grant, &chat.system, &chat.deny, resume.as_ref().map(|r| r.0.as_str()))?;
+        let grant = chat.engine.grant(ctx, chat.ai.max_tool_calls, chat.ai.hold.clone());
+        let (command, _files) = self.command(&exe, &grant, &chat.system, &chat.ai.tools_exclude, resume.as_ref().map(|r| r.0.as_str()))?;
         let running = match process::spawn(command, said.join("\n\n")) {
             Ok(r) => r,
             Err(e) => return Ok(Status::Failed(format!("起不了 Claude Code：{e}"))),
@@ -234,6 +269,7 @@ impl ClaudeCode {
         // 先停进程再作废凭据：作废时会等正在写的那一下写完，之后这一轮的改动就是定数了。
         let (calls, over) = grant.close();
         *done = calls;
+        chat.hold_all(grant.take_held());
         let status = match ended {
             Some(Status::Finished) if over => Status::ToolLimit,
             Some(status) => status,

@@ -146,3 +146,9 @@ candle 是纯 Rust，从 crates.io 就能编过，不用另外打包运行库；
 
 ## 2026-12-01 多页自建页面归档
 - 主人定：主页页底的“我的页面 / 新页面”、别的页面切换、页名改名、删页面从界面拿掉，用处不大；代码留在 git 标签 `archive/user-pages`，库里已有的页面区域留在数据里不迁移；命令层 `update_page` / `delete { pages }` 不动（design/views.md「页面」）。
+
+## 2026-12-01 每日整理没有密钥时走本机 Claude Code
+- 背景：主人只用本机 Claude Code 登录、没有 API 密钥，之前没有密钥时定时整理直接不跑，"只记录、每天 AI 整理一次"对他从不发生。
+- 决定：不造一个假装有工具循环的 `ModelProvider`。带工具的步骤复用聊天的 CLI 工具循环（`Chat::claude_code_with`），不带工具的问答用不连 kb-mcp 的 `claude_code::Text`；入口是 `organize_with(Models)`，行为规则不动，只换谁答。有密钥仍走接口，两样都没有才不跑。
+- 代价：CLI 路没有提示缓存断点控制和 token 级限制，只有总时限；每步新开会话，每次整理多付一次提示的输入。设计见 design/chat-ai.md「每日整理走本机 Claude Code」。
+
