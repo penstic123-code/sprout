@@ -27,6 +27,8 @@ pub enum Done {
 
 pub struct Sketcher {
     pub tool: InkTool,
+    /// 连放：双击"卡片""文字""白板"钮后记下这个工具，建完不退回选取；工具换了（Esc、点别的钮）它就不再算数，工条上再点任何钮（`pick`）都清掉。
+    pub keep: Option<InkTool>,
     /// 当前画笔、贴纸、颜色（色板名或 "#rrggbb"；None = 画笔自己的颜色）。
     pub brush: String,
     pub deco: String,
@@ -40,12 +42,17 @@ pub struct Sketcher {
 
 impl Default for Sketcher {
     fn default() -> Self {
-        Sketcher { tool: InkTool::Select, brush: "pen".into(), deco: "star".into(), color: None, pen: Pen::default(), live: None, still: Instant::now() }
+        Sketcher { tool: InkTool::Select, keep: None, brush: "pen".into(), deco: "star".into(), color: None, pen: Pen::default(), live: None, still: Instant::now() }
     }
 }
 
 impl Sketcher {
     /// 左键现在归手绘（不是选择，也不是"放一个"的卡片 / 文字：它们按下照走选择的手势，见 `InkTool::places`）。
+    /// 放一个之后还拿着这个工具（连放中）。
+    pub fn keeping(&self) -> bool {
+        self.keep == Some(self.tool)
+    }
+
     pub fn active(&self) -> bool {
         self.tool != InkTool::Select && !self.tool.places()
     }
@@ -54,6 +61,7 @@ impl Sketcher {
     /// 返回要写回设置的几项（滑杆只在松手那一帧写，拖动中只改这里的值）。
     pub fn pick(&mut self, i: Pick, theme: &Theme) -> Vec<Save> {
         let done = |d: bool, s: Save| if d { vec![s] } else { Vec::new() };
+        self.keep = None;
         match i {
             Pick::Tool(t) => self.tool = t,
             Pick::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),

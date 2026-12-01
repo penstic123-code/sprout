@@ -177,9 +177,10 @@ style!(
         tint: Name,
         /// 皮肤名（design/visual.md 5.2a），区域或实例可以换。
         skin: Name,
-        /// 卡面、边框、标题装饰（主题 [face.<名>] [border.<名>] [heading.<名>]，ui-redesign.md「白板编辑规矩」）：同 elev，
-        /// 只在覆盖层里"选哪一份"，Theme::resolve 在这一层先盖上那一份。浮条（B4b）只写这三个名字，不写颜色、线宽。
+        /// 卡面、标题装饰（主题 [face.<名>] [heading.<名>]，ui-redesign.md「白板编辑规矩」）：同 elev，
+        /// 只在覆盖层里"选哪一份"，Theme::resolve 在这一层先盖上那一份。浮条（B4b）只写这两个名字，不写颜色、线宽。
         face: Name,
+        /// 旧库里存过的边框名（保留反序列化兼容，不再渲染：卡不描边）。
         border: Name,
         heading: Name,
         /// 字号三档（主题 [text.<名>]）：同 face，只在覆盖层里"选哪一份"；没写 = 中档。

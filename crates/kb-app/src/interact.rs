@@ -9,6 +9,7 @@
 
 use std::{collections::HashSet, time::{Duration, Instant}};
 
+use crate::selection::Selection;
 use kb_domain::{Bend, Id, RelationStatus, Snapshot};
 use kb_theme::{EditRule, Lod};
 use kb_scene::{
@@ -98,8 +99,7 @@ struct Settle {
 
 pub struct Interact {
     gesture: Gesture,
-    pub selected: HashSet<Id>,
-    pub selected_edge: Option<EdgeKey>,
+    pub sel: Selection,
     last_click: Option<(Instant, [f64; 2])>,
     /// 点区域名飞过去的那一下（按下时刻、区域）。镜头一动名字就挪了位置，位置不能再比；第二下还按在这个名字上就算双击改名。
     flown: Option<(Instant, Id)>,
@@ -150,8 +150,7 @@ impl Interact {
     pub fn new() -> Self {
         Self {
             gesture: Gesture::Idle,
-            selected: HashSet::new(),
-            selected_edge: None,
+            sel: Selection::default(),
             last_click: None,
             flown: None,
             settle: None,
@@ -203,7 +202,7 @@ impl Interact {
         let hit = name.or_else(|| board.index().top(pf)).or_else(|| board.index().comp_at(pf));
         // 线的把手和线本身在卡外才算（线压在卡下面），但优先于展开框的空白背景（线画在框背景之上）。
         let handle = board.hits().edges.handle_at(pf).filter(|l| {
-            hit.is_none() && (board.lod() == Lod::Card || self.selected_edge.as_ref().is_some_and(|k| k.is(board.hits().edges.relation(l))))
+            hit.is_none() && (board.lod() == Lod::Card || self.sel.edge().is_some_and(|k| k.is(board.hits().edges.relation(l))))
         });
         let edge_hit = hit.is_none().then(|| board.hits().edges.near(pf)).flatten();
         let again = self.flown.take().is_some_and(|(t, f)| at - t <= DOUBLE_CLICK && name == Some(f));
@@ -215,15 +214,13 @@ impl Interact {
             }
             return match hit {
                 Some(id) => {
-                    self.selected_edge = None;
-                    self.selected = HashSet::from([id]);
+                    self.sel.set([id]);
                     Some(Action::Edit(id))
                 }
                 // 建议线只走确认 / 拒绝，不写批注；其余可见语义线双击直接写批注 / 命名。线之外是区域的空地：飞过去。
                 None => match edge_hit {
                     Some(line) => (board.hits().edges.relation(line).status != RelationStatus::Suggested).then(|| {
-                        self.selected.clear();
-                        self.selected_edge = Some(EdgeKey::of(board.hits().edges.relation(line)));
+                        self.sel.set_edge(EdgeKey::of(board.hits().edges.relation(line)));
                         Action::Note(line.clone())
                     }),
                     None => board.index().region_at(pf).map(Action::Fit),
@@ -242,19 +239,17 @@ impl Interact {
         // 按在任意卡或区域名上可直接拖动（未选中时拖起即单选该卡，避免"先选再拖"导致拖不动或误触发双击）；
         // 按在展开框的空白处仍是平移 / 框选（已选中该框时才整框拖动）。
         self.gesture = match hit {
-            Some(id) if pager.is_none() && (self.selected.contains(&id) || card_hit.is_some()) => {
-                self.selected_edge = None;
-                if !self.selected.contains(&id) && !mods.shift {
-                    self.selected.clear();
-                    self.selected.insert(id);
+            Some(id) if pager.is_none() && (self.sel.contains(&id) || card_hit.is_some()) => {
+                if !self.sel.contains(&id) && !mods.shift {
+                    self.sel.set([id]);
                 }
                 // 只拖一张时吸别的卡：按下这一刻把它们的外框抄进缓冲（屏上画出来的那些）。
                 self.others.clear();
-                if self.selected.len() == 1 {
+                if self.sel.cards().len() == 1 {
                     self.others.extend(board.index().cards().filter(|(o, _)| *o != id).map(|(_, r)| world(view, r)));
                 }
-                let from = board.index().bounds(&self.selected).map(|r| world(view, r));
-                let still = self.selected.iter().any(|&i| locked(i));
+                let from = board.index().bounds(self.sel.cards()).map(|r| world(view, r));
+                let still = self.sel.cards().iter().any(|&i| locked(i));
                 self.lift = None;
                 let link = (!mods.shift && name.is_none()).then(|| board.hits().link_at(pf)).flatten();
                 Gesture::Drag { start: p, now: p, id, moved: false, from, still, named: name == Some(id), link }
@@ -265,10 +260,7 @@ impl Interact {
                 let (through, at) = (world(line.through), view.to_world(p));
                 Gesture::Bend { key: EdgeKey::of(board.hits().edges.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
             }
-            pick if mods.shift => {
-                self.selected_edge = None;
-                Gesture::Marquee { start: p, now: p, base: self.selected.clone(), pick }
-            }
+            pick if mods.shift => Gesture::Marquee { start: p, now: p, base: self.sel.cards().clone(), pick },
             pick => Gesture::Pan { start: p, last: p, moved: false, pick, pick_edge, pager },
         };
         None
@@ -312,9 +304,7 @@ impl Interact {
                 *now = p;
                 let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
                 // 原地重填（不新建集合）：拖动中每次移动都要算。
-                self.selected.clear();
-                self.selected.extend(base.iter().copied());
-                self.selected.extend(board.index().pick(r));
+                self.sel.set(base.iter().copied().chain(board.index().pick(r)));
             }
         }
         None
@@ -342,20 +332,17 @@ impl Interact {
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
             // 单击（没拖）：点在连线上就选中它；点在没选中的卡、框上就只选中它；点空白处清掉选中。
             Gesture::Pan { moved: false, pick: None, pick_edge: Some(edge), .. } => {
-                self.selected.clear();
-                self.selected_edge = Some(edge);
+                self.sel.set_edge(edge);
                 None
             }
             Gesture::Pan { moved: false, pick, last, .. } => {
-                self.selected_edge = None;
-                self.selected = pick.into_iter().collect();
+                self.sel.set(pick);
                 Some(Action::Tap(view.to_world(last)))
             }
             // Shift 单击没选中的卡、框：加进选中（拖过了就是框选，选中已在移动时算好）。
             Gesture::Marquee { start, now, base, pick: Some(id) } if dist(start, now) <= self.slop => {
-                self.selected_edge = None;
-                self.selected = base;
-                self.selected.insert(id);
+                self.sel.set(base);
+                self.sel.toggle(id);
                 None
             }
             Gesture::Pan { moved: true, pager: Some(view), start, last, .. } => Some(Action::Swipe(view, [(last[0] - start[0]) as f32, (last[1] - start[1]) as f32])),
@@ -365,18 +352,17 @@ impl Interact {
                 Some(Action::Bend(key, Some(Bend::offset(f(ends[0]), f(ends[1]), f(through(view, now, grab))))))
             }
             Gesture::Bend { key, moved: false, .. } => {
-                self.selected.clear();
-                self.selected_edge = Some(key);
+                self.sel.set_edge(key);
                 None
             }
-            Gesture::Drag { moved: true, still: false, .. } => offset.map(|d| Action::Move(self.selected.clone(), d)),
+            Gesture::Drag { moved: true, still: false, .. } => offset.map(|d| Action::Move(self.sel.cards().clone(), d)),
             Gesture::Row { node, grab, now, moved, .. } => Some(Action::Row(node, moved.then_some([now[0] + grab[0], now[1] + grab[1]]))),
             Gesture::Drag { id, moved: false, named, link, .. } => {
                 if mods.shift {
-                    self.selected.remove(&id);
+                    self.sel.toggle(id);
                     return None;
                 }
-                self.selected = HashSet::from([id]);
+                self.sel.set([id]);
                 if let Some(target) = link {
                     self.last_click = None;
                     return Some(Action::JumpLink(target));
@@ -398,13 +384,13 @@ impl Interact {
         if self.lift.is_none()
             && let Some(snap) = drawn
         {
-            self.lift = Some(kb_layout::space::lifted(snap, &self.selected));
+            self.lift = Some(kb_layout::space::lifted(snap, self.sel.cards()));
         }
     }
 
     /// 拖动预览里真正被拖的卡；没有快照可算时就是整个选中。
     pub fn lifted(&self) -> &HashSet<Id> {
-        self.lift.as_ref().unwrap_or(&self.selected)
+        self.lift.as_ref().unwrap_or(self.sel.cards())
     }
 
     /// 拖动中选中卡片的预览偏移（世界单位，已吸好）；没在拖就是 None。

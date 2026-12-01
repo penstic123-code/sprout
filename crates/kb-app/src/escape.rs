@@ -64,9 +64,8 @@ impl BoardPage {
             self.toolbar.dismiss();
             return true;
         }
-        if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
-            self.gesture.selected_edge = None;
-            self.gesture.selected.clear();
+        if !self.gesture.sel.is_empty() {
+            self.gesture.sel.clear();
             return true;
         }
         // 开着的是主地图就没有"上一层"；是独立地图就留着（地图靠位置栏切，不靠 Esc 关）。

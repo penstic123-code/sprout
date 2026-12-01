@@ -241,7 +241,7 @@ impl NodeView<'_> {
         tab(p, s, b.rect, k);
         sheet::paint(p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(p, &b, s, info));
-        // 边框（细线 / 粗线、草稿的虚线）往卡里收半个线宽：不改卡的尺寸（ui-redesign.md 边框）。
+        // 线框皮肤的细边、草稿的虚线：往卡里收半个线宽，不改卡的尺寸。
         let w = s.stroke.width * k;
         if w > 0.0 {
             let h = w / 2.0;
@@ -250,6 +250,9 @@ impl NodeView<'_> {
         decors.iter().for_each(|d| d.over(p, &b, s, info));
         if let Some(m) = self.skin.mark.as_ref().filter(|_| mark) {
             skins::mark::paint(p, b, m);
+        }
+        if self.content.locked && mark && s.glow.blur <= 0.0 {
+            crate::marks::lock_badge(&mut *p.out, b.rect, &self.theme.edit, &self.theme.doodle, self.dpr, s.opacity);
         }
     }
 }

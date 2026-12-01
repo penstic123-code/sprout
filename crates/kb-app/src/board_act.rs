@@ -1,6 +1,6 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。两份清单不重复（主人 2026-12-01）：
-//! "⋯"放常用的（复制、闪卡、删除；留白档 `Act::Pad` 也只在这里），右键放不常用的（浮窗、移成地图、锁定、看相关、播放、放到底层）。
-//! 打开是双击，连线是从卡的连接点拖，都不进菜单。清单只看选区（`Sel`）：区域没有闪卡，看相关只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）：
+//! "⋯"放常用的（复制、闪卡，单选再加连线、改名、移到…，删除；留白档 `Act::Pad` 只在这里），右键后面再加浮窗、移成地图、锁定、看相关、播放、叠着时的放到底层。
+//! 打开是双击，从连接点拖也能连线，不进菜单。清单只看选区（`Sel`）：区域没有闪卡，看相关只给单张卡。删除和移到…弹"已…　撤销"条（notice.rs）。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
 use kb_ui::Icon;
@@ -27,6 +27,12 @@ pub enum Act {
     Play,
     /// 放到底层（只改层次，位置不动；design/map.md R5）。
     ToBottom,
+    /// 连线：叫出搜索挑第二张卡（同卡背面的"添加连接"，search.rs `show_connect`）。
+    Connect,
+    /// 子白板改名（就地改，同双击区域名）。
+    Rename,
+    /// 移到另一块白板（白板选择器挑，gather 命令）。
+    MoveTo,
     Delete,
     /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
     Pad(Option<u8>),
@@ -42,39 +48,54 @@ const fn item(act: Act, icon: Icon, label: &'static str) -> Item {
     Item { act, icon, label }
 }
 
-/// "⋯" 里放的常用操作（顺序就是屏上顺序，删除在最后）。
-pub fn more(sel: &Sel) -> Vec<Item> {
+/// 两处清单的共同部分（顺序就是屏上顺序）：常用的在前，单选才有的（连线、改名、移到…）在中间，删除在最后由调用方补。
+fn common(sel: &Sel) -> Vec<(bool, Item)> {
     let cards = sel.mode == Mode::Cards;
-    let all = [
+    let one = sel.single.is_some() && sel.mode != Mode::Portal;
+    vec![
         (sel.mode != Mode::Portal, item(Act::Duplicate, Icon::Copy, "复制")),
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
-        (true, item(Act::Delete, Icon::Trash, "删除")),
-    ];
+        (one && cards, item(Act::Connect, Icon::Link, "连线")),
+        (one && sel.mode == Mode::Frames, item(Act::Rename, Icon::Pencil, "改名")),
+        (one, item(Act::MoveTo, Icon::FolderMove, "移到…")),
+    ]
+}
+
+fn keep(all: Vec<(bool, Item)>) -> Vec<Item> {
     all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
 }
 
-/// 右键菜单：不常用的操作（和"⋯"不重复）；传送门只有删除可做，右键也给它。
+/// "⋯" 里放的常用操作（删除在最后）。
+pub fn more(sel: &Sel) -> Vec<Item> {
+    let mut all = common(sel);
+    all.push((true, item(Act::Delete, Icon::Trash, "删除")));
+    keep(all)
+}
+
+/// 右键菜单：常用的加上不常用的（浮窗、移成地图、锁定、看相关、播放、叠着时的放到底层），删除在最后；传送门只有删除可做。
 pub fn menu(sel: &Sel) -> Vec<Item> {
-    if sel.mode == Mode::Portal {
-        return vec![item(Act::Delete, Icon::Trash, "删除")];
-    }
     let one_card = sel.mode == Mode::Cards && sel.single.is_some();
     let one_frame = sel.mode == Mode::Frames && sel.single.is_some();
-    let all = [
-        (sel.single.is_some(), item(Act::OpenWindow, Icon::Expand, "浮窗")),
-        (one_frame, item(Act::ToMap, Icon::Board, "移成单独的地图")),
-        (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
-        (one_card, item(Act::Focus, Icon::Focus, "看相关")),
-        (sel.single.is_some(), item(Act::Play, Icon::Play, "播放")),
-        (true, item(Act::ToBottom, Icon::ChevronDown, "放到底层")),
-    ];
-    all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
+    let single = sel.single.is_some() && sel.mode != Mode::Portal;
+    let mut all = common(sel);
+    if sel.mode != Mode::Portal {
+        all.extend([
+            (single, item(Act::OpenWindow, Icon::Expand, "浮窗")),
+            (one_frame, item(Act::ToMap, Icon::Board, "移成单独的地图")),
+            (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
+            (one_card, item(Act::Focus, Icon::Focus, "看相关")),
+            (single, item(Act::Play, Icon::Play, "播放")),
+            (sel.overlaps, item(Act::ToBottom, Icon::ChevronDown, "放到底层")),
+        ]);
+    }
+    all.push((true, item(Act::Delete, Icon::Trash, "删除")));
+    keep(all)
 }
 
 impl BoardPage {
     /// P 键：只选中一个就播它（同右键"播放"），没选或选了好几个就播当前这块白板。
     pub fn play_selected(&mut self, cx: &mut Cx) {
-        let single = self.gesture.selected.iter().next().copied().filter(|_| self.gesture.selected.len() == 1);
+        let single = self.gesture.sel.single();
         self.start_play(cx, single);
     }
 
@@ -97,9 +118,19 @@ impl BoardPage {
         match (act, single) {
             (Act::OpenWindow, Some(inst)) => self.open_in_window(cx, inst),
             (Act::ToMap, Some(inst)) => {
-                self.gesture.selected.clear();
+                self.gesture.sel.clear();
                 self.drop_targets();
                 _ = cx.out.send(Request::Act("map", json!({ "frame": inst, "out": true })));
+            }
+            (Act::Connect, Some(inst)) => {
+                if let Some(i) = cx.snap.instance(inst) {
+                    self.search.show_connect(i.node);
+                }
+            }
+            (Act::Rename, Some(inst)) => self.start_rename(cx, inst),
+            (Act::MoveTo, Some(_)) => {
+                self.moving = targets.to_vec();
+                self.portal_picker.toggle();
             }
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),
@@ -112,9 +143,11 @@ impl BoardPage {
             (Act::ToBottom, _) => _ = cx.out.send(Request::Act("to_bottom", json!({ "targets": targets }))),
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {
-                self.gesture.selected.clear();
+                self.gesture.sel.clear();
                 self.drop_targets();
-                _ = cx.out.send(Request::Act("delete", json!({ "instances": targets })));
+                if cx.out.send(Request::Act("delete", json!({ "instances": targets }))) {
+                    cx.nav.notice.show("已删除", true);
+                }
             }
             _ => {}
         }
@@ -128,7 +161,7 @@ impl BoardPage {
             if crate::float_window::is_demo_board(cx.snap, inst) {
                 self.float_windows.open_demo(Some(inst));
             } else {
-                let title = node.map(|n| n.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "白板".into());
+                let title = cx.theme.shown_title(node.map_or("", |n| &n.title)).0.to_string();
                 self.float_windows.open_board(inst, title);
             }
         } else {

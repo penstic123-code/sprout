@@ -177,7 +177,7 @@ impl<'a> Shot<'a> {
         let mut nav = Nav::new();
         nav.mark(Opens::List(at));
         let mut list = BoardList::default();
-        list.show(&snap, at);
+        list.show(at);
         Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), list, snap, now: 0.0, pointer: None }
     }
 

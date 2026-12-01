@@ -1,5 +1,5 @@
 //! 命令 new_frame（工具条"白板"）：建子白板（kind = group，空着也是框，不写标题）、放在 ids 的正中、ids 各自挪进去，一次操作。
-//! 挪进去的局部坐标就用它们在 into 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。ids 为空就放在 at 换算进 into 后的坐标。
+//! 挪进去的局部坐标就用它们在 into 空间里的位置：框的局部原点由排版按子项算（kb-layout），彼此的位置不变。ids 为空就放在 at 换算进 into 后的坐标附近、不压邻居的空位（`spot::free_near`）。
 //! 结果同 batch：新框的实例在 `results[1].instance`。
 
 use kb_domain::Id;
@@ -43,7 +43,7 @@ impl Command for NewFrame {
         let spaces = Spaces::of(cx.snap, cx.settings.space.geometry());
         let kids: Vec<(Id, [f64; 2])> = cx.snap.instances.iter().filter(|i| a.ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, a.into, i.pos))).collect();
         let n = kids.len() as f64;
-        let mid = if kids.is_empty() { spaces.convert(a.here, a.into, a.at) } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
+        let mid = if kids.is_empty() { spot::free_near(cx.snap, &cx.settings.space, a.into, spaces.convert(a.here, a.into, a.at), cx.settings.space.slot, &cx.busy()) } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
         let head = [
             step("create", json!({ "kind": kb_domain::board::KIND })),
             step("place", spot::at_args(cx.snap, &cx.settings.space, mid, a.into, &[("node", json!("$0")), ("style", json!(null))])),

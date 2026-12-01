@@ -76,7 +76,6 @@ pub fn run(c: &Env) {
         Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "border", selected: [card].into(), expand: Some(Group::Border), point: Some(PatchEdit::Border(Some("thick".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },

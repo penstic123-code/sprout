@@ -118,7 +118,7 @@ impl Search {
             if let Some(inst) = inst {
                 let target_map = kb_domain::board::map_of(snap, inst);
                 if target_map != current_map {
-                    h.region = Some(crate::crumbs::map_title(snap, target_map));
+                    h.region = Some(crate::crumbs::map_title(theme, snap, target_map));
                     h.tag_color = None;
                 } else if h.region_id == Some(kb_domain::shelf::ID) {
                     h.region = None;

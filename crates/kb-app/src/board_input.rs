@@ -221,6 +221,15 @@ impl BoardPage {
         l.stage.board.index().top(p.map(|v| v as f32)).is_some_and(|top| self.editing.as_ref().is_some_and(|e| e.is_card(top)))
     }
 
+    /// 点右上缩放百分比：以窗口中心缩回 100%（走同一条平滑缩放）。
+    pub(crate) fn reset_zoom(&mut self, cx: &mut Cx) {
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let v = &cx.theme.view;
+        let at = [l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0];
+        let back = 1.0 / l.stage.view.zoom;
+        l.stage.camera.zoom_by(&mut l.stage.view, at, back, [v.zoom_min, v.zoom_max], cx.theme.spring("zoom"));
+    }
+
     /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限与平滑弹簧。
     fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
         let Some(l) = cx.live.as_deref_mut() else { return };

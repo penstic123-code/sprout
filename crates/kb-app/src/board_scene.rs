@@ -137,7 +137,7 @@ impl BoardPage {
         // AI 演示：开讲切到演示板、讲完还原、跟新卡（ai_board.rs）。
         self.ai.tick(cx.chat, snap, &mut l.stage, area64, cx.space.geometry, now, theme);
         // AI 新放的卡落下、挪的卡滑过去（ai_motion.rs）：按白板正在画的那份快照比。
-        let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), &self.gesture.selected, l.stage.view.zoom, theme, now, reduced));
+        let ai_moving = l.stage.board.drawn().is_some_and(|c| self.ai_motion.tick(&c.snap, snap.rev, cx.chat.turn.is_some(), self.gesture.sel.cards(), l.stage.view.zoom, theme, now, reduced));
         let here = l.stage.camera.here();
         self.spot.poll(here);
         if cx.out.pending == 0 && l.stage.board.rev() >= Some(snap.rev) {
@@ -168,14 +168,14 @@ impl BoardPage {
             self.gesture.lift(l.stage.board.drawn().map(|c| &*c.snap));
         }
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
-        let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.sketch.active());
+        let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, self.gesture.sel.cards()).filter(|_| self.editing.is_none() && !self.sketch.active());
         let (board_held, board_hover) = self.board_cursor(l, grab, theme);
         let marks = self.gesture.marks(&l.stage.view, grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
         let sizing = self.gesture.sizing(&l.stage.view);
         let lifting = drag.map(|d| (self.gesture.lifted(), d));
         let ui = Ui {
             cursor,
-            selected: &self.gesture.selected,
+            selected: self.gesture.sel.cards(),
             shift: self.ai_motion.offsets(),
             drag: match (&lifting, sizing) {
                 (Some((ids, d)), _) => Some((ids, *d)),
@@ -194,7 +194,7 @@ impl BoardPage {
                 Some(Editing::Note(n)) => Some(&n.key),
                 _ => None,
             },
-            selected_edge: self.gesture.selected_edge.as_ref(),
+            selected_edge: self.gesture.sel.edge(),
             ink: self.sketch.active(),
             focus: self.spot.view(),
             sketch: self.sketch.live.as_ref(),

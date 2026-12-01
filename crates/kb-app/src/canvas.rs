@@ -124,7 +124,7 @@ impl BoardPage {
         let from_pill = || board.hits().pill_at(pf).and_then(|n| kb_domain::board::placed(snap, n).next()).map(|i| i.id);
         if self.spot.active() {
             if let Some(inst) = board.index().top(pf).or_else(from_pill) {
-                self.gesture.selected = [inst].into();
+                self.gesture.sel.set([inst]);
                 self.spot.enter(inst, snap, theme, h);
             } else {
                 self.spot.exit();
@@ -183,7 +183,7 @@ impl BoardPage {
                 return;
             }
         }
-        let grab = grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected);
+        let grab = grab(theme, snap, &l.stage.board, &l.stage.view, self.gesture.sel.cards());
         let mods = Mods { shift: l.shift, alt: l.alt };
         // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
         let readonly = cx.out.ops.is_none();
@@ -215,7 +215,7 @@ impl BoardPage {
 
     /// 回车：只选中一张卡片时打开它；区域没有"进入"，回车不动它。
     pub fn open_selected(&mut self, cx: &mut Cx) {
-        let (Some(&inst), 1) = (self.gesture.selected.iter().next(), self.gesture.selected.len()) else { return };
+        let Some(inst) = self.gesture.sel.single() else { return };
         if !cx.live.as_ref().is_some_and(|l| l.stage.board.is_frame(inst)) {
             self.open_card(cx, inst);
         }
@@ -249,7 +249,7 @@ impl BoardPage {
         if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {
             match done {
                 Done::Select(ids) => {
-                    self.gesture.selected = ids;
+                    self.gesture.sel.set(ids);
                     // 套索圈选结束后自动切回选取工具，方便直接拖动已选卡片。
                     self.sketch.tool = InkTool::Select;
                 }
@@ -261,7 +261,7 @@ impl BoardPage {
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
             // 拿着卡片 / 文字 / 白板工具点了一下：无论在空白还是子白板内都直接创建，建完自动切回选取工具。
             Some(Action::Tap(pos)) if self.sketch.tool.places() => {
-                let tool = std::mem::take(&mut self.sketch.tool);
+                let tool = if self.sketch.keeping() { self.sketch.tool } else { std::mem::take(&mut self.sketch.tool) };
                 match tool {
                     InkTool::Text => self.create_at(cx, pos, Some(TEXT), None),
                     InkTool::Board => self.create_board_at(cx, pos),
@@ -289,7 +289,8 @@ impl BoardPage {
                     let mut list: Vec<Id> = ids.into_iter().collect();
                     list.sort();
                     if cx.out.send(Request::Unplace(list)) {
-                        self.gesture.selected.clear();
+                        self.gesture.sel.clear();
+                        cx.nav.notice.show("已移到收集盒", true);
                     }
                     return;
                 }
@@ -306,6 +307,10 @@ impl BoardPage {
                 let here = l.stage.camera.here();
                 let into = Self::drop_target(cx, &ids).or(here);
                 if cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
+                    // 落进别的框才出条：只是在原处挪一挪，眼睛看得见，不用多一句话。
+                    if into != here {
+                        cx.nav.notice.show("已移进白板", true);
+                    }
                     // 拖的和落进的框外面各层的区域，松手后压着兄弟就出"让开"钮。
                     self.room.arm(cx.snap, ids.iter().copied().chain(into));
                     self.gesture.settle(ids, delta);
@@ -336,7 +341,7 @@ impl BoardPage {
             Some(Action::Row(node, None)) => {
                 if let Some(inst) = kb_domain::board::placed(cx.snap, node).next().map(|i| i.id) {
                     let h = Self::here(cx);
-                    self.gesture.selected = [inst].into();
+                    self.gesture.sel.set([inst]);
                     self.spot.enter(inst, cx.snap, cx.theme, h);
                 }
             }
@@ -433,7 +438,7 @@ impl BoardPage {
     pub fn create_board_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
-        let ids: HashSet<Id> = self.gesture.selected.clone();
+        let ids: HashSet<Id> = self.gesture.sel.cards().clone();
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &ids).or(here);
         let mut ids: Vec<Id> = ids.into_iter().collect();
@@ -478,11 +483,11 @@ impl BoardPage {
 
     /// Delete / Backspace：删选中的卡和区域，或删选中的连线。
     pub fn delete_selected(&mut self, cx: &mut Cx) {
-        let mut ids: Vec<Id> = self.gesture.selected.iter().copied().collect();
+        let mut ids: Vec<Id> = self.gesture.sel.cards().iter().copied().collect();
         ids.sort();
         if !ids.is_empty() {
             self.act(cx, crate::board_act::Act::Delete, &ids, None);
-        } else if let Some(key) = self.gesture.selected_edge.take() {
+        } else if let Some(key) = self.gesture.sel.take_edge() {
             cx.out.send(Request::Connect { from: key.from, to: key.to, ty: Some(key.ty), note: None, remove: true });
         }
     }
@@ -494,21 +499,18 @@ impl BoardPage {
         let at = p.map(|v| v as f32);
         let board = &l.stage.board;
         if let Some(hit) = board.index().name_at(at).or_else(|| board.index().top(at)) {
-            self.gesture.selected_edge = None;
             self.open_menu(cx, hit, at);
             return;
         }
         if let Some(line) = board.hits().edges.near(at).filter(|l| board.hits().edges.relation(l).status != kb_domain::RelationStatus::Suggested) {
             self.menu.close();
-            self.gesture.selected.clear();
-            self.gesture.selected_edge = Some(EdgeKey::of(board.hits().edges.relation(line)));
+            self.gesture.sel.set_edge(EdgeKey::of(board.hits().edges.relation(line)));
             return;
         }
         let Some(hit) = board.index().region_at(at) else {
             self.menu.close();
             return;
         };
-        self.gesture.selected_edge = None;
         self.open_menu(cx, hit, at);
     }
 
@@ -516,11 +518,11 @@ impl BoardPage {
     fn open_menu(&mut self, cx: &mut Cx, hit: Id, at: [f32; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
         let board = &l.stage.board;
-        if !self.gesture.selected.contains(&hit) {
-            self.gesture.selected = [hit].into();
+        if !self.gesture.sel.cards().contains(&hit) {
+            self.gesture.sel.set([hit]);
         }
         let mut sel = crate::float_bar::select::Sel::default();
-        sel.refresh(cx.snap, cx.theme, board, &self.gesture.selected);
+        sel.refresh(cx.snap, cx.theme, board, self.gesture.sel.cards());
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
         let items = crate::board_act::menu(&sel);
@@ -533,8 +535,7 @@ impl BoardPage {
         let Some(n) = cx.snap.nodes.get(&i.node) else { return };
         let (node, title) = (i.node, n.title.clone());
         self.finish_edit(cx);
-        self.gesture.selected_edge = None;
-        self.gesture.selected = [inst].into();
+        self.gesture.sel.set([inst]);
         self.editing = Some(Editing::Name(crate::name_edit::NameEdit::new(inst, node, title)));
     }
 
@@ -545,8 +546,7 @@ impl BoardPage {
         let (node, title, body, free) = (i.node, n.title.clone(), n.body.clone(), n.kind == TEXT);
         // 正在编辑的别的卡先保存：编辑只有一个槽，直接覆盖会丢掉没存的字。
         self.finish_edit(cx);
-        self.gesture.selected_edge = None;
-        self.gesture.selected = [inst].into();
+        self.gesture.sel.set([inst]);
         self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free)));
     }
 

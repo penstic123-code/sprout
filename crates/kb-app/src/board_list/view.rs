@@ -33,6 +33,10 @@ fn face(f: &PageIn, node: kb_domain::Id) -> Option<Item> {
 
 impl BoardList {
     fn refresh(&mut self, f: &PageIn) {
+        if let Some(at) = self.want.take() {
+            let main = &f.settings.space.default_board;
+            self.board = Spot::Board(at.map_or(Key::Main, |id| board_picker::key_of(f.snap, main, &Choice::Board { id, name: String::new() })));
+        }
         if self.built.as_ref().is_some_and(|b| b.rev == f.snap.rev && b.board == self.board) {
             return;
         }
@@ -68,7 +72,7 @@ impl BoardList {
             self.board = Spot::Board(Key::Main);
         }
         let sections = match (self.board, &imported) {
-            (Spot::Board(key), _) => data::sections(f.snap, &boards, key, f64::from(f.theme.ui.play.row)),
+            (Spot::Board(key), _) => data::sections(f.snap, &f.settings.space.default_board, &boards, key, f64::from(f.theme.ui.play.row)),
             (Spot::Import(k), Some(root)) => data::imported(f.snap, root, k),
             (Spot::Import(_), None) => Vec::new(),
         };
@@ -112,7 +116,7 @@ impl BoardList {
                 // 在看导入的资料：弹层里没有哪块算"现在这块"。
                 Spot::Import(_) => Choice::Book,
             };
-            self.picker.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &current, None);
+            self.picker.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &current, None, &f.settings.space.default_board);
         }
         self.picker.busy()
     }
@@ -130,7 +134,7 @@ impl BoardList {
         if g.press.moved {
             self.dragged = true;
             if let Some(key) = g.over {
-                self.gather(f.snap, key);
+                self.gather(f.snap, &f.settings.space.default_board, key);
             }
         }
     }

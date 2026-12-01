@@ -63,6 +63,8 @@ pub struct In<'a> {
     pub reduced: bool,
     pub target: Target,
     pub space_cfg: SpaceConfig,
+    /// 主白板的区域名（`[space] default_board`），白板选择器里"主地图"对的是它。
+    pub main_board: &'a str,
     pub sounds: Sounds<'a>,
 }
 
@@ -169,7 +171,7 @@ impl FloatWin {
     }
 
     /// 最小化条与标题栏显示的简短标题。
-    fn title(&self, snap: &Snapshot, target: Target) -> String {
+    fn title(&self, theme: &Theme, snap: &Snapshot, target: Target) -> String {
         match &self.content {
             Content::Demo { .. } => {
                 let (label, _) = target::label(target, snap);
@@ -184,15 +186,8 @@ impl FloatWin {
             Content::Board { frame, title } => snap
                 .instance(*frame)
                 .and_then(|i| snap.nodes.get(&i.node))
-                .map(|n| n.title.clone())
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| title.clone()),
-            Content::Card { node, .. } => snap
-                .nodes
-                .get(node)
-                .map(|n| n.title.clone())
-                .filter(|t| !t.is_empty())
-                .unwrap_or_else(|| "无标题".into()),
+                .map_or_else(|| title.clone(), |n| theme.shown_title(&n.title).0.to_string()),
+            Content::Card { node, .. } => theme.shown_title(snap.nodes.get(node).map_or("", |n| &n.title)).0.to_string(),
         }
     }
 
@@ -675,7 +670,7 @@ impl FloatWindows {
             let right_edge = keep_r.map_or(min_r[0], |r| r[0]) - gap;
 
             // 标题栏左侧：演示窗/读书白板是切换器按钮，普通区域/卡片是纯标题字。
-            let title_text = w.title(f.snap, f.target);
+            let title_text = w.title(f.theme, f.snap, f.target);
             let switch_r: Option<Rect> = w.picker_mode().map(|_| {
                 let btn_w = (ui.text_width("button", &title_text) + ui.size("icon")[0] + pad * 2.0)
                     .min(pw * rule.title_max)
@@ -916,7 +911,7 @@ impl FloatWindows {
             .windows
             .iter()
             .filter(|w| w.minimized)
-            .map(|w| (w.id, w.title(f.snap, f.target)))
+            .map(|w| (w.id, w.title(f.theme, f.snap, f.target)))
             .collect();
         if !minimized.is_empty() {
             let bar_style = f.theme.ui_style("window_bar", &[]);
@@ -959,7 +954,7 @@ impl FloatWindows {
                 Content::Read { book_title, choice, .. } => (choice.clone(), Some(book_title.as_str())),
                 _ => unreachable!("只有演示窗和读书白板有切换器"),
             };
-            self.picker.frame(ui, f.theme, d, f.win, f.input.pointer, f.snap, f.space_cfg, mode, &current_choice, book_title);
+            self.picker.frame(ui, f.theme, d, f.win, f.input.pointer, f.snap, f.space_cfg, mode, &current_choice, book_title, f.main_board);
             animating |= self.picker.busy();
         }
 

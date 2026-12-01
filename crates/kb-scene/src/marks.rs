@@ -80,6 +80,14 @@ pub fn glow(out: &mut Vec<Prim>, rect: Rect, radius: f32, s: &GlowStyle, locked:
     }
 }
 
+/// 锁住的卡右上角里的小锁（平时就画，选中时光晕那枚在卡外，两枚不同时出现：选中的锁住卡只留光晕的）。
+pub fn lock_badge(out: &mut Vec<Prim>, rect: Rect, e: &EditRule, doodles: &Doodles, dpr: f32, o: f32) {
+    let b = &e.lock;
+    let size = b.size * dpr;
+    let Some(d) = doodles.get("lock").filter(|_| size > 0.0) else { return };
+    let at = [rect[2] - size - b.inset * dpr, rect[1] + b.inset * dpr];
+    doodle::paint(out, d, at, size, &doodle::Ink { ink: b.color.alpha(o), paper: [0.0; 4], tint: None, width: b.width * dpr });
+}
 
 /// 界面这一帧的编辑记号（kb-app 手势给，屏幕物理像素）。选中卡自己的选中框画在卡里（node.rs，跟着卡的层次）；这里画盖在最上面的。
 #[derive(Clone, Copy, Debug, Default)]

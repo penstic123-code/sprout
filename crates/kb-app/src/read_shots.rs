@@ -130,7 +130,7 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
         let mut list = None;
         for _ in 0..600 {
             let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
-            p.frame(&mut ui, theme, d, win, None, &snap, crate::vault::default_space(), Mode::Demo, &current, None);
+            p.frame(&mut ui, theme, d, win, None, &snap, crate::vault::default_space(), Mode::Demo, &current, None, "main");
             list = Some(ui.finish().list);
             if !p.busy() {
                 break;
@@ -164,6 +164,7 @@ fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board
                 reduced: true,
                 target: kb_ai::Target::NewDemo,
                 space_cfg: crate::vault::default_space(),
+                main_board: "main",
                 sounds: kb_scene::skins::Sounds::default(),
             };
             p.frame(&mut ui, &cx);
