@@ -39,8 +39,8 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
     for m in messages {
         for (index, b) in m.blocks.iter().enumerate() {
             match (m.role, b) {
-                // 整理第二步的材料是程序生成的：只显示第一行。
-                (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) => out.push(Entry::Faint(kb_ai::AGENDA_HEAD.into())),
+                // 整理两步的开场是程序生成的提示和卡片表，给 AI 看的：不显示，用户只看 AI 的结果。
+                (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) || text.starts_with(kb_ai::ORGANIZE_KICKOFF) => {}
                 (Role::User, Block::Text { text }) => out.push(Entry::User(text.clone())),
                 (Role::User, Block::Picks { ids, .. }) if !ids.is_empty() => out.push(Entry::Picks(ids.clone())),
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
@@ -125,11 +125,21 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
 /// 卡取它所在区域的色；框取名字、没有颜色（缩影是托盘）。
 pub fn chip_of(id: Id, snap: &Snapshot, theme: &kb_theme::Theme) -> Option<(String, bool, Option<[f32; 4]>)> {
     if let Some(r) = snap.regions.get(&id) {
-        return Some((r.name.clone(), true, None));
+        return Some((crate::board_picker::shown(&r.name).into(), true, None));
     }
     let inst = snap.instance(id)?;
     let region = snap.regions.get(&inst.region)?;
     Some((snap.nodes.get(&inst.node)?.title.clone(), false, theme.region_solid(region.style.as_deref()).map(|c| c.0)))
+}
+
+/// 会话列表里用户自己的对话（新的在前）：系统会话（整理）单独成组，不混在里面（`system_session`）。
+pub fn user_sessions(sessions: &[kb_domain::Session]) -> Vec<&kb_domain::Session> {
+    sessions.iter().rev().filter(|s| s.title != kb_domain::ORGANIZE_SESSION).collect()
+}
+
+/// 每日整理写的那个系统会话。
+pub fn system_session(sessions: &[kb_domain::Session]) -> Option<&kb_domain::Session> {
+    sessions.iter().find(|s| s.title == kb_domain::ORGANIZE_SESSION)
 }
 
 /// 今天的日期分隔文字。

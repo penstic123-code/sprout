@@ -41,8 +41,8 @@
 
 - 聊天栏里 AI 和用户的话，出现已有卡片的标题或 frontmatter `aliases` 同义词，就画成淡淡的链接（文字着色 + 细下划线，主题 `[ui.title_link]`）；点开浮出卡片预览（标题 + 正文开头几行，`[ui.link_preview]`），点预览的标题让白板跳到这张卡（`window.rs` 的 `jump`，不新增命令），点面板外或按 Esc 收起。代码段不链。
 - 规则只在 `kb-domain/src/title_link.rs`（纯算法，一个 Aho-Corasick 自动机装下所有标题和别名；`aho-corasick` 钉在根 `Cargo.toml`）：最左最长、不重叠；中文按字匹配，全 ASCII 的标题前后必须不是字母数字，不分大小写；太短的不链（中文短于 `[link] min_chars`、纯 ASCII 短于 `min_latin`，`assets/link/defaults.toml`，知识库 `settings.toml` 覆盖；卡面和编辑页的自动链接、反链用同一份规则，见 data.md「自动链接和反链」）；已合并 / 取代的卡不链；同一个字符串属于几张卡就不链（同双链"同名不解析"）；`find(文字, skip)` 的 skip 是文字所属的卡，不链自己。
-- 一万个标题下匹配一段 435 字节的正文约 0.002 ms（debug 构建的测试里量，退出标准是 ≤ 1 ms）。自动机按快照里（id、标题、别名、是否退役）的指纹重建，拖动卡片、改正文不重建（`kb-app/src/chat/links.rs`）。
+- 一万个标题下匹配一段 435 字节的正文约 0.002 ms（debug 构建的测试里量，退出标准是 ≤ 1 ms）。自动机按快照里（id、标题、别名、是否退役）的指纹重建，拖动卡片、改正文不重建（`TitleLinks::refresh`，白板缓存 `Mentions::build` 和 `kb-app/src/chat/links.rs` 共用这一处）。
 - 分工：规则在 kb-domain；kb-ui 只认"文字里哪几段是链接、点了第几个"（`Links`、`Mark::Link`、`link_preview`），不认识卡片；接线在 `kb-app/src/chat/links.rs`。`aliases` 是 `Node` 的字段，frontmatter 写 `aliases: ["甲", "乙"]`（手写 `[甲, 乙]` 也读）。
 - 白板上卡片正文里的链接还没做：卡片正文由渲染器整段排版，没有逐段的文字图元，要先在 kb-scene 里自己断行；等白板外观和裁剪两个分支合入后再做。
 - 截图：`kb-app <库> --shots chat <目录>`（图在 `chat/link/`）。
-- 聊天栏显示（PX3）：头下一行状态行，左边假模型标记，右边"整理 HH:MM"（`AiInfo.organize`，关了就没有）。换了一天的第一句话前插日期分隔（`Entry::Day`；消息没存时间，所以只对这次打开期间发的话有）。AI 的 `create` 工具调用画成卡片小条（区域色竖条 + 卡名 + 区域名，`[ui.chat_ref]`），其余工具调用不显示。发送钮是墨色实心圆。
+- 聊天栏显示（PX3）：头下一行状态行，左边假模型标记，右边一颗钮：钟 + "HH:MM"（`AiInfo.organize`，关了就没有），点了现在整理（`Request::OrganizeNow`，不等到点，没有在跑的才起；没密钥也没装 Claude Code 就不起）。头里的两枚钮（收起、选取）和状态点悬停才出名字（主题 `[toolbar] tags` 里 `chat_*` 键）；上一轮出了问题（没有密钥、密钥无效、离线……）头里多一枚状态点，名字就是问题本身，点了打开设置页。换了一天的第一句话前插日期分隔（`Entry::Day`；消息没存时间，所以只对这次打开期间发的话有）。AI 的 `create` 工具调用画成卡片小条（区域色竖条 + 卡名 + 区域名，`[ui.chat_ref]`），其余工具调用不显示。发送钮是墨色实心圆。卡片小条前面是卡图标，白板名前面是白板图标；根区域在屏上一律写"主地图"（`board_picker::shown`，库里的内部名 main 不外露）。嵌入的白板没有"第 N 版"字样，角上的刷新钮悬停出"看最新"。会话列表只列用户自己的对话，每日整理的系统会话在列表底下单独一颗钮。整理会话里给 AI 的开场提示和卡片表（`ORGANIZE_KICKOFF`、`AGENDA_HEAD` 开头的用户消息）不显示，只显示 AI 的结果。

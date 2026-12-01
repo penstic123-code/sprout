@@ -265,6 +265,7 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
+            Request::OrganizeNow => self.timer.now(),
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {
                 self.jobs.drop_scan();
