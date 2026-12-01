@@ -177,7 +177,7 @@ impl<'a> Win<'a> {
         let (area32, measure) = (area.map(|v| v as f32), &mut self.measure);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false };
+        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false, peek: false };
         let tools = Tools { spot: &self.spot };
         let path = crate::crumbs::located(self.stage.board.index(), snap, area32, here, theme.map.here);
         let (pane, bar, crumbs, view, room, board) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, &self.room, &self.stage.board);

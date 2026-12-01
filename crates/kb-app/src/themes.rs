@@ -94,7 +94,7 @@ mod tests {
     use super::*;
 
     fn fonts(title: &str, size: f64) -> FontSettings {
-        FontSettings { title: title.into(), body: String::new(), files: vec![], size, choices: vec![] }
+        FontSettings { title: title.into(), body: String::new(), files: vec![], size, choices: vec![], sizes: vec![] }
     }
 
     #[test]

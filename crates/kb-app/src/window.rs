@@ -156,7 +156,12 @@ impl ApplicationHandler<Changed> for App {
         if self.live.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
+        // 起始大小和最小大小是主题数（窄到最小还要排得下：聊天面板自动收起、导航只留图标，见 `[ui.narrow]`）。
+        let [(w, h), (mw, mh)] = ["app_window", "app_window_min"].map(|n| {
+            let [w, h] = self.theme.ui_style(n, &[]).size;
+            (w as f64, h as f64)
+        });
+        let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
         let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);
         let [w, h] = surface.size();

@@ -339,7 +339,7 @@ impl Page for BoardPage {
             Opens::Study(deck) => {
                 o.recall.seed(&o.home.material.decks);
                 o.recall.show();
-                o.recall.study(Some(deck));
+                o.recall.study_from_page(Some(deck));
             }
             Opens::Settings => o.settings.show(),
             Opens::Inbox => o.inbox.show(),
@@ -365,7 +365,7 @@ impl Page for BoardPage {
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search), zen };
+        let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search), zen, peek: zen && self.nav_peek() };
         // 浮条不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();

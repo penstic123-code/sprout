@@ -186,6 +186,8 @@ pub struct Recall {
     open_created: bool,
     /// 开着的复习页（沉浸，整窗）；None = 首页或卡包页。
     pub session: Option<Study>,
+    /// 这次复习是从别的页直接进来的（离开时回那一页，`study_from_page`）。
+    from_page: bool,
     /// 揭开答案的方式（设置 `[recall] reveal`，外壳在设置读到 / 改了时写进来）。
     pub reveal: Reveal,
     /// 上一帧的动画时钟：点击、键盘在帧外处理时用它当"现在"。
@@ -232,6 +234,13 @@ impl Recall {
         path.extend(chain.into_iter().rev());
         let color = named.map(|d| d.color.clone());
         self.session = Some(Study::new(deck, self.inside, path, color, self.reveal));
+        self.from_page = false;
+    }
+
+    /// 从别的页（主页"闪卡待复习"）直接进复习：离开时回进来的那页（来源栈），不落在闪卡首页。
+    pub fn study_from_page(&mut self, deck: Option<DeckKey>) {
+        self.study(deck);
+        self.from_page = true;
     }
 
     /// 从别处直接开始复习（页面的“闪卡待复习”）之前：这页还没读过卡包时先垫上手里这份，复习页的路径和颜色从它取。
@@ -250,6 +259,9 @@ impl Recall {
     pub fn leave_study(&mut self) {
         if let Some(s) = self.session.take() {
             self.inside = s.from;
+            if std::mem::take(&mut self.from_page) {
+                self.effects.push(Effect::Back);
+            }
         }
     }
 
@@ -435,6 +447,7 @@ impl Overlay for Recall {
 
     fn close(&mut self) {
         self.open = false;
+        self.from_page = false;
         self.close_popups();
         (self.prompt, self.picker) = (None, None);
     }

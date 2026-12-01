@@ -59,7 +59,7 @@ pub fn run(c: &Env) {
         let mut now = 0.0;
         let list = loop {
             let input = Input::default();
-            let pass = Pass { theme: &theme, input: &input, dpr, now, reduced: false, win: [w, h], search: None, zen: true };
+            let pass = Pass { theme: &theme, input: &input, dpr, now, reduced: false, win: [w, h], search: None, zen: true, peek: false };
             let f = In { theme: &theme, snap: &snap, win: [w, h], input: &input, root: Some(&root), now, reduced: false, dpr, sk: &sk, sounds: Default::default(), mentions: None };
             let mut busy = false;
             let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| busy = view.frame(ui, &f));

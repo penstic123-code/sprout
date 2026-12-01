@@ -303,7 +303,7 @@ impl<'a> Shot<'a> {
         let press = self.press.take();
         let input = Input { pointer: Some(self.at.unwrap_or([w * 0.75, h * 0.5])), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true, peek: false };
         let mut busy = false;
         let page = &mut self.page;
         let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };

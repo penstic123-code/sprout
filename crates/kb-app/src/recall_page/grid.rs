@@ -102,7 +102,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
 
     // 顶行左侧：返回钮 + 卡包色小签 + 名字（普通卡包点名字改名）。
     let back = theme.ui_style("recall_plus", &[]).size.map(|v| v * d);
-    ui.icon_button_as(id("back"), [p.head[0], mid - back[1] / 2.0, p.head[0] + back[0], mid + back[1] / 2.0], Icon::ChevronLeft, "recall_plus", Flags::default());
+    crate::page_head::back_as(ui, theme, id("back"), [p.head[0], mid - back[1] / 2.0, p.head[0] + back[0], mid + back[1] / 2.0], "recall_plus", m);
     let key = paint::style(theme, &["recall_key"], Some(&v.deck.color));
     let [kw, kh] = [key.size[0] * d * 2.0, key.size[1] * d * 2.0];
     let kx = p.head[0] + back[0] + gap * 2.0;

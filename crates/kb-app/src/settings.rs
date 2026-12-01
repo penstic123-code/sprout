@@ -82,6 +82,8 @@ pub struct FontSettings {
     pub size: f64,
     /// 设置页列的字体：[族名, 名字]；第一项当"没选"。
     pub choices: Vec<[String; 2]>,
+    /// 设置页的字号几档：（显示名, 倍数）。
+    pub sizes: Vec<(String, f64)>,
 }
 
 /// 设置里的 `[[名, 显示名], ...]` 列表（设置页的选项）。
@@ -101,7 +103,12 @@ impl FontSettings {
         let files = f.get("files").and_then(|v| v.as_array()).ok_or("[fonts] files 要写列表")?;
         let files = files.iter().map(|v| v.as_str().map(str::to_string).ok_or("[fonts] files 里要写文件名")).collect::<Result<_, _>>()?;
         let size = f.get("size").and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64))).filter(|s| *s > 0.0).ok_or("[fonts] size 要写大于 0 的数")?;
-        Ok(Self { title: text("title")?, body: text("body")?, files, size, choices: pairs(f.get("choices"), "[fonts] choices")? })
+        let bad = || "[fonts] sizes 要写 [[显示名, 倍数], ...]".to_string();
+        let sizes = f.get("sizes").and_then(|v| v.as_array()).ok_or_else(bad)?.iter().map(|p| match p.as_array().map(Vec::as_slice) {
+            Some([name, step]) => name.as_str().zip(step.as_float().or(step.as_integer().map(|i| i as f64))).map(|(n, s)| (n.to_string(), s)).ok_or_else(bad),
+            _ => Err(bad()),
+        }).collect::<Result<_, _>>()?;
+        Ok(Self { title: text("title")?, body: text("body")?, files, size, choices: pairs(f.get("choices"), "[fonts] choices")?, sizes })
     }
 
     /// 读用户加的字体文件（`<知识库>/.kb/fonts/` 下）。读不了的跳过并写日志：文件是用户手放的，不能因为一个坏文件起不来。

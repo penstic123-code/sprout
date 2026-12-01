@@ -7,12 +7,14 @@ use kb_scene::draw::{Align, Rect};
 
 use crate::{Event, Flags, Icon, Id, Measure, paint::font_of, ui::Ui};
 
-/// 导航的一项。icon 为 None 时圆钮里写名字（"我"）；corner：放在右上角的圆钮里，不进胶囊。
+/// 导航的一项。icon 为 None 时圆钮里写名字；corner：放在右上角的圆钮里，不进胶囊；
+/// raised：右上圆钮里是"页"（"我"）不是动作，当前时拿起来（有图标的动作钮不拿起）。图标钮的名字悬停才出。
 pub struct NavItem<'a> {
     pub name: &'a str,
     pub icon: Option<Icon>,
     pub current: bool,
     pub corner: bool,
+    pub raised: bool,
 }
 
 impl Ui<'_> {
@@ -56,6 +58,8 @@ impl Ui<'_> {
             }
             if !icons_only || it.current {
                 self.draw_text([left + icon + gap, drawn[1], drawn[2], drawn[3]], 0.0, it.name, &s.title, s.opacity, Align::Start);
+            } else {
+                self.nav_tag(id.child(i), cell, it.name, m);
             }
             if r.clicked {
                 self.emit(Event::Picked(id, i));
@@ -68,16 +72,25 @@ impl Ui<'_> {
         let mut right = strip[2] - row.size[0] * d;
         for (i, it) in items.iter().enumerate().rev().filter(|(_, it)| it.corner) {
             let cell = [right - cw, mid - chh / 2.0, right, mid + chh / 2.0];
-            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current && it.icon.is_none(), disabled: false });
+            let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current && it.raised, disabled: false });
             match it.icon {
                 Some(ic) => self.draw_icon(ic, drawn, s.title.color.alpha(s.title.opacity * s.opacity)),
                 None => self.draw_text(drawn, 0.0, it.name, &s.title, s.opacity, Align::Center),
             }
             self.claim(cell);
+            if it.icon.is_some() {
+                self.nav_tag(id.child(i), cell, it.name, m);
+            }
             if r.clicked {
                 self.emit(Event::Picked(id, i));
             }
             right -= step;
         }
+    }
+
+    /// 只有图标的导航钮：指针停一会儿，钮下面出名字（同白板工具条的悬停签）。
+    fn nav_tag(&mut self, id: Id, cell: Rect, name: &str, m: &mut dyn Measure) {
+        let tag = self.size("toolbar_tag")[1];
+        self.hover_tag(id.part("tag"), cell, [(cell[0] + cell[2]) / 2.0, cell[3] + tag], name, "toolbar_tag", m);
     }
 }

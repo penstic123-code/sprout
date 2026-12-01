@@ -67,7 +67,7 @@ impl Page for MePage {
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
         let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr, now, reduced: crate::os_motion::reduced(), win, search: None, zen: false };
+        let pass = Pass { theme, input: &input, dpr, now, reduced: crate::os_motion::reduced(), win, search: None, zen: false, peek: false };
         let (data, measure, pane) = (&self.data, &mut self.measure, &mut *cx.chat);
         let area = layers::board_area(theme, pane.side(theme), win, dpr);
         let (fields, out) = layers::run(&pass, &mut self.ui, cx.nav, |ui| {

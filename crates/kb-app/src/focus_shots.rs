@@ -110,7 +110,7 @@ impl<'a> Shot<'a> {
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false, peek: false };
         let card = self.focus.inst().and_then(|i| self.stage.board.index().rect(i));
         let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER, sk: &self.sketch, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };
         let mut busy = false;
