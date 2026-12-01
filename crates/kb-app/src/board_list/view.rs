@@ -15,6 +15,19 @@ use crate::{
     tree_rows,
 };
 
+/// 卡在白板上的 高/宽：这张卡的实例写了尺寸用它，没写用皮肤的默认卡大小；还没上板的卡也用默认。
+fn aspect(f: &PageIn, c: &data::Card) -> f32 {
+    let [w, h] = c
+        .inst
+        .and_then(|i| crate::canvas::size_of(f.theme, f.snap, i))
+        .map(|(s, _)| s)
+        .unwrap_or_else(|| {
+            let kind = f.snap.nodes.get(&c.node).map_or("", |n| n.kind.as_str());
+            f.theme.look(kb_theme::Lod::Card, kind, &[], None, None, &[]).style.size.map(f64::from)
+        });
+    if w > 0.0 { (h / w) as f32 } else { 1.0 }
+}
+
 /// 一张卡面要的几样，和 `inbox` 命令给收集盒的是同一份取法。
 fn face(f: &PageIn, node: kb_domain::Id) -> Option<Item> {
     let n = f.snap.nodes.get(&node)?;
@@ -187,7 +200,7 @@ impl BoardList {
         let key = FlowKey { serial: self.serial, width: (r[2] - r[0]).to_bits(), dpr: d.to_bits(), theme: theme.version };
         if self.flow.as_ref().is_none_or(|(have, _)| *have != key) {
             let folded = &self.folded;
-            self.flow = Some((key, place::flow(theme, r[2] - r[0], d, b.sections.iter().map(|s| (s.cards.len(), folded.contains(&s.key))))));
+            self.flow = Some((key, place::flow(theme, r[2] - r[0], d, b.sections.iter().map(|s| (s.cards.iter().map(|c| aspect(f, c)).collect::<Vec<_>>(), folded.contains(&s.key))))));
         }
         let Some((_, flow)) = &self.flow else { return };
         let (check, go) = (ui.size("check"), theme.ui_style("board_list_go", &[]));
@@ -197,56 +210,51 @@ impl BoardList {
             let over = pointer.filter(|q| contains(r, *q));
             let left = r[0] + flow.gap;
             let mut prims: Vec<Prim> = Vec::new();
-            for (y, row) in flow.visible(top, r[3] - r[1]) {
+            for &(y, k) in flow.visible_heads(top, r[3] - r[1]) {
                 let y = r[1] + y - top;
-                match row {
-                    place::Row::Head(k) => {
-                        let s = &sections[*k];
-                        let name = format!("{}  {}", s.title, s.cards.len());
-                        let line = TreeRow { indent: 0.0, fold: Some(!folded.contains(&s.key)), icon: None, name: &name, note: "", selected: false, cursor: false };
-                        ui.tree_row(id("head").child(*k), [left, y, r[2] - flow.gap, y + flow.head], &line);
-                    }
-                    place::Row::Cards(k, range) => {
-                        for (col, &c) in sections[*k].cards[range.clone()].iter().enumerate() {
-                            let node = c.node;
-                            let x = left + col as f32 * (flow.cell[0] + flow.gap);
-                            let cell = [x, y, x + flow.cell[0], y + flow.cell[1]];
-                            if !faces.contains_key(&node) {
-                                let Some(item) = face(f, node) else { continue };
-                                faces.insert(node, item);
-                            }
-                            let what = What::Card(&faces[&node]);
-                            let mut l = card::layout(theme, measure, &what, flow.cell[0], d, true);
-                            // 一排纸一样高：格子多高纸就多高。
-                            l.rect[3] = l.rect[1] + flow.cell[1];
-                            let l = l.at(cell);
-                            let hover = over.is_some_and(|q| contains(cell, q));
-                            card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
-                            // 长正文不出纸。
-                            ui.prims(std::mem::take(&mut prims));
-                            let n = shown.len();
-                            let on = picked.contains(&c.key);
-                            let pad = go.padding * d;
-                            let box_r = [cell[2] - pad - check[0], cell[1] + pad, cell[2] - pad, cell[1] + pad + check[1]];
-                            let go_r = [cell[2] - pad - go_w, cell[3] - pad - go_h, cell[2] - pad, cell[3] - pad];
-                            // 压在卡上的两样先摆：按下归它们，不算点卡。
-                            if on || hover {
-                                ui.check(id("check").child(n), box_r, on, false);
-                            }
-                            // 还没上板的卡没有"在白板上看"。
-                            let go_shown = hover && c.inst.is_some();
-                            if go_shown {
-                                ui.button(id("go").child(n), go_r, None, "在白板上看", Flags::default());
-                            }
-                            ui.cursor_over(cell, Cursor::Arrow);
-                            ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
-                            if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
-                                *drag = over.map(|from| Drag { from, on: false, over: None });
-                            }
-                            shown.push(c);
-                        }
-                    }
+                let s = &sections[k];
+                let name = format!("{}  {}", s.title, s.cards.len());
+                let line = TreeRow { indent: 0.0, fold: Some(!folded.contains(&s.key)), icon: None, name: &name, note: "", selected: false, cursor: false };
+                ui.tree_row(id("head").child(k), [left, y, r[2] - flow.gap, y + flow.head], &line);
+            }
+            for slot in flow.visible_slots(top, r[3] - r[1]) {
+                let c = &sections[slot.section].cards[slot.index];
+                let node = c.node;
+                let (x, y) = (left + slot.x, r[1] + slot.y - top);
+                let cell = [x, y, x + flow.col, y + slot.h];
+                if !faces.contains_key(&node) {
+                    let Some(item) = face(f, node) else { continue };
+                    faces.insert(node, item);
                 }
+                let what = What::Card(&faces[&node]);
+                let mut l = card::layout(theme, measure, &what, flow.col, d, true);
+                // 纸跟着格子高：格子多高纸就多高。
+                l.rect[3] = l.rect[1] + slot.h;
+                let l = l.at(cell);
+                let hover = over.is_some_and(|q| contains(cell, q));
+                card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
+                // 长正文不出纸。
+                ui.prims(std::mem::take(&mut prims));
+                let n = shown.len();
+                let on = picked.contains(&c.key);
+                let pad = go.padding * d;
+                let box_r = [cell[2] - pad - check[0], cell[1] + pad, cell[2] - pad, cell[1] + pad + check[1]];
+                let go_r = [cell[2] - pad - go_w, cell[3] - pad - go_h, cell[2] - pad, cell[3] - pad];
+                // 压在卡上的两样先摆：按下归它们，不算点卡。
+                if on || hover {
+                    ui.check(id("check").child(n), box_r, on, false);
+                }
+                // 还没上板的卡没有"在白板上看"。
+                let go_shown = hover && c.inst.is_some();
+                if go_shown {
+                    ui.button(id("go").child(n), go_r, None, "在白板上看", Flags::default());
+                }
+                ui.cursor_over(cell, Cursor::Arrow);
+                ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
+                if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
+                    *drag = over.map(|from| Drag { from, on: false, over: None });
+                }
+                shown.push(*c);
             }
         });
     }

@@ -248,6 +248,9 @@ fn id(n: u64) -> Id {
     Id(((crate::inbox_shots::now() as u128 - 86_400 * (n as u128 % 9)) * 1000) << 80 | n as u128)
 }
 
+/// 假卡在白板上的几种尺寸（宽高比不一样，目录里才看得出瀑布流）。
+const SIZES_ON_BOARD: [[f64; 2]; 4] = [[300.0, 200.0], [300.0, 400.0], [300.0, 300.0], [400.0, 200.0]];
+
 fn fake() -> Snapshot {
     let mut snap = Snapshot { rev: 1, ..Snapshot::default() };
     let (main, other) = (id(1), id(2));
@@ -268,7 +271,7 @@ fn fake() -> Snapshot {
             id(n)
         };
         let pos = [(at % 4) as f64 * 320.0, (at / 4) as f64 * 240.0];
-        snap.instances.push(Instance { id: inst, node, region, parent: parent.map(id), pos, size: None, style: None, pad: None, z: None });
+        snap.instances.push(Instance { id: inst, node, region, parent: parent.map(id), pos, size: (kind != board::KIND).then(|| SIZES_ON_BOARD[at % SIZES_ON_BOARD.len()]), style: None, pad: None, z: None });
     };
     let texts = [
         ("周六的旧书摊", "文庙那边每周六早上有旧书摊，七点开始，九点以后好书就剩得不多了。带零钱。"),
