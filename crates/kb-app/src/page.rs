@@ -98,6 +98,8 @@ pub enum Opens {
     Study(Option<Id>),
     /// 聊天里点的白板上的一张卡（预览标题）：回白板、镜头跳到它。
     Jump(Id),
+    /// 目录视图里点的"在白板上看"：回白板、镜头跳到这个具体实例。
+    JumpInst(Id),
     /// 聊天里点的嵌入白板（一块区域）：回白板、镜头对准它。
     Focus(Id),
     /// 书架（read_page/）：同收集盒盖在白板露出来的那块上；打开一本书是沉浸的阅读页。
@@ -156,7 +158,7 @@ impl Nav {
     /// 只有外壳 `route` 调它（截图取景也用：整窗截图拍的是白板，导航要亮"白板"）。
     pub fn mark(&mut self, what: Opens) {
         let row = match what {
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Demo(_) | Opens::List(_) => Opens::Page(BOARD),
+            Opens::Jump(_) | Opens::JumpInst(_) | Opens::Focus(_) | Opens::Demo(_) | Opens::List(_) => Opens::Page(BOARD),
             Opens::Book(_) => Opens::Read,
             Opens::Study(_) => Opens::Cards,
             w if w.is_place() => w,

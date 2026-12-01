@@ -265,6 +265,18 @@ impl BoardPage {
         self.jump_instance(cx, target.0);
     }
 
+    /// 跳到指定实例，跨地图时先保存当前地图镜头再切过去（目录视图"在白板上看"）。
+    pub fn jump_to_inst(&mut self, cx: &mut Cx, inst: Id) {
+        let cross = cx.live.as_deref().is_some_and(|l| {
+            let cur = l.stage.camera.here();
+            l.stage.board.drawn().and_then(|c| c.snap.instance(inst).map(|i| kb_domain::board::map_of(&c.snap, i) != cur)).unwrap_or(false)
+        });
+        if cross {
+            self.save_map_view(cx);
+        }
+        self.jump_instance(cx, inst);
+    }
+
     /// 同 `jump`，指定跳到哪一个实例（拖进来的笔记本来就在这块白板上时用）。
     pub fn jump_instance(&mut self, cx: &mut Cx, inst: Id) {
         let reading = cx.theme.view.reading;
