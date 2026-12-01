@@ -21,13 +21,22 @@ struct Flight {
 /// 打开单独的板之前的地图镜头（视口的平移和缩放）。
 type Under = Option<([f64; 2], f64)>;
 
-/// 记下来的镜头：开着哪块单独的板、它下面的地图镜头、视口的平移和缩放（AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」）。
+/// 记下来的镜头：开着哪张地图 / 单独的板（None = 主地图）、它下面的地图镜头、视口的平移和缩放
+/// （AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」；返回栈，design/map.md 第 5 节）。
 #[derive(Clone, Debug)]
 pub struct Shot {
+    /// 所在地图 / 单独打开的板的框实例 id；None = 主地图。
     sheet: Option<Id>,
     under: Under,
     pan: [f64; 2],
     zoom: f64,
+}
+
+impl Shot {
+    /// 这个镜头属于哪张地图 / 单独打开的板（None = 主地图）。
+    pub fn map(&self) -> Option<Id> {
+        self.sheet
+    }
 }
 
 /// 滚轮 / 键盘缩放的弹簧目标：按 log2(zoom) 走 [motion.spring.zoom]，每帧绕鼠标锚点缩放到位。
@@ -245,6 +254,19 @@ impl Camera {
         } else {
             self.home();
             view.center_on(crate::focus::home(snap));
+        }
+    }
+
+    /// 返回栈弹栈飞回（design/map.md 第 5 节）：在同一张地图上时平滑飞回原视口；跨地图时直接切回那张地图并还原镜头。
+    pub fn fly_shot(&mut self, shot: &Shot, view: &mut Viewport, snap: &Snapshot, now: f64, theme: &Theme) {
+        if shot.map() == self.sheet && shot.map().is_none_or(|f| snap.instance(f).is_some()) {
+            let full = [0.0, 0.0, view.size[0], view.size[1]];
+            let anchor = middle(full);
+            let s = (shot.zoom * view.dpr).max(1e-6);
+            let center = [(anchor[0] - shot.pan[0]) / s, (anchor[1] - shot.pan[1]) / s];
+            self.fly_to(view, center, shot.zoom, full, now, theme);
+        } else {
+            self.restore(shot, view, snap);
         }
     }
 

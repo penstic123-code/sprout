@@ -101,10 +101,39 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
         }
     }
     let mut ink = crate::card_ink::gather(snap);
+    // 标题 / 别名索引：解析卡片正文双链 `[[...]]` 目标节点 Id（design/map.md 第 5 节）。
+    let mut by_title: HashMap<&str, Vec<Id>> = HashMap::new();
+    let mut by_alias: HashMap<&str, Vec<Id>> = HashMap::new();
+    for n in snap.nodes.values().filter(|n| !n.status.retired()) {
+        if !n.title.is_empty() {
+            by_title.entry(n.title.as_str()).or_default().push(n.id);
+        }
+        for a in &n.aliases {
+            if !a.is_empty() {
+                by_alias.entry(a.as_str()).or_default().push(n.id);
+            }
+        }
+    }
+    let resolve_link = |from: Id, target: &str| -> Option<Id> {
+        let pick = |ids: &[Id]| -> Option<Id> {
+            match ids {
+                [only] => Some(*only),
+                many => snap
+                    .relations
+                    .iter()
+                    .find(|r| r.from == from && r.kind == RelationKind::Reference && many.contains(&r.to))
+                    .map(|r| r.to),
+            }
+        };
+        by_title.get(target).and_then(|v| pick(v)).or_else(|| by_alias.get(target).and_then(|v| pick(v)))
+    };
     snap.nodes
         .values()
         .map(|n| {
             let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
+            for link in &mut c.body_links {
+                link.node = resolve_link(n.id, &link.target);
+            }
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
             c.flash = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();

@@ -70,6 +70,7 @@ mod crash;
 mod crumbs;
 mod demo;
 mod edge_bar;
+mod edge_tags;
 mod bend_shots;
 mod board_shots;
 mod edge_note_shots;

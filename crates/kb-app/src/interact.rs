@@ -51,6 +51,8 @@ pub enum Action {
     Edit(Id),
     /// 点区域名、双击区域空地：飞过去装下这块区域。
     Fit(Id),
+    /// 单击白板卡面上的双链（未拖动）：压返回栈并飞向目标节点（design/map.md 第 5 节）。
+    JumpLink(Id),
     /// 双击一条线：写它的批注。
     Note(EdgeLine),
     /// 从某张卡的连接点拖线，在这个屏幕位置松手：连到那里的卡（谁能连由窗口判断）。
@@ -71,8 +73,9 @@ enum Gesture {
     /// pager：按在日历、时间线的画面空处（视图组件 id）：拖动不平移白板，松手交给翻页。
     Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id>, pick_edge: Option<EdgeKey>, pager: Option<Id> },
     /// 按在已选中的卡、框上：拖就带着整个选中移动；没拖动就松手，选中收窄到它（Shift 则取消它）。
-    /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动；named：按在区域名上，没拖动就松手还要飞过去。
-    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool, named: bool },
+    /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动；named：按在区域名上，没拖动就松手还要飞过去；
+    /// link：按在卡面正文双链上，没拖动就松手飞向目标节点。
+    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool, named: bool, link: Option<Id> },
     /// Shift 按在空白处或没选中的卡、框上（pick）：拖就框选；没拖就松手 = 把 pick 加进选中（Shift 单击）。
     Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id>, pick: Option<Id> },
     /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
@@ -249,7 +252,8 @@ impl Interact {
                 let from = board.index().bounds(&self.selected).map(|r| world(view, r));
                 let still = self.selected.iter().any(|&i| locked(i));
                 self.lift = None;
-                Gesture::Drag { start: p, now: p, id, moved: false, from, still, named: name == Some(id) }
+                let link = (!mods.shift && name.is_none()).then(|| board.hits().link_at(pf)).flatten();
+                Gesture::Drag { start: p, now: p, id, moved: false, from, still, named: name == Some(id), link }
             }
             None if handle.is_some() => {
                 let line = handle.expect("刚判断过");
@@ -363,12 +367,16 @@ impl Interact {
             }
             Gesture::Drag { moved: true, still: false, .. } => offset.map(|d| Action::Move(self.selected.clone(), d)),
             Gesture::Row { node, grab, now, moved, .. } => Some(Action::Row(node, moved.then_some([now[0] + grab[0], now[1] + grab[1]]))),
-            Gesture::Drag { id, moved: false, named, .. } => {
+            Gesture::Drag { id, moved: false, named, link, .. } => {
                 if mods.shift {
                     self.selected.remove(&id);
                     return None;
                 }
                 self.selected = HashSet::from([id]);
+                if let Some(target) = link {
+                    self.last_click = None;
+                    return Some(Action::JumpLink(target));
+                }
                 named.then(|| self.fly_to(id))
             }
             _ => None,

@@ -90,7 +90,7 @@ impl BoardPage {
                 edge_bar::Intent::Reject(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: false }),
                 edge_bar::Intent::Jump(node) => {
                     self.gesture.selected_edge = None;
-                    self.jump(cx, node);
+                    self.jump_node_with_back(cx, node);
                 }
                 edge_bar::Intent::Note(key) => {
                     let was = cx.snap.relations.iter().find(|r| key.is(r)).and_then(|r| r.note.clone());
@@ -102,11 +102,24 @@ impl BoardPage {
                 }
             }
         }
+        if let Some(dest) = cx.live.as_deref().and_then(|l| self.edge_tags.handle(&out.events, &l.stage.board.hits().edge_tags)) {
+            if dest.is_frame
+                && let Some(frame) = dest.inst
+            {
+                self.jump_area(cx, frame);
+            } else {
+                self.push_back(cx);
+                self.jump(cx, dest.node);
+            }
+        }
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(level) = self.crumbs.handle(&out.events, self.place.len()) {
-            self.crumb_go(cx, level, &self.place.clone());
+        if let Some(act) = self.crumbs.handle(&out.events, self.place.len()) {
+            match act {
+                crate::crumbs::Action::Level(level) => self.crumb_go(cx, level, &self.place.clone()),
+                crate::crumbs::Action::Back => _ = self.go_back(cx),
+            }
         }
         if let Some(it) = tool {
             self.tool(cx, it);
@@ -119,6 +132,10 @@ impl BoardPage {
             cx.out.send(Request::Draft);
         }
         search_overlay::handle(&out.events, &mut self.search);
+        if let Some(node) = self.search.picked_area.take() {
+            self.jump_node_with_back(cx, node);
+            self.search.close();
+        }
         if let Some(node) = self.search.picked.take() {
             if let Some(from) = self.search.connect_from {
                 cx.out.send(Request::Connect { from, to: node, ty: None, note: None, remove: false });
@@ -129,6 +146,7 @@ impl BoardPage {
                     self.page.open(node, crate::page_view::Origin::Inbox);
                 }
             } else {
+                self.push_back(cx);
                 self.jump(cx, node);
             }
             self.search.close();

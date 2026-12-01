@@ -51,11 +51,15 @@ pub struct Search {
     waiting: Option<String>,
     /// 结果对应的查询，和结果。
     shown: String,
+    /// "区域"组（design/map.md 第 5 节）：有框实例的枢纽卡（kind = group 等），排在卡片前；上下键统一纳入选择列表。
+    pub areas: Vec<Hit>,
     pub hits: Vec<Hit>,
-    /// "会话"组（search_chat），排在卡片后面；上下键、当前条把两组当一列。
+    /// "会话"组（search_chat），排在卡片后面；上下键、当前条把三组当一列。
     pub chats: Vec<ChatHit>,
     /// 当前条（上下键）。
     pub sel: usize,
+    /// 选定要飞过去的区域（枢纽卡节点 id）；intents.rs 取走先压返回栈再 fit。
+    pub picked_area: Option<Id>,
     /// 选定要跳去的卡（回车或点了一条）；intents.rs 取走去跳。
     pub picked: Option<Id>,
     /// 选定要打开的对话；intents.rs 取走，交给聊天栏。
@@ -83,6 +87,7 @@ impl Search {
     pub fn due(&mut self) -> Option<String> {
         let q = self.query.trim().to_string();
         if q.is_empty() {
+            self.areas.clear();
             self.hits.clear();
             self.shown.clear();
             self.chats.clear();
@@ -107,8 +112,21 @@ impl Search {
         for h in &mut hits {
             h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
         }
+        let mut areas = Vec::new();
+        if !self.flashcards_only && self.connect_from.is_none() {
+            let mut cards = Vec::with_capacity(hits.len());
+            for h in hits {
+                if area_frame(snap, h.id).is_some() {
+                    areas.push(h);
+                } else {
+                    cards.push(h);
+                }
+            }
+            hits = cards;
+        }
         self.waiting = None;
         self.shown = query;
+        self.areas = areas;
         self.hits = hits;
         self.chats = chats;
         self.sel = 0;
@@ -143,6 +161,7 @@ impl Search {
         scored.truncate(40);
         self.waiting = None;
         self.shown = query;
+        self.areas.clear();
         self.hits = scored.into_iter().map(|(_, h)| h).collect();
         self.chats.clear();
         self.sel = 0;
@@ -159,6 +178,15 @@ impl Search {
     pub fn close(&mut self) {
         *self = Self::default();
     }
+}
+
+/// 节点对应的区域框实例（枢纽卡 `is_board` 或有子项的实例），用于搜索「区域」组和点击链接飞到区域。
+pub fn area_frame(snap: &Snapshot, node: Id) -> Option<Id> {
+    let n = snap.nodes.get(&node)?;
+    let board = kb_domain::board::is_board(n);
+    kb_domain::board::placed(snap, node)
+        .find(|i| board || snap.instances.iter().any(|c| c.parent == Some(i.id)))
+        .map(|i| i.id)
 }
 
 /// 子序列模糊匹配（不分大小写）：`needle` 的每个字符按顺序出现在 `hay` 中即命中。

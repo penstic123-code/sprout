@@ -4,11 +4,19 @@
 //!   正文前头整段斜体 → 副标题；包含的子节点数 → 数量。其余的块去掉标记排成正文，列表项留个记号。
 //! 也从普通文字里认（不加新语法）：标题或正文写着日期 → 底部元信息行的小日期。
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
-use kb_domain::{markdown::{self, Block, Kind, Mark, Run}, media::Media};
+use kb_domain::{Id, markdown::{self, Block, Kind, Mark, Run}, media::Media};
 
 use crate::draw::Span;
+
+/// 正文里的双链 `[[...]]`：在 `Content::body` 中的字节范围、原文目标字符串、解析出的目标节点 Id（由 basis.rs 填）。
+#[derive(Clone, Debug)]
+pub struct BodyLink {
+    pub range: Range<usize>,
+    pub target: String,
+    pub node: Option<Id>,
+}
 
 pub struct Content {
     pub title: String,
@@ -16,6 +24,8 @@ pub struct Content {
     pub body: String,
     /// 正文里的加粗、斜体、双链下划线（body 的字节范围）：和编辑页同一份映射（`styled`），卡上和页上看着一样。
     pub body_spans: Vec<Span>,
+    /// 正文里的双链目标与字节范围（由 basis.rs 解析目标节点 Id，卡面近看点击跳转用，design/map.md 第 5 节）。
+    pub body_links: Vec<BodyLink>,
     pub items: Vec<(String, bool)>,
     /// 有图片行（有就排图片槽）。
     pub image: bool,
@@ -55,6 +65,7 @@ impl Content {
             sub: String::new(),
             body: String::new(),
             body_spans: Vec::new(),
+            body_links: Vec::new(),
             items: Vec::new(),
             image: false,
             image_src: None,
@@ -70,7 +81,7 @@ impl Content {
             ink: Vec::new(),
         };
         let blocks = markdown::parse(body);
-        let mut rest: Vec<(&Block, String, Vec<Span>)> = Vec::new();
+        let mut rest: Vec<(&Block, String, Vec<Span>, Vec<BodyLink>)> = Vec::new();
         for b in &blocks {
             match &b.kind {
                 Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
@@ -103,56 +114,62 @@ impl Content {
                         }
                     }
                     if !kept.is_empty() {
-                        let (text, spans) = styled(&kept);
-                        rest.push((b, text, spans));
+                        let (text, spans, links) = styled_with_links(body, &kept);
+                        rest.push((b, text, spans, links));
                     }
                 }
                 _ => {
-                    let (text, spans) = line(b);
-                    rest.push((b, text, spans));
+                    let (text, spans, links) = line(body, b);
+                    rest.push((b, text, spans, links));
                 }
             }
         }
         // 块间照原文：隔着空行的留一行空。
-        for (i, (b, text, spans)) in rest.iter().enumerate() {
+        for (i, (b, text, spans, links)) in rest.iter().enumerate() {
             if i > 0 {
                 c.body.push_str(if markdown::blank_between(body, rest[i - 1].0, b) { "\n\n" } else { "\n" });
             }
             let at = c.body.len();
             c.body.push_str(text);
             c.body_spans.extend(spans.iter().map(|s| Span { range: s.range.start + at..s.range.end + at, ..s.clone() }));
+            c.body_links.extend(links.iter().map(|l| BodyLink { range: l.range.start + at..l.range.end + at, target: l.target.clone(), node: l.node }));
         }
         c
     }
 }
-/// 正文里的一块排成文字（带行内样式）：列表项按层级缩进、前面留"•"或序号，其余只留字。
-fn line(b: &Block) -> (String, Vec<Span>) {
-    let (text, spans) = styled(&b.runs);
+/// 正文里的一块排成文字（带行内样式与双链）：列表项按层级缩进、前面留"•"或序号，其余只留字。
+fn line(body: &str, b: &Block) -> (String, Vec<Span>, Vec<BodyLink>) {
+    let (text, spans, links) = styled_with_links(body, &b.runs);
     match b.kind {
         Kind::Item { depth, number, .. } => {
             let mark = number.map_or("•".to_string(), |n| format!("{n}."));
             let lead = format!("{}{mark} ", "  ".repeat(depth as usize));
             let n = lead.len();
-            (lead + &text, spans.into_iter().map(|s| Span { range: s.range.start + n..s.range.end + n, ..s }).collect())
+            (
+                lead + &text,
+                spans.into_iter().map(|s| Span { range: s.range.start + n..s.range.end + n, ..s }).collect(),
+                links.into_iter().map(|l| BodyLink { range: l.range.start + n..l.range.end + n, ..l }).collect(),
+            )
         }
         Kind::Table => {
             if let Some((headers, rows)) = markdown::table_cells(&text) {
                 let join_row = |cells: &[Vec<Run>]| cells.iter().map(|c| c.iter().map(|r| r.text.as_str()).collect::<String>()).collect::<Vec<_>>().join(" · ");
                 let mut lines = vec![join_row(&headers)];
                 lines.extend(rows.iter().map(|r| join_row(r)));
-                (lines.join("\n"), Vec::new())
+                (lines.join("\n"), Vec::new(), Vec::new())
             } else {
-                (text, spans)
+                (text, spans, links)
             }
         }
-        _ => (text, spans),
+        _ => (text, spans, links),
     }
 }
 
-/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、删除线、等宽（代码/公式）、下划线（双链/链接）。卡片正文和编辑页共用这一份。
-pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
+/// 行内片段 → 纯文字 + 行内样式 + 双链范围。
+fn styled_with_links(body: &str, runs: &[Run]) -> (String, Vec<Span>, Vec<BodyLink>) {
     let mut s = String::new();
     let mut spans = Vec::new();
+    let mut links = Vec::new();
     for r in runs {
         let at = s.len();
         s.push_str(&r.text);
@@ -164,7 +181,18 @@ pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
         if bold || italic || underline || strike || mono {
             spans.push(Span { range: at..s.len(), bold, italic, underline, strike, mono, color: None, bg: None });
         }
+        if let Mark::Wiki(ref orig) = r.mark
+            && let Some(target) = body.get(orig.clone()).filter(|t| !t.is_empty())
+        {
+            links.push(BodyLink { range: at..s.len(), target: target.to_string(), node: None });
+        }
     }
+    (s, spans, links)
+}
+
+/// 行内片段 → 纯文字 + 行内样式：加粗、斜体、删除线、等宽（代码/公式）、下划线（双链/链接）。卡片正文和编辑页共用这一份。
+pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
+    let (s, spans, _) = styled_with_links("", runs);
     (s, spans)
 }
 

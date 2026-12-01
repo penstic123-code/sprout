@@ -887,6 +887,11 @@ leaf   = {}
 budget = 150
 # 鼠标离建议线多近（屏幕像素）算悬停，出确认 / 拒绝按钮。
 hover = 6
+# R7 悬停延迟（秒，指针停满才激活悬停关系，扫过不闪）、非相关线减淡系数、屏外短线长与去处签离视口边留白（逻辑像素）。
+hover_delay = 0.28
+dim_alpha   = "$o_dim"
+edge_stub   = 28
+edge_margin = 16
 # 所有连线都走横平竖直的折线（几何线，干净；kb-scene channel.rs、route.rs）：拐角圆角半径（样张 j 14）、没有后台走法时拐弯处离终点多远，世界单位。
 corner = 14
 stub   = 36
@@ -2442,6 +2447,18 @@ padding = "$s4"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$u_ctrl", weight = 500, color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+# 屏幕边缘去处签（design/map.md R7）：选中或悬停对象的屏外关系在视口边缘出一枚纸签，点一下飞过去，多条点开列出全部。
+# size[0] 是签的最宽，size[1] 是签高，padding 是字离签边。
+[ui.edge_tag]
+size    = [220, 28]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$face"
+elev    = "float"
+stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 
