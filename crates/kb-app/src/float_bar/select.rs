@@ -14,6 +14,7 @@ pub enum Mode {
     Cards,
     Frames,
     Mixed,
+    Portal,
 }
 
 /// 一个键此刻的值：选中的几张都一样就是 Some(那个值，没写 = None)，不一样就是 None（钮上不标）。
@@ -46,6 +47,9 @@ pub struct Sel {
     pub flash: bool,
     /// 只选了一个时它是谁（连线、聚焦要）。
     pub single: Option<Id>,
+    /// 选中传送门时的当前样式和封面（全相同才是 Some）。
+    pub portal_look: Option<String>,
+    pub portal_cover: Value,
 }
 
 /// 几个值都一样就是它，不一样（或一个都没有）就是 None。
@@ -67,6 +71,21 @@ impl Sel {
         self.selected.clone_from(selected);
         // 只看选中的几张（按 id 二分），框不框读白板缓存，不扫全部实例。
         let picked: Vec<_> = selected.iter().filter_map(|&id| snap.instance(id)).collect();
+        if picked.is_empty() {
+            let portals: Vec<_> = selected.iter().filter_map(|id| snap.components.get(id).filter(|c| c.kind == kb_domain::portal::KIND)).collect();
+            if !portals.is_empty() && portals.len() == selected.len() {
+                self.targets = portals.iter().map(|c| c.id).collect();
+                self.styles.clear();
+                self.mode = Mode::Portal;
+                let parsed: Vec<kb_domain::portal::Portal> = portals.iter().filter_map(|c| serde_json::from_str(&c.data).ok()).collect();
+                self.portal_look = same(parsed.iter().map(|p| p.look.clone()));
+                self.portal_cover = same(parsed.iter().map(|p| p.cover.clone()));
+                self.single = (portals.len() == 1).then(|| portals[0].id);
+                return moved;
+            }
+        }
+        self.portal_look = None;
+        self.portal_cover = None;
         self.targets = picked.iter().map(|i| i.id).collect();
         self.styles = picked.iter().map(|i| (i.id, i.style.clone())).collect();
         let frames = picked.iter().filter(|i| board.is_frame(i.id)).count();

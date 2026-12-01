@@ -118,6 +118,7 @@ mod drop_overlay;
 mod media_probe;
 mod views;
 mod views_shots;
+mod portal_shots;
 mod sheet_shots;
 mod player;
 mod organize_timer;

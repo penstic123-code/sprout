@@ -262,7 +262,7 @@ pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size:
 fn draw_card(comp: &Component, theme: &Theme, size: [f32; 2], dpr: f32) -> Vec<Prim> {
     let mut out = Vec::new();
     if let Some(c) = components::parse(&comp.kind, &comp.data) {
-        let cx = BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: comp.id.seed(), id: comp.id, feed: None, lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
+        let cx = BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: comp.id.seed(), id: comp.id, snap: None, feed: None, lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
         c.paint(&cx, &mut out, &mut Vec::new());
     }
     out

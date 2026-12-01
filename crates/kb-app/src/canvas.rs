@@ -198,6 +198,11 @@ impl BoardPage {
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
+            Some(Action::Edit(id)) if cx.snap.components.get(&id).is_some_and(|c| c.kind == kb_domain::portal::KIND) => {
+                if let Some(p) = cx.snap.components.get(&id).and_then(|c| serde_json::from_str::<kb_domain::portal::Portal>(&c.data).ok()) {
+                    self.teleport(cx, p.to);
+                }
+            }
             Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
             Some(Action::Fit(inst)) => self.fit(cx, inst),
             Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
@@ -265,6 +270,7 @@ impl BoardPage {
                     InkTool::Text => self.create_at(cx, pos, Some(TEXT), None),
                     InkTool::Board => self.create_board_at(cx, pos),
                     InkTool::Sheet => self.create_sheet_at(cx, pos),
+                    InkTool::Portal => self.create_portal_at(cx, pos),
                     _ => {
                         let style = self.toolbar.card_style(cx.theme);
                         self.create_at(cx, pos, None, style);
@@ -451,6 +457,23 @@ impl BoardPage {
             None => args["region"] = cx.snap.region_at(None, pos).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
         }
         cx.out.send(Request::Act("update_sheet", args));
+    }
+
+    /// 工具条的"传送门"放置工具：在点击位置 pos 放下指向已选目的地 `portal_target` 的传送门组件（落在展开的框里就进那个框，一次撤销）。
+    pub fn create_portal_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
+        let Some(to) = self.portal_target.take() else { return };
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
+        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        let mut args = serde_json::json!({
+            "to": to,
+            "pos": pos,
+        });
+        match into {
+            Some(f) => args["parent"] = serde_json::json!(f),
+            None => args["region"] = cx.snap.region_at(None, pos).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
+        }
+        cx.out.send(Request::Act("update_portal", args));
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），

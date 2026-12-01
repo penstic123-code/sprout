@@ -108,12 +108,13 @@ pub enum InkTool {
     Text,
     Board,
     Sheet,
+    Portal,
 }
 
 impl InkTool {
-    /// 放一个的工具（卡片、文字、白板、表格）：按下走平移手势、不触发选中，只有点一下才建，建完回到选取。
+    /// 放一个的工具（卡片、文字、白板、表格、传送门）：按下走平移手势、不触发选中，只有点一下才建，建完回到选取。
     pub fn places(self) -> bool {
-        matches!(self, InkTool::Card | InkTool::Text | InkTool::Board | InkTool::Sheet)
+        matches!(self, InkTool::Card | InkTool::Text | InkTool::Board | InkTool::Sheet | InkTool::Portal)
     }
 }
 

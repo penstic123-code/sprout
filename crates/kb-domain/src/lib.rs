@@ -23,6 +23,7 @@ pub mod node;
 pub mod note;
 pub mod origin;
 pub mod page_anchor;
+pub mod portal;
 pub mod progress;
 pub mod sheet;
 pub mod shelf;

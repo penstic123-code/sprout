@@ -61,6 +61,7 @@ mod supersede;
 mod undo;
 mod unplace;
 mod update_page;
+mod update_portal;
 mod update_progress;
 mod update_relation_board;
 mod update_sheet;
@@ -112,6 +113,7 @@ pub const ALL: &[&dyn Command] = &[
     &update_sheet::UpdateSheet,
     &update_view::UpdateView,
     &update_page::UpdatePage,
+    &update_portal::UpdatePortal,
     &draw::Draw,
     &erase::Erase,
     &delete::Delete,

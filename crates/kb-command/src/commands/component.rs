@@ -21,17 +21,22 @@ pub fn open_or_new<T: DeserializeOwned>(cx: &Cx, kind: &str, noun: &str, id: Opt
         let data = serde_json::from_str(&before.data).map_err(|e| format!("{noun}数据坏了：{e}"))?;
         return Ok((Some(before.clone()), before, data));
     }
-    let want = at.region.ok_or_else(|| format!("新建{noun}要给 region"))?;
-    let region = cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?;
-    let data = make()?;
-    // 放进框要写清放在框里哪里；框的白板就是组件的白板。
+    // 放进框要写清放在框里哪里；框的白板就是组件的白板，给了 parent 时可省略 region。
     let frame = at.parent.map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
     if at.parent.is_some() && at.pos.is_none() {
         return Err("放进框要同时给 pos".into());
     }
+    let region_id = match frame {
+        Some(f) => f.region,
+        None => {
+            let want = at.region.ok_or_else(|| format!("新建{noun}要给 region"))?;
+            cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?.id
+        }
+    };
+    let data = make()?;
     // 没给位置就放在区域的左上角：用户之后自己拖。
-    let pos = at.pos.unwrap_or([region.bounds[0], region.bounds[1]]);
-    let comp = Component { id: new_id(), kind: kind.into(), region: frame.map_or(region.id, |f| f.region), parent: frame.map(|f| f.id), pos, size: None, z: 0.0, data: String::new() };
+    let pos = at.pos.unwrap_or_else(|| cx.snap.regions.get(&region_id).map_or([0.0, 0.0], |r| [r.bounds[0], r.bounds[1]]));
+    let comp = Component { id: new_id(), kind: kind.into(), region: region_id, parent: frame.map(|f| f.id), pos, size: None, z: 0.0, data: String::new() };
     Ok((None, comp, data))
 }
 

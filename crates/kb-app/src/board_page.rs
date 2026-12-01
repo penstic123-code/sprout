@@ -142,6 +142,9 @@ pub struct BoardPage {
     /// 阅读分屏下右侧主白板左上角的统一可搜索白板切换器（切回主白板后也能再切别的白板或本书弹窗）。
     pub read_board_picker: crate::board_picker::BoardPicker,
     read_switch_rect: kb_scene::draw::Rect,
+    /// 工具条「传送门」钮打开的目的地选择器（复用 `board_picker.rs`）和已选中的目的地 id。
+    pub portal_picker: crate::board_picker::BoardPicker,
+    pub portal_target: Option<Id>,
 }
 
 impl BoardPage {
@@ -201,6 +204,8 @@ impl BoardPage {
             float_windows: Default::default(),
             read_board_picker: crate::board_picker::BoardPicker::new("read_side_board_picker"),
             read_switch_rect: [0.0; 4],
+            portal_picker: crate::board_picker::BoardPicker::new("portal_board_picker"),
+            portal_target: None,
         }
     }
 
@@ -417,7 +422,7 @@ impl BoardPage {
                 self.dropped.push(path.clone());
             }
             // 选白板的弹层开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
-            WindowEvent::MouseWheel { .. } if self.float_windows.picker_open() || self.read_board_picker.is_open() => {}
+            WindowEvent::MouseWheel { .. } if self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open() => {}
             WindowEvent::MouseWheel { delta, .. }
                 if self.float_windows.has_visible() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
             {
@@ -914,6 +919,7 @@ impl Page for BoardPage {
         let float_windows = &mut self.float_windows;
         let read_board_picker = &mut self.read_board_picker;
         let read_switch_rect = &mut self.read_switch_rect;
+        let portal_picker = &mut self.portal_picker;
         let mut demo_busy = false;
         let float_in = crate::float_window::In {
             theme,
@@ -998,6 +1004,8 @@ impl Page for BoardPage {
                     demo_busy |= read_board_picker.busy();
                 }
                 demo_busy |= float_windows.frame(ui, &float_in);
+                portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None);
+                demo_busy |= portal_picker.busy();
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, !back.is_empty(), covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
@@ -1024,6 +1032,17 @@ impl Page for BoardPage {
         }
         let float_act = self.float_windows.handle(&out.events, snap);
         let read_side_pick = self.read_board_picker.handle(&out.events);
+        if let Some(choice) = self.portal_picker.handle(&out.events) {
+            let target = match choice {
+                crate::board_picker::Choice::Main => snap.region_named("main").map(|r| r.id),
+                crate::board_picker::Choice::Board { id, .. } => Some(id),
+                _ => None,
+            };
+            if let Some(to) = target {
+                self.portal_target = Some(to);
+                self.sketch.tool = kb_scene::ui::InkTool::Portal;
+            }
+        }
         if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == kb_ui::id::Id::new("read_side_switch"))) {
             self.read_board_picker.toggle();
         }
@@ -1101,7 +1120,7 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker);
+        let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker, portal_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker, &mut self.portal_picker);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
@@ -1114,9 +1133,10 @@ impl Page for BoardPage {
                 crate::overlays::Overlay::field(&mut overlays.list, ctx, &pin);
                 return;
             }
-            if float_windows.picker_open() || read_board_picker.is_open() {
+            if float_windows.picker_open() || read_board_picker.is_open() || portal_picker.is_open() {
                 float_windows.field(ctx, theme, dpr);
                 read_board_picker.field(ctx, theme, dpr);
+                portal_picker.field(ctx, theme, dpr);
                 return;
             }
             // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。

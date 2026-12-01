@@ -46,7 +46,7 @@ pub fn paint(cx: &Cx, shown: &Shown, laid: &Laid, items: &mut Vec<Prim>, pills: 
         }
         let rank = cards.partition_point(|(id, _)| layer_cmp(layer(id), comp.layer()) == Ordering::Less);
         let feed = ui.views.and_then(|f| f.get(&c.id)).map(|f| &**f);
-        let bx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, feed, lift: ui.lift, grip: false, leave: &[], pointer: ui.cursor, reserve: 0.0 };
+        let bx = BuildCx { theme, rect, k, dpr, seed: c.id.seed(), id: c.id, snap: Some(snap), feed, lift: ui.lift, grip: false, leave: &[], pointer: ui.cursor, reserve: 0.0 };
         let mut out = Vec::new();
         c.comp.paint(&bx, &mut out, pills);
         over.covers.push((c.id, rect, rank));

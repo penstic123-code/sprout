@@ -37,7 +37,66 @@ impl BackStack {
     }
 }
 
+/// 传送门双击传送的路由决策（纯函数，方便单元测试）：区域走 `Frame`，实例卡走 `Instance`，节点卡走 `Node`，根区域走 `Region`。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TeleportRoute {
+    Frame(Id),
+    Instance(Id),
+    Node(Id),
+    Region(Id),
+}
+
+/// 解析传送门目标 `to` 该怎么飞：废纸篓或找不到的目标返回 `None`。
+pub fn teleport_route(snap: &Snapshot, to: Id) -> Option<TeleportRoute> {
+    if let Some(inst) = snap.instance(to) {
+        let node = snap.nodes.get(&inst.node)?;
+        if matches!(node.status, kb_domain::Status::Trashed { .. }) {
+            return None;
+        }
+        let is_frame = kb_domain::board::is_board(node) || snap.instances.iter().any(|c| c.parent == Some(to));
+        return Some(if is_frame { TeleportRoute::Frame(to) } else { TeleportRoute::Instance(to) });
+    }
+    if let Some(node) = snap.nodes.get(&to) {
+        if matches!(node.status, kb_domain::Status::Trashed { .. }) {
+            return None;
+        }
+        if let Some(frame) = crate::search::area_frame(snap, to) {
+            return Some(TeleportRoute::Frame(frame));
+        }
+        return Some(TeleportRoute::Node(to));
+    }
+    if snap.regions.contains_key(&to) {
+        return Some(TeleportRoute::Region(to));
+    }
+    None
+}
+
 impl BoardPage {
+    /// 传送门双击传送：压返回栈，按目标类型平滑飞向目标（区域 `fit`，卡片 `jump`，根区域 `fit_region`）。
+    pub fn teleport(&mut self, cx: &mut Cx, to: Id) {
+        let Some(route) = teleport_route(cx.snap, to) else { return };
+        match route {
+            TeleportRoute::Frame(frame) => self.jump_area(cx, frame),
+            TeleportRoute::Instance(inst) => {
+                self.push_back(cx);
+                self.jump_instance(cx, inst);
+            }
+            TeleportRoute::Node(node) => {
+                self.push_back(cx);
+                self.jump(cx, node);
+            }
+            TeleportRoute::Region(region) => {
+                self.push_back(cx);
+                let area = self.board_area(cx);
+                let Some(l) = cx.live.as_deref_mut() else { return };
+                let now = l.start.elapsed().as_secs_f64();
+                let Some(c) = l.stage.board.drawn() else { return };
+                l.stage.camera.fit_region(region, &l.stage.view, c, area, now, cx.theme);
+                l.window.request_redraw();
+            }
+        }
+    }
+
     /// 跳转前将当前镜头压入返回栈。
     pub fn push_back(&mut self, cx: &Cx) {
         let Some(l) = cx.live.as_deref() else { return };
@@ -237,8 +296,10 @@ impl BoardPage {
     /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看分层退（浮窗 → 退出绘制 → 飞回原位）；工具条弹窗先收起；托盘开着就收起；聚焦返回上一层；手绘/放置工具退回选取；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
     /// 还有选中的就清掉选中；都没有、而且开着一块单独的板，才关掉它回地图。
     pub fn escape(&mut self, cx: &mut Cx) {
-        // 编辑页开着时 Esc 先关它，再是演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
-        if self.read_board_picker.is_open() {
+        // 编辑页开着时 Esc 先关它，再是传送门目的地弹层、演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
+        if self.portal_picker.is_open() {
+            self.portal_picker.close();
+        } else if self.read_board_picker.is_open() {
             self.read_board_picker.close();
         } else if self.page.close() || self.float_windows.esc() || self.focus.escape() || self.play_view.escape() {
         } else if self.toolbar.has_popup() {
@@ -248,9 +309,10 @@ impl BoardPage {
             let h = Self::here(cx);
             self.spot.back(cx.snap, cx.theme, h);
         } else if self.sketch.tool != kb_scene::ui::InkTool::Select {
-            // 拿着画笔 / 橡皮擦 / 套索 / 贴纸 / 卡片 / 文字 / 白板工具：放下，回到选取。
+            // 拿着画笔 / 橡皮擦 / 套索 / 贴纸 / 卡片 / 文字 / 白板 / 传送门工具：放下，回到选取。
             self.sketch.tool = kb_scene::ui::InkTool::Select;
             self.sketch.live = None;
+            self.portal_target = None;
             self.toolbar.dismiss();
         } else if self.linking.take().is_some() || self.edge_tags.close() || self.menu.close() || self.float.back() {
         } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
@@ -368,5 +430,28 @@ mod tests {
         }
         assert!(stack.is_empty());
         assert!(stack.pop().is_none());
+    }
+
+    /// M4 传送门双击路由：区域走 Frame，卡实例走 Instance，卡节点走 Node，区域走 Region，废纸篓与缺失目标返回 None。
+    #[test]
+    fn portal_teleport_route_resolution() {
+        use kb_domain::{Id, Instance, Node, Region, Snapshot, Status};
+        use super::{TeleportRoute, teleport_route};
+
+        let mut snap = Snapshot::default();
+        let reg = Region { id: Id(1), name: "main".into(), bounds: [0.0, 0.0, 100.0, 100.0], style: None, page: None };
+        snap.regions.insert(reg.id, reg);
+        snap.nodes.insert(Id(2), Node { id: Id(2), kind: "group".into(), status: Status::Confirmed, title: "区域".into(), body: String::new(), aliases: vec![] });
+        snap.instances.push(Instance { id: Id(3), node: Id(2), region: Id(1), parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        snap.nodes.insert(Id(4), Node { id: Id(4), kind: "note".into(), status: Status::Confirmed, title: "卡片".into(), body: String::new(), aliases: vec![] });
+        snap.instances.push(Instance { id: Id(5), node: Id(4), region: Id(1), parent: None, pos: [10.0, 10.0], size: None, style: None, pad: None, z: None });
+        snap.nodes.insert(Id(6), Node { id: Id(6), kind: "note".into(), status: Status::Trashed { at: 0 }, title: "已删".into(), body: String::new(), aliases: vec![] });
+
+        assert_eq!(teleport_route(&snap, Id(3)), Some(TeleportRoute::Frame(Id(3))));
+        assert_eq!(teleport_route(&snap, Id(5)), Some(TeleportRoute::Instance(Id(5))));
+        assert_eq!(teleport_route(&snap, Id(4)), Some(TeleportRoute::Node(Id(4))));
+        assert_eq!(teleport_route(&snap, Id(1)), Some(TeleportRoute::Region(Id(1))));
+        assert_eq!(teleport_route(&snap, Id(6)), None);
+        assert_eq!(teleport_route(&snap, Id(999)), None);
     }
 }

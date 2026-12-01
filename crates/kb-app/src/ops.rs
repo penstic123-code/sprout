@@ -519,9 +519,15 @@ impl Worker {
             Request::SetCover { ids, file } => match self.engine.store().import_file(Import::Path(&file)) {
                 Ok(imported) => {
                     let src = format!("{}/{imported}", media::FILES_DIR);
-                    let (list, skipped) = steps::restyle_steps(&snap, &ids, &kb_theme::PatchEdit::Cover(Some(src)));
-                    self.batch(list);
-                    return Reply::Restyled { skipped };
+                    let portal_ids: Vec<Id> = ids.iter().copied().filter(|id| snap.components.get(id).is_some_and(|c| c.kind == kb_domain::portal::KIND)).collect();
+                    if !portal_ids.is_empty() {
+                        let list: Vec<Value> = portal_ids.into_iter().map(|id| json!({ "name": "update_portal", "args": { "component": id, "cover": src } })).collect();
+                        self.batch(list);
+                    } else {
+                        let (list, skipped) = steps::restyle_steps(&snap, &ids, &kb_theme::PatchEdit::Cover(Some(src)));
+                        self.batch(list);
+                        return Reply::Restyled { skipped };
+                    }
                 }
                 Err(e) => eprintln!("导入白板封面图片失败：{e}"),
             },
