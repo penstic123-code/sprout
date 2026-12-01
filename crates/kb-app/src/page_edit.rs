@@ -12,20 +12,12 @@
 
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
-use kb_domain::{Id, markdown::Kind, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
+use kb_domain::{Id, block_edit::{self, Back, Piece}, markdown::Kind, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::{self, Caret, Doc, Overlay, Slot}};
 use kb_text::{Field, Move, Typesetter};
 
 use crate::ops::Request;
-
-struct Piece {
-    draft: Draft,
-    /// 原文（改过就是 None，写回时按 draft 重新写）。
-    orig: Option<String>,
-    /// 它和前一块之间原来的那段空白（前一块还是原来那块时才有）。
-    gap: Option<String>,
-}
 
 pub struct Session {
     pub node: Id,
@@ -428,6 +420,10 @@ impl Session {
     fn put(&mut self, ts: &mut Typesetter, s: &str, now: f64) {
         let Some(f) = &self.field else { return };
         let r = f.compose.clone().unwrap_or_else(|| f.range());
+        // 空范围换成空字什么也没改（块尾按 Delete、没选中就剪切）：不动字、不标脏、不重序列化这一块。
+        if r.is_empty() && s.is_empty() {
+            return;
+        }
         // 标题只有一行：粘贴进来的换行换成空格。
         let s = if self.on_title { s.replace('\n', " ") } else { s.to_string() };
         self.edit(ts, r, &s);
@@ -619,43 +615,11 @@ impl Session {
                 }
             }
             Kind::Para => {
-                let old = self.pieces[self.at].draft.indent;
-                if deeper {
-                    if old >= 8 {
-                        return;
-                    }
-                    // 若前面紧邻普通段落，缩进不超过上一行 + 1，让父子层级连续可折叠。
-                    if self.at == 0 && self.first > 0 && self.doc.blocks[self.first - 1].kind == Kind::Para {
-                        self.reach(self.first - 1);
-                    }
-                    if self.at > 0 && self.pieces[self.at - 1].draft.kind == Kind::Para && old > self.pieces[self.at - 1].draft.indent {
-                        return;
-                    }
-                } else if old == 0 {
-                    return;
+                // 前面紧邻普通段落：先收进来，缩进不超过它 + 1，父子层级才连续、可折叠。
+                if deeper && self.at == 0 && self.first > 0 && self.doc.blocks[self.first - 1].kind == Kind::Para {
+                    self.reach(self.first - 1);
                 }
-                // 把后面的子段落一起收进来同步挪层级。
-                if self.pieces[self.at + 1..].iter().all(|p| p.draft.kind == Kind::Para && p.draft.indent > old) {
-                    let tail = self.first + self.count;
-                    let mut last = tail;
-                    while last < self.doc.blocks.len() && self.doc.blocks[last].kind == Kind::Para && self.doc.blocks[last].indent > old {
-                        last += 1;
-                    }
-                    if last > tail {
-                        self.reach(last - 1);
-                    }
-                }
-                let mut end = self.at + 1;
-                while end < self.pieces.len() && self.pieces[end].draft.kind == Kind::Para && self.pieces[end].draft.indent > old {
-                    end += 1;
-                }
-                let keep = self.sel();
-                for p in &mut self.pieces[self.at..end] {
-                    p.draft.indent = if deeper { p.draft.indent + 1 } else { p.draft.indent - 1 };
-                    p.orig = None;
-                }
-                (self.dirty, self.edited, self.join) = (true, now, false);
-                self.relayout(ts, keep);
+                self.shift(ts, deeper, now);
             }
             Kind::Quote | Kind::Heading(_) => {
                 if deeper {
@@ -664,7 +628,7 @@ impl Session {
                     self.outdent_line(ts, &["\u{3000}\u{3000}", "\u{3000}", "  ", "\t"], now);
                 }
             }
-            Kind::Item { depth: old_depth, .. } => {
+            Kind::Item { .. } => {
                 // 先把上面连续的列表项收进这次编辑，让 markdown_write::join 的 Indents 知道每一层祖先的真实缩进。
                 let mut top = self.first;
                 while top > 0 && matches!(self.doc.blocks[top - 1].kind, Kind::Item { .. }) {
@@ -673,45 +637,30 @@ impl Session {
                 if top < self.first {
                     self.reach(top);
                 }
-                if deeper {
-                    if old_depth >= 8 || self.at == 0 {
-                        return;
-                    }
-                    let Kind::Item { depth: prev_d, .. } = self.pieces[self.at - 1].draft.kind else { return };
-                    if old_depth > prev_d {
-                        return;
-                    }
-                } else if old_depth == 0 {
-                    return;
-                }
-                // 若后面紧跟着的都是它的子项，顺着把 doc 里剩余的同子树子项也收进来一起挪。
-                if self.pieces[self.at + 1..].iter().all(|p| matches!(p.draft.kind, Kind::Item { depth: d, .. } if d > old_depth)) {
-                    let tail = self.first + self.count;
-                    let mut last = tail;
-                    while last < self.doc.blocks.len() && matches!(self.doc.blocks[last].kind, Kind::Item { depth: d, .. } if d > old_depth) {
-                        last += 1;
-                    }
-                    if last > tail {
-                        self.reach(last - 1);
-                    }
-                }
-                let mut end = self.at + 1;
-                while end < self.pieces.len() && matches!(self.pieces[end].draft.kind, Kind::Item { depth: d, .. } if d > old_depth) {
-                    end += 1;
-                }
-                let keep = self.sel();
-                for p in &mut self.pieces[self.at..end] {
-                    if let Kind::Item { depth, .. } = &mut p.draft.kind {
-                        *depth = if deeper { *depth + 1 } else { *depth - 1 };
-                    }
-                    // gap 置 None 让 markdown_write::join 按新层级重新算行首缩进。
-                    (p.orig, p.gap) = (None, None);
-                }
-                (self.dirty, self.edited, self.join) = (true, now, false);
-                self.relayout(ts, keep);
+                self.shift(ts, deeper, now);
             }
             _ => {}
         }
+    }
+
+    /// 段落 / 列表项连同子块缩进或退回一层（规则在 kb_domain::block_edit）；子块还在 doc 里没收进来的先收进来。
+    fn shift(&mut self, ts: &mut Typesetter, deeper: bool, now: f64) {
+        if !block_edit::may_shift(&self.pieces, self.at, deeper) {
+            return;
+        }
+        if block_edit::subtree_end(&self.pieces, self.at) == self.pieces.len() {
+            let d = &self.pieces[self.at].draft;
+            let tail = self.first + self.count;
+            let more = self.doc.blocks[tail.min(self.doc.blocks.len())..].iter().take_while(|b| block_edit::is_child(&d.kind, d.indent, &b.kind, b.indent)).count();
+            if more > 0 {
+                self.reach(tail + more - 1);
+            }
+        }
+        let end = block_edit::subtree_end(&self.pieces, self.at);
+        let keep = self.sel();
+        block_edit::shift(&mut self.pieces, self.at, end, deeper);
+        (self.dirty, self.edited, self.join) = (true, now, false);
+        self.relayout(ts, keep);
     }
 
     /// 退回当前行行首的一个缩进前缀，保持光标位置相对不变。
@@ -728,52 +677,26 @@ impl Session {
         self.relayout(ts, shift(sel.start)..shift(sel.end));
     }
 
+    /// 块开头退格（规则在 kb_domain::block_edit::back）：缩进先退、别的块先变回段落，普通段落接到前一块后面。
     fn join_back(&mut self, ts: &mut Typesetter, now: f64) {
-        if matches!(self.pieces[self.at].draft.kind, Kind::Item { depth, .. } if depth > 0)
-            || (self.pieces[self.at].draft.kind == Kind::Para && self.pieces[self.at].draft.indent > 0)
-        {
-            return self.indent(ts, false, now);
+        match block_edit::back(&mut self.pieces, self.at) {
+            Back::Outdent => return self.indent(ts, false, now),
+            Back::ToPara => {
+                (self.dirty, self.edited) = (true, now);
+                return self.relayout(ts, 0..0);
+            }
+            Back::Stay => return,
+            Back::Merge => {}
         }
-        let p = &mut self.pieces[self.at];
-        if p.draft.kind != Kind::Para && !matches!(p.draft.kind, Kind::Code { .. }) {
-            p.draft.kind = Kind::Para;
-            p.orig = None;
-            (self.dirty, self.edited) = (true, now);
-            return self.relayout(ts, 0..0);
-        }
+        // 前一块还在 doc 里（没收进这次编辑）：紧挨着且能打字才接。
         if self.at == 0 && self.first > 0 {
-            if matches!(self.doc.blocks[self.first - 1].kind, Kind::Image { .. }) {
-                self.reach(self.first - 1);
-            } else if let Some(j) = (0..self.first).rev().find(|&j| self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind)))
-                && j + 1 == self.first
-            {
-                self.reach(j);
-            } else {
-                return;
+            match (0..self.first).rev().find(|&j| self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind))) {
+                Some(j) if j + 1 == self.first => _ = self.reach(j),
+                _ => return,
             }
         }
-        if self.at == 0 {
-            return;
-        }
-        if matches!(self.pieces[self.at - 1].draft.kind, Kind::Image { .. }) {
-            self.pieces.remove(self.at - 1);
-            self.at -= 1;
-            self.pieces[self.at].gap = None;
-            (self.dirty, self.edited, self.join) = (true, now, false);
-            return;
-        }
-        if !editable(&self.pieces[self.at - 1].draft.kind) {
-            return;
-        }
-        let cur = self.pieces.remove(self.at);
+        let Some(at) = block_edit::merge_prev(&mut self.pieces, self.at) else { return };
         self.at -= 1;
-        let prev = &mut self.pieces[self.at];
-        let at = prev.draft.text.len();
-        prev.draft.replace(at..at, &cur.draft.text);
-        for s in cur.draft.spans {
-            prev.draft.paint(s.range.start + at..s.range.end + at, Some(s.mark));
-        }
-        prev.orig = None;
         (self.dirty, self.edited, self.field, self.view, self.join) = (true, now, None, None, false);
         // 这一帧还没有新光标块的排法：先按旧块的排（下一帧 sync 按真排法再排一次）。
         self.relayout(ts, at..at);
@@ -787,13 +710,8 @@ impl Session {
         }
         let kind = self.pieces[self.at].draft.kind.clone();
         if kind == Kind::Table && !soft {
-            let cur_text = self.text().to_string();
-            if cur_text.ends_with('\n') && self.focus() == cur_text.len() {
-                let trimmed = cur_text.trim_end_matches('\n').to_string();
-                let p = &mut self.pieces[self.at];
-                p.draft.text = trimmed;
-                p.orig = None;
-                self.pieces.insert(self.at + 1, Piece { draft: Draft::para(), orig: None, gap: None });
+            if self.text().ends_with('\n') && self.focus() == self.text().len() {
+                block_edit::leave_table(&mut self.pieces, self.at);
                 self.at += 1;
                 (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
                 return self.relayout(ts, 0..0);
@@ -811,16 +729,8 @@ impl Session {
                     self.reach(prev);
                 }
             }
-            if self.at > 0 && self.pieces[self.at - 1].draft.kind == Kind::Para && self.pieces[self.at - 1].draft.text.contains('|') {
-                let sep = self.pieces.remove(self.at);
+            if let Some(caret) = block_edit::merge_table(&mut self.pieces, self.at) {
                 self.at -= 1;
-                let head = &mut self.pieces[self.at];
-                let cols = kb_domain::markdown::split_table_row(&head.draft.text).len().max(1);
-                let empty_row = format!("|{}|", "  |".repeat(cols).trim_end_matches('|'));
-                let combined = format!("{}\n{}\n{empty_row}", head.draft.text.trim(), sep.draft.text.trim());
-                let caret = combined.len().saturating_sub(empty_row.len()) + 2;
-                head.draft = Draft::new(Kind::Table, &combined);
-                head.orig = None;
                 (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
                 return self.relayout(ts, caret..caret);
             }
@@ -829,19 +739,7 @@ impl Session {
             return self.join_back(ts, now);
         }
         let r = self.range();
-        let p = &mut self.pieces[self.at];
-        p.draft.replace(r.clone(), "");
-        let mut rest = p.draft.clone();
-        p.draft.replace(r.start..p.draft.text.len(), "");
-        rest.replace(0..r.start, "");
-        p.orig = None;
-        let keep_indent = if kind == Kind::Para { p.draft.indent } else { 0 };
-        rest.kind = match kind {
-            Kind::Item { depth, number, task } => Kind::Item { depth, number: number.map(|n| n + 1), task: task.map(|_| false) },
-            _ => Kind::Para,
-        };
-        rest.indent = keep_indent;
-        self.pieces.insert(self.at + 1, Piece { draft: rest, orig: None, gap: None });
+        block_edit::split(&mut self.pieces, self.at, r);
         self.at += 1;
         (self.dirty, self.edited, self.join, self.complete) = (true, now, false, None);
         self.relayout(ts, 0..0);
@@ -855,9 +753,9 @@ impl Session {
             Err(j) if self.doc.blocks.get(j).is_some_and(|b| matches!(b.kind, Kind::Item { task: Some(_), .. })) => self.reach(j),
             Err(_) => return,
         };
-        let Kind::Item { task: Some(done), .. } = &mut self.pieces[k].draft.kind else { return };
-        *done = !*done;
-        self.pieces[k].orig = None;
+        if !block_edit::toggle_task(&mut self.pieces[k]) {
+            return;
+        }
         (self.dirty, self.edited, self.join) = (true, now, false);
         if k == self.at && !self.on_title {
             let keep = self.sel();
@@ -898,15 +796,9 @@ impl Session {
                 k += 1;
             }
         }
-        self.pieces.remove(k);
-        if k < self.pieces.len() {
-            self.pieces[k].gap = None;
-        }
+        block_edit::remove(&mut self.pieces, k);
         let reset = !self.on_title && k == self.at;
-        if self.pieces.is_empty() {
-            self.pieces.push(Piece { draft: Draft::para(), orig: None, gap: None });
-            self.at = 0;
-        } else if self.at >= self.pieces.len() {
+        if self.at >= self.pieces.len() {
             self.at = self.pieces.len() - 1;
         } else if k < self.at {
             self.at -= 1;

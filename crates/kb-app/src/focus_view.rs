@@ -356,7 +356,7 @@ impl FocusView {
         let Some(o) = self.open.as_mut() else { return false };
         if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.mentions, f.root) {
             // 笔记被删了：直接收掉。
-            self.typing.forget();
+            self.typing.gone();
             self.tool = InkTool::Select;
             self.pen.close_pop();
             self.pen.clear_hits();
@@ -612,7 +612,7 @@ impl FocusView {
                         railed = ui.rail(id().part("rail"), settled, drawn.height, o.scroll, &drawn.heads, measure);
                     }
                     o.height = drawn.height;
-                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
+                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.hits, [0.0, 0.0, f.win[0], f.win[1]], d);
                 }
             }
             if rest {

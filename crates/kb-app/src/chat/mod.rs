@@ -333,7 +333,9 @@ impl ChatPane {
     /// 离开这个会话（新对话、换会话）：还在排队的那句没发出去，放回草稿框，不丢。
     fn unqueue(&mut self) {
         if let Some(Request::Say { text, .. }) = self.waiting.take() {
-            self.draft = text;
+            // 排队的那句接在用户这会儿新打的草稿前面，不盖掉它。
+            self.draft = if self.draft.is_empty() { text } else { format!("{text}
+{}", self.draft) };
         }
     }
 

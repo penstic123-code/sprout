@@ -7,11 +7,25 @@ use std::{io::Cursor, path::{Path, PathBuf}};
 
 use kb_domain::{Import, Store, media::{FILES_DIR, Media}};
 
+/// 文件列表里能放上白板的（图片、音视频）。
+fn media_of(files: Vec<PathBuf>) -> Vec<PathBuf> {
+    files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())).is_some()).collect()
+}
+
+/// 剪贴板里有没有图片或可放的文件：编辑页按下 Ctrl+V 时问一次，有就只贴它们、丢掉 egui 同时贴出来的文字那份（浏览器复制的图常带一份文字）。
+pub fn holds_media() -> bool {
+    let Ok(mut clip) = arboard::Clipboard::new() else { return false };
+    match clip.get().file_list() {
+        Ok(files) => !media_of(files).is_empty(),
+        Err(_) => clip.get_image().is_ok(),
+    }
+}
+
 /// 剪贴板里能放上白板的文件（vault：知识库根目录）。剪贴板里什么也没有、或不是这两种，就是空的。
 pub fn take(store: &dyn Store, vault: &Path) -> Result<Vec<PathBuf>, String> {
     let mut clip = arboard::Clipboard::new().map_err(|e| e.to_string())?;
     if let Ok(files) = clip.get().file_list() {
-        return Ok(files.into_iter().filter(|f| f.file_name().and_then(|n| Media::of(&n.to_string_lossy())).is_some()).collect());
+        return Ok(media_of(files));
     }
     let Ok(img) = clip.get_image() else { return Ok(Vec::new()) };
     let rgba = image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.bytes.into_owned()).ok_or("剪贴板里的图片数据不完整")?;

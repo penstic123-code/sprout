@@ -334,7 +334,11 @@ impl BoardPage {
             WindowEvent::KeyboardInput { event, .. }
                 if self.page.zen() && !l.egui.ctx().egui_wants_keyboard_input() && event.state == ElementState::Pressed && l.ctrl && !l.shift && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("v")) =>
             {
-                cx.out.send(Request::Paste);
+                // 按下时读一次剪贴板：有图片 / 文件就只贴它们，egui 同时给的文字那份丢掉（page_typing.rs `keys`）。
+                if crate::paste::holds_media() {
+                    self.page.drop_text_paste();
+                    cx.out.send(Request::Paste);
+                }
             }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {

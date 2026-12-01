@@ -198,18 +198,22 @@ impl PageInk {
         let Some(i) = page_anchor::find(&self.texts, key) else { return (home, false) };
         let i = shown(i, f.edit);
         let at = match &a.at {
-            At::Text { char, .. } => f.slots.iter().find(|s| s.block == i).map(|s| self.caret(ts, s, *char)),
+            At::Text { char, .. } => {
+                // 正在编辑的那块，排出来的字里夹着露出的 Markdown 符号（淡的）：挂点的字序不数它们，笔迹才不会随打字横移。
+                let faint = f.edit.filter(|o| o.at.is_some_and(|k| o.first + k == i)).map_or(&[][..], |o| &o.caret.faint[..]);
+                f.slots.iter().find(|s| s.block == i).map(|s| self.caret(ts, s, *char, faint))
+            }
             At::Margin { right, .. } => f.rows(i).map(|r| [if *right { f.col[0] + f.col[1] } else { f.col[0] }, r[0]]),
             At::Top | At::Pdf { .. } => None,
         };
         (at.unwrap_or(home), true)
     }
 
-    /// 这段字里第 char 个字的左上角（屏幕）。
-    fn caret(&mut self, ts: &mut Typesetter, slot: &Slot, char: u32) -> [f32; 2] {
+    /// 这段字里第 char 个字（不数 faint 里的符号）的左上角（屏幕）。
+    fn caret(&mut self, ts: &mut Typesetter, slot: &Slot, char: u32, faint: &[std::ops::Range<usize>]) -> [f32; 2] {
         let t = &slot.text;
         let off = *self.carets.entry((fnv64(&t.text), t.size.to_bits(), t.max_width.to_bits(), char)).or_insert_with(|| {
-            let at = t.text.char_indices().nth(char as usize).map_or(t.text.len(), |(b, _)| b);
+            let at = t.text.char_indices().filter(|(b, _)| !faint.iter().any(|r| r.contains(b))).nth(char as usize).map_or(t.text.len(), |(b, _)| b);
             let sp = spans(t);
             let c = Field::new(ts, &style(t, &sp), at).caret(0.0);
             [c[0], c[1]]
