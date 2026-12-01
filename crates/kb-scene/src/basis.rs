@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot};
+use std::sync::Arc;
+
+use kb_domain::{Id, Mentions, RelationKind, RelationStatus, Snapshot};
 use kb_theme::{NodePatch, Theme, TreeRole};
 
 use crate::{
@@ -23,6 +25,8 @@ pub struct Basis {
     pub colors: Colors,
     /// 带批注的语义关系（按关系下标）：截断好的一行字和它的宽度（世界单位）。
     pub notes: HashMap<usize, Note>,
+    /// 自动链接和反链（kb-domain mention.rs）：卡面认关键词、编辑页和聚焦看列"被提到"、聊天栏的标题链接都取这一份。
+    pub mentions: Arc<Mentions>,
 }
 
 pub struct Note {
@@ -33,10 +37,10 @@ pub struct Note {
 }
 
 impl Basis {
-    pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
+    pub fn new(snap: &Snapshot, theme: &Theme, mentions: Arc<Mentions>) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme), tree, colors, notes: notes(snap, theme) }
+        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme, &mentions), tree, colors, notes: notes(snap, theme), mentions }
     }
 }
 
@@ -87,7 +91,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
 }
 
 /// 每个节点的内容槽。页上笔迹 = 这篇编辑页上画的（card_ink.rs）；数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
-fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
+fn contents(snap: &Snapshot, theme: &Theme, mentions: &Mentions) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
     for (from, _) in snap.member_edges() {
         *children.entry(from).or_default() += 1;
@@ -130,8 +134,8 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
     snap.nodes
         .values()
         .map(|n| {
-            let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
-            for link in &mut c.body_links {
+            let mut c = Content::linked(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0), Some((mentions, n.id)));
+            for link in c.body_links.iter_mut().filter(|l| !l.auto) {
                 link.node = resolve_link(n.id, &link.target);
             }
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);

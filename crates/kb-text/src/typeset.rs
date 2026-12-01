@@ -23,6 +23,8 @@ pub struct Span {
     pub color: Option<[u8; 4]>,
     /// 这段字背后的柔底色（如行内代码胶囊）。None = 无底色。
     pub bg: Option<[u8; 4]>,
+    /// 另用颜色的下划线（自动链接的淡墨一道）。None = 没有。
+    pub line: Option<[u8; 4]>,
 }
 
 /// 排版结果里每段字带的"笔"：另用的字色和背景底色，kb-render 画字形时取。
@@ -85,8 +87,11 @@ impl Typesetter {
             if sp.italic {
                 b.push(StyleProperty::FontStyle(FontStyle::Italic), sp.range.clone());
             }
-            if sp.underline {
+            if sp.underline || sp.line.is_some() {
                 b.push(StyleProperty::Underline(true), sp.range.clone());
+            }
+            if sp.line.is_some() {
+                b.push(StyleProperty::UnderlineBrush(Some(Ink { fg: sp.line, bg: None })), sp.range.clone());
             }
             if sp.strike {
                 b.push(StyleProperty::Strikethrough(true), sp.range.clone());
@@ -109,10 +114,12 @@ impl Typesetter {
 const WIDTH_CACHE_CAP: usize = 8192;
 
 /// 一段字排出来的样子：高（空段落也占一行，和 Field::height 同一个算法）和每行的（上沿、下沿、字宽），排版单位。
+/// marks：带另色下划线（`Span::line`，自动链接）的每段字占的框（第几个这样的段，框），折到两行就是两个框；点了跳转按它。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lines {
     pub height: f32,
     pub rows: Arc<[[f32; 3]]>,
+    pub marks: Arc<[(usize, [f32; 4])]>,
 }
 
 /// 量字：和画字同一个排版函数、同一批字体，所以量出来的和画出来的一致。界面控件自己断行（kb-ui 的 flow）时量宽，
@@ -175,7 +182,15 @@ impl Measurer {
         }
         let layout = self.set.layout(s);
         let rows = layout.lines().map(|l| l.metrics()).map(|m| [m.block_min_coord, m.block_max_coord, m.advance - m.hanging_advance]).collect();
-        let l = Lines { height: layout.height().max(s.size * s.line_height), rows };
+        let at = |i| parley::Cursor::from_byte_index(&layout, i, parley::Affinity::Downstream);
+        let marks = s
+            .spans
+            .iter()
+            .filter(|sp| sp.line.is_some())
+            .enumerate()
+            .flat_map(|(k, sp)| parley::Selection::new(at(sp.range.start), at(sp.range.end)).geometry(&layout).into_iter().map(move |(b, _)| (k, [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])))
+            .collect();
+        let l = Lines { height: layout.height().max(s.size * s.line_height), rows, marks };
         self.lines.insert(key, (l.clone(), stamp));
         l
     }
@@ -206,7 +221,7 @@ mod tests {
     fn bold_span_emboldens_pb_kai() {
         use parley::PositionedLayoutItem;
         let mut ts = Typesetter::default();
-        let sp = [Span { range: 0.."粗体".len(), bold: true, italic: false, underline: false, strike: false, mono: false, color: None, bg: None }];
+        let sp = [Span { range: 0.."粗体".len(), bold: true, italic: false, underline: false, strike: false, mono: false, color: None, bg: None, line: None }];
         let s = Style { text: "粗体", font: "PB Kai", size: 17.0, weight: 400.0, line_height: 1.9, tracking: 0.0, max_width: 300.0, center: false, spans: &sp };
         let l = ts.layout(&s);
         let emboldened = l.lines().flat_map(|ln| ln.items()).any(|it| match it {

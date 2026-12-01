@@ -55,6 +55,19 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 
 语义关系有状态 `status: suggested | confirmed | rejected`（AI 提议 / 已确认 / 被拒绝），不写就是 confirmed，用户手建（`connect`）的也是 confirmed。有来源时接着写 `by`（谁提的）、`model`、`confidence`（0–1）、`version`（提议或拒绝时来源笔记正文的 FNV-1a 哈希）、`evidence`（JSON 引号）。被拒绝的留在文件里当记忆，不画、不进概要。读写在 kb-store `md_relation.rs`。
 
+### 自动链接和反链（派生，不存）
+
+卡的标题和 `aliases` 就是关键词：别的卡正文里（含书的摘录卡）写到了，就算"提到"，不用写 `[[ ]]`、不画线（主人 2026-12-01，对照 MarginNote 的 Title Link 和 Heptabase 的反链）。不写进 Markdown、不进 SQLite，是快照的派生数据：每份快照跟白板的后台缓存一起重算（kb-scene `cull.rs` → `basis.rs` 的 `mentions`），标题集合没变就沿用上一份的自动机，删了随时能从正文重建。规则只在 kb-domain：匹配在 `crates/kb-domain/src/title_link.rs`，块和反链在 `crates/kb-domain/src/mention.rs`。
+
+规则（门槛在 `[link]`，`assets/link/defaults.toml`，知识库 `settings.toml` 覆盖）：
+
+- 太短的不认：含中文等非 ASCII 字的短于 `min_chars`（2）个字，纯 ASCII 的短于 `min_latin`（3）个字符；空标题永远不是关键词；已合并 / 取代 / 扔掉的卡不认。
+- 最左最长、互不重叠（「知识图谱」不被「图谱」抢）；ASCII 不分大小写，前后必须是词边界；同一个字符串属于几张卡就不认；不链自己。
+- 只在正文字里找：代码块、行内代码、公式、已有的双链和网址、HTML、表格和图片都跳过。
+- 太常见的不认：被多于 `common`（30）张卡提到的关键词当普通词，卡面不画、反链不列。
+
+在哪看到：卡面近看的正文、编辑页和聚焦看的正文里，认出的词字不变、下面一道很淡的墨（这段字自己的字色乘主题 `[global] mention`；无色、无框、无说明字）；正在打字的那块不画。点它走已有的跳转：白板上是卡面正文链接那条路（`hits.link_at`），聚焦看是 `navigate`（进返回栈），编辑页是打开那张卡。反链并进关系里的「被提到」一行（编辑页纸底、聚焦看背面）：先双链，再只在正文里写到它标题的卡，按标题排，点名字跳过去；不另起一块。聊天栏的标题链接用同一份匹配规则（chat-ai.md「标题自动链接」）。
+
 ## 3.3 SQLite
 
 | 表 | 内容 | 可重建 |

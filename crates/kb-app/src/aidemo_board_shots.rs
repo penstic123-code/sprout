@@ -24,7 +24,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Arc<Engine>, settings: &Sett
     before.instances.retain(|i| !(i.parent == Some(frame) && second.contains(&i.node)));
     before.rev -= 1;
     let before = Arc::new(before);
-    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
 
     // 目标是主白板的一轮：放一张新草稿（找空位）、挪一张用户的卡；「AI 改了 N 张」按命令线程同一个数法（turn_changes.rs）。
     let (main_snap, changed) = main_turn(engine, settings, after);

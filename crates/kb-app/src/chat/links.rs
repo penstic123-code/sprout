@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use kb_domain::{Id, Snapshot, TitleLinks};
+use kb_domain::{Id, LinkRule, Snapshot, TitleLinks};
 use kb_scene::draw::Rect;
 
 use crate::{background::Latest, settings::{LinkSettings, Settings}};
 
 pub struct Links {
     titles: Arc<TitleLinks>,
-    min_chars: usize,
+    rule: LinkRule,
     preview_lines: usize,
     /// 点开的那张卡和它的链接在屏幕上的位置。
     open: Option<(Id, Rect)>,
@@ -27,13 +27,13 @@ impl Default for Links {
     /// 打开知识库前先用默认值；知识库的设置到了（`Reply::Opened`）再 `set`。
     fn default() -> Self {
         let link = Settings::load(None).expect("[link] 默认设置").link;
-        Self { titles: Arc::default(), min_chars: link.min_chars, preview_lines: link.preview_lines, open: None, seen: None, taken: None, work: Latest::default() }
+        Self { titles: Arc::default(), rule: link.rule, preview_lines: link.preview_lines, open: None, seen: None, taken: None, work: Latest::default() }
     }
 }
 
 impl Links {
     pub fn set(&mut self, link: &LinkSettings) {
-        self.min_chars = link.min_chars;
+        self.rule = link.rule;
         self.preview_lines = link.preview_lines;
     }
 
@@ -46,10 +46,10 @@ impl Links {
         if self.seen.replace(snap.rev) == Some(snap.rev) {
             return;
         }
-        let (snap, min_chars, old) = (snap.clone(), self.min_chars, self.titles.clone());
+        let (snap, rule, old) = (snap.clone(), self.rule, self.titles.clone());
         self.work.submit(move || {
-            let same = TitleLinks::fingerprint(snap.nodes.values(), min_chars) == old.print();
-            (snap.rev, if same { old } else { Arc::new(TitleLinks::build(snap.nodes.values(), min_chars)) })
+            let same = TitleLinks::fingerprint(snap.nodes.values(), &rule) == old.print();
+            (snap.rev, if same { old } else { Arc::new(TitleLinks::build(snap.nodes.values(), &rule)) })
         });
     }
 

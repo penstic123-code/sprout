@@ -130,7 +130,7 @@ mod tests {
         let node = Node { id: Id::default(), kind: "note".into(), status: Status::Draft, title: "早停".into(), body: body.into(), aliases: Vec::new() };
         let snap = Snapshot { nodes: [(node.id, node)].into(), ..Snapshot::default() };
         let theme = kb_theme::load(&[]).unwrap();
-        let doc = Arc::new(Doc::build(&snap, &theme, Id::default(), None, Vec::new(), &mut |_| None).unwrap());
+        let doc = Arc::new(Doc::build(&snap, &theme, &kb_domain::Mentions::default(), Id::default(), None, Vec::new(), &mut |_| None).unwrap());
         Session::new(doc, 0)
     }
 

@@ -184,7 +184,11 @@ impl<'a> Painter<'a> {
             let font = if ts.font.0.is_empty() { self.font } else { ts.font.0 };
             let left = if align == Align::Center { x - max_w / 2.0 } else { x };
             let at = if spans.is_empty() && links.is_empty() { Vec::new() } else { line_map(s, &lines) };
-            let mapped = if spans.is_empty() { Vec::new() } else { rewrap_from(&at, spans) };
+            // 认出的关键词：字不变，下面一道淡墨（字色乘主题 [global] mention），和双链的字色下划线分开。
+            let mark = text_color(ts).alpha8(self.opacity * self.theme.global.mention);
+            let auto = links.iter().filter(|l| l.auto).map(|l| Span { range: l.range.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: None, bg: None, line: Some(mark) });
+            let all: Vec<Span> = spans.iter().cloned().chain(auto).collect();
+            let mapped = if all.is_empty() { Vec::new() } else { rewrap_from(&at, &all) };
             if !links.is_empty() {
                 for (row, ((orig_start, orig_len, _), line)) in at.iter().zip(&lines).enumerate() {
                     let orig_end = orig_start + orig_len;

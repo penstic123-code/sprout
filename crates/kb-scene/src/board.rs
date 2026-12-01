@@ -115,6 +115,8 @@ pub struct Board {
     theme: Option<Arc<Theme>>,
     /// 设置 `[space]`（打开知识库时读一次）。
     config: Config,
+    /// 设置 `[link]` 的自动链接门槛（`set_link`，打开知识库时给）；没给之前不认关键词。
+    link: Option<kb_domain::LinkRule>,
 }
 
 pub struct Frame {
@@ -283,6 +285,14 @@ impl Board {
             background: false,
             theme: None,
             config,
+            link: None,
+        }
+    }
+
+    /// 自动链接的门槛（设置 `[link]`）：变了就重建一份缓存，卡面和反链按新门槛认。
+    pub fn set_link(&mut self, rule: kb_domain::LinkRule) {
+        if self.link.replace(rule) != Some(rule) {
+            self.asked = None;
         }
     }
 
@@ -365,14 +375,15 @@ impl Board {
     /// 缓存的键（主题版本、快照版本）变了就要一份新的：当场建，或交给后台。
     fn ask(&mut self, snap: &Arc<Snapshot>, theme: &Theme) {
         let want = (theme.version, snap.rev);
-        if self.cull.as_ref().map(|c| c.key) == Some(want) || self.asked == Some(want) {
+        if self.cull.as_ref().map(|c| (c.key, c.link)) == Some((want, self.link)) || self.asked == Some(want) {
             return;
         }
         let theme_arc = match &self.theme {
             Some(t) if t.version == theme.version => t.clone(),
             _ => self.theme.insert(Arc::new(theme.clone())).clone(),
         };
-        let job = Job { key: want, snap: snap.clone(), theme: theme_arc, config: self.config };
+        let prev = self.cull.as_ref().map(|c| c.basis.mentions.clone());
+        let job = Job { key: want, snap: snap.clone(), theme: theme_arc, config: self.config, link: self.link, prev };
         self.asked = Some(want);
         if self.background {
             self.job = Some(job);

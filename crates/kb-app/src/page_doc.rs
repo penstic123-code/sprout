@@ -3,14 +3,14 @@
 
 use std::{path::Path, sync::Arc};
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Mentions, Snapshot};
 use kb_scene::page::Doc;
 use kb_theme::Theme;
 
 use crate::{background::Keyed, crumbs, page_view::Origin};
 
-/// 页上那份东西是给谁算的：笔记、快照版本、主题版本。
-type Key = (Id, u64, u64);
+/// 页上那份东西是给谁算的：笔记、快照版本、主题版本、自动链接那份的地址（白板缓存重建后反链变了要重取）。
+type Key = (Id, u64, u64, usize);
 
 #[derive(Default)]
 pub struct DocFetch {
@@ -40,8 +40,9 @@ impl DocFetch {
     }
 
     /// 每帧：要的不是手里这份就交后台，取回了就换上。返回 false = 笔记被删了。
-    pub fn poll(&mut self, node: Id, origin: Origin, snap: &Arc<Snapshot>, theme: &Theme, root: Option<&Path>) -> bool {
-        let want = (node, snap.rev, theme.version);
+    pub fn poll(&mut self, node: Id, origin: Origin, snap: &Arc<Snapshot>, theme: &Theme, mentions: Option<&Arc<Mentions>>, root: Option<&Path>) -> bool {
+        let want = (node, snap.rev, theme.version, mentions.map_or(0, |m| Arc::as_ptr(m) as usize));
+        let mentions = mentions.cloned();
         if self.key != Some(want) && self.asked != Some(want) {
             if self.theme.as_ref().is_none_or(|t| t.version != theme.version) {
                 self.theme = Some(Arc::new(theme.clone()));
@@ -59,7 +60,7 @@ impl DocFetch {
                 let crumbs = if origin == Origin::Inbox { vec![crate::page::INBOX.to_string()] } else { crumbs::names(&snap, &path) };
                 // 照片的画面比例只读文件头（几 KB），比例先定，后台解码完版面不跳。
                 let mut aspect = |src: &str| root.as_ref().and_then(|r| image::image_dimensions(r.join(src)).ok()).map(|(w, h)| w as f32 / h as f32);
-                Doc::build(&snap, &theme, node, inst, crumbs, &mut aspect).map(Arc::new)
+                Doc::build(&snap, &theme, &mentions.unwrap_or_default(), node, inst, crumbs, &mut aspect).map(Arc::new)
             });
         }
         match self.docs.take(&want) {

@@ -126,7 +126,7 @@ pub fn run(c: &Env) {
     let snap = Arc::new(snap);
     let mut s = Shooter::new(&snap, c.dir);
     s.images(root.clone());
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     for (w, h, dpr) in SIZES {
         let tag = format!("{w}x{h}");
         let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, (w, h, dpr));
@@ -218,7 +218,7 @@ pub fn run(c: &Env) {
 ", "");
     let snap = ink(&theme, &Arc::new(with), leaf.node, false);
     // 白板按这一份快照（带页上笔迹）建裁剪缓存：卡上的内容槽、页上笔迹都从它来。
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     for size in SIZES {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
@@ -235,7 +235,7 @@ pub fn run(c: &Env) {
     let mut with = (*c.snap).clone();
     with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = MARKS.to_string();
     let snap = Arc::new(with);
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     let right = |n: usize| vec![key(Key::ArrowRight, Modifiers::NONE); n];
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -271,6 +271,8 @@ impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, root: &'a std::path::Path, cull: &Arc<kb_scene::cull::Cull>, inst: &kb_domain::Instance, (w, h, dpr): (u32, u32, f64)) -> Self {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
+        // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
+        stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
         let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, at: None, sk: Default::default() };
         sh.settle(None);
@@ -304,7 +306,7 @@ impl<'a> Shot<'a> {
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
         let mut busy = false;
         let page = &mut self.page;
-        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default() };
+        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
         self.page.handle(&out.events, theme, &mut self.sk);
         let mut list = frame.list;

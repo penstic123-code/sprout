@@ -40,7 +40,7 @@
 ## 标题自动链接（P9 包 ①）
 
 - 聊天栏里 AI 和用户的话，出现已有卡片的标题或 frontmatter `aliases` 同义词，就画成淡淡的链接（文字着色 + 细下划线，主题 `[ui.title_link]`）；点开浮出卡片预览（标题 + 正文开头几行，`[ui.link_preview]`），点预览的标题让白板跳到这张卡（`window.rs` 的 `jump`，不新增命令），点面板外或按 Esc 收起。代码段不链。
-- 规则只在 `kb-domain/src/title_link.rs`（纯算法，一个 Aho-Corasick 自动机装下所有标题和别名；`aho-corasick` 钉在根 `Cargo.toml`）：最左最长、不重叠；中文按字匹配，全 ASCII 的标题前后必须不是字母数字，不分大小写；短于 `[link] min_chars`（`assets/link/defaults.toml`，知识库 `settings.toml` 覆盖，默认 2）的不链；已合并 / 取代的卡不链；同一个字符串属于几张卡就不链（同双链"同名不解析"）；`find(文字, skip)` 的 skip 是文字所属的卡，不链自己。
+- 规则只在 `kb-domain/src/title_link.rs`（纯算法，一个 Aho-Corasick 自动机装下所有标题和别名；`aho-corasick` 钉在根 `Cargo.toml`）：最左最长、不重叠；中文按字匹配，全 ASCII 的标题前后必须不是字母数字，不分大小写；太短的不链（中文短于 `[link] min_chars`、纯 ASCII 短于 `min_latin`，`assets/link/defaults.toml`，知识库 `settings.toml` 覆盖；卡面和编辑页的自动链接、反链用同一份规则，见 data.md「自动链接和反链」）；已合并 / 取代的卡不链；同一个字符串属于几张卡就不链（同双链"同名不解析"）；`find(文字, skip)` 的 skip 是文字所属的卡，不链自己。
 - 一万个标题下匹配一段 435 字节的正文约 0.002 ms（debug 构建的测试里量，退出标准是 ≤ 1 ms）。自动机按快照里（id、标题、别名、是否退役）的指纹重建，拖动卡片、改正文不重建（`kb-app/src/chat/links.rs`）。
 - 分工：规则在 kb-domain；kb-ui 只认"文字里哪几段是链接、点了第几个"（`Links`、`Mark::Link`、`link_preview`），不认识卡片；接线在 `kb-app/src/chat/links.rs`。`aliases` 是 `Node` 的字段，frontmatter 写 `aliases: ["甲", "乙"]`（手写 `[甲, 乙]` 也读）。
 - 白板上卡片正文里的链接还没做：卡片正文由渲染器整段排版，没有逐段的文字图元，要先在 kb-scene 里自己断行；等白板外观和裁剪两个分支合入后再做。

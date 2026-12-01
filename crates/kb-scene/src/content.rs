@@ -6,16 +6,18 @@
 
 use std::{ops::Range, sync::Arc};
 
-use kb_domain::{Id, markdown::{self, Block, Kind, Mark, Run}, media::Media};
+use kb_domain::{Id, Mentions, markdown::{self, Block, Kind, Mark, Run}, media::Media};
 
 use crate::draw::Span;
 
-/// 正文里的双链 `[[...]]`：在 `Content::body` 中的字节范围、原文目标字符串、解析出的目标节点 Id（由 basis.rs 填）。
+/// 正文里的链接：双链 `[[...]]`（原文目标字符串，目标节点 Id 由 basis.rs 解析），或自动认出的关键词（auto，目标已知、target 空）。
+/// 两种点了都跳到那张卡；样子不同：双链是字色下划线（spans 里），关键词是更淡的一道（画的时候按主题 [global] mention 加）。
 #[derive(Clone, Debug)]
 pub struct BodyLink {
     pub range: Range<usize>,
     pub target: String,
     pub node: Option<Id>,
+    pub auto: bool,
 }
 
 pub struct Content {
@@ -60,6 +62,11 @@ impl Content {
 
     /// children：这个节点包含的子节点数，0 表示不显示数量。
     pub fn parse(title: &str, body: &str, children: usize) -> Self {
+        Self::linked(title, body, children, None)
+    }
+
+    /// 同 parse，再认出正文里别的卡的标题（自动链接，kb-domain mention.rs）；auto 是（规则，这张卡自己：不链自己）。
+    pub fn linked(title: &str, body: &str, children: usize, auto: Option<(&Mentions, Id)>) -> Self {
         let mut c = Content {
             title: title.to_string(),
             sub: String::new(),
@@ -114,12 +121,12 @@ impl Content {
                         }
                     }
                     if !kept.is_empty() {
-                        let (text, spans, links) = styled_with_links(body, &kept);
+                        let (text, spans, links) = styled_with_links(body, &kept, auto);
                         rest.push((b, text, spans, links));
                     }
                 }
                 _ => {
-                    let (text, spans, links) = line(body, b);
+                    let (text, spans, links) = line(body, b, auto.filter(|_| matches!(b.kind, Kind::Heading(_) | Kind::Item { .. })));
                     rest.push((b, text, spans, links));
                 }
             }
@@ -132,14 +139,14 @@ impl Content {
             let at = c.body.len();
             c.body.push_str(text);
             c.body_spans.extend(spans.iter().map(|s| Span { range: s.range.start + at..s.range.end + at, ..s.clone() }));
-            c.body_links.extend(links.iter().map(|l| BodyLink { range: l.range.start + at..l.range.end + at, target: l.target.clone(), node: l.node }));
+            c.body_links.extend(links.iter().map(|l| BodyLink { range: l.range.start + at..l.range.end + at, ..l.clone() }));
         }
         c
     }
 }
 /// 正文里的一块排成文字（带行内样式与双链）：列表项按层级缩进、前面留"•"或序号，其余只留字。
-fn line(body: &str, b: &Block) -> (String, Vec<Span>, Vec<BodyLink>) {
-    let (text, spans, links) = styled_with_links(body, &b.runs);
+fn line(body: &str, b: &Block, auto: Option<(&Mentions, Id)>) -> (String, Vec<Span>, Vec<BodyLink>) {
+    let (text, spans, links) = styled_with_links(body, &b.runs, auto);
     match b.kind {
         Kind::Item { depth, number, .. } => {
             let mark = number.map_or("•".to_string(), |n| format!("{n}."));
@@ -165,8 +172,8 @@ fn line(body: &str, b: &Block) -> (String, Vec<Span>, Vec<BodyLink>) {
     }
 }
 
-/// 行内片段 → 纯文字 + 行内样式 + 双链范围。
-fn styled_with_links(body: &str, runs: &[Run]) -> (String, Vec<Span>, Vec<BodyLink>) {
+/// 行内片段 → 纯文字 + 行内样式 + 双链范围（auto 给了再加认出的关键词）。
+fn styled_with_links(body: &str, runs: &[Run], auto: Option<(&Mentions, Id)>) -> (String, Vec<Span>, Vec<BodyLink>) {
     let mut s = String::new();
     let mut spans = Vec::new();
     let mut links = Vec::new();
@@ -179,20 +186,23 @@ fn styled_with_links(body: &str, runs: &[Run]) -> (String, Vec<Span>, Vec<BodyLi
         let strike = matches!(r.mark, Mark::Strike);
         let mono = matches!(r.mark, Mark::Code | Mark::Math { .. });
         if bold || italic || underline || strike || mono {
-            spans.push(Span { range: at..s.len(), bold, italic, underline, strike, mono, color: None, bg: None });
+            spans.push(Span { range: at..s.len(), bold, italic, underline, strike, mono, color: None, bg: None, line: None });
         }
         if let Mark::Wiki(ref orig) = r.mark
             && let Some(target) = body.get(orig.clone()).filter(|t| !t.is_empty())
         {
-            links.push(BodyLink { range: at..s.len(), target: target.to_string(), node: None });
+            links.push(BodyLink { range: at..s.len(), target: target.to_string(), node: None, auto: false });
         }
+    }
+    if let Some((m, own)) = auto {
+        links.extend(m.in_runs(runs, Some(own)).into_iter().map(|(range, node)| BodyLink { range, target: String::new(), node: Some(node), auto: true }));
     }
     (s, spans, links)
 }
 
 /// 行内片段 → 纯文字 + 行内样式：加粗、斜体、删除线、等宽（代码/公式）、下划线（双链/链接）。卡片正文和编辑页共用这一份。
 pub fn styled(runs: &[Run]) -> (String, Vec<Span>) {
-    let (s, spans, _) = styled_with_links("", runs);
+    let (s, spans, _) = styled_with_links("", runs, None);
     (s, spans)
 }
 

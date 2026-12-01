@@ -256,7 +256,7 @@ impl PlayView {
         let mut busy = false;
         for c in &want {
             let fetch = self.docs.entry(c.node).or_default();
-            fetch.poll(c.node, Origin::Card(c.inst), f.snap, f.theme, f.root);
+            fetch.poll(c.node, Origin::Card(c.inst), f.snap, f.theme, None, f.root);
             busy |= fetch.busy();
         }
 
