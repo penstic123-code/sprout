@@ -135,7 +135,7 @@ pub const ALL: &[&dyn Command] = &[
     &chat_append::ChatAppend,
 ];
 
-pub use connect::reaches;
+pub use connect::reaches_over;
 pub(crate) use move_::relocate;
 use move_::frame;
 

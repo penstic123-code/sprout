@@ -1,6 +1,6 @@
 //! 命令共用的小查找：按 id 或标题找节点，取出整篇笔记，往笔记里加关系、改关系状态。
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use kb_domain::{body_version, Change, Id, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use serde_json::{json, Value};
@@ -40,10 +40,17 @@ pub fn tidy(mut note: Note) -> Note {
 }
 
 /// 改过包含关系的卡：它的任何一个孩子能走回它就是成环（包含是 DAG，data.md 3.2）。
+/// 边 = 快照的边里去掉本次改过的笔记、再加上这些笔记改后的边（和 `Snapshot::apply` 对笔记关系的处理一致），不克隆快照。
 pub fn makes_cycle(snap: &Snapshot, changes: &[Change], id: Id) -> bool {
-    let mut work = snap.clone();
-    changes.iter().for_each(|c| work.apply(c));
-    work.relations.iter().filter(|r| r.from == id && r.kind == RelationKind::Contains).any(|r| crate::commands::reaches(&work, r.to, id))
+    let edited: HashMap<Id, &[Relation]> = changes
+        .iter()
+        .filter_map(|c| match c {
+            Change::Note { before, after } => Some((before.as_ref().or(after.as_ref())?.node.id, after.as_ref().map_or(&[][..], |n| &n.relations[..]))),
+            _ => None,
+        })
+        .collect();
+    let edges = || snap.relations.iter().filter(|r| !edited.contains_key(&r.from)).chain(edited.values().flat_map(|rs| rs.iter()));
+    edges().filter(|r| r.from == id && r.kind == RelationKind::Contains).any(|r| crate::commands::reaches_over(edges(), r.to, id))
 }
 
 pub fn with_relation(mut note: Note, r: Relation) -> Note {

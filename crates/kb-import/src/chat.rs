@@ -92,7 +92,7 @@ fn chatgpt(c: &Value) -> Option<Conversation> {
         let parts: Vec<&str> = m["content"]["parts"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
         push(&mut turns, who, parts.join("\n"));
     }
-    let at = c["create_time"].as_f64().map(|s| UNIX_EPOCH + Duration::from_secs_f64(s));
+    let at = c["create_time"].as_f64().and_then(|s| Duration::try_from_secs_f64(s).ok()).and_then(|d| UNIX_EPOCH.checked_add(d));
     Some(Conversation { title: title(c["title"].as_str(), &turns), at, turns })
 }
 

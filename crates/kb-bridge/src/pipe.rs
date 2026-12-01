@@ -17,7 +17,7 @@ use std::{
     ptr,
     sync::{
         atomic::{AtomicBool, Ordering},
-        Arc,
+        mpsc, Arc,
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -32,11 +32,16 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION},
     System::{
+        IO::CancelIoEx,
         Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_REJECT_REMOTE_CLIENTS},
         Threading::{GetCurrentProcess, OpenProcessToken},
     },
 };
 
+/// 一帧最长（字节）：命令参数和结果都是文字，几 MB 已经很大。
+const MAX_FRAME: usize = 16 << 20;
+/// 服务端等一帧写完最多这么久。
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// 管道正忙（另一个客户端正在问）、或上一个主人的管道还没关完时，等这么久再试。
 const RETRY: Duration = Duration::from_millis(5);
 /// 新主人建管道时，上一个主人的管道可能还在关（崩溃时系统收句柄的先后不定）：最多再试这么多次（× RETRY）。
@@ -81,9 +86,31 @@ fn write_frame(mut f: impl Write, v: &Value) -> io::Result<()> {
 fn read_frame(mut f: impl Read) -> io::Result<Value> {
     let mut len = [0u8; 4];
     f.read_exact(&mut len)?;
-    let mut buf = vec![0u8; u32::from_le_bytes(len) as usize];
+    // 长度先于内容到：不设上限的话，一个坏客户端写个 4GB 的长度就能让服务线程去分配。
+    let len = u32::from_le_bytes(len) as usize;
+    if len > MAX_FRAME {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "帧太长"));
+    }
+    let mut buf = vec![0u8; len];
     f.read_exact(&mut buf)?;
     Ok(serde_json::from_slice(&buf)?)
+}
+
+/// 服务端读一帧：连上了却不写（或写一半挂着）的客户端会让唯一的服务线程永远卡在读里，超时就取消这次读（当没这次连接）。
+fn read_frame_timed(pipe: &File) -> io::Result<Value> {
+    let handle = pipe.as_raw_handle() as usize;
+    let (done, wait) = mpsc::channel::<()>();
+    thread::scope(|s| {
+        s.spawn(move || {
+            if wait.recv_timeout(READ_TIMEOUT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                // SAFETY：pipe 在 scope 结束前一直开着；取消这个句柄上挂着的同步读，读那边得到错误返回。
+                unsafe { CancelIoEx(handle as HANDLE, ptr::null()) };
+            }
+        });
+        let r = read_frame(pipe);
+        drop(done);
+        r
+    })
 }
 
 /// 服务端。丢掉它 = 关管道（等服务线程退出）；`detach` 让线程自己跑到 handler 说停为止。
@@ -110,7 +137,7 @@ pub fn listen(name: &str, mut handler: impl FnMut(Value) -> (Value, bool) + Send
             let mut last = false;
             if connected {
                 // 读不出一帧（对方没写完就走了，或是关管道时叫醒用的空连接）就当没这次连接。
-                if let Ok(msg) = read_frame(&pipe) {
+                if let Ok(msg) = read_frame_timed(&pipe) {
                     let (reply, quit) = handler(msg);
                     last = quit;
                     // 写完要 flush（FlushFileBuffers 等对方读走），不然一断开对方就读不到回信。

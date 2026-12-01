@@ -29,10 +29,10 @@ fn week_first(d: NaiveDate, week_start: u32) -> NaiveDate {
     d - Days::new(u64::from((d.weekday().num_days_from_monday() + 7 - week_start) % 7))
 }
 
-/// `today` 来自本机钟或测试写死的合法日期。
+/// `today` 不是 YYYY-MM-DD 就没有窗口（None）。
 pub fn clock(view: &View, today: &str, offset: i32, week_start: u32) -> Option<Clock> {
     let span = span(view)?;
-    let t = NaiveDate::parse_from_str(today, "%Y-%m-%d").expect("today 是 YYYY-MM-DD");
+    let t = NaiveDate::parse_from_str(today, "%Y-%m-%d").ok()?;
     let (n, by) = (u64::from(offset.unsigned_abs()), offset < 0);
     let shift = |step: u64| if by { t - Days::new(n * step) } else { t + Days::new(n * step) };
     let (anchor, days) = match span {
