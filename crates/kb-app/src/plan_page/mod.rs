@@ -342,12 +342,13 @@ impl Overlay for PlanPage {
     }
 
     /// Esc：优先收口手上行内编辑（存，空字不存，同点到外面），否则收起卡片右键菜单。
-    fn back(&mut self) {
+    fn back(&mut self) -> bool {
         if self.edit.is_some() {
             let req = self.flush_edit();
             self.out.extend(req.map(Effect::Send));
+            true
         } else {
-            self.pages.back();
+            self.pages.back()
         }
     }
 

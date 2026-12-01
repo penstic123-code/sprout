@@ -285,12 +285,12 @@ impl Overlay for InboxPage {
     }
 
     /// Esc：先收选白板的弹层，再收菜单。
-    fn back(&mut self) {
+    fn back(&mut self) -> bool {
         if self.put.as_ref().is_some_and(BoardPicker::is_open) {
             self.put = None;
-        } else if !self.card_menu.take().is_some_and(|m| m.is_open()) {
-            self.import_menu = None;
+            return true;
         }
+        self.card_menu.take().is_some_and(|m| m.is_open()) || self.import_menu.take().is_some()
     }
 
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
@@ -378,7 +378,7 @@ impl Overlay for InboxPage {
             p.shift(top);
             let mut out = Vec::new();
             // 顶行。
-            ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "icon_button", Flags::default());
+            crate::page_head::back(ui, theme, id("back"), p.back, measure);
             let mid = |r: Rect, t: &kb_theme::TextStyle| [r[0], (r[1] + r[3] - t.line(d)) / 2.0];
             paint::text(&mut out, theme, mid(p.name, &page.title), p.name[2] - p.name[0] + d, "收集盒", &page.title, d, Align::Start);
             paint::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
@@ -569,7 +569,7 @@ impl Overlay for InboxPage {
         for e in events {
             match *e {
                 Event::Clicked(i) if i == id("back") => {
-                    self.out.push(Effect::Go(Opens::Page(crate::page::BOARD)));
+                    self.out.push(Effect::Back);
                     taken = true;
                 }
                 Event::Picked(i, k) if i == id("group") => {

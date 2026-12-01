@@ -20,6 +20,8 @@ pub struct SectionPlace {
 }
 
 pub struct Places {
+    /// 左上的返回钮（回上一页）；标题排在它右边。
+    pub back: Rect,
     pub title: Rect,
     pub sections: Vec<SectionPlace>,
     /// 整页内容的高（滚动的上限按它算）。
@@ -33,6 +35,7 @@ impl Places {
             r[1] -= scroll;
             r[3] -= scroll;
         };
+        up(&mut self.back);
         up(&mut self.title);
         for s in &mut self.sections {
             up(&mut s.name);
@@ -62,7 +65,10 @@ pub fn places(theme: &Theme, area: Rect, d: f32, sections: &[Section]) -> Places
     let per_line = (((x1 - rx0 + gap) / (tw + gap)).floor() as usize).max(1);
 
     let top = area[1] + page.lift * d;
-    let title = [x0, top, x1, top + page.band * d];
+    let [bw, bh] = theme.ui_style("round_button", &[]).size.map(|v| v * d);
+    let band = page.band * d;
+    let back = [x0, top + (band - bh) / 2.0, x0 + bw, top + (band + bh) / 2.0];
+    let title = [back[2] + gap, top, x1, top + band];
     let mut y = title[3];
     let mut out = Vec::new();
     for (k, s) in sections.iter().enumerate() {
@@ -101,5 +107,5 @@ pub fn places(theme: &Theme, area: Rect, d: f32, sections: &[Section]) -> Places
         out.push(SectionPlace { name: [x0, start, rx0, start + first_h], line, blocks });
         y += sec.band * d;
     }
-    Places { title, sections: out, height: y + pad - area[1] }
+    Places { back, title, sections: out, height: y + pad - area[1] }
 }

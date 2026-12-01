@@ -362,13 +362,13 @@ impl Overlay for ReadPage {
         }
     }
 
-    fn back(&mut self) {
-        if let Some(r) = self.reading.as_mut()
-            && !r.escape()
-        {
+    fn back(&mut self) -> bool {
+        let Some(r) = self.reading.as_mut() else { return false };
+        if !r.escape() {
             self.reading = None;
             self.out.push(Request::Reading(None));
         }
+        true
     }
 
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {

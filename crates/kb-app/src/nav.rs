@@ -1,4 +1,4 @@
-//! 白板上的镜头和跳转：搜索跳到一张卡、Esc、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、
+//! 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、
 //! 聊天栏点预览时聚焦一块区域（放大不超过 [view] reading，和搜索跳转同一条）、Ctrl+L 整理当前空间；外加"当前视口所在的区域"这条规则（只在要用时算）。
 
 use kb_domain::{Id, Snapshot};
@@ -418,45 +418,6 @@ impl BoardPage {
     fn region_now(&self, cx: &Cx) -> Option<Id> {
         let l = cx.live.as_deref()?;
         region_here(cx.snap, &l.stage, self.board_area(cx)[0])
-    }
-
-    /// Esc（盖层页开着时键盘不到这里，交给那一页的 `Overlay::back`）：编辑页开着就关上它（从聚焦看展开的就回到聚焦看）；聚焦看分层退（浮窗 → 退出绘制 → 飞回原位）；工具条弹窗先收起；托盘开着就收起；聚焦返回上一层；手绘/放置工具退回选取；连线中取消连线；右键菜单开着就收起、浮条展开着就回一级；
-    /// 还有选中的就清掉选中；都没有、而且开着一块单独的板，才关掉它回地图。
-    pub fn escape(&mut self, cx: &mut Cx) {
-        // 编辑页开着时 Esc 先关它，再是传送门目的地弹层、演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
-        if self.crumbs.close_menu() {
-        } else if self.portal_picker.is_open() {
-            self.portal_picker.close();
-        } else if self.read_board_picker.is_open() {
-            self.read_board_picker.close();
-        } else if self.page.close() || self.float_windows.esc() || self.focus.escape() || self.play_view.escape() {
-        } else if self.toolbar.has_popup() {
-            self.toolbar.dismiss();
-        } else if self.tray.close() {
-        } else if self.spot.active() {
-            let h = Self::here(cx);
-            self.spot.back(cx.snap, cx.theme, h);
-        } else if self.sketch.tool != kb_scene::ui::InkTool::Select {
-            // 拿着画笔 / 橡皮擦 / 套索 / 贴纸 / 卡片 / 文字 / 白板 / 传送门工具：放下，回到选取。
-            self.sketch.tool = kb_scene::ui::InkTool::Select;
-            self.sketch.live = None;
-            self.portal_target = None;
-            self.toolbar.dismiss();
-        } else if self.edge_tags.close() || self.menu.close() || self.float.back() {
-        } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
-            self.gesture.selected_edge = None;
-            self.gesture.selected.clear();
-        } else if !cx
-            .live
-            .as_deref()
-            .and_then(|l| l.stage.camera.here())
-            .is_some_and(|h| cx.snap.instance(h).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(h)))
-        {
-            self.close_sheet(cx);
-        }
-        if let Some(l) = cx.live.as_deref() {
-            l.window.request_redraw();
-        }
     }
 
     /// 点位置栏里的区域名（主地图上的顶层 Region）：平滑飞过去装下它。

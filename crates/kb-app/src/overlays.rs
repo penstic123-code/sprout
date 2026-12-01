@@ -67,6 +67,8 @@ pub struct PageIn<'a> {
 pub enum Effect {
     /// 发给命令线程。
     Send(Request),
+    /// 回上一页（返回钮；和 Esc 退到头同一件事，escape.rs）。
+    Back,
     /// 沉浸打开一张笔记（从哪打开的，关上时回哪）。
     Open(Id, Origin),
     /// 去一个地方（白板上的一张卡、一块区域、收集盒、一本书……）：外壳 `route` 路由，导航跟着亮。
@@ -126,8 +128,10 @@ pub trait Overlay {
     fn take(&mut self) -> Vec<Effect>;
     /// 命令线程的只读回答（`Reply::Read`，附带单调请求标签用于代际校验）。
     fn reply(&mut self, _name: &str, _v: &Value, _tag: u64) {}
-    /// Esc：页里退一步（键盘只给最上面开着的那页，白板的快捷键一个都不管）。
-    fn back(&mut self) {}
+    /// Esc：页里退一步（先收这页的弹层，再退页内一级）；退了返回 true，没得退返回 false（escape.rs 接着回上一页）。
+    fn back(&mut self) -> bool {
+        false
+    }
     /// 开着时 Ctrl+Z / Ctrl+Y 照常撤销重做（页上的改动能撤）。
     fn undo(&self) -> bool {
         false

@@ -349,7 +349,7 @@ impl Study {
             blanks: fc.blanks.len(),
         });
         let p = study_place::places(theme, f.win, d, &shape);
-        ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "round_button", Flags::default());
+        crate::page_head::back(ui, theme, id("back"), p.back, &mut self.measure);
         let names = crumbs(&self.path, theme.recall.study.crumbs as usize);
         ui.path(p.path, &names, false, &mut self.measure);
         if self.finished() {
