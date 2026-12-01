@@ -194,7 +194,7 @@ pub fn rows() -> Vec<Row> {
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),
-        row("我", None, Opens::Page(ME), true),
+        row("我", Some(Icon::Person), Opens::Page(ME), true),
     ]
 }
 

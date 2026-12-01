@@ -19,6 +19,8 @@ pub struct AiInfo {
     /// 例行活模型（整理第一步、压缩、要点）。
     pub routine: String,
     pub choices: Vec<String>,
+    /// 模型 ID → 界面上的名字（`label`）。
+    pub labels: std::collections::BTreeMap<String, String>,
     /// 用的是假模型（没有密钥，或设置里写了 fake）。
     pub fake: bool,
     /// 聊天走哪条路。
@@ -29,12 +31,21 @@ pub struct AiInfo {
     pub error: Option<String>,
     /// 每日整理的时刻 "HH:MM"，空 = 关。
     pub organize: String,
+    /// 设置页能选的整理时刻（`[organize] times`）。
+    pub times: Vec<String>,
 }
 
-/// 设置面板里整理时间的选项（空 = 关闭）；设置文件里手写了别的时刻就把它也放进去。
-pub fn organize_choices(current: &str) -> Vec<String> {
-    let mut v: Vec<String> = ["", "07:00", "09:00", "12:00", "18:00", "22:00"].map(String::from).into();
-    if !v.iter().any(|t| t == current) {
+impl AiInfo {
+    /// 模型在界面上叫什么：有名字用名字，没有才显示 ID。
+    pub fn label<'a>(&'a self, model: &'a str) -> &'a str {
+        self.labels.get(model).map_or(model, String::as_str)
+    }
+}
+
+/// 设置面板里整理时间的选项（开关管开关，这里没有"关闭"）；设置文件里手写了别的时刻就把它也放进去。
+pub fn organize_choices(times: &[String], current: &str) -> Vec<String> {
+    let mut v = times.to_vec();
+    if !current.is_empty() && !v.iter().any(|t| t == current) {
         v.push(current.to_string());
     }
     v
@@ -116,12 +127,12 @@ impl Ai {
                 ChatBackend::ClaudeCode => (Chat::claude_code(self.engine.clone(), &self.vault, &s.ai)?, false),
             };
             let c = &s.ai.claude;
-            Ok((chat, fake, backend, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
+            Ok((chat, fake, backend, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), c.conn.labels.clone(), s.ai.organize.time.clone(), s.ai.organize.times.clone()))
         });
         self.info = Arc::new(match built {
-            Ok((chat, fake, backend, model, routine, choices, organize)) => {
+            Ok((chat, fake, backend, model, routine, choices, labels, organize, times)) => {
                 self.chat = Some(Arc::new(chat));
-                AiInfo { model, routine, choices, fake, backend, key_tail, error: None, organize }
+                AiInfo { model, routine, choices, labels, fake, backend, key_tail, error: None, organize, times }
             }
             Err(e) => {
                 self.chat = None;

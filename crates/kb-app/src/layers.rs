@@ -45,8 +45,10 @@ pub struct Pass<'a> {
     pub win: [f32; 2],
     /// 搜索浮层开着时的状态；None 不画。
     pub search: Option<&'a Search>,
-    /// 沉浸编辑页开着：导航退下。
+    /// 沉浸（编辑页、复习、阅读、播放）：导航退下。
     pub zen: bool,
+    /// 沉浸里指针靠上就把导航浮出来（复习、阅读）；false = 一直不出。只在 zen 时有意义。
+    pub peek: bool,
 }
 
 /// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面（沉浸时不画），收尾拿到合成好的绘制清单和全部事件。
@@ -55,8 +57,10 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
     nav.items.clear();
-    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }));
-    if !p.zen {
+    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner, raised: r.corner && matches!(r.opens, crate::page::Opens::Page(_)) }));
+    // 沉浸里指针落进导航那一条（整条的高，同窗口宽）才浮出来；浮出后条盖着指针，所以不会闪。
+    let near = p.peek && p.input.pointer.is_some_and(|pt| kb_scene::draw::contains(nav_strip(p.theme, p.win, p.dpr), pt));
+    if !p.zen || near {
         ui.layer(NAV, |ui| {
             ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
             let (icon, text) = logo(p.theme, p.win, p.dpr);

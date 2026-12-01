@@ -110,6 +110,8 @@ pub enum Icon {
     Quote,
     Pencil,
     Locate,
+    /// 圆头加肩（右上角的"我"）。
+    Person,
 }
 
 impl Icon {
@@ -183,6 +185,7 @@ impl Icon {
             Icon::Quote => "quote",
             Icon::Pencil => "pencil",
             Icon::Locate => "locate",
+            Icon::Person => "person",
         }
     }
 }

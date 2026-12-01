@@ -118,6 +118,11 @@ impl BoardPage {
         zen
     }
 
+    /// 沉浸里导航只在指针靠上时浮出来：闪卡复习和阅读（要能直接点去别的页）；编辑页和播放是真沉浸，一直不出。
+    pub(crate) fn nav_peek(&self) -> bool {
+        !self.page.zen() && !self.play_view.shown()
+    }
+
     /// 推各后台缓存一步、算拖动预览、组装 `Ui` 画出白板。没有窗口（离屏之外）就是 None。
     pub(crate) fn scene(&mut self, cx: &mut Cx) -> Option<Scene> {
         let area64 = self.board_area(cx);

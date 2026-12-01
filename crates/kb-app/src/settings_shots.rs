@@ -12,14 +12,14 @@ use crate::{
     settings::Look,
     overlays::{Overlay, PageIn},
     settings_page::SettingsPage,
-    shots::{Rig, Env, SIZES, Shooter},
+    shots::{NARROW, Rig, Env, SIZES, Shooter},
     themes::Files,
 };
 
 pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let warm: Theme = c.files.load().expect("主题有错");
-    for size in SIZES {
+    for size in SIZES.into_iter().chain([NARROW]) {
         let tag = crate::shots::tag(size);
         shoot(&mut s, &warm, &c.files.style, size, 0.0, &format!("{tag}-top"), &|_| {});
         shoot(&mut s, &warm, &c.files.style, size, f32::MAX, &format!("{tag}-bottom"), &|_| {});
@@ -45,7 +45,7 @@ pub(crate) fn shoot(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32
     fill(&mut page);
     let ai_settings = kb_ai::Settings::load(None).expect("默认 AI 设置");
     let c = &ai_settings.claude;
-    let ai = std::sync::Arc::new(AiInfo { model: c.task.chat.model.clone(), routine: c.task.routine.model.clone(), choices: c.conn.choices.clone(), key_tail: Some("a1b2".into()), organize: ai_settings.organize.time.clone(), ..AiInfo::default() });
+    let ai = std::sync::Arc::new(AiInfo { model: c.task.chat.model.clone(), routine: c.task.routine.model.clone(), choices: c.conn.choices.clone(), labels: c.conn.labels.clone(), key_tail: Some("a1b2".into()), organize: ai_settings.organize.time.clone(), ..AiInfo::default() });
     let mut cover = Rig::new(nav, ChatPane { ai: ai.clone(), ..ChatPane::default() });
     let snap = std::sync::Arc::new(kb_domain::Snapshot::default());
     let input = Input::default();

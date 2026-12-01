@@ -257,7 +257,7 @@ impl<'a> Shot<'a> {
         let mut stage = Shooter::stage(view);
         let board = stage.draw(&self.snap, theme, &plain(None), self.now).list;
         let zen = self.read.zen();
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
+        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen, peek: false };
         let f = PageIn { area: layers::board_area(theme, None, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };
         let read = &mut self.read;
         let mut busy = false;

@@ -1289,7 +1289,7 @@ mod tests {
         let snap = Arc::new(Snapshot::default());
         let input = Input::default();
         let f = crate::shots::page_in(&theme, &snap, &input, (1280, 800, 1.0));
-        let pass = Pass { theme: &theme, input: &input, dpr: 1.0, now: 0.0, reduced: true, win: f.win, search: None, zen: true };
+        let pass = Pass { theme: &theme, input: &input, dpr: 1.0, now: 0.0, reduced: true, win: f.win, search: None, zen: true, peek: false };
         let sizes = [[600.0, 800.0], [600.0, 800.0]];
         let layers = HashMap::new();
 

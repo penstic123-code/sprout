@@ -1,5 +1,5 @@
 //! 设置页"导出"一节（design/export.md、ui-redesign.md「导入导出规矩」导出）：导什么（分段：全部 / 笔记 / 白板）、导到哪（选文件夹，rfd）、
-//! 一行"导出"，同一处三态：钮 → 进度条 + n / 总数 + × → "已导出 · 刚才"（绿点）+"打开文件夹"。出错时那一处写原因、钮还在。
+//! 一行"导出"，同一处三态：钮 → 进度条 + n / 总数 + × → "已导出到 文件夹名"（绿点）+"打开文件夹"。出错时那一处写原因、钮还在。
 //! 状态（选了什么、进度）在这里，画和点击也在这里；摆放走设置页的小节表，进度行用 progress_row.rs。后台线程在 ops.rs（`Request::Export`）。
 
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ impl Export {
         let cy = (r[1] + r[3]) / 2.0;
         match &self.phase {
             Phase::Running { .. } => progress_row::frame(ui, r, &progress_row::In { theme: p.theme, d, phase: &self.phase, verb: "导出", go: id("export_go"), stop: id("export_stop"), right: true }),
-            Phase::Exported(_) => {
+            Phase::Exported(dir) => {
                 let (open, dot) = (p.theme.ui_style("export_open", &[]), p.theme.ui_style("export_dot", &[]));
                 let [ow, oh] = open.size.map(|v| v * d);
                 let b = [r[2] - ow, cy - oh / 2.0, r[2], cy + oh / 2.0];
@@ -66,7 +66,9 @@ impl Export {
                 let (side, gap) = (dot.size[0] * d, dot.padding * d);
                 let dx = b[0] - gap - side;
                 ui.prims([Prim::Fill { rect: [dx, cy - side / 2.0, dx + side, cy + side / 2.0], radius: side / 2.0, corner: 1.0, color: dot.fill.0 }]);
-                ui.label([r[0], r[1], dx - gap, r[3]], "已导出 · 刚才", "settings_value");
+                // 写清导到了哪：文件夹名（点右边的钮打开它）。
+                let name = dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy();
+                ui.label([r[0], r[1], dx - gap, r[3]], &format!("已导出到 {name}"), "settings_value");
             }
             // 清点、确认、导入结果是导入那边的态，导出不会到。
             Phase::Idle | Phase::Failed(_) | Phase::Scanning | Phase::Confirm(_) | Phase::Imported(_) => {

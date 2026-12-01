@@ -14,7 +14,7 @@ use crate::{
     chat::ChatPane,
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
-    shots::{Rig, DAY, Env, SIZES, Shooter},
+    shots::{NARROW, Rig, DAY, Env, SIZES, Shooter},
     panel_rows::Material,
     recall_page::Decks,
     user_page::UserPages,
@@ -112,7 +112,7 @@ pub fn run(c: &Env) {
     let (snap, with_sheet, feeds, settings) = (&base.snap, &base.with_sheet, &base.feeds, &base.settings);
     let day = DAY;
     let mut s = Shooter::new(&snap, c.dir);
-    for size in SIZES {
+    for size in SIZES.into_iter().chain([NARROW]) {
         let tag = crate::shots::tag(size);
         // 每个场景一份新的页面状态：截图没有命令线程，上一场松手留下的落点预览不带进下一场。
         let new = || Shot::new(&theme, &snap, &feeds, &settings.page, &day, size);

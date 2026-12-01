@@ -132,7 +132,7 @@ impl<'a> Shot<'a> {
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
         let card = self.play.hidden().and_then(|i| self.stage.board.index().rect(i));
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: self.play.shown() };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: self.play.shown(), peek: false };
         let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: self.focus.inst() };
         let mut busy = false;
         let play = &mut self.play;
