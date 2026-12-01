@@ -373,7 +373,7 @@ impl Reading {
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
         let pages_r = [board_r[0] - gap - pw, mid - ph / 2.0, board_r[0] - gap, mid + ph / 2.0];
 
-        ui.icon_button_as(id("back"), b, Icon::ChevronLeft, "round_button", Flags::default());
+        crate::page_head::back(ui, theme, id("back"), b, &mut self.measure);
         let path_x = b[2] + theme.ui.page.bar_gap * d;
         let path_max = (pages_r[0] - gap).max(path_x);
         ui.prims([Prim::Clip { rect: [path_x, b[1] - gap, path_max, b[3] + gap], radius: 0.0, corner: 1.0 }]);

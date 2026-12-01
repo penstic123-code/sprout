@@ -1,6 +1,6 @@
 //! 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。
 //! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色、画笔块用那支笔的配方画样条）、
-//! 分段（`segmented`）、拨钮（`toggle`，现在这几节还没有开关项）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
+//! 分段（`segmented`）、拨钮（`toggle`，每日整理）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
 
 use kb_scene::{
     draw::{Color, Prim, Rect},
@@ -11,7 +11,7 @@ use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{BACKENDS, BRUSH_NAMES, Block, Ctl, Export, SIZES, Section, id, place::{Placed, Places}};
+use super::{BACKENDS, BRUSH_NAMES, Block, Ctl, Export, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
@@ -97,8 +97,9 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
     };
     match ctl {
         Ctl::Size => {
-            let labels: Vec<&str> = SIZES.iter().map(|(l, _)| *l).collect();
-            let current = SIZES.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
+            let sizes = &look.fonts.sizes;
+            let labels: Vec<&str> = sizes.iter().map(|(l, _)| l.as_str()).collect();
+            let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
         }
         Ctl::Ink => {
@@ -112,11 +113,18 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
             }
         }
         Ctl::Backend => menu(ui, BACKENDS.iter().map(|(l, _)| l.to_string()).collect(), BACKENDS.iter().position(|(_, b)| *b == ai.backend)),
-        Ctl::Chat => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.model)),
-        Ctl::Routine => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.routine)),
+        Ctl::Chat | Ctl::RoutineModel => {
+            let current = if ctl == Ctl::Chat { &ai.model } else { &ai.routine };
+            menu(ui, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| c == current));
+        }
+        Ctl::Routine => {
+            let [tw, th] = ui.size("toggle");
+            let ty = (r[1] + r[3] - th) / 2.0;
+            ui.toggle(id(ctl.name()), [r[2] - tw, ty, r[2], ty + th], !ai.organize.is_empty(), false);
+        }
         Ctl::Organize => {
-            let times = ai::organize_choices(&ai.organize);
-            let shown = times.iter().map(|t| if t.is_empty() { "关闭".to_string() } else { format!("每天 {t}") }).collect();
+            let times = ai::organize_choices(&ai.times, &ai.organize);
+            let shown = times.iter().map(|t| format!("每天 {t}")).collect();
             menu(ui, shown, times.iter().position(|t| *t == ai.organize));
         }
         Ctl::Key => {

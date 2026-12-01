@@ -26,6 +26,9 @@ use crate::{
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 
+/// 窗口能拖到的最小大小（`[ui.app_window_min]`）：设置、我、主页这几组补一张。
+pub const NARROW: (u32, u32, f64) = (800, 560, 1.0);
+
 /// 场景拿到的一切：知识库快照、主题文件、存图的目录（场景自己的子目录，已建好）；
 /// engine / folder 只有开着知识库时有（手绘要走命令层预览，卡片上的图要从知识库文件夹读）。
 pub struct Env<'a> {
@@ -231,7 +234,7 @@ impl Rig {
 
     /// 画一帧：page 摆盖页（返回它还在动没有）；zen 开着（复习页）导航和聊天退下。返回合成好的输出和 page 的返回值。
     pub fn frame(&mut self, f: &PageIn, zen: bool, page: impl FnOnce(&mut kb_ui::Ui) -> bool) -> (kb_ui::Output, bool) {
-        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen };
+        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen, peek: false };
         let pane = &mut self.pane;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {

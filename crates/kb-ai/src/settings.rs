@@ -78,6 +78,9 @@ pub struct CacheSettings {
 pub struct ClaudeConn {
     /// 设置面板里可选的模型。
     pub choices: Vec<String>,
+    /// 模型在界面上的名字（快 / 均衡 / 强）：模型 ID → 名字；没写的直接显示 ID。ID 本身用户看不懂，不上屏。
+    #[serde(default)]
+    pub labels: std::collections::BTreeMap<String, String>,
     pub base_url: String,
     pub api_version: String,
     pub timeout_secs: u64,
@@ -144,6 +147,8 @@ impl ClaudeSettings {
 pub struct OrganizeSettings {
     /// "HH:MM"；空 = 不自动整理。
     pub time: String,
+    /// 设置页里"整理时间"能选的几个时刻；第一个是打开每日整理时的默认。
+    pub times: Vec<String>,
     /// 整理时写卡的要点（给 search / list 用，tokens.md 第 6 节）；和隐藏联系分开开关。
     pub gist: bool,
     pub max_tool_calls: usize,

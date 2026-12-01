@@ -42,6 +42,8 @@ clip_chars = 300
 [model.claude]
 # 设置面板里可选的模型。
 choices = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+# 设置页里显示的名字（模型 ID → 名字）：越强越慢越贵。
+labels = { "claude-opus-5-5" = "强", "claude-sonnet-5-5" = "均衡", "claude-haiku-5-5" = "快" }
 base_url = "https://api.anthropic.com"
 api_version = "2026-10-21"
 # 一次请求从发出到流读完的总时限，秒；到了就结束并报超时。
@@ -82,6 +84,8 @@ fallbacks = false
 [organize]
 # 每天几点整理，"HH:MM"；空 = 关闭。
 time = ""
+# 设置页能选的时刻；打开每日整理时先用第一个。
+times = ["22:00", "07:00", "09:00", "12:00", "18:00"]
 # 整理时给每张新卡和改过的卡写一句要点（search / list 的结果用它，tokens.md 第 6 节）；和 [organize.hidden] 的开关互不相干。
 gist = true
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。

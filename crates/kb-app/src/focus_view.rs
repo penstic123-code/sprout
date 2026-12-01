@@ -614,7 +614,7 @@ impl FocusView {
             }
             if rest {
                 if has_history {
-                    ui.icon_button_as(id().part("back"), back_rect, Icon::ChevronLeft, "enter_btn", Flags::default());
+                    crate::page_head::back_as(ui, f.theme, id().part("back"), back_rect, "enter_btn", measure);
                     ui.claim(back_rect);
                     ui.icon_button_as(id().part("jump"), jump_rect, Icon::Enter, "enter_btn", Flags::default());
                     ui.claim(jump_rect);
