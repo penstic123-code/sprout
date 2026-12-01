@@ -207,6 +207,7 @@
 
 **W4-B 文字测量统一（D7）**
 - 目标：
+  - （W3-B 留下）手写滚动全换 `ui.scroll`；`ui.segmented` 筛选条；悬停抬起状态合并；settings 的裸 spawn；book.rs PALETTE/ink_pop 与 settings_page 绕过 theme 的取色；floats.rs 右栏空状态两句提示删掉；清 `[ui.board_list_drag] band`、`[ui.tray_ghost] padding` 若无人用；me_data 区域色改成画时查。
   - 一个 `Measure` trait 管宽度和换行，由 `kb_text::Measurer` 实现。
   - kb-ui 去掉自带的 Measurer；capsule 不再按字数估宽。
   - 取整规则统一。
