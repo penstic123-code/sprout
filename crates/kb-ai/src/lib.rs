@@ -28,7 +28,7 @@ mod tools;
 
 pub use event::{SessionEvent, Status};
 pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest};
-pub use organize::{organize, OrganizeReport, SESSION_TITLE};
+pub use organize::{organize, organize_with, Models, OrganizeReport, SESSION_TITLE};
 pub use organize_agenda::HEAD as AGENDA_HEAD;
 pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};

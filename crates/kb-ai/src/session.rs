@@ -173,8 +173,19 @@ impl Chat {
     /// 走本机 Claude Code 的聊天（`vault` 是知识库文件夹，kb-mcp 按它找回本进程）。用的主人进程要开着本机管道（kb-bridge `serve`）。
     /// 对话由 CLI 自己续、自己压缩，所以这里不压缩。
     pub fn claude_code(engine: Arc<Engine>, vault: &Path, settings: &Settings) -> Result<Chat, String> {
-        let backend = Backend::ClaudeCode(ClaudeCode::new(vault, settings)?);
+        let backend = Backend::ClaudeCode(ClaudeCode::new(vault, settings, Task::Chat, true)?);
         Chat::build(engine, backend, settings.ai.clone(), &format!("{SYSTEM_PROMPT}{CLI_PROMPT}"), Task::Chat)
+    }
+
+    /// 本机 Claude Code 版的 `with`（每日整理没有密钥时用）：换系统提示、换工具排除表和上限，模型按 `task`；
+    /// 每一轮都新开 CLI 会话，不续上一步或昨天的（整理每步的材料都在自己的开场白里）。
+    pub fn claude_code_with(engine: Arc<Engine>, vault: &Path, settings: &Settings, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
+        Chat::build(engine, Backend::ClaudeCode(ClaudeCode::new(vault, settings, task, false)?), ai, system, task)
+    }
+
+    /// 本机 Claude Code 能用吗（找得到 CLI 和 kb-mcp）：聊天走它的判断，没有密钥时整理也看这个。
+    pub fn claude_code_ready(settings: &Settings) -> bool {
+        ClaudeCode::ready(settings)
     }
 
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
@@ -325,7 +336,7 @@ impl Chat {
             }
             Backend::ClaudeCode(cli) => {
                 let history = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-                let resume = claude_code::resume(&history);
+                let resume = claude_code::resume(&history).filter(|_| cli.resumable());
                 let since = resume.as_ref().map_or_else(|| history.last().map_or(0, |m| m.seq), |r| r.1);
                 self.open(session, canvas, text, picks, Some(since), cancel)?;
                 let mut calls: Vec<Done> = Vec::new();
@@ -448,6 +459,17 @@ impl Chat {
             held.push(block);
         }
         render(&json!({ "held": true, "summary": label }), self.engine.store(), &self.engine.settings().output)
+    }
+
+    /// 本机 Claude Code 那一轮里凭据记下的待确认并进来（和 `hold` 同样的块、同样只记一次）。
+    pub(crate) fn hold_all(&self, calls: Vec<(String, Value, String)>) {
+        let mut held = self.held.lock().expect("待确认表锁坏了");
+        for (tool, args, label) in calls {
+            let block = Block::Proposal { tool, input: args.to_string(), label, accepted: false, declined: false };
+            if !held.contains(&block) {
+                held.push(block);
+            }
+        }
     }
 
     /// 取走记下的"待确认"。

@@ -13,12 +13,13 @@ use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeSt
 use serde_json::json;
 
 use crate::{
+    claude_code,
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
     organize_concepts, organize_due, organize_hidden,
     provider::ModelProvider,
     session::Chat,
-    settings::{Settings, Task},
+    settings::{AiSettings, Settings, Task},
 };
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
@@ -69,6 +70,28 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
 /// 出发集合只有一个：上次整理（`vault` 里记的快照版本号）之后新建或改过的草稿；没处理完留作草稿的，第二天不再送。整理完整跑完才推进版本号。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
 pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+    organize_with(engine, Models::Api { routine, hard }, settings, vault, cancel)
+}
+
+/// 谁来答整理：密钥走的接口（两步各一个模型），或本机 Claude Code（没有密钥时；模型按设置里 routine / hard 两种任务）。
+/// 两条路里带工具的步骤都是同一套会话循环、同一份提示和限制（工具排除、上限、待确认），只是工具循环由谁跑不同（chat-ai.md「本机 Claude Code」）。
+pub enum Models {
+    Api { routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider> },
+    ClaudeCode,
+}
+
+pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+    // 带工具的步骤用的会话；不带工具的问答（写概念、隐藏联系）用 routine 那个 provider。
+    let (routine, chat_for): (Arc<dyn ModelProvider>, Box<dyn Fn(Task, &AiSettings) -> Result<Chat, String>>) = match models {
+        Models::Api { routine, hard } => {
+            let (r, e) = (routine.clone(), engine.clone());
+            (routine, Box::new(move |task, ai| Chat::with(e.clone(), if task == Task::Hard { hard.clone() } else { r.clone() }, ai.clone(), PROMPT, task)))
+        }
+        Models::ClaudeCode => {
+            let (e, v, st) = (engine.clone(), vault.to_path_buf(), settings.clone());
+            (Arc::new(claude_code::ClaudeCode::text(vault, settings, Task::Routine)?), Box::new(move |task, ai| Chat::claude_code_with(e.clone(), &v, &st, ai.clone(), PROMPT, task)))
+        }
+    };
     let s = &settings.organize;
     let mut ai = settings.ai.clone();
     ai.max_tool_calls = s.max_tool_calls;
@@ -97,7 +120,7 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
-    let connect = Chat::with(engine.clone(), routine, ai.clone(), PROMPT, Task::Routine)?.since(start);
+    let connect = chat_for(Task::Routine, &ai)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
 
     let step = |chat: &Chat, text: &str, ops: &mut Vec<String>| {
@@ -118,7 +141,7 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     {
         // ② 步只看自己的开场白（材料全在里面）：不带 ① 步的消息，那里有 routine 模型签名的 Thinking，换模型重放会被拒（session.rs 头注释）。
         let seen = engine.store().messages(session).map_err(|e| e.to_string())?.last().map_or(start, |m| m.seq);
-        judge = Some(Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(seen));
+        judge = Some(chat_for(Task::Hard, &ai)?.since(seen));
         (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops), true);
     }
     // 版本号取整理结束时的：整理自己改的卡不会在明天又算成"新"；没跑完（取消、出错提前返回）不推进，下次接着做。

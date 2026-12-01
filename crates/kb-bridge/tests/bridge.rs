@@ -54,7 +54,7 @@ fn turn_token_writes_as_the_chat_ai() {
     })
     .unwrap();
     let ctx = kb_command::Ctx { session: Some("s1".into()), deny: vec!["suggest".into()], ..kb_command::Ctx::new(Actor::Ai) };
-    let grant = e.grant(ctx, 2);
+    let grant = e.grant(ctx, 2, Vec::new());
     let link = Link::new(&dir, false, |_| {}).unwrap();
     let say = |name: &str, args: Value| link.call(&Call { turn: Some(grant.token.clone()), ..call(name, args, Actor::Mcp, true) });
 
