@@ -367,14 +367,14 @@ fn ink(theme: &Theme, snap: &Arc<Snapshot>, note: Id, edited: bool) -> Arc<Snaps
     // 按版心宽、标题行高、正文行高估一个接近排版的位置；最后一笔给一屏之内的高度，看得见变淡的那一笔。
     let col = kb_scene::page::layout::column(theme, theme.ui.page.paper_w, kb_scene::page::Mode::Full, 1.0).1;
     let t = &theme.ui.page_text.title;
-    let y0 = theme.ui.page.pad[1] + t.size * t.line_height * 2.0;
+    let y0 = t.size * t.line_height * 2.0;
     let (emf, lhf) = (em as f32, lh as f32);
     let mut strokes = vec![
         // "同一种语法形式"七个字：挂在"同"上，圈比字大一圈。
         ("pen", At::Text { key: key(first), char: 6 }, shape::ellipse([-em * 0.4, -lh * 0.1, em * 7.4, lh * 1.05]), false, None, [emf * 6.0, y0]),
         ("pen", At::Margin { key: key(first), right: true }, vec![[em * 3.2, lh * 2.2, 1.0], [em * 1.6, lh * 1.4, 1.0], [em * 0.3, lh * 0.5, 1.0]], true, Some("记这句"), [col, y0]),
         ("pen", At::Margin { key: key("读者一眼看出几项是同一级的"), right: true }, brace(em, lh * 3.4), false, None, [col, y0 + lhf * 4.0]),
-        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None, [0.0, 520.0]),
+        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None, [0.0, 520.0 - theme.ui.page.pad[1]]),
     ]
     .into_iter()
     .enumerate()

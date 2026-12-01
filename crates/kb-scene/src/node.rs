@@ -154,7 +154,8 @@ impl NodeView<'_> {
         }
         // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
         if slots::shown(&s.body) {
-            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, p.opacity);
+            let unit = s.body.line(k) / self.theme.ui.page_text.body.line(1.0);
+            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), unit, &card, self.dpr, p.opacity);
         }
         hits
     }

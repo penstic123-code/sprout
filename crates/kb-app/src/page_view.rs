@@ -313,15 +313,13 @@ impl PageView {
             self.typing.end();
             self.pen.close_pop();
         }
-        let (left, width) = layout::column(f.theme, settled[2] - settled[0], Mode::Full, d);
-        let col = [rect[0] + left, width];
         if let Some(doc) = self.fetch.doc().filter(|_| !o.closing) {
             self.typing.before(doc, f.snap, f.theme, f.now);
             let text = canvas.filter(|&p| !drawing && on_link(p).is_none());
             self.typing.pointer(doc, f.input, text);
             if drawing || self.ink.busy() {
                 let (ts, slots) = self.typing.layout();
-                let frame = page_ink::Frame { doc, edit: None, slots, photos: &self.photos, col, top: rect[1] - shown, d };
+                let frame = page_ink::Frame::new(doc, None, slots, &self.photos, page::ink_frame(f.theme, doc, Mode::Full, rect, settled[2] - settled[0], shown, d));
                 self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
             }
         }
@@ -346,7 +344,7 @@ impl PageView {
                 let folded = typing.folded().clone();
                 let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha: inner_alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded), pointer: over, sounds: f.sounds }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
-                let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
+                let frame = page_ink::Frame::new(doc, overlay.as_ref(), &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, doc, Mode::Full, rect, settled[2] - settled[0], scroll, d));
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, inner_alpha, f.win);
                 if layered {
                     items.push(Prim::Unlayer);

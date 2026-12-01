@@ -489,7 +489,7 @@ impl FocusView {
                 self.typing.pointer(&doc, f.input, canvas.filter(|_| !drawing));
                 if drawing || self.ink.busy() {
                     let (ts, slots) = self.typing.layout();
-                    let frame = page_ink::Frame { doc: &doc, edit: None, slots, photos: &self.photos, col, top: settled[1] - o.scroll, d };
+                    let frame = page_ink::Frame::new(&doc, None, slots, &self.photos, page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                     self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
                 }
             }
@@ -551,7 +551,7 @@ impl FocusView {
                         } else {
                             let folded = typing.folded().clone();
                             let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, None, None) }, typing.text(), photos);
-                            let frame = page_ink::Frame { doc: &doc, edit: None, slots: &drawn.slots, photos: photos.as_slice(), col, top: settled[1] - o.scroll, d };
+                            let frame = page_ink::Frame::new(&doc, None, &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                             ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                             o.height = drawn.height;
                         }
@@ -583,7 +583,7 @@ impl FocusView {
                 } else {
                     let folded = typing.folded().clone();
                     let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, overlay.as_ref(), over) }, typing.text(), photos);
-                    let frame = page_ink::Frame { doc: &doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: settled[1] - o.scroll, d };
+                    let frame = page_ink::Frame::new(&doc, overlay.as_ref(), &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                     ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                     if rest {
                         last_card.clone_from(items);
