@@ -275,7 +275,7 @@ impl BoardPage {
             }
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
-                let ids = l.stage.board.drawn().map_or(ids.clone(), |c| crate::board_steps::lifted(&c.snap, &ids));
+                let ids = l.stage.board.drawn().map_or(ids.clone(), |c| kb_layout::space::lifted(&c.snap, &ids));
                 // 拖到收集盒托盘或底部工具条的收集盒图标上松手：把卡片收回收集盒（只删实例、保留笔记）。
                 let area = self.board_area(cx).map(|v| v as f32);
                 let Some(l) = cx.live.as_deref_mut() else { return };
@@ -446,17 +446,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
-        let mut args = serde_json::json!({
-            "title": "新表格",
-            "pos": pos,
-            "add_cols": [{ "label": "列 1" }, { "label": "列 2" }, { "label": "列 3" }],
-            "add_rows": [{ "cells": {} }, { "cells": {} }],
-        });
-        match into {
-            Some(f) => args["parent"] = serde_json::json!(f),
-            None => args["region"] = cx.snap.region_at(None, pos).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
-        }
-        cx.out.send(Request::Act("update_sheet", args));
+        cx.out.send(Request::Act("new_sheet", serde_json::json!({ "pos": pos, "here": here, "into": into })));
     }
 
     /// 工具条的"传送门"放置工具：在点击位置 pos 放下指向已选目的地 `portal_target` 的传送门组件（落在展开的框里就进那个框，一次撤销）。
@@ -465,15 +455,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
-        let mut args = serde_json::json!({
-            "to": to,
-            "pos": pos,
-        });
-        match into {
-            Some(f) => args["parent"] = serde_json::json!(f),
-            None => args["region"] = cx.snap.region_at(None, pos).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
-        }
-        cx.out.send(Request::Act("update_portal", args));
+        cx.out.send(Request::Act("new_portal", serde_json::json!({ "to": to, "pos": pos, "here": here, "into": into })));
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），

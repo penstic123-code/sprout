@@ -58,6 +58,16 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `update_sheet`、`update_view` 新建时有 `parent`（放进哪个框）；`place`、`attach`、`excerpt` 不写 region 就放 `[space] default_board`。命令层设置：`[space] default_board = "main"`、`board_size = [4000, 3000]`；`[summary] max_items`（白板概要上限，唯一一份）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
 
+## 4.4a 白板上的"复合命令"（W3-C，2026-12-01）
+
+界面只发意图，白板的读写规则在命令层，CLI、MCP、AI 和界面用同一份：
+
+- `new_card`（建卡 + 摆上去）、`new_frame`（收选中的进新子白板，不写标题）、`new_sheet`、`new_portal`：落点按 `here` / `into` 换坐标（`Spaces::convert`），根空间里按落点所在区域放，一块区域都没有就放 `[space] default_board`（`spot::at_args`，默认板只从设置读）。
+- `gather`（移到另一块白板 / 框）、`place_items`（拖文件、粘贴：媒体、笔记、表格、导入的卡，从落点往右排；只归用户）、`arrange`（力导向排一块空间，数据库重建后摆回笔记也走它）、`lock`、`set_pad`、`to_bottom`、`discard_empty`（新卡还是空就删，"空"的定义只在这里）。
+- 它们都是 `compound`：内部展开成一串普通命令一次规划（`batch::run_steps`），一次操作、一次撤销，结果形状同 `batch`（`results[n]`），不能再放进别的 batch。
+- 选中集合里"祖先也选中的不单独挪"是 `kb_layout::space::lifted`，拖动预览、松手、`gather` 同一份。
+- 谓词在 kb-domain `board`：`is_frame`（有子项或枢纽卡是白板）、`is_map`（独立地图的根框）；收集盒按架子区域 id（`shelf::ID`）认，不看显示名。
+
 ## 4.4b 只读的统计（个人页，restyle-v3 S8）
 
 - `note_stats { days? }`：全部卡片数（没合并、没取代的笔记）、本月新建、连续记录天数（今天还没记从昨天数起）、最近 `days` 天每天新建几张（默认 `[stats] days`）、各区域张数。按天用创建时间（ULID），本机日期。

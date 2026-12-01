@@ -56,13 +56,13 @@ Knowledge Engine 程序入口。
 | `src/ai_motion.rs` | 121 | AI 落卡、挪卡的动画（design/ai-demo.md「指点」：新卡从上方快速落下；「AI 权限」：挪动有动画）。省动效设置下只出现、直接到位。 |
 | `src/aidemo_board_shots.rs` | 97 | AI 演示白板这边的整窗截图（chat_shots.rs 最后调用，进 `--shots chat`，放 aidemo/；design/ai-demo.md）： |
 | `src/aidemo_shots.rs` | 112 | AI 演示的聊天栏截图（chat_shots.rs 调用，进 `--shots chat`；design/ai-demo.md）：选中的小片、星芒片（安静 / 点亮）、星芒菜单、 |
-| `src/attach_files.rs` | 278 | 文件放上白板在命令线程上的那一半（界面那一半是 drop_in.rs）：每个文件认成一样东西，拼成一个 batch（一次撤销）。 |
+| `src/attach_files.rs` | 299 | 文件放上白板在命令线程上的那一半（界面那一半是 drop_in.rs）：每个文件认成一样东西，拼成一个 batch（一次撤销）。 |
 | `src/background.rs` | 128 | 后台算、界面取：和数据量成正比的活（裁剪缓存重建、聚焦排布）不许落在界面线程上（architecture.md 第 3 节）。 |
 | `src/bench.rs` | 408 | 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。 |
 | `src/bench_map.rs` | 347 | "一张大地图"的基准（design/map.md 第 10 节）：`kb-app <库> --bench --map [--map-shots <目录>]`，离屏、不开窗口。 |
 | `src/bench_pages.rs` | 50 | 基准的"盖页"一段：盖在白板上的页（主页、日程、收集盒、目录 + 卡片流、闪卡）各装一份大数据，来回滚 `shots::PAN_FRAMES` 帧， |
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
-| `src/board_act.rs` | 160 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。两份清单不重复（主人 2026-12-01）： |
+| `src/board_act.rs` | 141 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。两份清单不重复（主人 2026-12-01）： |
 | `src/board_bar.rs` | 71 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
 | `src/board_list/data.rs` | 173 | 目录视图右边列什么（纯函数，不画东西）：左边选中的那一格和它下面各层各一节，节和左边那棵树一一对应、同一个顺序。 |
 | `src/board_list/imports.rs` | 225 | "导入的资料"那一枝（纯函数，不画东西；design/space.md「第三种视图」）：带来源记录的卡 → 一棵文件夹树。 |
@@ -70,15 +70,15 @@ Knowledge Engine 程序入口。
 | `src/board_list/place.rs` | 100 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 288 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（inbox_page/card.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 1347 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 1343 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 337 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 29 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。只读状态，不可点，不登记命中表（指针照样给白板）。 |
-| `src/board_steps.rs` | 269 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼， |
+| `src/board_steps.rs` | 89 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼。 |
 | `src/books.rs` | 228 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
-| `src/canvas.rs` | 579 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 561 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/looking.rs` | 20 | 把"用户正在看什么"告诉命令线程：外部工具（`board_summary`、`kb here`）问的时候主人答得出。只在变了时说一次。 |
@@ -133,7 +133,7 @@ Knowledge Engine 程序入口。
 | `src/layers.rs` | 217 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 238 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 243 | Knowledge Engine 程序入口。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 132 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 98 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
@@ -142,10 +142,10 @@ Knowledge Engine 程序入口。
 | `src/measure.rs` | 17 | kb-ui 量字宽的接口接到 kb-text 的 Measurer 上：量的和画的是同一套排版、同一批字体（用户字体由 kb_text::fonts::install |
 | `src/media_probe.rs` | 137 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/name_edit.rs` | 40 | 区域名就地改名：双击名字签，egui 输入框盖在名字块上（衬一张签纸色挡住底下那份字），写完走 `Request::Retitle`（和卡片改标题同一条命令）。 |
-| `src/nav.rs` | 542 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
+| `src/nav.rs` | 541 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
 | `src/note_edit.rs` | 40 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
 | `src/notice.rs` | 73 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
-| `src/ops.rs` | 1267 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops.rs` | 1226 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/organize_timer.rs` | 103 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 38 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
 | `src/overlays.rs` | 171 | 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环 |
@@ -199,10 +199,10 @@ Knowledge Engine 程序入口。
 | `src/recall_page/study_end.rs` | 82 | 复习页的小件和结束页：右上进度点（多了换细条）、右下已做堆、结束页三堆（厚度跟张数走，落下时错开）+ 张数 / 分钟一行。 |
 | `src/recall_page/study_place.rs` | 114 | 复习页的摆放：唯一的函数 `places`，输入整窗、主题、这张卡要几块（选项、空），输出每一块的矩形（物理像素）。 |
 | `src/recall_shots.rs` | 320 | 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）： |
-| `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
+| `src/restore.rs` | 34 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/room_button.rs` | 92 | "让开"钮（design/map.md 第 8 节）：用户改大小、拖动、放卡后，一块区域压着同一空间的兄弟，区域旁出一颗图标钮（指着出名字）； |
 | `src/room_shots.rs` | 60 | "让开"钮的离屏截图（`kb-app <库> --shots room <目录>`，design/map.md 第 8 节）：两块区域，把乙拖到压着甲（松手后区域旁出钮）、 |
-| `src/search.rs` | 354 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
+| `src/search.rs` | 350 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
 | `src/search_overlay.rs` | 214 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
 | `src/settings.rs` | 163 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/settings_page/export.rs` | 108 | 设置页"导出"一节（design/export.md、ui-redesign.md「导入导出规矩」导出）：导什么（分段：全部 / 笔记 / 白板）、导到哪（选文件夹，rfd）、 |
@@ -236,7 +236,7 @@ Knowledge Engine 程序入口。
 | `src/user_page/place.rs` | 68 | 自建页面的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、页面的格子设置、内容多高、滚到哪，输出页底、顶行、 |
 | `src/user_page/touch.rs` | 74 | 固定页（日程）里点了什么：UserPages 只认"点在哪"，交给页面自己的规则（日程的就地增删改在 plan_page/）。 |
 | `src/user_page_shots.rs` | 294 | 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）： |
-| `src/vault.rs` | 106 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。库里已有的东西从不清掉。 |
+| `src/vault.rs` | 109 | 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。库里已有的东西从不清掉。 |
 | `src/views.rs` | 173 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 102 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
@@ -315,8 +315,9 @@ Knowledge Engine 程序入口。
 | `src/command.rs` | 80 | 命令的形状（plan.md 4.1、6）：意图进，一组 Change 出，不写入。 |
 | `src/commands/accept.rs` | 58 | accept：用户确认整理留下的一条"待确认"（消息里的 `Block::Proposal`，design/organize.md 结构变化）。 |
 | `src/commands/accept_card.rs` | 47 | accept_card：收下 AI 出的卡——`flashcard: suggested` 改成 `true`，别的不动（design/recall.md「AI 出的卡」）。只有用户本人能用。 |
+| `src/commands/arrange.rs` | 55 | 命令 arrange（Ctrl+L）：力导向排一块空间里的东西（坐标都是这个空间的局部坐标）。边：两头都在这里的关系，权重 1 |
 | `src/commands/attach.rs` | 120 | 命令 attach：文件变卡、文件插进笔记，全程序唯一的入口（design/canvas-objects.md「交互」）。 |
-| `src/commands/batch.rs` | 101 | batch：几个命令合成一次操作，全成或全不成。 |
+| `src/commands/batch.rs` | 112 | batch：几个命令合成一次操作，全成或全不成。 |
 | `src/commands/bend.rs` | 50 | 命令 bend：给一条关系的线写或清掉手动弯法（design/line-bend.md）。只是布局，和 move 一样 AI 也能调。 |
 | `src/commands/card.rs` | 39 | card（只读）：揭开一张闪卡时要的全部内容——题型、问题、答案、选项（带对错）、填空的空（design/recall.md「题型和闪卡写法」）。 |
 | `src/commands/chat_append.rs` | 54 | 命令 chat_append：往对话里追加消息（会话和消息也走操作日志）。 |
@@ -333,24 +334,32 @@ Knowledge Engine 程序入口。
 | `src/commands/decks.rs` | 103 | decks（只读）：闪卡首页和卡包一叠要的数（design/recall.md「卡包命令」）。 |
 | `src/commands/decline.rs` | 36 | decline：用户拒绝整理留下的一条"待确认"（照 accept 的写法）：不执行那条命令，只在同一次操作里把这块记成已拒绝， |
 | `src/commands/delete.rs` | 60 | delete：删白板上的卡或区域、自建页面（浮条"⋯"、右键菜单、页面的关闭钮）。一次操作，撤销一下全回来。 |
+| `src/commands/discard_empty.rs` | 43 | 命令 discard_empty：新卡结束编辑时还是空的就删掉（"空新卡"规则）；不空什么也不做。删的就是 `delete` 那一步，所以撤销、日志照常。 |
 | `src/commands/draw.rs` | 366 | draw：在白板上画一条笔迹（design/ink.md「AI 画画」）。手画抬笔后落库走它（直接给 points），AI 用高层的 shape： |
 | `src/commands/duplicate.rs` | 81 | duplicate：复制白板上的卡或区域（浮条"⋯"和右键菜单的"复制"）。一次操作，撤销一下全回来。 |
 | `src/commands/erase.rs` | 33 | erase：橡皮擦抹掉的笔迹。一次抬笔抹掉的合成一个操作，一次撤销全回来。 |
 | `src/commands/excerpt.rs` | 152 | 命令 excerpt：摘一段书里的字或一块区域，建成一张草稿卡（design/reading.md 第 3 节）。 |
 | `src/commands/flashcard.rs` | 53 | flashcard：做成闪卡 / 取消（design/recall.md「卡包」）。做成 = `flashcard: true`，可同时放进卡包； |
+| `src/commands/gather.rs` | 82 | 命令 gather（目录视图"移到…"、拖到树上另一块白板）：ids（实例）各一步 `move` 到白板 region / parent 上直接摆着， |
 | `src/commands/inbox.rs` | 158 | inbox：收集盒页要的一份（只读，design/inbox.md 第 1、2 节，ui-redesign.md「收集盒规矩」）。 |
 | `src/commands/keep.rs` | 110 | 命令 keep：把聊天里选中的几轮问答各留成一张草稿卡（聊天选取模式的"做成白板""放进收集盒"，design/chat-ai.md）。 |
 | `src/commands/last_organize.rs` | 55 | last_organize：最近一轮每日整理摆上白板的卡（只读，收集盒页的"昨晚整理"一行，ui-redesign.md「收集盒规矩」）。 |
 | `src/commands/list.rs` | 49 | list：按状态列出卡片（每日整理用它找草稿）。只读；每张卡带上它放在哪些白板上，方便决定还要不要 place。 |
+| `src/commands/lock.rs` | 36 | 命令 lock：锁定 / 解锁一批卡。锁定写属性 locked: true，解锁是删掉这个属性（不留 locked: false）。一次操作。 |
 | `src/commands/make_room.rs` | 37 | 命令 make_room（"让开"钮，design/map.md 第 8 节）：一块区域压到了同一空间的兄弟，把兄弟沿压过来的方向往外推， |
 | `src/commands/map.rs` | 175 | 命令 map（design/map.md 第 9 节）：把区域移成单独的地图（带 M4 传送门）、把独立地图收回当区域，或新建一张空白独立地图。 |
 | `src/commands/merge.rs` | 86 | merge：两张卡写的是同一件事时合并（design/organize.md 去重）。留 `keep`，把 `drop` 独有的段落接在 keep 正文后面； |
-| `src/commands/mod.rs` | 155 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
+| `src/commands/mod.rs` | 177 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
 | `src/commands/move_.rs` | 151 | 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小、收集盒白板里拖出单张卡都走它）。 |
 | `src/commands/nest_board.rs` | 59 | 命令 nest_board：把一整块白板（区域）放进另一块白板，成为那里的一块子白板（收集盒托盘拖出整块白板，design/inbox.md）。 |
+| `src/commands/new_card.rs` | 49 | 命令 new_card：在白板上落点新建一张卡（建卡 + 摆上去，一次操作）。界面的 N 键、工具条"卡片"、双击空白处和 AI 共用这一处规则。 |
+| `src/commands/new_frame.rs` | 54 | 命令 new_frame（工具条"白板"）：建子白板（kind = group，空着也是框，不写标题）、放在 ids 的正中、ids 各自挪进去，一次操作。 |
+| `src/commands/new_portal.rs` | 39 | 命令 new_portal（工具条"传送门"）：在落点放下指向 `to` 的传送门组件，落在展开的框里就进那个框，一次撤销。落点规则同 new_card。 |
+| `src/commands/new_sheet.rs` | 46 | 命令 new_sheet（工具条"表格"）：在落点新建一个可编辑表格组件（3 列 × 2 行空表，点格子即改、点 + 加行列）， |
 | `src/commands/note_stats.rs` | 62 | note_stats：记了多少（只读，个人页的记录卡，design/ui-redesign.md「个人页规矩」）。 |
 | `src/commands/patch.rs` | 91 | 命令 patch：改已有卡片的标题、正文、类型或状态；改标题时顺带改别处指向它的双链。 |
 | `src/commands/place.rs` | 91 | 命令 place：把一张卡放到白板某个区域的某个位置（区域不存在就新建），返回实例 id。 |
+| `src/commands/place_items.rs` | 123 | 命令 place_items（拖文件 / 粘贴进白板）：把读好的一批条目（图片音视频、笔记、表格、过了导入管线的卡）摆上白板。 |
 | `src/commands/propose_card.rs` | 52 | propose_card：AI 出一张闪卡，等用户收下（design/recall.md「AI 出的卡」）。 |
 | `src/commands/propose_topic.rs` | 129 | propose_topic：整理发现的一个稳定集群写成 `topic` 卡（草稿），用包含关系连到成员（design/organize.md 涌现主题）。 |
 | `src/commands/query.rs` | 71 | 命令 query：按属性筛选、排序、分组一组卡（design/properties.md）。只读。 |
@@ -365,11 +374,13 @@ Knowledge Engine 程序入口。
 | `src/commands/review_queue.rs` | 66 | review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。一篇笔记可以有几张卡（kb-domain card.rs），每张给笔记、卡键、题型和问题；揭开时用 `card` 取答案。 |
 | `src/commands/search.rs` | 63 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
 | `src/commands/search_chat.rs` | 99 | 命令 search_chat：搜对话（会话标题和消息里的文字）。 |
+| `src/commands/set_pad.rs` | 37 | 命令 set_pad：给一批实例换留白档。`style` 写的是整份覆盖（样式文本 + 留白档）：样式原样带上，只换档；档没变的实例不写。一次操作。 |
 | `src/commands/set_property.rs` | 55 | 命令 set_property：改一张卡的一个 frontmatter 属性（design/properties.md）。 |
 | `src/commands/settle.rs` | 26 | settle：全库收拾一遍，让包含关系和空间父级对上（design/space-build.md 一条不变式）。 |
 | `src/commands/style.rs` | 51 | 命令 style：给实例或区域写样式覆盖。 |
 | `src/commands/suggest.rs` | 85 | suggest：提议一条语义关系，写成 `status: suggested`，带来源（谁、模型、把握、证据、正文版本）。 |
 | `src/commands/supersede.rs` | 39 | supersede：新卡和旧卡矛盾、或明显取代了旧卡时，旧卡标 `status: superseded` + `superseded_by`（design/organize.md 过时）。 |
+| `src/commands/to_bottom.rs` | 36 | 命令 to_bottom：把一批实例放到最底层。从上往下一张张放：一起选的几张彼此的上下顺序不变；位置原样，只写 z。一次操作。 |
 | `src/commands/undo.rs` | 57 | 命令 undo：撤销一批操作（写入它们合起来的逆改动，一个操作、一次事务）。 |
 | `src/commands/unplace.rs` | 94 | 命令 unplace：把白板上的卡片或子白板收回收集盒（笔记和正文都留着；一次操作、一次撤销）。 |
 | `src/commands/update_page.rs` | 107 | update_page：建、改名一张自建页面（删页面是 `delete`，只归用户），往上加块、拿掉块（design/views.md「页面」）。 |
@@ -394,7 +405,7 @@ Knowledge Engine 程序入口。
 | `src/replay_cache.rs` | 67 | 历史回放：按（区域，版本）算出那块白板当时的样子，结果放在内存 LRU 里。 |
 | `src/schema.rs` | 146 | 命令参数的 JSON Schema：写法的小助手和执行前的校验。 |
 | `src/settings.rs` | 222 | 命令层设置：默认值在 `assets/commands/defaults.toml`，`[import]` 在取文字、导入共用的 `assets/import/defaults.toml`， |
-| `src/spot.rs` | 48 | 找落点（design/map.md 第 8 节）：kb-layout `room` 加上"哪些算占着"。收集盒照建议放过去的落点、AI 往白板上摆东西（`place` 不给坐标）、 |
+| `src/spot.rs` | 61 | 找落点（design/map.md 第 8 节）：kb-layout `room` 加上"哪些算占着"。收集盒照建议放过去的落点、AI 往白板上摆东西（`place` 不给坐标）、 |
 | `src/summary.rs` | 150 | 活跃白板概要：区域内卡片的 id、标题、状态，以及它们之间的关系，跟着当时的快照走。 |
 | `src/tool_schema.rs` | 58 | 工具定义：从命令注册表自动生成，AI（kb-ai）和 MCP（kb-mcp）共用这一个入口。 |
 | `src/view_rows.rs` | 196 | 视图出行（design/views.md）：视图的查询跑一遍，每张卡出一行。纯函数，只读快照；后台出数（kb-app views.rs）和概要都读它。 |
@@ -410,7 +421,7 @@ Knowledge Engine 程序入口。
 |---|---|---|
 | `src/bend.rs` | 70 | 手动弯线（design/line-bend.md）：一条关系的线被拖过的那一点。是布局（存 SQLite），不是关系内容（不进 Markdown）。 |
 | `src/block.rs` | 145 | 消息内容块（plan.md 7）。新块类型加在这里。 |
-| `src/board.rs` | 196 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
+| `src/board.rs` | 201 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
 | `src/card.rs` | 403 | 闪卡写法：一篇闪卡笔记的正文 → 一张张卡（design/recall.md「题型和闪卡写法」）。纯函数，不碰存储。 |
 | `src/change.rs` | 98 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
 | `src/chat.rs` | 31 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
@@ -511,7 +522,7 @@ Knowledge Engine 程序入口。
 | `src/place.rs` | 150 | 放卡和往下推：纯函数，只看矩形。 |
 | `src/radial.rs` | 81 | 放射：聚焦用。钉住的节点是中心，不动；和中心直接相连的排第一圈，再隔一层的排第二圈， |
 | `src/room.rs` | 306 | 让地方（design/map.md 第 8 节）：纯函数，只看矩形。往一个空间里放东西、或一块区域长大压到了兄弟时， |
-| `src/space.rs` | 320 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
+| `src/space.rs` | 327 | 空间几何（design/space-build.md「框的几何」）：从里往外算每个框的外框，和"子 → 父"的坐标变换。 |
 | `src/tree.rs` | 93 | 树状图排布（design/space.md 规则 5）：从左往右长，一层一列，同层上下排开，父节点在它的子节点中间。 |
 
 ## kb-mcp

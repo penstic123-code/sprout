@@ -46,3 +46,16 @@ pub fn room_in(snap: &Snapshot, s: &SpaceSettings, region: Id, parent: Option<Id
     let centre = || if sibs.is_empty() { [0.0; 2] } else { [0, 1].map(|a| sibs.iter().map(|r| r.1.c[a]).sum::<f64>() / sibs.len() as f64) };
     room(&lv, size, near.unwrap_or_else(centre), s.pad, busy)
 }
+
+/// 摆到哪的参数（place、move、nest_board 的落点）：框里（`here`，pos 是局部坐标）或根空间里落点所在的那块白板；
+/// 一块区域都没有就放 `[space] default_board`（默认板只从设置读）。`extra` 是调用方再带的键（node、instance……）。
+pub fn at_args(snap: &Snapshot, s: &SpaceSettings, pos: [f64; 2], here: Option<Id>, extra: &[(&str, serde_json::Value)]) -> serde_json::Value {
+    let mut args = match here {
+        Some(f) => serde_json::json!({ "pos": pos, "parent": f }),
+        None => serde_json::json!({ "pos": pos, "region": snap.region_at(None, pos).map_or_else(|| serde_json::json!(s.default_board), |r| serde_json::json!(r)) }),
+    };
+    for (k, v) in extra {
+        args[*k] = v.clone();
+    }
+    args
+}

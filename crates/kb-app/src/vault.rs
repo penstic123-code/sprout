@@ -13,9 +13,10 @@ pub fn default_folder() -> PathBuf {
 }
 
 /// `demo`：空库第一次打开时写不写演示笔记（`--empty` 不写）。
-pub fn open(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine>) {
+/// 打不开（比如另一个程序窗口已经开着这个库）回一句人话，由调用方提示并退出，不 panic。
+pub fn open(folder: &std::path::Path, demo: bool) -> Result<(Arc<Vault>, Arc<Engine>), String> {
     // 一个库一个主人：kb-mcp 开着这个库就请它让出来，一次性的 kb 命令就等它做完（kb-bridge claim）；另一个程序窗口开着就打不开。
-    let vault = Arc::new(kb_bridge::claim(folder).unwrap_or_else(|e| panic!("打不开知识库 {}：{e}", folder.display())));
+    let vault = Arc::new(kb_bridge::claim(folder).map_err(|e| format!("打不开知识库 {}：{e}", folder.display()))?);
     let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
         eprintln!("命令层设置有错，用默认值：{e}");
         kb_command::Settings::load(None).expect("默认命令层设置")
@@ -26,9 +27,11 @@ pub fn open(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine>) {
         crate::demo::images(folder);
     }
     if vault.recovery().is_some() {
-        crate::restore::board(&vault, &engine);
+        if let Err(e) = crate::restore::board(&vault, &engine) {
+            eprintln!("{e}");
+        }
     }
-    (vault, engine)
+    Ok((vault, engine))
 }
 
 /// 数据库坏了或丢了之后给用户的一句话（界面安静地显示一会儿）；没出事返回 None。

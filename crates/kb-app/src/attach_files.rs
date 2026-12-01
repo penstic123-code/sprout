@@ -15,9 +15,8 @@ use kb_domain::{
     media::{self, Media},
 };
 use kb_theme::Theme;
-use serde_json::Value;
+use serde_json::{json, Value};
 
-use crate::board_steps::{self as steps, AttachItem};
 
 /// 放到哪：at 是世界坐标；here 是眼前所在的框（None = 根空间）；into 是鼠标落在的框。
 pub struct Spot {
@@ -26,10 +25,31 @@ pub struct Spot {
     pub into: Option<Id>,
 }
 
+/// 准备放上白板的一个附件条目（读完文件后交给命令 `place_items` 摆；字段和它的参数一一对应）。
+enum AttachItem {
+    Media { file: PathBuf, size: [f64; 2] },
+    Note { title: String, body: String, kind: Option<&'static str>, width: f64 },
+    Sheet { title: String, headers: Vec<String>, rows: Vec<Vec<String>>, width: f64 },
+    /// 过了导入管线的一张卡（`kb_import::bring`）：先交它的步骤（新建、补来源记录；库里原样已有的没有步骤），再摆上来。
+    Card { steps: Vec<Value>, node: Id, width: f64 },
+}
+
+impl AttachItem {
+    /// 命令 `place_items` 的条目参数（`type` 标明种类）。
+    fn args(&self) -> Value {
+        match self {
+            Self::Media { file, size } => json!({ "type": "media", "file": file, "size": size }),
+            Self::Note { title, body, kind, width } => json!({ "type": "note", "title": title, "body": body, "kind": kind, "width": width }),
+            Self::Sheet { title, headers, rows, width } => json!({ "type": "sheet", "title": title, "headers": headers, "rows": rows, "width": width }),
+            Self::Card { steps, node, width } => json!({ "type": "card", "steps": steps, "node": node, "width": width }),
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Plan {
-    /// 一个 batch 的 `commands`；空 = 没什么要写。
-    pub steps: Vec<Value>,
+    /// 命令 `place_items` 的参数（条目、落点）；None = 没什么要写。
+    pub place: Option<Value>,
     /// 这块白板上本来就有的那一张（实例）：只有它、没摆新东西时界面跳过去。
     pub found: Option<Id>,
     /// 读不了、放不进的文件数。
@@ -44,7 +64,7 @@ fn is_text(name: &str) -> bool {
     kb_import::is_text(name)
 }
 
-pub fn plan(store: &dyn Store, snap: &Snapshot, geometry: kb_layout::space::Geometry, files: Vec<PathBuf>, spot: &Spot, theme: &Theme) -> Plan {
+pub fn plan(store: &dyn Store, snap: &Snapshot, space: &kb_command::SpaceSettings, files: Vec<PathBuf>, spot: &Spot, theme: &Theme) -> Plan {
     let card_w = f64::from(theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style.size[0]);
     let name_of = |f: &Path| f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     // 笔记先一起过一遍导入管线（同一份判重索引），下面按原来的顺序摆。
@@ -56,8 +76,8 @@ pub fn plan(store: &dyn Store, snap: &Snapshot, geometry: kb_layout::space::Geom
     let mut extra = Vec::new();
     let mut placing = HashSet::new();
     let region = {
-        let start = kb_layout::space::Spaces::of(snap, geometry).convert(spot.here, spot.into, spot.at);
-        snap.region_at(None, start).or_else(|| snap.region_named("main").map(|r| r.id))
+        let start = kb_layout::space::Spaces::of(snap, space.geometry()).convert(spot.here, spot.into, spot.at);
+        snap.region_at(None, start).or_else(|| snap.region_named(&space.default_board).map(|r| r.id))
     };
     for f in files {
         let name = name_of(&f);
@@ -115,9 +135,10 @@ pub fn plan(store: &dyn Store, snap: &Snapshot, geometry: kb_layout::space::Geom
     }
     if !items.is_empty() {
         out.found = None;
-        out.steps = steps::attach_steps(snap, geometry, &items, spot.at, spot.here, spot.into);
     }
-    out.steps.append(&mut extra);
+    if !items.is_empty() || !extra.is_empty() {
+        out.place = Some(json!({ "items": items.iter().map(AttachItem::args).collect::<Vec<_>>(), "at": spot.at, "here": spot.here, "into": spot.into, "extra": extra }));
+    }
     out
 }
 

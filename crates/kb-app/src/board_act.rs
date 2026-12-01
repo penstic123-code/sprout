@@ -83,7 +83,7 @@ impl BoardPage {
     pub fn start_play(&mut self, cx: &mut Cx, inst: Option<Id>) {
         let here = self.place.last().copied();
         let (frame, start) = match inst.and_then(|i| cx.snap.instance(i)) {
-            Some(i) if cx.snap.instances.iter().any(|c| c.parent == Some(i.id)) => (Some(i.id), None),
+            Some(i) if kb_domain::board::is_frame(cx.snap, i) => (Some(i.id), None),
             Some(i) => (i.parent, Some(i.id)),
             None => (here, None),
         };
@@ -107,26 +107,9 @@ impl BoardPage {
                 let off = cx.theme.float_bar.dup_offset;
                 _ = cx.out.send(Request::Act("duplicate", json!({ "instances": targets, "offset": [off, off] })));
             }
-            (Act::Lock(on), _) => {
-                // 锁定写属性 locked: true，解锁是删掉这个属性（不留 locked: false）。
-                let step = |n: &Id| json!({ "name": "set_property", "args": if on { json!({ "node": n, "key": kb_domain::prop::LOCKED, "value": "true" }) } else { json!({ "node": n, "key": kb_domain::prop::LOCKED }) } });
-                _ = cx.out.send(Request::Act("batch", json!({ "commands": nodes.iter().map(step).collect::<Vec<_>>() })));
-            }
-            (Act::Pad(tier), _) => {
-                // style 命令写整份覆盖（样式文本 + 留白档）：样式原样带上，只换档。
-                let step = |i: &kb_domain::Instance| json!({ "name": "style", "args": { "target": i.id, "style": i.style, "pad": tier } });
-                let steps: Vec<_> = targets.iter().filter_map(|&i| cx.snap.instance(i)).filter(|i| i.pad != tier).map(step).collect();
-                if !steps.is_empty() {
-                    _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
-                }
-            }
-            (Act::ToBottom, _) => {
-                // 从上往下一张张放到最底下：一起选的几张彼此的上下顺序不变；位置原样，只写 z。
-                let mut picked: Vec<&kb_domain::Instance> = targets.iter().filter_map(|&i| cx.snap.instance(i)).collect();
-                picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(b.layer(), a.layer()));
-                let steps: Vec<_> = picked.iter().map(|i| json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "z": "bottom" } })).collect();
-                _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
-            }
+            (Act::Lock(on), _) => _ = cx.out.send(Request::Act("lock", json!({ "nodes": nodes, "on": on }))),
+            (Act::Pad(tier), _) => _ = cx.out.send(Request::Act("set_pad", json!({ "targets": targets, "tier": tier }))),
+            (Act::ToBottom, _) => _ = cx.out.send(Request::Act("to_bottom", json!({ "targets": targets }))),
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {
                 self.gesture.selected.clear();
@@ -141,9 +124,7 @@ impl BoardPage {
     pub fn open_in_window(&mut self, cx: &mut Cx, inst: Id) {
         let Some(i) = cx.snap.instance(inst) else { return };
         let node = cx.snap.nodes.get(&i.node);
-        let is_frame = node.is_some_and(kb_domain::board::is_board)
-            || cx.snap.instances.iter().any(|c| c.parent == Some(inst));
-        if is_frame {
+        if kb_domain::board::is_frame(cx.snap, i) {
             if crate::float_window::is_demo_board(cx.snap, inst) {
                 self.float_windows.open_demo(Some(inst));
             } else {

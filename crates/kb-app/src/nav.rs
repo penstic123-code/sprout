@@ -53,8 +53,7 @@ pub fn teleport_route(snap: &Snapshot, to: Id) -> Option<TeleportRoute> {
         if matches!(node.status, kb_domain::Status::Trashed { .. }) {
             return None;
         }
-        let is_frame = kb_domain::board::is_board(node) || snap.instances.iter().any(|c| c.parent == Some(to));
-        return Some(if is_frame { TeleportRoute::Frame(to) } else { TeleportRoute::Instance(to) });
+        return Some(if kb_domain::board::is_frame(snap, inst) { TeleportRoute::Frame(to) } else { TeleportRoute::Instance(to) });
     }
     if let Some(node) = snap.nodes.get(&to) {
         if matches!(node.status, kb_domain::Status::Trashed { .. }) {
@@ -87,7 +86,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref() else { return };
         let here = l.stage.camera.here();
         if let Some(h) = here
-            && !cx.snap.instance(h).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(h))
+            && !cx.snap.instance(h).is_some_and(|i| kb_domain::board::is_map(cx.snap, i))
         {
             return;
         }
@@ -115,7 +114,7 @@ impl BoardPage {
             return;
         }
         if let Some(id) = target
-            && !cx.snap.instance(id).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(id))
+            && !cx.snap.instance(id).is_some_and(|i| kb_domain::board::is_map(cx.snap, i))
         {
             return;
         }

@@ -3,6 +3,17 @@
 use crate::command::Command;
 
 mod accept;
+mod arrange;
+mod discard_empty;
+mod gather;
+mod lock;
+mod new_card;
+mod new_frame;
+mod new_portal;
+mod new_sheet;
+mod place_items;
+mod set_pad;
+mod to_bottom;
 mod accept_card;
 mod attach;
 mod batch;
@@ -128,6 +139,17 @@ pub const ALL: &[&dyn Command] = &[
     &settle::Settle,
     &batch::Batch,
     &make_room::MakeRoom,
+    &arrange::Arrange,
+    &discard_empty::DiscardEmpty,
+    &gather::Gather,
+    &lock::Lock,
+    &new_card::NewCard,
+    &new_frame::NewFrame,
+    &new_portal::NewPortal,
+    &new_sheet::NewSheet,
+    &place_items::PlaceItems,
+    &set_pad::SetPad,
+    &to_bottom::ToBottom,
     &map::MapCmd,
     &undo::Undo,
     &redo::Redo,

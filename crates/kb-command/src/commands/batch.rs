@@ -13,13 +13,6 @@ use crate::{command::*, commands::find, schema::ID_MARK};
 pub struct Batch;
 
 #[derive(Deserialize)]
-struct Step {
-    name: String,
-    #[serde(default)]
-    args: Value,
-}
-
-#[derive(Deserialize)]
 struct Args {
     commands: Vec<Step>,
 }
@@ -52,21 +45,39 @@ impl Command for Batch {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let mut work = cx.snap.clone();
-        let mut changes = Vec::new();
-        let mut outputs = Vec::new();
-        for s in a.commands {
-            let cmd = find(&s.name).filter(|c| c.traits().composable()).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
-            crate::admit(cmd, cx.ctx).map_err(|e| format!("第 {} 步：{e}", outputs.len()))?;
-            let args = resolve(&cmd.schema(), s.args, &outputs)?;
-            crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
-            let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;
-            p.changes.iter().for_each(|c| work.apply(c));
-            changes.extend(p.changes);
-            outputs.push(p.output);
-        }
-        Ok(Plan::write(fold_all(changes), json!({ "results": outputs })))
+        run_steps(cx, a.commands)
     }
+}
+
+/// 按顺序在工作快照上规划一串步骤（batch 本身和"把意图展开成一串步骤"的复合命令共用这一处）。
+pub(crate) fn run_steps(cx: &Cx, steps: Vec<Step>) -> Result<Plan, String> {
+    let mut work = cx.snap.clone();
+    let mut changes = Vec::new();
+    let mut outputs = Vec::new();
+    for s in steps {
+        let cmd = find(&s.name).filter(|c| c.traits().composable()).ok_or_else(|| format!("批量里不能用命令：{}", s.name))?;
+        crate::admit(cmd, cx.ctx).map_err(|e| format!("第 {} 步：{e}", outputs.len()))?;
+        let args = resolve(&cmd.schema(), s.args, &outputs)?;
+        crate::schema::validate(&cmd.schema(), &args).map_err(|e| format!("第 {} 步（{}）：{e}", outputs.len(), s.name))?;
+        let p = cmd.plan(&Cx { snap: &work, ..*cx }, args)?;
+        p.changes.iter().for_each(|c| work.apply(c));
+        changes.extend(p.changes);
+        outputs.push(p.output);
+    }
+    Ok(Plan::write(fold_all(changes), json!({ "results": outputs })))
+}
+
+/// 一步：命令名加参数。
+#[derive(Deserialize)]
+pub(crate) struct Step {
+    pub name: String,
+    #[serde(default)]
+    pub args: Value,
+}
+
+/// 复合命令用：`{ "name": .., "args": .. }` 的简写。
+pub(crate) fn step(name: &str, args: Value) -> Step {
+    Step { name: name.into(), args }
 }
 
 #[cfg(test)]
