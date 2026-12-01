@@ -56,7 +56,7 @@
 
 ### 表格组件（P15）是另一种组件，画法共用
 
-`sheet`：格子是组件自己的数据，不是卡（kb-domain 新模块 `sheet`）：`{ title, cols: [{ key, label }], rows: [{ key, cells: { 列: 原文 } }] }`。格子的值按 properties.md 同一条"类型按值认"。命令 `update_sheet { component?, set?: [{ row, col, value }], add_rows?, add_cols?, remove? }`，AI 能整批填。画的时候和 `view` 的 `table` 用同一个画法文件——表格怎么画只有一份，数据两种来源。表格组件不加主题键，样式和默认大小取 `view_table`；格子点击落点 `Hit::Cell`，加行加列 `Hit::Add(组件, 是否加列)`；点格子单行输入（回车 / Tab / 失焦写回，Esc 放弃），边上 ＋ 加行加列，页面有"填表"块。欠：白板上没有加表格 / 视图的入口、列头不能点着改、Tab 不跳下一格、日程页不开格子编辑。
+`sheet`：格子是组件自己的数据，不是卡（kb-domain 新模块 `sheet`）：`{ title, cols: [{ key, label }], rows: [{ key, cells: { 列: 原文 } }] }`。格子的值按 properties.md 同一条"类型按值认"。命令 `update_sheet { component?, set?: [{ row, col, value }], add_rows?, add_cols?, remove? }`，AI 能整批填。画的时候和 `view` 的 `table` 用同一个画法文件——表格怎么画只有一份，数据两种来源。表格组件不加主题键，样式和默认大小取 `view_table`；格子点击落点 `Hit::Cell`，加行加列 `Hit::Add(组件, 是否加列)`；点格子单行输入（回车 / Tab / 失焦 / Esc 都写回），边上 ＋ 加行加列，页面有"填表"块。欠：白板上没有加表格 / 视图的入口、列头不能点着改、Tab 不跳下一格、日程页不开格子编辑。
 
 ### 页面是不进地图的区域
 
