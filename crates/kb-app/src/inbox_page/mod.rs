@@ -83,9 +83,16 @@ pub struct InboxPage {
     import_at: Rect,
     pick: Pick<Vec<PathBuf>>,
     /// 卡上右键的小菜单（只有"放到…"，tag 是那张卡）；点了开 `put` 选白板，选完把这张卡摆上去（照建议放的是另一条路，没有建议的卡只能走这条）。
-    card_menu: Option<PopMenu<(), Id>>,
+    card_menu: Option<PopMenu<CardAct, Id>>,
     put: Option<BoardPicker>,
     put_node: Option<Id>,
+}
+
+/// 卡右键菜单的两项。
+#[derive(Clone, Copy)]
+enum CardAct {
+    Put,
+    Delete,
 }
 
 #[derive(Clone, Copy)]
@@ -247,6 +254,21 @@ impl InboxPage {
         self.shown.iter().copied().find(|(g, k)| *e == Event::Clicked(id(name).child(*g).child(*k)))
     }
 
+    /// 开"放到…"选白板的小弹层；选完把这张卡摆上去。
+    fn start_put(&mut self, node: Id) {
+        self.put_node = Some(node);
+        self.put.insert(BoardPicker::new("inbox_put")).toggle();
+    }
+
+    /// 这一下点的是上一帧哪张卡的"放到…"钮：那张卡的 id。
+    fn put_clicked(&self, e: &Event) -> Option<Id> {
+        let (g, k) = self.shown.iter().copied().find(|(g, k)| *e == Event::Clicked(id("put").child(*g).child(*k)))?;
+        match self.entry(g, k)? {
+            card::What::Card(it) => Some(it.id),
+            card::What::Board(_) => None,
+        }
+    }
+
     /// 第 g 组里带建议的卡整批放过去（折着的小格也算）。
     fn place_all(&mut self, g: usize) {
         let count = self.drawers.get(g).map_or(0, |dr| dr.entries.len());
@@ -259,6 +281,7 @@ impl InboxPage {
         let commands: Vec<Value> = items.iter().filter_map(Self::place).map(|a| json!({ "name": "place", "args": a })).collect();
         if !commands.is_empty() {
             self.asks.push(Request::Act("batch", json!({ "commands": commands })));
+            self.out.push(Effect::Notice(format!("已放好 {} 张", items.len())));
             self.flying.extend(items.iter().map(|i| i.id));
         }
     }
@@ -483,6 +506,17 @@ impl Overlay for InboxPage {
                         }
                         // 色签压在卡上：先摆它，按下才归它。
                         let chip = (l.dest != [0.0; 4] && flown == 0.0 && np.settled).then(|| ui.hit(id("dest").child(i).child(k), l.dest, "inbox_dest", Flags::default(), Cursor::Hand).fill.0);
+                        // 悬停出"放到…"图标钮（名字悬停才出）：摆在角注行右端，有去处色签就让在它左边；先摆它，按下才归它。
+                        if hover && np.settled && let card::What::Card(_) = w {
+                            let side = ui.size("icon_button");
+                            let right = if l.dest == [0.0; 4] { r[2] - (l.icon[0] - r[0]) } else { l.dest[0] };
+                            let cy = (l.icon[1] + l.icon[3]) / 2.0;
+                            let at = [right - side[0], cy - side[1] / 2.0, right, cy + side[1] / 2.0];
+                            let put = id("put").child(i).child(k);
+                            ui.icon_button(put, at, Icon::FolderMove, Flags::default());
+                            let tag = ui.size("toolbar_tag")[1];
+                            ui.hover_tag(put, at, [(at[0] + at[2]) / 2.0, at[3] + tag], theme.toolbar.tag("put"), "toolbar_tag", measure);
+                        }
                         if np.settled {
                             ui.cursor_over(*r, Cursor::Arrow);
                             ui.hit(id("card").child(i).child(k), *r, "inbox_card", Flags::default(), Cursor::Arrow);
@@ -515,7 +549,9 @@ impl Overlay for InboxPage {
             }
         });
         if let Some((node, q)) = context {
-            self.card_menu.get_or_insert_with(|| PopMenu::new("inbox_card_menu")).open([q[0], q[1], q[0], q[1]], column(vec![Row { act: (), icon: Some(Icon::FolderMove), label: "放到…".into(), selected: false }]), None, node);
+            let row = |act, icon, label: &str| Row { act, icon: Some(icon), label: label.into(), selected: false };
+            let rows = vec![row(CardAct::Put, Icon::FolderMove, "放到…"), row(CardAct::Delete, Icon::Trash, "删除")];
+            self.card_menu.get_or_insert_with(|| PopMenu::new("inbox_card_menu")).open([q[0], q[1], q[0], q[1]], column(rows), None, node);
         }
         // 菜单：在纸外面按下就收起。
         self.import_at = p.import;
@@ -554,9 +590,20 @@ impl Overlay for InboxPage {
                 Choose::Folders => self.pick.start(|d| d.pick_folders().unwrap_or_default()),
             }
         }
-        if let Some(((), node)) = self.card_menu.as_mut().and_then(|m| m.handle(events)) {
-            self.put_node = Some(node);
-            self.put.insert(BoardPicker::new("inbox_put")).toggle();
+        if let Some((act, node)) = self.card_menu.as_mut().and_then(|m| m.handle(events)) {
+            match act {
+                CardAct::Put => self.start_put(node),
+                // 删除不弹确认：直接删，状态条给撤销（Ctrl+Z 同一件事）。
+                CardAct::Delete => {
+                    self.asks.push(Request::Act("delete", json!({ "nodes": [node] })));
+                    self.out.push(Effect::Notice("已删除".into()));
+                }
+            }
+        }
+        // 卡上悬停出的"放到…"钮压在卡上：同一下点到它就不算点卡。
+        if let Some(node) = events.iter().find_map(|e| self.put_clicked(e)) {
+            self.start_put(node);
+            taken = true;
         }
         // 选了白板：这张卡摆上去（`Effect::Gather` 一条批量命令 = 一次撤销）。
         if let Some(choice) = self.put.as_mut().and_then(|p| p.handle(events))
@@ -564,6 +611,7 @@ impl Overlay for InboxPage {
             && let Some(to) = board_picker::space_of(f.snap, board_picker::key_of(f.snap, &choice))
         {
             self.out.push(Effect::Gather(HashSet::new(), vec![node], to));
+            self.out.push(Effect::Notice("已放好".into()));
         }
         self.out.extend(progress_row::clicks(events, f.import, id("import-go"), id("import-stop")));
         for e in events {
@@ -608,6 +656,7 @@ impl Overlay for InboxPage {
                     let (id, args) = (it.id, Self::place(it));
                     if let Some(a) = args {
                         self.asks.push(Request::Act("place", a));
+                        self.out.push(Effect::Notice("已放好".into()));
                         self.flying.insert(id);
                     }
                 }

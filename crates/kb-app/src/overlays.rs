@@ -89,6 +89,8 @@ pub enum Effect {
     ShowImported(std::sync::Arc<[Id]>),
     /// 目录视图：把这些实例搬到、这些还没上板的卡摆到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
     Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
+    /// 全局状态条说一句"已…"加撤销图标（notice.rs；点撤销等于 Ctrl+Z，所以只跟在刚发出去的那一个动作后面）。
+    Notice(String),
 }
 
 impl Effect {

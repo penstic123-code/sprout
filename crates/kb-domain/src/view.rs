@@ -120,6 +120,8 @@ pub struct Pending {
     pub message: Id,
     pub index: usize,
     pub label: String,
+    /// 提议工具名（画图标用）。
+    pub tool: String,
 }
 
 /// 查什么：存好的名字（`view`，如 today）加上直接写的条件，规则同命令 `query`。
@@ -188,6 +190,8 @@ pub struct Row {
     pub chip: Option<Chip>,
     /// 待确认提议在消息里是第几块（只给 `waiting` 来源出；`id` 是那条消息）。
     pub index: Option<usize>,
+    /// 待确认提议是哪种工具提的（merge / supersede / propose_topic；只给 `waiting` 来源出）。
+    pub tool: Option<String>,
 }
 
 impl Row {

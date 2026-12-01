@@ -77,6 +77,8 @@ pub struct Proposed {
     pub members: Vec<Id>,
     /// 给人看的一句话（主页的待确认读它）。
     pub label: String,
+    /// 哪种工具提的（主页的待确认按它换图标）。
+    pub tool: String,
 }
 
 /// 聚焦的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。

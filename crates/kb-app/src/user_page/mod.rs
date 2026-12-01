@@ -243,6 +243,15 @@ impl UserPages {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
         }
+        // 主页上内容是空的列表块收成一行矮条（只改画出来的高度，拖动时恢复原样，免得把矮条写进页面）。
+        if home && self.drag.is_none() {
+            let empty = |id: Id| match (self.shows.as_ref().and_then(|(_, m)| m.get(&id)), f.feeds.get(&id)) {
+                (Some((Show::Heatmap, _)), Some(feed)) => feed.heat.as_ref().is_none_or(|h| h.days.iter().all(|n| *n == 0)),
+                (Some((Show::List | Show::Todo | Show::Proposals | Show::Bars | Show::Gallery, _)), Some(feed)) => feed.rows.is_empty(),
+                _ => false,
+            };
+            arrange::squeeze(&mut rects, &empty, f64::from(theme.ui_style("user_page_empty", &[]).size[1]));
+        }
         if let Some((block, ptr, _, _, rev)) = self.card_settle {
             let cur = f.feeds.get(&block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
             if cur != ptr || f.feeds_rev > rev {
@@ -315,6 +324,8 @@ impl UserPages {
             let t = self.fade.drive_from(l.key(), 0.0, 1.0, spec, f.now);
             if t >= 1.0 && !std::mem::replace(&mut l.sent, true) {
                 self.asks.push(Request::resolve((l.message, l.index), l.accept));
+                // 确认和忽略都能撤（accept / decline 同在撤销栈里）：状态条给撤销图标。
+                self.out.push(Effect::Notice(if l.accept { "已确认" } else { "已忽略" }.into()));
             }
             out.push((l.message, l.index, t));
         }
@@ -565,6 +576,14 @@ impl UserPages {
             comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);
+        // 待确认行的 ✓ ✗：名字悬停才出，落在钮下面。
+        let tag = ui.size("toolbar_tag")[1];
+        for (n, (r, h)) in self.pills.iter().enumerate() {
+            if let Hit::Answer(.., accept) = h {
+                let name = theme.toolbar.tag(if *accept { "accept" } else { "reject" });
+                ui.hover_tag(id("answer").child(n), *r, [(r[0] + r[2]) / 2.0, r[3] + tag], name, "toolbar_tag", &mut self.measure);
+            }
+        }
         // 固定页每块右上一颗安静的＋（在这块里新写一项）；系统页没有块菜单，这个角是空的。
         self.pluses.clear();
         if self.fixed.is_some() {

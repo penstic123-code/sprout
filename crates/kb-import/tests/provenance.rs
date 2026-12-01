@@ -59,7 +59,7 @@ fn origin_is_recorded_survives_rebuild_and_backfill_undoes() {
     let counts = kb_import::scan(std::slice::from_ref(&src), &|| false);
     assert_eq!((counts.notes, counts.chats, counts.attachments, counts.unknown), (3, 1, 0, 1));
     let r = import(&store, &engine, &src);
-    assert_eq!((r.added, r.skipped, r.unread, r.cards.len()), (2, 1, 1, 3), "读不了的那篇只算它自己失败");
+    assert_eq!((r.added, r.skipped, r.failures.len(), r.cards.len()), (2, 1, 1, 3), "读不了的那篇只算它自己失败");
 
     let check = |snap: &Snapshot| {
         let a = origin(snap, only(snap, "甲")).expect("甲有记录");

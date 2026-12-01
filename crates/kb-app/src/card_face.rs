@@ -356,8 +356,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
                 surface::paint(out, l.bleed, [0.0, 1.0], &look.surface, ruler, d, 1.0);
             }
             What::Card(_) => {
-                let fill = style(theme, &["inbox_photo"], None).fill.0;
-                out.push(Prim::Fill { rect: l.bleed, radius: 0.0, corner: 1.0, color: fill });
+                let photo = style(theme, &["inbox_photo"], None);
+                out.push(Prim::Fill { rect: l.bleed, radius: 0.0, corner: 1.0, color: photo.fill.0 });
+                placeholder_icon(out, theme, icon(w), l.bleed, photo.band * d, meta_title.color.0, d);
             }
         }
         out.push(Prim::Unclip);
@@ -365,6 +366,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     if l.thumb != [0.0; 4] {
         let th = style(theme, &["inbox_thumb"], None);
         out.push(Prim::Fill { rect: l.thumb, radius: th.radius * d, corner: 1.0, color: th.fill.0 });
+        placeholder_icon(out, theme, icon(w), l.thumb, th.band * d, meta_title.color.0, d);
     }
     if l.play != [0.0; 4] {
         let play = style(theme, &["inbox_play"], None);
@@ -423,6 +425,12 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
 
 /// 一枚图标画在 rect 正中、边长取 rect 的宽：主题 [doodle.<名>] 的线描（同 kb-ui 控件里的图标，kb-scene doodle.rs），线宽取 [ui.icon]。
 /// 不经 kb-ui：角注的图标比界面图标小（[ui.inbox_meta] size[0]），还要和卡一起进飞走的那一层。
+/// 缩略还没生成：灰块正中垫一枚类型图标（边长 side），免得像坏图。
+fn placeholder_icon(out: &mut Vec<Prim>, theme: &Theme, icon: Icon, in_rect: Rect, side: f32, color: kb_scene::draw::Color, d: f32) {
+    let c = [(in_rect[0] + in_rect[2]) / 2.0, (in_rect[1] + in_rect[3]) / 2.0];
+    icon_prims(out, theme, icon, [c[0] - side / 2.0, c[1] - side / 2.0, c[0] + side / 2.0, c[1] + side / 2.0], color, d);
+}
+
 pub fn icon_prims(out: &mut Vec<Prim>, theme: &Theme, icon: Icon, rect: Rect, color: kb_scene::draw::Color, d: f32) {
     let Some(doodle) = theme.doodle.get(icon.doodle()) else { return };
     let size = rect[2] - rect[0];

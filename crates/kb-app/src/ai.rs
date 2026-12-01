@@ -144,7 +144,7 @@ impl Ai {
 
     /// 整理会话里还没点的提议（读法在 kb_ai::waiting，状态以库为准）：白板和聊天栏共用这一份。
     pub fn proposals(&self) -> Vec<Proposed> {
-        kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle, label: w.label }).collect()
+        kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle, label: w.label, tool: w.tool }).collect()
     }
 
     /// 整理时间写进知识库的 settings.toml 后重读；定时器用的就是这份，不用重建聊天。

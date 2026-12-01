@@ -867,7 +867,7 @@ dup_offset    = 24
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", put = "放到…", accept = "确认", reject = "忽略", retry = "重试", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
 faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
@@ -2862,7 +2862,7 @@ scale   = 1
 # 所以下面写 "@solid" "@soft" "@deck" 的地方都取那一包的色。摆放只在 recall_page/place.rs 一个函数里读这些数。
 # [ui.recall]：页底（桌面色）；padding = 页边距，size[1] = 顶上一行（标题、搜索、＋）的高，title = 页名。
 [ui.recall]
-size    = [0, 56]
+size    = [0, 80]
 padding = "$s32"
 fill    = "$desk"
 elev    = "flat"
@@ -3448,12 +3448,15 @@ fill    = "$ink4"
 [ui.inbox_photo]
 size    = [0, 190]
 fill    = "$sink"
+# 缩略还没生成时垫在里面的类型图标：band = 图标边长（photo、thumb 两处同一件事）。
+band    = 28
 # 附件缩略：size = 宽高，padding = 缩略和文件名的间距。
 [ui.inbox_thumb]
 size    = [64, 48]
 radius  = "$r_s"
 padding = "$s12"
 fill    = "$sink"
+band    = 24
 # 收集盒里的白板：卡顶出血的缩略（凹槽色）；minor = "n 张"。
 [ui.inbox_board]
 size    = [0, 120]
@@ -3519,7 +3522,7 @@ body    = { max_lines = 2 }
 [ui.inbox_photo_tray]
 size    = [0, 64]
 [ui.inbox_board_tray]
-size    = [0, 56]
+size    = [0, 80]
 
 # 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
 [ui.me]
@@ -3782,6 +3785,10 @@ fill = "$desk"
 # 逻辑像素；块在页面坐标里（格子在 assets/commands/defaults.toml 的 [page]），画的时候乘一个固定比例。摆放只在 user_page/place.rs 一个函数里读这些数。
 # [ui.user_page]：页底（桌面色）；padding = 页边距，size = [页面最宽、顶行高]，scale = 页面一个单位最多几个逻辑像素（宽窗口不再放大），
 # band = 块之间的空（页面单位，每块四周各让一半）；title = 顶行大字（主页是日期，别的页是页名），minor = 日期后的周几。
+# 主页上空内容的块收成一行矮条：size[1] = 条高（页面单位）。
+[ui.user_page_empty]
+size    = [0, 80]
+
 [ui.user_page]
 size    = [1200, 64]
 padding = "$s32"

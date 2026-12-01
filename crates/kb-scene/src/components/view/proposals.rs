@@ -31,6 +31,16 @@ fn buttons(vx: &Vx, d: f32, row: Rect) -> [Rect; 2] {
     [yes, no]
 }
 
+/// 提议是哪种工具提的 → 行首的线描图标名。
+fn kind_icon(tool: Option<&str>) -> Option<&'static str> {
+    Some(match tool? {
+        "merge" => "copy",
+        "supersede" => "swap",
+        "propose_topic" => "folder_move",
+        _ => return None,
+    })
+}
+
 impl Drawing for Proposals {
     fn show(&self) -> Show {
         Show::Proposals
@@ -64,7 +74,13 @@ impl Drawing for Proposals {
             {
                 hits.extend([(yes, Hit::Answer(row.id, index, true)), (no, Hit::Answer(row.id, index, false))]);
             }
-            p.title(&row.title, &st.body, line[0], parts::text_top(&st.body, k, y, pitch), (yes[0] - line[0] - st.padding * k).max(0.0), Align::Start, 1.0);
+            // 关系用不同图标区分（合并、取代、归入主题）；没认出的工具不画。
+            let lead = kind_icon(row.tool.as_deref()).map_or(0.0, |name| {
+                let size = half * 2.0;
+                p.doodle(name, [line[0], y + (pitch - size) / 2.0], size, round.strike.color, round.fill, None, round.strike.width * k);
+                size + st.padding * k / 2.0
+            });
+            p.title(&row.title, &st.body, line[0] + lead, parts::text_top(&st.body, k, y, pitch), (yes[0] - line[0] - lead - st.padding * k).max(0.0), Align::Start, 1.0);
             for (r, tick) in [(yes, true), (no, false)] {
                 sheet::paint(p, r, &round, round.fill);
                 // 勾 / 叉是主题里的线描图标，占 band 见方、居中。

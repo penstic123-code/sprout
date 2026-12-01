@@ -129,7 +129,7 @@ fn take(store: &dyn Store, path: &Path, name: &str, submit: &mut dyn Submit, rou
     let steps: Vec<_> = units.iter().flat_map(|&u| pipe.steps(u)).collect();
     pipe.keep_exports();
     // 认不出、读不了、附件放不进：东西还没进库，投递口里的这一份不能删。
-    if pipe.failures() > 0 {
+    if !pipe.failures().is_empty() {
         return Err("读不了或放不进 files/".into());
     }
     if units.is_empty() && pipe.unrecognized() {

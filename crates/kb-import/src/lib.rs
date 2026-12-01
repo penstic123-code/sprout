@@ -25,7 +25,7 @@ mod tree;
 mod twin;
 
 pub use drop_box::{watch, DropBox};
-pub use run::{bring, run, spawn, Brought, Cancel, Event, Handle, Job, Report};
+pub use run::{bring, run, spawn, Brought, Cancel, Event, Failure, Handle, Job, Report};
 pub use scan::{scan, Counts};
 pub use settings::Settings;
 

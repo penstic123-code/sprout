@@ -20,6 +20,7 @@ use kb_domain::{frontmatter, media, origin, Id, Import, Props, Snapshot, Status,
 use serde_json::{json, Value};
 
 use crate::{
+    run::Failure,
     chat,
     links::{self, Link},
     note,
@@ -105,8 +106,8 @@ struct Files<'a> {
     /// 来源只是一个文件时，调用方已经读进来的字节（投递口读过一遍算操作 id）：读文字、复制附件都用它，不再读第二遍。
     preread: Option<Vec<u8>>,
     store: &'a dyn Store,
-    /// 放进 files/ 后的名字（None = 放不进）。
-    copied: HashMap<usize, Option<String>>,
+    /// 放进 files/ 后的名字；放不进的是原因（一句话，界面点开失败项时给人看）。
+    copied: HashMap<usize, Result<String, String>>,
 }
 
 impl Files<'_> {
@@ -121,13 +122,14 @@ impl Files<'_> {
                     Some(data) => Import::Bytes { name: tree.entries[i].name(), data },
                     None => Import::Path(&path),
                 };
-                store.import_file(file).map_err(|e| eprintln!("导入附件 {} 失败：{e}", tree.entries[i].rel)).ok()
+                store.import_file(file).map_err(|e| e.to_string())
             })
             .clone()
+            .ok()
     }
 
-    fn failures(&self) -> usize {
-        self.copied.values().filter(|f| f.is_none()).count()
+    fn failures(&self, tree: &Tree) -> Vec<Failure> {
+        self.copied.iter().filter_map(|(i, r)| r.as_ref().err().map(|why| Failure { path: tree.path(*i), why: why.clone() })).collect()
     }
 }
 
@@ -141,7 +143,7 @@ pub struct Pipeline<'a> {
     units: Vec<Unit>,
     files: Files<'a>,
     /// 读不了的笔记和对话导出。
-    unread: usize,
+    unread: Vec<Failure>,
     /// 有认不出的 `.json`。
     unrecognized: bool,
 }
@@ -162,7 +164,7 @@ impl<'a> Pipeline<'a> {
         let preread = preread.filter(|_| tree.entries.len() == 1);
         let mut files = Files { preread, store, copied: HashMap::new() };
         let n = tree.entries.len();
-        let (mut unread, mut unrecognized) = (0, false);
+        let (mut unread, mut unrecognized) = (Vec::new(), false);
         // 先读笔记、解析链接：被笔记引用的附件跟着笔记走，不单独成卡。
         let mut notes: Vec<Option<(note::Source, Vec<Link>)>> = (0..n).map(|_| None).collect();
         let mut linked = vec![false; n];
@@ -178,8 +180,7 @@ impl<'a> Pipeline<'a> {
             let text = match text {
                 Ok(t) => t,
                 Err(err) => {
-                    eprintln!("读不了 {}：{err}", e.rel);
-                    unread += 1;
+                    unread.push(Failure { path: tree.path(i), why: err });
                     continue;
                 }
             };
@@ -262,9 +263,9 @@ impl<'a> Pipeline<'a> {
         }
     }
 
-    /// 到现在为止读不了、放不进的文件数。
-    pub fn failures(&self) -> usize {
-        self.unread + self.files.failures()
+    /// 到现在为止读不了、放不进的文件（哪个、为什么）。
+    pub fn failures(&self) -> Vec<Failure> {
+        self.unread.iter().cloned().chain(self.files.failures(&self.tree)).collect()
     }
 
     pub fn unrecognized(&self) -> bool {
