@@ -26,15 +26,45 @@ fn id(part: &str) -> UiId {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::{HashMap, HashSet};
-    use std::sync::Arc;
+    use std::collections::HashSet;
 
     use kb_domain::{Id, Snapshot, Stroke, page_anchor::{At, PageAnchor}};
+
+    use super::input::hit_pdf_strokes;
+
+    /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。
+    #[test]
+    fn pdf_eraser_hits_stroke_segments_and_isolates_pages() {
+        let book = Id(10);
+        let mut st = Stroke::new(Id(1), Id(0), "highlighter", vec![[0.0, 100.0, 1.0], [200.0, 100.0, 1.0]]);
+        st.page = Some(PageAnchor { note: book, at: At::Pdf { page: 1 }, home: [0.0, 0.0] });
+        let snap = Snapshot { strokes: [(st.id, st)].into(), ..Snapshot::default() };
+
+        let mut hit = HashSet::new();
+        hit_pdf_strokes(&snap, book, 1, [100.0, 104.0], 10.0, &mut hit);
+        assert!(hit.contains(&Id(1)));
+
+        let mut other_page = HashSet::new();
+        hit_pdf_strokes(&snap, book, 0, [100.0, 100.0], 10.0, &mut other_page);
+        assert!(other_page.is_empty());
+
+        let mut far = HashSet::new();
+        hit_pdf_strokes(&snap, book, 1, [100.0, 130.0], 10.0, &mut far);
+        assert!(far.is_empty());
+    }
+}
+
+/// 借截图夹具的 `page_in` 搭页面输入，所以只在带 `shots` 功能时编。
+#[cfg(all(test, feature = "shots"))]
+mod frame_tests {
+    use std::{collections::HashMap, sync::Arc};
+
+    use kb_domain::{Id, Snapshot};
     use kb_ui::{Input, UiState};
 
     use crate::ops::Request;
 
-    use super::{*, input::hit_pdf_strokes};
+    use super::*;
 
     /// 打开新书或停在第 1 页不翻页时，`resume` 回来后第一帧就会记一次 `Request::Reading(Some((book, 1)))`，后续帧不重复发。
     #[test]
@@ -68,26 +98,5 @@ mod tests {
             let (drawn, _) = layers::run(&pass, &mut state, &mut nav, |ui| r.frame(ui, &f, &sizes, &layers, &[], &[]));
             assert!(drawn.requests.is_empty());
         }
-    }
-
-    /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。
-    #[test]
-    fn pdf_eraser_hits_stroke_segments_and_isolates_pages() {
-        let book = Id(10);
-        let mut st = Stroke::new(Id(1), Id(0), "highlighter", vec![[0.0, 100.0, 1.0], [200.0, 100.0, 1.0]]);
-        st.page = Some(PageAnchor { note: book, at: At::Pdf { page: 1 }, home: [0.0, 0.0] });
-        let snap = Snapshot { strokes: [(st.id, st)].into(), ..Snapshot::default() };
-
-        let mut hit = HashSet::new();
-        hit_pdf_strokes(&snap, book, 1, [100.0, 104.0], 10.0, &mut hit);
-        assert!(hit.contains(&Id(1)));
-
-        let mut other_page = HashSet::new();
-        hit_pdf_strokes(&snap, book, 0, [100.0, 100.0], 10.0, &mut other_page);
-        assert!(other_page.is_empty());
-
-        let mut far = HashSet::new();
-        hit_pdf_strokes(&snap, book, 1, [100.0, 130.0], 10.0, &mut far);
-        assert!(far.is_empty());
     }
 }

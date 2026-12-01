@@ -154,6 +154,7 @@ pub struct Settings {
 }
 
 /// 没有知识库时的自动链接门槛（离屏截图、测速）：和打开知识库时同一个默认文件。
+#[cfg(feature = "shots")] // 只有截图用
 pub fn default_link() -> kb_domain::LinkRule {
     Settings::load(None).expect("[link] 默认设置").link.rule
 }

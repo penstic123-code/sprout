@@ -73,21 +73,25 @@ impl PlanPage {
     }
 
     /// 上一帧画出来的卡 node 的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn card(&self, node: Id) -> Option<Rect> {
         self.pages.card(node)
     }
 
     /// 上一帧各块的屏幕矩形（按位置排：长期、中期、四象限 / 待安排 / 周历；截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn blocks(&self) -> &[(Id, Rect)] {
         self.pages.blocks()
     }
 
     /// 上一帧块 block 右上的＋的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn plus_rect(&self, block: Id) -> Option<Rect> {
         self.pages.plus_rect(block)
     }
 
     /// 截图用（离屏没有 egui）：往手上写着的那一项里放字。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn type_in(&mut self, text: &str) {
         if let Some(e) = &mut self.edit {
             e.line.text = text.into();
@@ -95,16 +99,19 @@ impl PlanPage {
     }
 
     /// 截图用：回车。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn enter(&mut self, row: f32) {
         self.ended(Ending::Save { next: self.edit.as_ref().is_some_and(ItemEdit::is_new) }, row);
     }
 
     /// 截图用：手上有没有在写的。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn editing(&self) -> bool {
         self.edit.is_some()
     }
 
     /// 上一帧顶行开关的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn mode_rect(&self) -> Option<Rect> {
         self.mode_at
     }

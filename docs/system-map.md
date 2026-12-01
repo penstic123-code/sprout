@@ -295,14 +295,14 @@ graph BT
 | `kb-ai/claude_code/process.rs` | 54：thread::spawn；56：thread::spawn；63：thread::spawn | 55 |
 | `kb-ai/session.rs` | 232：thread::spawn | 229 |
 | `kb-app/background.rs` | 61：thread::Builder `kb-background` | 60 |
-| `kb-app/books.rs` | 78：thread::Builder `kb-book-pixels` | — |
+| `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
 | `kb-app/ops/mod.rs` | 65：thread::spawn | 62、103 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
-| `kb-app/organize_timer.rs` | 81：thread::spawn | — |
+| `kb-app/organize_timer.rs` | 77：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
-| `kb-app/themes.rs` | 76：thread::spawn | — |
+| `kb-app/themes.rs` | 88：thread::spawn | — |
 | `kb-app/vault.rs` | 72：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |

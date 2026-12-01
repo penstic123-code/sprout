@@ -72,13 +72,19 @@ impl Timer {
         if !has_key && !Chat::claude_code_ready(&settings.ai) {
             return;
         }
-        // 先记下今天跑过：失败（离线、模型出错）也不在同一天里每半分钟重试。
-        if let Err(e) = kb_ai::mark_run(vault, today) {
-            return eprintln!("记不下整理日期：{e}");
-        }
         let cancel = Arc::new(AtomicBool::new(false));
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
-        let handle = thread::spawn(move || done(run(engine, &settings.ai, has_key, &vault, &stop).unwrap_or_default()));
+        let handle = thread::spawn(move || {
+            let ops = run(engine, &settings.ai, has_key, &vault, &stop);
+            // 跑完（成功或失败）才记今天跑过：失败（离线、模型出错）不在同一天里每半分钟重试；
+            // 被关窗口打断或进程崩了不记，下次启动还会补上。
+            if !stop.load(Ordering::Relaxed) {
+                if let Err(e) = kb_ai::mark_run(&vault, today) {
+                    eprintln!("记不下整理日期：{e}");
+                }
+            }
+            done(ops.unwrap_or_default())
+        });
         self.running = Some(Running { handle, cancel });
     }
 

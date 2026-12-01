@@ -26,7 +26,9 @@ use kb_theme::Theme;
 use kb_ui::{Cursor, Event, Flags, Icon, Ui};
 use serde_json::{Value, json};
 
-pub use data::{Board, Dest, Entry, Group, Inbox, Item, Last, Placed};
+pub use data::{Board, Entry, Group, Inbox, Item, Last};
+#[cfg(feature = "shots")] // 只有截图要的再导出
+pub use data::{Dest, Placed};
 use data::{Drawer, Folds, Section};
 
 use crate::{board_picker::{self, BoardPicker, Choice, Mode}, image_pick::Pick, layers::COVER, measure::Measure, paint, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, pop_menu::{PopMenu, Row, column}, progress_row, transfer::Phase};
@@ -186,6 +188,7 @@ impl InboxPage {
     }
 
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn fill(&mut self, data: Inbox, last: Last, rev: u64) {
         self.waiting = data.waiting;
         (self.data, self.last, self.rev) = (data, last, Some(rev));
@@ -231,15 +234,18 @@ impl InboxPage {
     }
 
     /// 截图用：分了几组。
+    #[cfg(feature = "shots")] // 只有截图用
     pub(crate) fn drawer_count(&self) -> usize {
         self.drawers.len()
     }
 
     /// 截图用：上一帧第 k 个抽屉面（时间视图是露着的小格，按画的顺序）/ 第 i 个节点名摆在哪。
+    #[cfg(feature = "shots")] // 只有截图用
     pub(crate) fn face_at(&self, k: usize) -> Rect {
         self.faces.get(k).copied().unwrap_or_default()
     }
 
+    #[cfg(feature = "shots")] // 只有截图用
     pub(crate) fn title_at(&self, i: usize) -> Rect {
         self.titles.get(i).copied().unwrap_or_default()
     }

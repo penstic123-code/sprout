@@ -1,6 +1,0 @@
-# 读书的默认设置（design/reading.md）。知识库文件夹里的 settings.toml 的 [reader] 表逐项覆盖。取文字、导入、导出的在 assets/import/defaults.toml。
-[reader]
-# 一页放大到长边超过这个像素数，就只渲染看得见的那几块，不整页渲染。
-tile_from = 4096
-# 切块时一块的边长（像素；取 2 的幂，和位图缓存的尺寸分档对上）。
-tile_side = 1024

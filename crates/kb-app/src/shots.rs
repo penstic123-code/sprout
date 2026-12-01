@@ -123,7 +123,7 @@ impl<'a> Shooter<'a> {
 
     /// 位图从 root 读（src 相对它）；不设就只有占位。返回书页来源的那份 `Books`（阅读页的截图从它拿文档线程的口子，登记的书和渲染器共用）。
     pub fn images(&mut self, root: std::path::PathBuf) -> Books {
-        let mut books = Books::start(Some(&root), crate::books::start_reader());
+        let mut books = Books::start(crate::books::start_reader());
         self.renderer.set_images(root.clone(), crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes(), || {});
         self.renderer.add_source("page:", books.source());
         books
@@ -205,7 +205,7 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     Ui { cursor, ..Default::default() }
 }
 
-/// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算，页没用到的几样给空的；
+/// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算（窄窗口和窗口里一样自动收起，不给聊天留位置），页没用到的几样给空的；
 /// 调用方用 `PageIn { now, unix, .. }` 改自己要的。
 pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, (w, h, dpr): (u32, u32, f64)) -> PageIn<'a> {
     static FEEDS: std::sync::LazyLock<Feeds> = std::sync::LazyLock::new(Default::default);
@@ -214,7 +214,8 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
     static IMPORT: crate::transfer::Phase = crate::transfer::Phase::Idle;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
-    let area = layers::board_area(theme, layers::chat_open(theme), win, d);
+    let side = layers::chat_open(theme).filter(|_| !layers::chat_auto_fold(theme, win, d));
+    let area = layers::board_area(theme, side, win, d);
     PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT }
 }
 
@@ -236,6 +237,8 @@ impl Rig {
     pub fn frame(&mut self, f: &PageIn, zen: bool, page: impl FnOnce(&mut kb_ui::Ui) -> bool) -> (kb_ui::Output, bool) {
         let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen, peek: false };
         let pane = &mut self.pane;
+        // 和窗口同一步：窗口窄到该收起，聊天面板先收（外壳每帧排版前调）。
+        pane.fit(f.theme, f.win, f.dpr);
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             if !zen {

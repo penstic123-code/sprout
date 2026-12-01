@@ -155,8 +155,8 @@ $env:CARGO_TARGET_DIR="Z:\rust\target\main"
 $env:PATH="C:\rust\cargo\bin;$env:PATH"
 ```
 
-- 改动后验证：`cargo test` → `scripts/gen-code-map.ps1` → `scripts/gen-system-map.ps1` → `scripts/check.ps1`（必须打「全部通过」）→ `cargo build -p kb-app`。
-- 离屏截图：`kb-app <演示库副本> --shots <组> <目录>`（永不碰真库；`spikes/spatial-desk/` 永不提交）。
+- 改动后验证：`cargo test` → `scripts/gen-code-map.ps1` → `scripts/gen-system-map.ps1` → `scripts/check.ps1`（必须打「全部通过」）→ `cargo build --workspace --features kb-app/shots`（再 `cargo build -p kb-app` 确认正式程序无警告）。
+- 离屏截图（要 `--features shots` 编）：`kb-app <演示库副本> --shots <组> <目录>`（永不碰真库；`spikes/spatial-desk/` 永不提交）。
 - 主人固定偏好：修根因不打补丁；屏幕上不放说明句；用户亲手放的位置自动规则永远不挪；只用中文沟通样子、手感与隐私。
 
 ## 4. 已知待验证与技术欠账

@@ -7,6 +7,7 @@ use kb_domain::view::{Feed, Heat, Show};
 use crate::{
     components::Hit,
     draw::{Align, Rect},
+    measure,
     painter::Painter,
 };
 
@@ -82,8 +83,15 @@ impl Drawing for Heatmap {
             }
             card::pill(p, c.rect, s.radius * k, s.fill);
         }
+        // 窄块里几个月的标签会撞在一起：前一个标签的右边还没过，这个月就不标。
+        let mut free = f32::MIN;
         for (x, month) in months {
-            p.text(&format!("{month} 月"), &vx.st.tag, x, b[1], b[2] - x, Align::Start, 1.0);
+            let text = format!("{month} 月");
+            if x < free {
+                continue;
+            }
+            p.text(&text, &vx.st.tag, x, b[1], b[2] - x, Align::Start, 1.0);
+            free = x + measure::width(&text, vx.st.tag.size, vx.st.tag.tracking) * k + gap;
         }
     }
 }

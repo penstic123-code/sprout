@@ -32,7 +32,6 @@ use std::{collections::HashMap, path::PathBuf};
 use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::Rect;
-use kb_theme::Theme;
 use kb_ui::{Event, Ui};
 use serde_json::{Value, json};
 
@@ -46,7 +45,10 @@ use home::Asked;
 use menus::{CtxAct, PlusAct};
 use mover::Mover;
 pub use mover::Moving;
-pub use study::{Grade, Reveal, Study};
+pub use study::{Reveal, Study};
+#[cfg(feature = "shots")] // 只有截图要的再导出
+pub use study::Grade;
+#[cfg(feature = "shots")] // 只有截图要的再导出
 pub use study_data::{Ask, Face, Kind, rich};
 
 use crate::{
@@ -63,7 +65,8 @@ fn id(name: &str) -> kb_ui::Id {
 }
 
 /// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
-pub fn folder_rects(theme: &Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
+#[cfg(feature = "shots")] // 只有截图用
+pub fn folder_rects(theme: &kb_theme::Theme, area: Rect, dpr: f32, n: usize) -> Vec<Rect> {
     place::places(theme, area, dpr, n, &[]).folders
 }
 
@@ -202,17 +205,20 @@ impl Recall {
     }
 
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn fill(&mut self, decks: DeckList, cards: HashMap<At, Vec<Card>>, rev: u64) {
         (self.decks, self.cards, self.rev) = (decks, cards, Some(rev));
         self.serial += 1;
     }
 
     /// 截图用：卡包里「＋」「⋯」两个钮这一帧在哪。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn header_buttons(&self) -> [Rect; 2] {
         [self.plus_rect, self.more_rect]
     }
 
     /// 截图用：在开着的「移到…」弹层里当作打了这些字。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn search_move(&mut self, q: &str) {
         if let Some(m) = self.mover.as_mut() {
             m.set_query(q);

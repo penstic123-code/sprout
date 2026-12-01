@@ -136,7 +136,7 @@ impl Reading {
                         let bh = 32.0 * d;
                         let bx = p[0].clamp(area[0] + 8.0 * d, (area[2] - bw - 8.0 * d).max(area[0] + 8.0 * d));
                         let by = (p[1] - bh / 2.0).clamp(top_bar_h + 4.0 * d, (f.win[1] - bh - 4.0 * d).max(top_bar_h + 4.0 * d));
-                        self.text_draft = Some(TextDraft { page: k, at: from, text: String::new(), fresh: true, rect: [bx, by, bx + bw, by + bh] });
+                        self.text_draft = Some(TextDraft { page: k, at: from, text: String::new(), fresh: true, ending: false, rect: [bx, by, bx + bw, by + bh] });
                     }
                     ReadTool::Select => {
                         // 默认态：如果点在已有原文彩色摘录框上（且不拖动），松手时定位白板对应卡片；拖动则直接选字！

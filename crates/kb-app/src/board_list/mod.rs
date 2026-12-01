@@ -188,12 +188,14 @@ impl BoardList {
     }
 
     /// 截图、基准用：勾上摆出来的前 n 张。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn pick_first(&mut self, n: usize) {
         let cards = self.built.iter().flat_map(|b| &b.sections).flat_map(|s| &s.cards);
         self.picked = cards.take(n).map(|c| c.key).collect();
     }
 
     /// 截图用：开"移到…"弹层。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn open_picker(&mut self) {
         self.picker.toggle();
     }

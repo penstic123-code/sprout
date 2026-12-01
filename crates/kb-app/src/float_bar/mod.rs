@@ -134,12 +134,14 @@ impl FloatBar {
     }
 
     /// 截图用：直接展开某一颗。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn expand(&mut self, g: Group, theme: &Theme) {
         self.level = Some(g);
         self.hsv = self.current_hsv(theme);
     }
 
     /// 截图用：假装指着这个选项（预览）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn point_at(&mut self, e: PatchEdit) {
         self.sliding = Some(e);
     }

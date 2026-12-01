@@ -164,20 +164,24 @@ impl UserPages {
     }
 
     /// 上一帧页底叫 name 的钮（"add"）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn row_button(&self, name: &str) -> Option<Rect> {
         self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
     }
 
     /// 开着的块菜单那张纸（截图按它点“切换内容”）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn menu_paper(&self) -> Option<Rect> {
         self.menu.rect()
     }
 
     /// 选面板弹窗上一帧第 i 种那一行（截图按它点）、预览是否还在出。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn picker_item(&self, i: usize) -> Option<Rect> {
         self.picker.item_rect(i)
     }
 
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn picker_pending(&self) -> bool {
         self.picker.pending()
     }

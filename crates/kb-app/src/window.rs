@@ -64,7 +64,7 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     let folder = engine.as_ref().map(|(_, f)| f.clone());
     // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
     kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
-    let mut books = Books::start(folder.as_deref(), reader);
+    let mut books = Books::start(reader);
     let pages = page::pages(crate::read_page::ReadPage::new(books.reading()));
     let mut nav = Nav::new();
     if let Some(n) = notice {
@@ -167,7 +167,7 @@ impl ApplicationHandler<Changed> for App {
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();
-        kb_theme::watch(self.files.layers.clone(), move || {
+        kb_theme::watch(self.files.watched(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
         let wake_win = window.clone();
