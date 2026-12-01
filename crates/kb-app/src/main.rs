@@ -111,6 +111,7 @@ mod layer_shots;
 mod room_button;
 mod room_shots;
 mod comps;
+mod notice;
 mod ops;
 mod turn_changes;
 mod paste;

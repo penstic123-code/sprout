@@ -65,8 +65,11 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
     kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
     let mut books = Books::start(folder.as_deref(), reader);
-    let pages = page::pages(notice, crate::read_page::ReadPage::new(books.reading()));
-    let nav = Nav::new();
+    let pages = page::pages(crate::read_page::ReadPage::new(books.reading()));
+    let mut nav = Nav::new();
+    if let Some(n) = notice {
+        nav.notice.show(n, false);
+    }
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let cmd = Arc::new(engine.as_ref().map_or_else(crate::vault::default_settings, |(e, _)| e.settings().clone()));
     let space = crate::vault::space(&cmd);
@@ -188,7 +191,7 @@ impl ApplicationHandler<Changed> for App {
                 if let Some(l) = &self.live {
                     l.egui.look(&self.theme);
                 }
-                self.to_page(Event::Theme);
+                self.to_all(|| Event::Theme);
                 self.theme_busy = false;
                 if std::mem::take(&mut self.theme_again) {
                     self.reload_theme();
@@ -198,8 +201,8 @@ impl ApplicationHandler<Changed> for App {
             Changed::Data => redraw = false,
             Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
-            // 导入、导出线程推来的进度同理。
-            Changed::Applied(r @ (Reply::Sessions(..) | Reply::Transfer(..))) => self.reply(r),
+            // 导入、导出线程推来的进度、撤出撤销栈的通知同理（`Reply::is_push`）。
+            Changed::Applied(r) if r.is_push() => self.reply(r),
             Changed::Applied(r) => {
                 self.out.pending -= 1;
                 self.take_snap();
@@ -315,17 +318,31 @@ impl App {
     }
 
     fn to_page(&mut self, e: Event) -> bool {
+        self.to_page_at(self.page, e)
+    }
+
+    /// 交给第 i 页一个事件（不一定是当前页：回复、换主题都要送到管它的那一页）。
+    fn to_page_at(&mut self, i: usize, e: Event) -> bool {
         let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
-        let redraw = self.pages[self.page].event(&mut cx, e);
+        let redraw = self.pages[i].event(&mut cx, e);
         let open = cx.open;
         self.route(open);
         redraw
     }
 
-    /// 命令线程的回复：聊天的那部分先收进聊天面板（不管开着哪一页），其余交给当前页面。
+    /// 每一页都收到的事件（主题、快照变了）：没开着的页面回来时不能还拿着旧的算结果（"我"页的区域颜色）。
+    fn to_all(&mut self, e: impl Fn() -> Event<'static>) {
+        for i in 0..self.pages.len() {
+            self.to_page_at(i, e());
+        }
+    }
+
+    /// 命令线程的回复：失败的一句话进全局状态条，聊天的那部分收进聊天面板（不管开着哪一页），其余交给管它的那一页（`page::owner`）。
     fn reply(&mut self, r: Reply) {
-        if let Some(r) = self.chat.reply(r) {
-            self.to_page(Event::Reply(r));
+        if let Reply::Failed(msg) = r {
+            self.nav.notice.show(msg, false);
+        } else if let Some(r) = self.chat.reply(r) {
+            self.to_page_at(page::owner(&r), Event::Reply(r));
         }
     }
 
@@ -335,7 +352,7 @@ impl App {
         if let Some(l) = &mut self.live {
             l.surface.retry_images();
         }
-        self.to_page(Event::Snap);
+        self.to_all(|| Event::Snap);
     }
 
     fn redraw(&mut self) {
@@ -367,17 +384,26 @@ impl App {
         self.nav.mark(what);
         match what {
             Opens::Page(i) => {
-                self.page = i;
+                self.leave_for(i);
                 self.pages[i].open(what, &self.theme, &self.snap);
             }
             _ if self.pages[self.page].open(what, &self.theme, &self.snap) => {}
             _ => {
-                self.page = BOARD;
+                self.leave_for(BOARD);
                 self.pages[BOARD].open(what, &self.theme, &self.snap);
             }
         }
         if let Some(l) = &self.live {
             l.window.request_redraw();
         }
+    }
+
+    /// 换到第 i 页：真换页时先让离开的那页交出没发的写入（`Page::leave`）。
+    fn leave_for(&mut self, i: usize) {
+        if i != self.page {
+            let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
+            self.pages[self.page].leave(&mut cx);
+        }
+        self.page = i;
     }
 }

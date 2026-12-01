@@ -23,6 +23,8 @@ use crate::{
 #[derive(Default)]
 pub struct MePage {
     data: MeData,
+    /// 命令回的原样（`note_stats`、`usage_days`）：换主题时按它重读，区域色才跟着新主题走。
+    raw: Option<(serde_json::Value, serde_json::Value)>,
     ui: UiState,
     measure: Measure,
     /// 上次要数时的快照版本：快照变了（新建了卡、AI 记了用量）再要一次。
@@ -46,8 +48,17 @@ impl Page for MePage {
                     l.cursor = None;
                 }
             }
-            Event::Reply(Reply::Stats { notes, usage }) => self.data = MeData::read(&notes, &usage, cx.theme, cx.snap),
-            Event::Window(WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_), _) | Event::Snap | Event::Theme => {}
+            Event::Reply(Reply::Stats { notes, usage }) => {
+                self.data = MeData::read(&notes, &usage, cx.theme, cx.snap);
+                self.raw = Some((notes, usage));
+            }
+            // 区域色按主题算（me_data.rs）：主题变了用原回答重读。
+            Event::Theme => {
+                if let Some((notes, usage)) = &self.raw {
+                    self.data = MeData::read(notes, usage, cx.theme, cx.snap);
+                }
+            }
+            Event::Window(WindowEvent::MouseInput { .. } | WindowEvent::MouseWheel { .. } | WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_), _) | Event::Snap => {}
             Event::Window(_, consumed) => return consumed,
             _ => return false,
         }
@@ -86,9 +97,14 @@ impl Page for MePage {
             _ => None,
         });
         cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);
+        // 全局状态条上的撤销图标：等于 Ctrl+Z。
+        if cx.nav.notice.undo_clicked(&out.events) {
+            cx.out.send(Request::Undo);
+        }
         let presented = l.surface.present(&out.list, egui);
         let retry = (!presented).then_some(std::time::Duration::from_millis(16));
-        l.next_repaint = [again, retry].into_iter().flatten().min().map(|d| std::time::Instant::now() + d);
+        let notice = cx.nav.notice.wake(theme);
+        l.next_repaint = [again, retry, notice].into_iter().flatten().min().map(|d| std::time::Instant::now() + d);
         if out.animating || cx.chat.busy() {
             l.window.request_redraw();
         }
