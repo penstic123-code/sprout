@@ -60,6 +60,8 @@
 
 ### 页面是不进地图的区域
 
+**多页已归档（主人 2026-12-01，用处不大）**：界面上不再能新建别的页面、切到别的页面、给页面改名、删页面（主页页底的“我的页面 / 新页面”和页名改名、删页钮都拿掉了），代码在 git 标签 `archive/user-pages`。用户只有主页和固定的日程页；库里已有的别的页面区域留在数据里、界面进不去，不迁移。命令层的 `update_page`（含 `name`、新建）和 `delete { pages }` 没动，AI 工具和命令行照旧能用，下文讲这层。
+
 页面就是一个区域（`region` 表一行），多一个 `page` 标记；它上面的组件照常是组件表里的行，`pos` 是页面坐标。所以页面上的摆放、移动、撤销、历史回放（`read_canvas` 读页面）、聊天里的预览全是现成的，不加表、不加 Change。
 
 - 导航 = 固定入口（白板、聊天、搜索、回忆……）+ 每个页面一行，都是 [editor.md](editor.md) 那张页面表（kb-app `pages`）里的行：自建页面的行由快照里带 `page` 标记的区域生成，不另建一张表。注意两种"页面"：编辑页、设置页、阅读页这类是代码里的固定页面；这里说的是用户自建、存成区域的页面，代码里叫 `user_page`，免得和编辑页的 `page_view`、kb-scene `page/` 撞名。
@@ -149,6 +151,6 @@ data = { title = "本周", show = "calendar", span = "week", query = { filter = 
 | VW5 日历、时间线 | 月 / 周 / 日、时间线；远近规则；日期窗口。已做：月历、日历、时间线、周历，窗口可翻页（拖画面空处，S10b 的周历同此）。欠：时间线条两头不能拖、卡丢到月格 / 日列只写日期丢了时刻、时间线只按 `due` 过滤、块菜单"怎么排"选日历只给周视图 | 新：kb-scene `components/view/` 下 calendar、timeline；改：kb-app `views`，主题 `[component.view.lod]` |
 | VW6 目标树 | 沿 `children` 展开、目标进度；排布复用 `kb-layout/src/tree.rs`；拖动换父。已做：级别用 `horizon` 属性、所属目标 / 颜色 / 进度的规则见上文「目标层级」；`Snapshot::parents`；`reparent` 命令；`Row` 加 `parent`、`level`（`Horizon`、颜色、done/total）；`tree` 画法（`crates/kb-scene/src/components/view/tree.rs`：一层一列、父子折线、节点用 card.rs 的小卡，不画所属目标的小签、第二行写进度；主题 `[component.view_tree]`）；小卡的细条改成"卡是目标用自己的颜色，否则用所属目标的"，第二行多进度；`Hit::Parent(卡)`：视图骨架给目标树的每个节点、别的画法里长期和中期目标的卡都垫一个（短期不收，免得四象限里拖卡撞上别的卡就挂上去），kb-app 松手先认它（`Board::parent_at`）→ `Request::Reparent` → `reparent`（行拖动和白板上拖卡都认）；点亮筛选的入口 kb-app `Views::set_focus(视图, 目标)`，界面状态不存库，盖进 `Feed::focus`。**和上文不同**：换父是专门的 `reparent`，不是界面拼 `connect` + `remove`（一次撤销、旧父由命令按快照认）。未做：目标树里拖卡不知道自己在树里挂在哪个父下，只断目标父级——树里查的是非目标卡时换父会多一个父（目标树之外少见，`from` 留给知道来处的调用方） | 新：kb-scene `components/view/` 下 tree，kb-command `goals`、`commands/reparent`；改：kb-command `query.rs`（展开、合计） |
 | VW7 表格组件（P15） | 表格数据、`update_sheet`、复用 `table` 画法 | 新：kb-domain `sheet`，kb-command `commands/update_sheet`，kb-scene `components/` 下 sheet |
-| VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。VW8b 已做：块 ⋯ 菜单（`user_page/menu.rs`，见上面「主页面板」）、自建页改名（`user_page/rename.rs`，只对非主页的自建页，主页顶行是日期，没有改名入口）、进度行点了聚焦、待确认行淡出。后续修正：日程页长期 / 中期目标卡自动排版（新建居左上、去掉多余白色垫底框）、四象限点圆点划线标记完成（不直接消失）并去掉拖圆点时的多余残影。未做：提议行动作小字、'最近'相对时间。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
+| VW8 主页和规划页 | 已做：`progress`、`waiting` 来源（`Source`，行在 kb-command `view_rows.rs`，waiting 的原料由 kb-app 递，`Pending`）；三种新画法 `todo`、`proposals`、`bars`（kb-scene `components/view/`）；`View.limit`；`home.toml` 定稿为样张四块；`plan.toml` 定稿三块（目标栏用 `has` 不用 `eq`，免得整张纸变成写 horizon 的落点；四象限收 `importance exists` 且 `done ne true`）。VW8b 已做：块 ⋯ 菜单（`user_page/menu.rs`，见上面「主页面板」）、自建页改名（已归档）、进度行点了聚焦、待确认行淡出。后续修正：日程页长期 / 中期目标卡自动排版（新建居左上、去掉多余白色垫底框）、四象限点圆点划线标记完成（不直接消失）并去掉拖圆点时的多余残影。未做：提议行动作小字、'最近'相对时间。 | 改：kb-app `views`，kb-domain `progress.rs`（出行），`assets/pages/` |
 
 先后：VW1 → VW2 → VW3、VW4、VW7 并行 → VW5、VW6、VW8 并行。VW3、VW4 做完先出离屏样张（四个缩放 × 两种窗口，页面两种窗口）给主人看样子，再做 VW5。VW2 和 VW5 各过一次性能门槛。

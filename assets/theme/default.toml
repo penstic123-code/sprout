@@ -3828,12 +3828,11 @@ elev    = "flat"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_title", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 页底那一行（主页是"我的页面" + 各页 + 新页面，每页都有"加一块"）：size = [钮之间, 行高]，padding = 离上面最后一块，title = "我的页面"小字。
+# 页底那一行（"加一块"）：size = [钮之间, 行高]，padding = 离上面最后一块。
 # 钮用 [ui.button]。
 [ui.user_page_row]
 size    = [8, 34]
 padding = "$s32"
-title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 日程页顶行右边的两档开关（四象限 / 本周）：size = 整个开关的大小，样子用 [ui.segmented]。
 [ui.plan_switch]
 size    = [168, 32]
@@ -3870,17 +3869,6 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
-# 自建页顶行的页名（非主页、非固定页）：点它就地改名。padding = 名字左右各让出的空（悬停的底从这里伸出去）；改名时名字下面一条线（stroke）。
-# 悬停垫 [ui.user_page_title_hover] 的底。
-[ui.user_page_title]
-size    = [0, 0]
-radius  = "$r_s"
-padding = "$s8"
-fill    = "$clear"
-elev    = "flat"
-stroke  = { color = "$ink3", width = "$w_hair" }
-opacity = 1
-scale   = 1
 # 指着一块时右下角拖着改大小的角标：size = 两条短线的长，padding = 离块的角；线色 stroke。
 [ui.user_page_grip]
 size    = [12, 12]
