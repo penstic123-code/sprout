@@ -21,7 +21,7 @@ use std::{collections::{HashMap, HashSet}, sync::Arc};
 use kb_domain::{Id, Snapshot};
 use kb_theme::{Lod, Theme};
 
-pub use hits::Hits;
+pub use hits::{EdgeDest, EdgeTag, Hits};
 
 /// 上一帧挑了多少（bench 报，design/map.md 第 10 节）。
 #[derive(Default, Clone, Copy)]
@@ -80,6 +80,8 @@ pub struct Board {
     /// 渲染器解不开的图（kb-render `Renderer::missing_images`，界面每帧交进来）：照片卡近看画占位，远看退回纸 + 标题。
     missing: Arc<HashSet<Arc<str>>>,
     hovered: Option<Id>,
+    /// R7 悬停延迟追踪：(当前悬停的卡或区域实例 id, 开始悬停的时刻)；停满 [edge] hover_delay 才激活悬停关系。
+    hover_focus: Option<(Id, f64)>,
     /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。
     walk: Walk,
     probe: Probe,
@@ -123,6 +125,8 @@ pub struct Frame {
     pub edit: Option<EditBox>,
     /// 还有过渡在跑：调用方继续请求重绘；否则静止不刷新。
     pub animating: bool,
+    /// R7 悬停延迟倒计时（秒）：指针停在某对象上尚未满 [edge] hover_delay 时为 Some(剩余秒数)，调用方按此定时唤醒。
+    pub hover_wait: Option<f64>,
 }
 
 /// 这一帧各遍都读的：缓存里的快照和空间、视口、主题、界面状态，和由它们定下的级别、远看档、悬停。
@@ -139,6 +143,8 @@ struct Cx<'a> {
     level: Lod,
     far: Far,
     hovered: Option<Id>,
+    /// R7 停满 [edge] hover_delay 后才激活的悬停对象（卡或区域）；扫过不闪。
+    active_hover: Option<Id>,
     /// 这一帧换了什么（定样式过渡按哪一种走）。
     changed: Changed,
     zoom: f64,
@@ -259,6 +265,7 @@ impl Board {
             far: Far::Near,
             missing: Arc::default(),
             hovered: None,
+            hover_focus: None,
             walk: Walk::default(),
             probe: Probe::default(),
             phase: None,
@@ -387,6 +394,23 @@ impl Board {
         let hovered = probe.and_then(|p| hits.index.top(p).or_else(|| hits.anchors.as_ref().filter(|a| a.at(p).is_some()).map(|a| a.inst)));
         let hover = [self.hovered, hovered];
         self.hovered = hovered;
+        // R7 悬停延迟：卡、收起的框、展开的区域名/框身都纳入悬停对象，停满 [edge] hover_delay 才激活关系高亮。
+        let hover_target = hovered.or_else(|| probe.and_then(|p| hits.index.name_at(p).or_else(|| hits.index.region_at(p))));
+        let delay = f64::from(theme.edge.hover_delay);
+        let (active_hover, hover_wait) = match (hover_target, self.hover_focus) {
+            (Some(id), Some((prev, since))) if prev == id => {
+                let elapsed = (now - since).max(0.0);
+                if elapsed >= delay { (Some(id), None) } else { (None, Some(delay - elapsed)) }
+            }
+            (Some(id), _) => {
+                self.hover_focus = Some((id, now));
+                if delay <= 0.0 { (Some(id), None) } else { (None, Some(delay)) }
+            }
+            (None, _) => {
+                self.hover_focus = None;
+                (None, None)
+            }
+        };
         let focus_changed = self.pull.refocus(ui.focus);
         self.ask(snap, theme);
         let waiting = self.cull.as_ref().map(|c| c.key) != self.asked;
@@ -398,7 +422,7 @@ impl Board {
         let paper_len = layers.items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true };
+            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true, hover_wait };
         };
         let (snap, sp) = (&*cull.snap, &cull.spaces);
         // 当前框没了（删掉、撤销）：先画根空间（相机换上这份缓存时自己回地图，camera.rs `sync`）。
@@ -408,7 +432,7 @@ impl Board {
         let far = lod::far(sp.body as f64 * zoom, &theme.lod, self.far);
         self.far = far;
         let changed = Changed { lod: lod_changed, focus: focus_changed, hover };
-        let cx = Cx { snap, basis: &cull.basis, sp, cur, view, theme, ui, now, level, far, hovered, changed, zoom, dpr, screen, frozen: theme.lod.map / sp.body * dpr, missing: &self.missing };
+        let cx = Cx { snap, basis: &cull.basis, sp, cur, view, theme, ui, now, level, far, hovered, active_hover, changed, zoom, dpr, screen, frozen: theme.lod.map / sp.body * dpr, missing: &self.missing };
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比），聚焦的这一圈另外拉进来。
         let mut picks = Vec::new();
@@ -451,7 +475,9 @@ impl Board {
         self.probe.lift_redone = self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
         reach(&mut self.phase, Phase::Lift);
         let far_t = self.cards.far_t();
-        self.hits.edges = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);
+        let (edge_lines, edge_tags) = edges::paint(&cx, &self.lift, drawn, &shown, &cull.snap, &chalk, far_t, &mut self.edge_sel, &mut layers);
+        self.hits.edges = edge_lines;
+        self.hits.edge_tags = edge_tags;
         reach(&mut self.phase, Phase::Edges);
         // 提议框圈的位置不随视口变：成员往上爬到"所在空间是当前空间或展开的框"那一项（收起的框里的卡就是那个框），
         // 画出来了用这一帧的矩形，没画（在屏外）按位置估。
@@ -499,7 +525,7 @@ impl Board {
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
         reach(&mut self.phase, Phase::Rest);
-        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating }
+        Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, hover_wait }
     }
 }
 
@@ -634,5 +660,84 @@ mod tests {
         assert_eq!(run(None, 1.0), (Some(2), None), "组件 z 最大：在两张卡上面，点到的是组件，不是卡");
         assert_eq!(run(None, -1.0), (Some(0), Some(Id(103))), "组件 z 最小：在两张卡下面");
         assert_eq!(run(Some(2.0), 1.0), (Some(1), Some(Id(101))), "卡 A 的 z 最大：盖过 B 和组件，最上面的卡是 A");
+    }
+
+    /// M2 R7 悬停延迟与屏幕边缘去处签：指针扫过不闪，停满 hover_delay 后激活并生成屏外去处签；移开后清空。
+    #[test]
+    fn hover_delay_and_offscreen_edge_tags() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        let a_node = Id(10);
+        let b_node = Id(11);
+        let a_inst = Id(100);
+        let b_inst = Id(101);
+        let snap = Arc::new(Snapshot {
+            regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: [
+                (a_node, Node { id: a_node, kind: "note".into(), status: Status::Confirmed, title: "源卡".into(), body: "正文".into(), aliases: Vec::new() }),
+                (b_node, Node { id: b_node, kind: "note".into(), status: Status::Confirmed, title: "远处目标".into(), body: "正文".into(), aliases: Vec::new() }),
+            ]
+            .into(),
+            instances: vec![
+                Instance { id: a_inst, node: a_node, region, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+                Instance { id: b_inst, node: b_node, region, parent: None, pos: [5000.0, 0.0], size: None, style: None, pad: None, z: None },
+            ],
+            relations: vec![Relation::new(a_node, b_node, RelationKind::Semantic("supports".into()))],
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let view = Viewport { pan: [500.0, 400.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+        // 先画一帧建立命中表。
+        let _ = board.frame(&snap, &view, None, &theme, &Ui { selected: &empty, ..Ui::default() }, 1.0);
+        // 指针刚移上源卡中心（500, 400）：未满 hover_delay，不出边缘去处签，但报出 hover_wait。
+        let f1 = board.frame(&snap, &view, None, &theme, &Ui { cursor: Some([500.0, 400.0]), selected: &empty, ..Ui::default() }, 2.0);
+        assert!(f1.hover_wait.is_some(), "未满悬停延迟应返回等待时间");
+        assert!(board.hits().edge_tags.is_empty(), "指针刚移上不应立刻闪烁去处签");
+        // 停满 hover_delay 后：激活悬停关系，右侧屏幕边缘生成指向「远处目标」的去处签。
+        let t_ready = 2.0 + f64::from(theme.edge.hover_delay) + 0.05;
+        let f2 = board.frame(&snap, &view, None, &theme, &Ui { cursor: Some([500.0, 400.0]), selected: &empty, ..Ui::default() }, t_ready);
+        assert!(f2.hover_wait.is_none());
+        assert_eq!(board.hits().edge_tags.len(), 1, "屏外关系应生成一枚去处签");
+        assert_eq!(board.hits().edge_tags[0].side, 1, "目标在右侧，去处签应在右边缘");
+        assert_eq!(board.hits().edge_tags[0].dests[0].node, b_node);
+        // 移开指针：清空去处签。
+        let _ = board.frame(&snap, &view, None, &theme, &Ui { cursor: Some([10.0, 10.0]), selected: &empty, ..Ui::default() }, t_ready + 0.1);
+        assert!(board.hits().edge_tags.is_empty(), "指针移开后应清空去处签");
+    }
+
+    /// M2 白板卡面双链命中：近看正文可见时 `Hits::link_at` 命中双链并返回目标节点 id，非链接处返回 None。
+    #[test]
+    fn card_body_wikilink_hit_returns_target_node() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        let src_node = Id(20);
+        let dst_node = Id(21);
+        let snap = Arc::new(Snapshot {
+            regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: [
+                (src_node, Node { id: src_node, kind: "note".into(), status: Status::Confirmed, title: "目录卡".into(), body: "请看 [[目标笔记]] 说明".into(), aliases: Vec::new() }),
+                (dst_node, Node { id: dst_node, kind: "note".into(), status: Status::Confirmed, title: "目标笔记".into(), body: "详情".into(), aliases: Vec::new() }),
+            ]
+            .into(),
+            instances: vec![
+                Instance { id: Id(200), node: src_node, region, parent: None, pos: [0.0, 0.0], size: Some([260.0, 200.0]), style: None, pad: None, z: None },
+                Instance { id: Id(201), node: dst_node, region, parent: None, pos: [600.0, 0.0], size: None, style: None, pad: None, z: None },
+            ],
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let view = Viewport { pan: [500.0, 400.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+        let _ = board.frame(&snap, &view, None, &theme, &Ui { selected: &empty, ..Ui::default() }, 1.0);
+        let links = &board.hits().foots.iter().find(|(id, _)| *id == Id(200)).expect("应有卡面命中记录").1.links;
+        assert_eq!(links.len(), 1, "应记录一条正文双链命中框");
+        let (target, r) = links[0];
+        assert_eq!(target, dst_node);
+        let mid = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+        assert_eq!(board.hits().link_at(mid), Some(dst_node), "点在双链矩形内应返回目标节点 id");
+        assert_eq!(board.hits().link_at([10.0, 10.0]), None, "点在卡外不应命中双链");
     }
 }

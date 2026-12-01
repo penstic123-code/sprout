@@ -23,6 +23,7 @@ use crate::{
     board_menu::BoardMenu,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
+    edge_tags::EdgeTags,
     edit::{self, Editing},
     focus_view::{self, FocusView},
     play_view::{self, PlayView},
@@ -61,10 +62,14 @@ pub struct BoardPage {
     pub spot: Spotlight,
     /// 左上角的位置栏。
     pub crumbs: Crumbs,
+    /// 镜头返回栈（design/map.md 第 5 节）：跳转前压栈，位置栏「← 返回」或 Alt+Left 弹栈飞回。
+    pub back: crate::nav::BackStack,
     /// 眼前在哪几层框里（从外往里，每帧按画出来的算，crumbs.rs `located`）：位置栏、聊天的"这块白板"、整理、播放认它。
     pub place: Vec<Id>,
     /// 建议关系线上的悬停按钮。
     pub edges: EdgeBar,
+    /// R7 屏外关系的屏幕边缘去处签与多条展开菜单。
+    pub edge_tags: EdgeTags,
     /// 提议按钮（和建议线的按钮同一层）。
     pub props: ProposalBar,
     /// 选中物上方的两级浮条（颜色、卡面……），也在建议线按钮那一层；预览它指着的选项也归它。
@@ -154,8 +159,10 @@ impl BoardPage {
             search: Search::default(),
             spot: Spotlight::default(),
             crumbs: Crumbs::default(),
+            back: crate::nav::BackStack::default(),
             place: Vec::new(),
             edges: EdgeBar::default(),
+            edge_tags: EdgeTags::default(),
             props: ProposalBar::default(),
             float: FloatBar::default(),
             menu: BoardMenu::default(),
@@ -320,6 +327,12 @@ impl BoardPage {
                 if event.logical_key == Key::Named(NamedKey::Enter) {
                     if !zen && self.editing.is_none() {
                         self.open_selected(cx);
+                    }
+                    return false;
+                }
+                if l.alt && !l.ctrl && event.logical_key == Key::Named(NamedKey::ArrowLeft) {
+                    if !zen && self.editing.is_none() {
+                        self.go_back(cx);
                     }
                     return false;
                 }
@@ -514,7 +527,7 @@ impl BoardPage {
         let hover = handle.or_else(|| {
             let p = l.cursor?.map(|v| v as f32);
             let (board, hits) = (l.stage.board.index(), l.stage.board.hits());
-            if hits.play_at(p).is_some() || hits.wave_at(p).is_some() {
+            if hits.play_at(p).is_some() || hits.wave_at(p).is_some() || hits.link_at(p).is_some() {
                 return Some(Cursor::Hand);
             }
             // 拿着卡片 / 文字工具或指着卡片连接点：十字，提示可点按放置 / 拉线。
@@ -788,7 +801,7 @@ impl Page for BoardPage {
             || self.overlays.recall.studying()
             || (self.overlays.read.zen() && !self.overlays.read.half());
         let mut frame = if opaque_cover {
-            kb_scene::board::Frame { list: kb_scene::DrawList::default(), drag: Vec::new(), edit: None, animating: false }
+            kb_scene::board::Frame { list: kb_scene::DrawList::default(), drag: Vec::new(), edit: None, animating: false, hover_wait: None }
         } else {
             // 渲染器解不开的图：照片卡近看画占位、远看退回白卡 + 标题。
             l.stage.board.set_missing(l.surface.missing_images());
@@ -836,7 +849,7 @@ impl Page for BoardPage {
         let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
         let page_zen = self.page.zen();
-        let Self { edges, props, float, menu, toolbar, sketch, bar, crumbs, place, ui: st, page, ai_measure, room, .. } = self;
+        let Self { edges, edge_tags, props, float, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
@@ -889,6 +902,7 @@ impl Page for BoardPage {
             if !covered {
                 ui.layer(LINES, |ui| {
                     edges.frame(ui, theme, board, area, pointer, picked_edge, editing_note, dpr);
+                    edge_tags.frame(ui, theme, &board.hits().edge_tags, area, dpr);
                     props.frame(ui, theme, board, dpr);
                     float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
                     ui.prims(ai_marks);
@@ -949,7 +963,7 @@ impl Page for BoardPage {
                 }
                 demo_busy |= demo_popup.frame(ui, &demo_in);
             }
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, !back.is_empty(), covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
             });
             if let Some(n) = drop_n {
@@ -1111,8 +1125,9 @@ impl Page for BoardPage {
             _ => {}
         }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
+        let hover_wake = frame.hover_wait.map(Duration::from_secs_f64);
         let retry = (!presented).then_some(Duration::from_millis(16));
-        l.next_repaint = [again, hop, save, retry].into_iter().flatten().min().map(|d| Instant::now() + d);
+        l.next_repaint = [again, hop, save, hover_wake, retry].into_iter().flatten().min().map(|d| Instant::now() + d);
         for (src, m) in media_opens {
             self.play_path(cx, &src, m);
         }

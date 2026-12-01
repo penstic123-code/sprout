@@ -22,13 +22,42 @@ pub struct Candidate {
     pub tie: (usize, usize),
 }
 
-/// 要画的候选（下标），按优先级排好、最多 budget 条；其余不画（跨框的关系另有合并线，space.rs）。
+/// 要画的候选（下标），按优先级排好：与选中或激活悬停对象相关的（`near`）绝不被预算截断（design/map.md R7），
+/// 其余非相关候选按优先级截断到剩余预算；超出的不画（跨框的关系另有合并线，space.rs）。
 pub fn pick(all: &[Candidate], budget: usize) -> Vec<usize> {
-    let mut order: Vec<usize> = (0..all.len()).collect();
-    order.sort_by(|&i, &j| {
+    let cmp = |&i: &usize, &j: &usize| {
         let (x, y) = (&all[i], &all[j]);
-        (y.near, !y.suggested, y.confirmed).cmp(&(x.near, !x.suggested, x.confirmed)).then(y.weight.total_cmp(&x.weight)).then(y.reach.total_cmp(&x.reach)).then(x.tie.cmp(&y.tie))
-    });
-    order.truncate(budget);
-    order
+        (!y.suggested, y.confirmed)
+            .cmp(&(!x.suggested, x.confirmed))
+            .then(y.weight.total_cmp(&x.weight))
+            .then(y.reach.total_cmp(&x.reach))
+            .then(x.tie.cmp(&y.tie))
+    };
+    let (mut near, mut rest): (Vec<usize>, Vec<usize>) = (0..all.len()).partition(|&i| all[i].near);
+    near.sort_by(cmp);
+    rest.sort_by(cmp);
+    rest.truncate(budget.saturating_sub(near.len()));
+    near.extend(rest);
+    near
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cand(near: bool, weight: f32) -> Candidate {
+        Candidate { a: [0.0, 0.0], b: [10.0, 10.0], near, suggested: false, confirmed: true, weight, reach: 0.0, tie: (0, 0) }
+    }
+
+    /// R7：选中或悬停对象的关系绝不被预算截断，非相关线仍受预算限制。
+    #[test]
+    fn near_edges_never_truncated_by_budget() {
+        let all = vec![cand(true, 1.0), cand(true, 2.0), cand(true, 3.0), cand(false, 9.0), cand(false, 8.0)];
+        // 预算只有 2，但 3 条 near 必须全部保留，非 near 被截断。
+        let picked = pick(&all, 2);
+        assert_eq!(picked, vec![2, 1, 0]);
+        // 预算为 4 时，3 条 near 全部保留 + 1 条最高权重的非 near。
+        let picked4 = pick(&all, 4);
+        assert_eq!(picked4, vec![2, 1, 0, 3]);
+    }
 }

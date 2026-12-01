@@ -3,9 +3,76 @@
 
 use kb_domain::{Id, Snapshot};
 
-use crate::{board_page::BoardPage, ops::Request, page::Cx, stage::Stage};
+use crate::{board_page::BoardPage, camera::Shot, ops::Request, page::Cx, stage::Stage};
+
+/// 返回栈最大深度（design/map.md 第 5 节）。
+pub const BACK_LIMIT: usize = 32;
+
+/// 镜头返回栈：搜索跳转、卡面链接跳转、边缘去处签跳转前压入当前 `Shot`（含地图 id）；
+/// 点击位置栏「← 返回」或按 Alt+Left 弹栈飞回；手动平移 / 缩放不清栈。
+#[derive(Default, Debug)]
+pub struct BackStack {
+    shots: Vec<Shot>,
+}
+
+impl BackStack {
+    pub fn push(&mut self, shot: Shot) {
+        if self.shots.len() >= BACK_LIMIT {
+            self.shots.remove(0);
+        }
+        self.shots.push(shot);
+    }
+
+    pub fn pop(&mut self) -> Option<Shot> {
+        self.shots.pop()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.shots.is_empty()
+    }
+
+    #[cfg(test)]
+    pub fn len(&self) -> usize {
+        self.shots.len()
+    }
+}
 
 impl BoardPage {
+    /// 跳转前将当前镜头压入返回栈。
+    pub fn push_back(&mut self, cx: &Cx) {
+        let Some(l) = cx.live.as_deref() else { return };
+        self.back.push(l.stage.camera.save(&l.stage.view));
+    }
+
+    /// 弹栈并平滑飞回上一个镜头（跨地图则切回原地图）。
+    pub fn go_back(&mut self, cx: &mut Cx) -> bool {
+        let Some(shot) = self.back.pop() else { return false };
+        let Some(l) = cx.live.as_deref_mut() else { return false };
+        let now = l.start.elapsed().as_secs_f64();
+        l.stage.camera.fly_shot(&shot, &mut l.stage.view, cx.snap, now, cx.theme);
+        l.window.request_redraw();
+        true
+    }
+
+    /// 飞到区域（搜索选中区域、卡面链接或去处签指向区域）：先压返回栈，在地图上的平滑 `fit`，不在地图上的单独打开。
+    pub fn jump_area(&mut self, cx: &mut Cx, frame: Id) {
+        self.push_back(cx);
+        if crate::camera::sheet_of(cx.snap, frame).is_some() {
+            self.open_frame(cx, frame);
+        } else {
+            self.fit(cx, frame);
+        }
+    }
+
+    /// 飞向目标节点（卡面链接、搜索或去处签）：先压返回栈，目标为区域走 `fit`，为卡片走 `jump`。
+    pub fn jump_node_with_back(&mut self, cx: &mut Cx, node: Id) {
+        if let Some(frame) = crate::search::area_frame(cx.snap, node) {
+            self.jump_area(cx, frame);
+        } else {
+            self.push_back(cx);
+            self.jump(cx, node);
+        }
+    }
     /// 搜索 / 卡片关联跳转：选中它的卡，相机平滑飞过去并放大到能看清卡片（落在聊天栏右侧露出来的白板正中）。
     pub fn jump(&mut self, cx: &mut Cx, node: Id) {
         let reading = cx.theme.view.reading;
@@ -178,7 +245,7 @@ impl BoardPage {
             self.sketch.tool = kb_scene::ui::InkTool::Select;
             self.sketch.live = None;
             self.toolbar.dismiss();
-        } else if self.linking.take().is_some() || self.menu.close() || self.float.back() {
+        } else if self.linking.take().is_some() || self.edge_tags.close() || self.menu.close() || self.float.back() {
         } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
             self.gesture.selected_edge = None;
             self.gesture.selected.clear();
@@ -266,4 +333,33 @@ pub fn fit_region(s: &mut Stage, snap: &Snapshot, theme: &kb_theme::Theme, geome
 pub fn region_here(snap: &Snapshot, stage: &Stage, side: f64) -> Option<Id> {
     let v = &stage.view;
     snap.region_at(stage.camera.here(), v.to_world([(side + v.size[0]) / 2.0, v.size[1] / 2.0]))
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_scene::Viewport;
+
+    use super::{BACK_LIMIT, BackStack};
+    use crate::camera::Camera;
+
+    /// M2 返回栈：压弹顺序正确、超过上限 32 丢弃最老记录、保留地图 id。
+    #[test]
+    fn back_stack_push_pop_and_limit() {
+        let mut stack = BackStack::default();
+        assert!(stack.is_empty());
+        let cam = Camera::default();
+        for i in 0..(BACK_LIMIT + 5) {
+            let v = Viewport { pan: [i as f64, 0.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+            stack.push(cam.save(&v));
+        }
+        assert_eq!(stack.len(), BACK_LIMIT);
+        let top = stack.pop().expect("栈非空");
+        assert_eq!(top.map(), None);
+        assert_eq!(stack.len(), BACK_LIMIT - 1);
+        for _ in 0..(BACK_LIMIT - 1) {
+            assert!(stack.pop().is_some());
+        }
+        assert!(stack.is_empty());
+        assert!(stack.pop().is_none());
+    }
 }

@@ -38,14 +38,31 @@ pub fn located(index: &Index, snap: &Snapshot, area: Rect, here: Option<Id>, sha
 
 /// 第一格的字：根空间之上的"首页"。
 const HOME: &str = "首页";
+/// 返回栈非空时位置栏最右端的轻量返回钮（复用 `[ui.crumb]`）。
+const BACK: &str = "← 返回";
+
+/// 位置栏点击意图。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// 点了第 k 格：0 = "首页"，1 = 区域名，k + 2 = path[k]。
+    Level(usize),
+    /// 点了最右端的「← 返回」。
+    Back,
+}
 
 fn id(level: usize) -> UiId {
     UiId::new("crumbs").child(level)
 }
 
+fn back_id() -> UiId {
+    UiId::new("crumbs").part("back")
+}
+
 impl Crumbs {
-    /// path：眼前在哪几层框里（名字按 `names` 取，换了快照或路径才重取）；area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], area: kb_scene::draw::Rect, d: f32) {
+    /// path：眼前在哪几层框里（名字按 `names` 取，换了快照或路径才重取）；has_back：返回栈非空时在最右端画「← 返回」；
+    /// area：白板露出来的那块（layers.rs `board_area`，物理像素），贴它的左上角。每格登记进命中表。
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &Snapshot, path: &[Id], has_back: bool, area: kb_scene::draw::Rect, d: f32) {
         if self.key.0 != snap.rev || self.key.1 != path {
             self.names = names(snap, path);
             self.key = (snap.rev, path.to_vec());
@@ -82,12 +99,24 @@ impl Crumbs {
             ui.claim(cell);
             x = cell[2];
         }
+        if has_back {
+            let s = theme.ui_style("crumb", &[]);
+            let h = s.size[1] * d;
+            let top = area[1] + bar.padding * d + (bar.size[1] * d - h) / 2.0;
+            let gap = s.padding * d;
+            x += gap;
+            let w = (measure.width(BACK, font_of(&s.title, &theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
+            let cell = [x, top, x + w, top + h];
+            ui.button_faded(back_id(), cell, None, BACK, "crumb", Flags::default(), 1.0);
+            ui.claim(cell);
+        }
     }
 
-    /// 点了哪一格：0 = "首页"，1 = 区域名，k + 2 = path[k]。depth：path 有几层。
-    pub fn handle(&self, events: &[Event], depth: usize) -> Option<usize> {
+    /// 点了哪一格或「← 返回」；depth：path 有几层。
+    pub fn handle(&self, events: &[Event], depth: usize) -> Option<Action> {
         events.iter().find_map(|e| match *e {
-            Event::Clicked(i) => (0..depth + 2).find(|&level| i == id(level)),
+            Event::Clicked(i) if i == back_id() => Some(Action::Back),
+            Event::Clicked(i) => (0..depth + 2).find(|&level| i == id(level)).map(Action::Level),
             _ => None,
         })
     }

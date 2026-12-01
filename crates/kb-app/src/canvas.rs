@@ -112,8 +112,9 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
-        // 右键菜单开着时点别处：收起，这一下照常往下走。
+        // 右键菜单、边缘去处签菜单开着时点别处：收起，这一下照常往下走。
         self.menu.close();
+        self.edge_tags.close();
         self.toolbar.dismiss();
         if let Some(from) = self.linking.take() {
             self.link(cx, from, p);
@@ -199,6 +200,7 @@ impl BoardPage {
         match action {
             Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
             Some(Action::Fit(inst)) => self.fit(cx, inst),
+            Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
             Some(Action::Edit(inst)) => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
@@ -314,6 +316,7 @@ impl BoardPage {
                 }
             }
             Some(Action::Fit(inst)) => self.fit(cx, inst),
+            Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
             Some(Action::Resize { id, shift, size, fit }) => {
                 Self::resize(cx, id, shift, size, fit);
                 self.room.arm(cx.snap, [id]);

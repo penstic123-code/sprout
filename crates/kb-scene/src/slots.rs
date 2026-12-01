@@ -115,13 +115,14 @@ fn slot(
     card: &Card,
     checks: &mut Vec<(usize, Rect)>,
     play: &mut Option<Rect>,
+    links: &mut Vec<(kb_domain::Id, Rect)>,
 ) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al),
         Part::Body => {
             let n = fill(p, &s.body, b.h);
-            p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
+            p.styled_links(&c.body, &c.body_spans, &c.body_links, &s.body, b.x, b.y, b.w, al, n, links)
         }
         Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, play),
         _ if !detail => 0.0,
@@ -342,13 +343,14 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条。
+/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条、正文双链。
 #[derive(Clone, Default)]
 pub struct FootHits {
     pub more: Option<Rect>,
     pub checks: Vec<(usize, Rect)>,
     pub play: Option<Rect>,
     pub wave: Option<Rect>,
+    pub links: Vec<(kb_domain::Id, Rect)>,
 }
 
 /// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高。
@@ -438,9 +440,10 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let col = Column { s, skin, c, x, w, al, gap, card };
     let mut dummy = Vec::new();
     let mut dummy_play = None;
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play);
+    let mut dummy_links = Vec::new();
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play, &mut dummy_links);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play);
+    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play, &mut hits.links);
     hits
 }
 
@@ -468,15 +471,15 @@ impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
     #[allow(clippy::too_many_arguments)]
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>) -> f32 {
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>, links: &mut Vec<(kb_domain::Id, Rect)>) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play, links) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play, links);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -508,7 +511,8 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
     let mut dummy = Vec::new();
     let mut dummy_play = None;
-    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play) + pad + inset + bottom
+    let mut dummy_links = Vec::new();
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play, &mut dummy_links) + pad + inset + bottom
 }
 
 #[cfg(test)]

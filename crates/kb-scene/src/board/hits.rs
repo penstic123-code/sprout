@@ -13,12 +13,40 @@ use crate::{
     slots::FootHits,
 };
 
+/// 屏幕边缘去处签的一条目的地（design/map.md R7）。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EdgeDest {
+    /// 目标节点 id。
+    pub node: Id,
+    /// 目标实例 id（同地图或另一张地图上的实例；没摆上白板时为 None）。
+    pub inst: Option<Id>,
+    /// 目标是否是框（区域）。
+    pub is_frame: bool,
+    /// 跨地图时为另一张地图的名字；同地图为 None。
+    pub map_name: Option<String>,
+    /// 目的地路径（如 "读书 › 某张卡" 或 "某张卡"）。
+    pub label: String,
+}
+
+/// 屏幕边缘的一枚去处签：合并了指向同一方向 / 同一目的地的屏外关系。
+#[derive(Clone, Debug)]
+pub struct EdgeTag {
+    /// 锚定在屏幕上的位置（物理像素，位于视口内缩 edge_margin 的边缘）。
+    pub at: Point,
+    /// 贴在哪条边：0=左, 1=右, 2=上, 3=下。
+    pub side: u8,
+    /// 这枚签包含的全部去处（至少 1 条）。
+    pub dests: Vec<EdgeDest>,
+}
+
 #[derive(Default)]
 pub struct Hits {
     /// 每个实例画在哪（hit.rs）。
     pub index: hit::Index,
     /// 画出来的线（悬停、弯线把手、写批注找它）。
     pub edges: edge_hit::Lines,
+    /// R7 选中或激活悬停对象的屏外关系：屏幕边缘去处签列表。
+    pub edge_tags: Vec<EdgeTag>,
     /// 悬停那张卡的连接点（只在卡片级、不聚焦时有）：按在点上就是开始拖线。
     pub anchors: Option<Anchors>,
     /// 圈出来的提议框（提议的 key、屏幕矩形）：确认 / 拒绝按钮放在上面。
@@ -65,6 +93,15 @@ impl Hits {
             .iter()
             .find(|(id, _)| *id == top)
             .and_then(|(_, f)| f.wave.filter(|r| contains(*r, p)).map(|r| (top, r)))
+    }
+
+    /// 屏幕点落在最上面那张卡的正文双链上：目标节点 id（design/map.md 第 5 节）。
+    pub fn link_at(&self, p: Point) -> Option<Id> {
+        let top = self.index.top(p)?;
+        self.foots
+            .iter()
+            .find(|(id, _)| *id == top)
+            .and_then(|(_, f)| f.links.iter().find(|(_, r)| contains(*r, p)).map(|&(node, _)| node))
     }
 
     /// 屏幕点落在悬停那张卡（或子白板）的某个连接点上：（实例 id，四边下标 0..4，连接点）。
