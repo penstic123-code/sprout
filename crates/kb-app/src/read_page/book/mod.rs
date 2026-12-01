@@ -26,10 +26,13 @@ fn id(part: &str) -> UiId {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{HashMap, HashSet};
     use std::sync::Arc;
 
-    use kb_domain::Stroke;
+    use kb_domain::{Id, Snapshot, Stroke, page_anchor::{At, PageAnchor}};
     use kb_ui::{Input, UiState};
+
+    use crate::ops::Request;
 
     use super::{*, input::hit_pdf_strokes};
 
