@@ -425,6 +425,16 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
         bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
+    // T7 标题占满：装饰主动选了“大标题”，或有底纸的纯标题卡（没有正文/图片/清单等其他槽）→ 走 glance 同一套居中放大标题。
+    let forced_big = skin.decor.contains(&kb_theme::Decor::TitleFill);
+    let title_only = !c.title.is_empty() && s.fill.0[3] > 0.0 && names == [Part::Title];
+    if (forced_big || title_only) && !c.far_title().is_empty() {
+        if !p.dry {
+            let big_area = [area[0], area[1], area[2], bottom.min(area[3])];
+            crate::glance::paint_big_title(p, big_area, s, c.far_title(), &p.theme.lod);
+        }
+        return hits;
+    }
     let col = Column { s, skin, c, x, w, al, gap, card };
     let mut dummy = Vec::new();
     let mut dummy_play = None;
@@ -601,5 +611,34 @@ mod tests {
                 .collect();
             assert_eq!(dates, vec!["11.27"], "缩放时页脚日期不应被截成省略号 (w={w}, zoom={zoom})");
         }
+    }
+
+    /// T5（闪卡底边）与 T7（无正文卡默认大标题 + 装饰选大标题隐藏正文）。
+    #[test]
+    fn flash_edge_and_title_fill_behave_as_designed() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let look = theme.look(Lod::Card, "note", &[], None, None, &[]);
+        let mut style = look.style;
+        style.size = [220.0, 160.0];
+        let mut content = Content::parse("核心概念", "", 0);
+        let mut normal_out = Vec::new();
+        NodeView { style: &style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut normal_out);
+        let big_size = normal_out.iter().find_map(|p| if let Prim::Text(t) = p { Some(t.size) } else { None }).unwrap();
+        assert!(big_size > style.title.size, "无正文卡标题应放大占满: big={big_size}, base={}", style.title.size);
+
+        content.flash = true;
+        let mut flash_out = Vec::new();
+        NodeView { style: &style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut flash_out);
+        assert!(flash_out.len() > normal_out.len(), "闪卡应在底下多画一层卡边");
+
+        let patch = theme.parse_patch("skin = \"title-fill\"").unwrap();
+        let tf_look = theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]);
+        let mut tf_style = tf_look.style;
+        tf_style.size = [220.0, 160.0];
+        let with_body = Content::parse("核心概念", "这段正文只在打开卡片时看", 0);
+        let mut tf_out = Vec::new();
+        NodeView { style: &tf_style, skin: tf_look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &with_body, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut tf_out);
+        let texts: Vec<&str> = tf_out.iter().filter_map(|p| if let Prim::Text(t) = p { Some(t.text.as_str()) } else { None }).collect();
+        assert!(texts.iter().all(|t| !t.contains("只在打开")), "选了大标题装饰后卡面不应再画正文: {texts:?}");
     }
 }

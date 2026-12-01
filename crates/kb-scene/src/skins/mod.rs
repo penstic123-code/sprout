@@ -59,6 +59,10 @@ pub trait Decoration: Sync {
     }
 }
 
+struct Noop;
+
+impl Decoration for Noop {}
+
 pub fn of(d: Decor) -> &'static dyn Decoration {
     match d {
         Decor::Backs => &backs::Backs,
@@ -67,5 +71,6 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::QuoteMark => &quote_mark::QuoteMark,
         Decor::Numeral => &numeral::Numeral,
         Decor::Wave => &wave::Wave,
+        Decor::TitleFill => &Noop,
     }
 }

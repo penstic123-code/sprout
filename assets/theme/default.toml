@@ -583,6 +583,13 @@ decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 foot  = ["kind", "source", "links"]
 
+# 大标题（T7）：卡面上只居中放大显示标题，有正文的卡正文打开才看。
+[skin.title-fill]
+name  = "大标题"
+decor = ["title-fill"]
+slots = ["title", "foot"]
+foot  = ["kind", "source", "links"]
+
 [skin.outline]
 name  = "线框"
 decor = []
@@ -842,7 +849,7 @@ colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "sticky", "kraft", "grid", "lined", "index", "dots", "dark"]
 borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
-decors        = ["card", "header-band", "quote-frame", "code", "todo"]
+decors        = ["card", "header-band", "quote-frame", "code", "todo", "title-fill"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
 pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
@@ -850,7 +857,7 @@ sample        = { text = "Aa", heading = "H" }
 face_cols     = 6
 cell          = [52, 58]
 heading_scale = 1.2
-names         = { border = ["无框", "细线", "粗线"], heading = ["无", "荧光笔", "下划线", "页签"], decor = ["无", "色带", "引号", "行号", "角标"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
+names         = { border = ["无框", "细线", "粗线"], heading = ["无", "荧光笔", "下划线", "页签"], decor = ["无", "色带", "引号", "行号", "角标", "大标题"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
 dup_offset    = 24
 
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
@@ -3120,6 +3127,7 @@ opacity = 1
 
 # 闪卡页配置：卡包可选颜色（id 对应 [palette] 色板名）与复习页版面动作（kb-theme recall.rs）。
 [recall]
+board_edge = [5, 6]
 deck_colors = [
     { id = "violet", name = "紫罗兰" },
     { id = "sky",    name = "天蓝" },

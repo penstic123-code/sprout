@@ -215,6 +215,14 @@ impl NodeView<'_> {
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
         decors.iter().for_each(|d| d.under(p, &b, s));
+        // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。
+        if self.content.flash && mark && s.fill.0[3] > 0.0 {
+            let [edge, inset] = self.theme.recall.board_edge.map(|v| v * k);
+            if edge >= 0.5 && x1 - x0 > inset * 2.0 {
+                let back = [x0 + inset, y0 + edge, x1 - inset, y1 + edge];
+                sheet::paint(p, back, s, s.fill);
+            }
+        }
         tab(p, s, b.rect, k);
         sheet::paint(p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(p, &b, s, info));

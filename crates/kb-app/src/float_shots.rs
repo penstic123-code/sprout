@@ -39,6 +39,16 @@ pub fn run(c: &Env) {
         base.instances[k].pos = [right + (n as f64 - 1.0) * 300.0, 0.0];
     }
     let card = base.instances[leaves[1]].id;
+    // 左卡标为闪卡（T5 闪卡底边），右卡清空正文留标题（T7 无正文卡默认大标题占满）。
+    let left_node = base.instances[leaves[0]].node;
+    kb_domain::prop::set(base.props.entry(left_node).or_default(), kb_domain::deck::MARK, Some("true".into()));
+    let right_node = base.instances[leaves[2]].node;
+    if let Some(rn) = base.nodes.get_mut(&right_node) {
+        if rn.title.is_empty() {
+            rn.title = "仅标题卡片".into();
+        }
+        rn.body.clear();
+    }
     // 选中的卡写一行出处，页脚（出处 … ⋯）才有内容可画，"⋯"的命中框才有。
     let node = base.instances[leaves[1]].node;
     base.nodes.get_mut(&node).expect("实例的节点在库里").body.push_str("
@@ -69,6 +79,7 @@ pub fn run(c: &Env) {
         Case { name: "border", selected: [card].into(), expand: Some(Group::Border), point: Some(PatchEdit::Border(Some("thick".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("mark".into()))), menu: false, foot: false, focus: (region, 0.12) },
         Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("line".into()))), menu: false, foot: false, focus: (region, 0.2) },
         Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },

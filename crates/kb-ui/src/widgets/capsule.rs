@@ -161,6 +161,17 @@ impl Ui<'_> {
                         let pad = lw * 2.0;
                         p.out.push(Prim::Fill { rect: [rect[2] - pad - b, rect[1] + pad, rect[2] - pad, rect[1] + pad + b], radius: b / 2.0, corner: 1.0, color: accent });
                     }
+                    Some(Decor::TitleFill) => {
+                        let bar_h = (rh * 0.5 * 0.5).max(lw * 2.0);
+                        let pad_x = lw * 2.0;
+                        let cy = (rect[1] + rect[3]) / 2.0;
+                        p.out.push(Prim::Fill {
+                            rect: [rect[0] + pad_x, cy - bar_h / 2.0, rect[2] - pad_x, cy + bar_h / 2.0],
+                            radius: bar_h / 2.0,
+                            corner: 1.0,
+                            color: accent,
+                        });
+                    }
                     _ => {}
                 }
             }

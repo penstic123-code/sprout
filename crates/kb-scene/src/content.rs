@@ -36,6 +36,8 @@ pub struct Content {
     pub kind: String,
     /// 锁住了（笔记属性 `locked: true`，kb_domain::prop::LOCKED）：选中框换淡墨 + 小锁（marks.rs）。
     pub locked: bool,
+    /// 已加进闪卡（kb_domain::deck::mark == Card）：白板上卡片底下多露一张卡边（T5，node.rs）。
+    pub flash: bool,
     /// 编辑页上画的笔迹（点已换成页面坐标），卡上按卡宽缩着画（card_ink.rs）；由 basis.rs 按快照填，parse 不知道。
     pub ink: Vec<crate::card_ink::Line>,
 }
@@ -64,6 +66,7 @@ impl Content {
             links: String::new(),
             kind: String::new(),
             locked: false,
+            flash: false,
             ink: Vec::new(),
         };
         let blocks = markdown::parse(body);
