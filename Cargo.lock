@@ -2785,6 +2785,7 @@ dependencies = [
  "kb-motion",
  "kb-render",
  "kb-scene",
+ "kb-text",
  "kb-theme",
  "taffy",
  "wgpu",

@@ -344,7 +344,7 @@ impl Recall {
             rows.push(Row { act: CtxAct::ClearCover(did), icon: Some(Icon::Reset), label: "恢复默认封面".into(), selected: false });
         }
         if mover::has_target(snap, did) {
-            rows.push(Row { act: CtxAct::MoveDeck(did), icon: Some(Icon::Tree), label: "移到…".into(), selected: false });
+            rows.push(Row { act: CtxAct::MoveDeck(did), icon: Some(Icon::FolderMove), label: "移到…".into(), selected: false });
         }
         rows.push(Row { act: CtxAct::DeleteDeck(did), icon: Some(Icon::Trash), label: "删除卡包".into(), selected: false });
         let acts = Col { head: "卡包", rows };
@@ -387,7 +387,7 @@ impl Recall {
         let mut rows = vec![Row { act: CtxAct::EditCard(card.node), icon: Some(Icon::Pen), label: "编辑卡片".into(), selected: false }];
         // 已经在「未分类」又一个卡包都没有：没别处可去。
         if card.deck.is_some() || self.decks.list.iter().any(|d| d.key.is_some()) {
-            rows.push(Row { act: CtxAct::MoveCard(card.node, card.deck), icon: Some(Icon::Tree), label: "移到…".into(), selected: false });
+            rows.push(Row { act: CtxAct::MoveCard(card.node, card.deck), icon: Some(Icon::FolderMove), label: "移到…".into(), selected: false });
         }
         rows.push(Row { act: CtxAct::UnmarkCard(card.node), icon: Some(Icon::Trash), label: "取消闪卡".into(), selected: false });
         self.open_ctx(anchor, vec![Col { head: "闪卡", rows }]);

@@ -152,3 +152,5 @@ candle 是纯 Rust，从 crates.io 就能编过，不用另外打包运行库；
 - 决定：不造一个假装有工具循环的 `ModelProvider`。带工具的步骤复用聊天的 CLI 工具循环（`Chat::claude_code_with`），不带工具的问答用不连 kb-mcp 的 `claude_code::Text`；入口是 `organize_with(Models)`，行为规则不动，只换谁答。有密钥仍走接口，两样都没有才不跑。
 - 代价：CLI 路没有提示缓存断点控制和 token 级限制，只有总时限；每步新开会话，每次整理多付一次提示的输入。设计见 design/chat-ai.md「每日整理走本机 Claude Code」。
 
+## 2026-12-01 界面小修（图标、按钮、双击）
+- 主人定：带图标的胶囊钮图标 + 字整体居中；一个图标一个意思（转圈只留给重画）；日程页双击 = 打开卡、改名在右键菜单；收集盒卡右键「放到…」让没有建议去处的卡也能放上白板（design/ui-redesign.md、inbox.md、views.md）。

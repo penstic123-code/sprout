@@ -44,7 +44,7 @@ impl DerefMut for BlockMenu {
 impl BlockMenu {
     /// 在 at 处为 block 开菜单。
     pub fn show(&mut self, block: Id, at: [f32; 2]) {
-        let rows = vec![Row { act: Act::Switch, icon: Some(Icon::Reset), label: "切换内容…".into(), selected: false }];
+        let rows = vec![Row { act: Act::Switch, icon: Some(Icon::Swap), label: "切换内容…".into(), selected: false }];
         let foot = Some(Row { act: Act::Drop, icon: Some(Icon::Trash), label: "拿掉".into(), selected: false });
         self.0.open([at[0], at[1], at[0], at[1]], column(rows), foot, block);
     }

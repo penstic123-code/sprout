@@ -57,6 +57,12 @@ impl Ui<'_> {
         self.draw_text([rect[0], rect[3] - line, rect[2], rect[3]], 0.0, name, &s.title, s.opacity, Align::Center);
     }
 
+    /// 菜单行里一小块真卡面（和胶囊、白板同一个画法）：画在 rect 正中。
+    pub fn face_swatch(&mut self, rect: Rect, look: &NodeStyle) {
+        let s = self.look("float_cap", 0);
+        self.mini_card(rect, look, s.band, s.opacity, true, None);
+    }
+
     /// 胶囊本体：底、边、样子，画在 drawn 里（外观取 `[ui.float_cap]`）。
     fn capsule_body(&mut self, drawn: Rect, sample: Sample, look: &NodeStyle, text_scale: f32) {
         let s = self.look("float_cap", 0);

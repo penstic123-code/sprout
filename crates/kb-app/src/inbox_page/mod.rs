@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 pub use data::{Board, Dest, Entry, Group, Inbox, Item, Last, Placed};
 use data::{Drawer, Folds, Section};
 
-use crate::{image_pick::Pick, layers::COVER, measure::Measure, paint, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, pop_menu::{PopMenu, Row, column}, progress_row, transfer::Phase};
+use crate::{board_picker::{self, BoardPicker, Choice, Mode}, image_pick::Pick, layers::COVER, measure::Measure, paint, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, pop_menu::{PopMenu, Row, column}, progress_row, transfer::Phase};
 
 /// 收集盒页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -82,6 +82,10 @@ pub struct InboxPage {
     /// "导入"钮这一帧摆在哪（菜单贴着它出）。
     import_at: Rect,
     pick: Pick<Vec<PathBuf>>,
+    /// 卡上右键的小菜单（只有"放到…"，tag 是那张卡）；点了开 `put` 选白板，选完把这张卡摆上去（照建议放的是另一条路，没有建议的卡只能走这条）。
+    card_menu: Option<PopMenu<(), Id>>,
+    put: Option<BoardPicker>,
+    put_node: Option<Id>,
 }
 
 #[derive(Clone, Copy)]
@@ -133,7 +137,7 @@ impl InboxPage {
     /// 点"导入"：钮下面出两项。截图也用。
     pub fn open_import_menu(&mut self) {
         let row = |act, icon, label: &str| Row { act, icon: Some(icon), label: label.into(), selected: false };
-        let rows = vec![row(Choose::Files, Icon::Doc, "选文件…"), row(Choose::Folders, Icon::Tree, "选文件夹…")];
+        let rows = vec![row(Choose::Files, Icon::Doc, "选文件…"), row(Choose::Folders, Icon::Folder, "选文件夹…")];
         let [_, _, x1, y1] = self.import_at;
         self.import_menu.get_or_insert_with(|| PopMenu::new("inbox_import_menu")).open([x1, y1, x1, y1], column(rows), None, ());
     }
@@ -276,11 +280,23 @@ impl Overlay for InboxPage {
         self.open = false;
         self.folds.leave();
         self.import_menu = None;
+        self.card_menu = None;
+        self.put = None;
     }
 
-    /// Esc：收起导入菜单。
+    /// Esc：先收选白板的弹层，再收菜单。
     fn back(&mut self) {
-        self.import_menu = None;
+        if self.put.as_ref().is_some_and(BoardPicker::is_open) {
+            self.put = None;
+        } else if !self.card_menu.take().is_some_and(|m| m.is_open()) {
+            self.import_menu = None;
+        }
+    }
+
+    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        if let Some(put) = &mut self.put {
+            put.field(ctx, f.theme, f.dpr);
+        }
     }
 
     /// 画一帧；返回还有没有过渡在跑。
@@ -355,6 +371,8 @@ impl Overlay for InboxPage {
         });
         let layouts = layouts.as_ref().map(|(_, l)| l);
         let over = f.pointer.filter(|q| ui.top(*q) == COVER);
+        // 这一帧右键点在哪张卡上：(那张卡的 id, 点的位置)。
+        let mut context = None;
         let fly = theme.transition("inbox_fly");
         ui.scroll(id("scroll"), p.page, p.content, |ui, top| {
             p.shift(top);
@@ -460,6 +478,9 @@ impl Overlay for InboxPage {
                         }
                         let l = l.at(*r);
                         let hover = flown == 0.0 && pointed(*r);
+                        if hover && f.input.context && let (card::What::Card(it), Some(q)) = (&w, over) {
+                            context = Some((it.id, q));
+                        }
                         // 色签压在卡上：先摆它，按下才归它。
                         let chip = (l.dest != [0.0; 4] && flown == 0.0 && np.settled).then(|| ui.hit(id("dest").child(i).child(k), l.dest, "inbox_dest", Flags::default(), Cursor::Hand).fill.0);
                         if np.settled {
@@ -493,8 +514,21 @@ impl Overlay for InboxPage {
                 p.faces = boxes_at;
             }
         });
+        if let Some((node, q)) = context {
+            self.card_menu.get_or_insert_with(|| PopMenu::new("inbox_card_menu")).open([q[0], q[1], q[0], q[1]], column(vec![Row { act: (), icon: Some(Icon::FolderMove), label: "放到…".into(), selected: false }]), None, node);
+        }
         // 菜单：在纸外面按下就收起。
         self.import_at = p.import;
+        if let Some(menu) = &mut self.card_menu {
+            if let Some(q) = f.input.pointer.filter(|_| f.input.pressed) {
+                menu.eat(q);
+            }
+            menu.frame(ui, theme, d, f.area);
+        }
+        let busy = self.put.as_mut().is_some_and(|put| {
+            put.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &Choice::Book, None);
+            put.busy()
+        });
         if let Some(menu) = &mut self.import_menu {
             if let Some(q) = f.input.pointer.filter(|_| f.input.pressed) {
                 menu.eat(q);
@@ -505,7 +539,7 @@ impl Overlay for InboxPage {
         self.faces = std::mem::take(&mut p.faces);
         self.titles = p.nodes.iter().map(|n| n.title).collect();
         let (a, b) = (motion.sweep(), self.fold.sweep());
-        a || b
+        a || b || busy
     }
 
     /// 这一帧的点击：切换分组、昨晚整理展开 / 撤回、换抽屉、节点 / 小格开合、照建议放（一张 / 整组）、点开卡或白板。
@@ -519,6 +553,17 @@ impl Overlay for InboxPage {
                 Choose::Files => self.pick.start(|d| d.pick_files().unwrap_or_default()),
                 Choose::Folders => self.pick.start(|d| d.pick_folders().unwrap_or_default()),
             }
+        }
+        if let Some(((), node)) = self.card_menu.as_mut().and_then(|m| m.handle(events)) {
+            self.put_node = Some(node);
+            self.put.insert(BoardPicker::new("inbox_put")).toggle();
+        }
+        // 选了白板：这张卡摆上去（`Effect::Gather` 一条批量命令 = 一次撤销）。
+        if let Some(choice) = self.put.as_mut().and_then(|p| p.handle(events))
+            && let Some(node) = self.put_node.take()
+            && let Some(to) = board_picker::space_of(f.snap, board_picker::key_of(f.snap, &choice))
+        {
+            self.out.push(Effect::Gather(HashSet::new(), vec![node], to));
         }
         self.out.extend(progress_row::clicks(events, f.import, id("import-go"), id("import-stop")));
         for e in events {
@@ -762,6 +807,6 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
         paint::text(&mut out, theme, [nx, my(*r, &st.minor)], nw + d, &pl.name, &st.minor, d, Align::Start);
         paint::title(&mut out, theme, [r[0], my(*r, &st.title)], nx - gap - tw - pad - r[0], &pl.title, &st.title, d, Align::Start);
         ui.prims(std::mem::take(&mut out));
-        ui.icon_button_as(id("undo").child(i), undo, Icon::Reset, "inbox_undo", Flags::default());
+        ui.icon_button_as(id("undo").child(i), undo, Icon::Back, "inbox_undo", Flags::default());
     }
 }
