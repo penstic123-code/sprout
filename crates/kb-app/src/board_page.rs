@@ -32,7 +32,7 @@ use crate::{
     views::Views,
     interact::Interact,
     layers::{self, COVER, INK, LINES, PLAY, Pass},
-    note_edit,
+    name_edit, note_edit,
     sheet_edit,
     ops::{Reply, Request},
     overlays::{Effect, Overlays, PageIn},
@@ -1194,6 +1194,7 @@ impl Page for BoardPage {
                 Some(Editing::Card(e)) => matches!(edit::show(ctx, theme, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
                 Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
                 Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr), edit::Outcome::Done),
+                Some(Editing::Name(n)) => matches!(name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr), edit::Outcome::Done),
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);

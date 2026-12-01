@@ -199,6 +199,8 @@ impl BoardPage {
                     self.teleport(cx, p.to);
                 }
             }
+            // 双击区域名 = 就地改名（点名字只飞过去，改名要双击）；框的别处双击还是飞过去。
+            Some(Action::Edit(inst)) if frame(inst) && l.stage.board.index().name_at(p.map(|v| v as f32)) == Some(inst) => self.start_rename(cx, inst),
             Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
             Some(Action::Fit(inst)) => self.fit(cx, inst),
             Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
@@ -539,6 +541,17 @@ impl BoardPage {
         targets.sort();
         let items = crate::board_act::menu(&sel);
         self.menu.open(at, items, targets, sel.single);
+    }
+
+    /// 区域改名：缓冲区放现在的名字（无标题的区域是空串），写回和卡片改标题同一条 Retitle。
+    fn start_rename(&mut self, cx: &mut Cx, inst: Id) {
+        let Some(i) = cx.snap.instance(inst) else { return };
+        let Some(n) = cx.snap.nodes.get(&i.node) else { return };
+        let (node, title) = (i.node, n.title.clone());
+        self.finish_edit(cx);
+        self.gesture.selected_edge = None;
+        self.gesture.selected = [inst].into();
+        self.editing = Some(Editing::Name(crate::name_edit::NameEdit::new(inst, node, title)));
     }
 
     pub fn start_edit(&mut self, cx: &mut Cx, inst: Id) {

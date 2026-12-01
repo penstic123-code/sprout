@@ -96,6 +96,7 @@ mod me_layout;
 mod me_page;
 mod me_shots;
 mod measure;
+mod name_edit;
 mod note_edit;
 mod sheet_edit;
 mod board_picker;

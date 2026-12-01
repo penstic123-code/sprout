@@ -63,6 +63,7 @@ pub enum Editing {
     Card(Edit),
     Note(crate::note_edit::NoteEdit),
     Sheet(crate::sheet_edit::SheetEdit),
+    Name(crate::name_edit::NameEdit),
 }
 
 impl Editing {
@@ -82,6 +83,7 @@ impl Editing {
                 e.changed().into_iter().map(|note| Request::Connect { from: e.key.from, to: e.key.to, ty: Some(e.key.ty.clone()), note: Some(note), remove: false }).collect()
             }
             Editing::Sheet(e) => e.save().into_iter().collect(),
+            Editing::Name(e) => e.changed().into_iter().map(|title| Request::Retitle { node: e.node, title, join: false }).collect(),
         }
     }
 }
