@@ -72,18 +72,13 @@ impl Worker {
         Reply::Restyled { skipped }
     }
 
-    /// 换封面图（`Request::SetCover`）：传送门走 update_portal，别的卡走样式覆盖。
-    pub(super) fn set_cover(&mut self, snap: &Snapshot, ids: &std::collections::HashSet<Id>, file: &std::path::Path) -> Reply {
+    /// 换封面图（`Request::SetCover`）：导入图片，换封面的规则（传送门 / 样式覆盖）在命令层 `set_cover`。
+    pub(super) fn set_cover(&mut self, ids: &std::collections::HashSet<Id>, file: &std::path::Path) -> Reply {
         match self.engine.store().import_file(Import::Path(file)) {
             Ok(imported) => {
-                let src = format!("{}/{imported}", media::FILES_DIR);
-                let portal_ids: Vec<Id> = ids.iter().copied().filter(|id| snap.components.get(id).is_some_and(|c| c.kind == kb_domain::portal::KIND)).collect();
-                if !portal_ids.is_empty() {
-                    let list: Vec<Value> = portal_ids.into_iter().map(|id| json!({ "name": "update_portal", "args": { "component": id, "cover": src } })).collect();
-                    self.batch(list);
-                } else {
-                    let (list, skipped) = steps::restyle_steps(snap, ids, &kb_theme::PatchEdit::Cover(Some(src)));
-                    self.batch(list);
+                let cover = format!("{}/{imported}", media::FILES_DIR);
+                let skipped = self.act("set_cover", json!({ "targets": ids, "cover": cover })).and_then(|o| o["skipped"].as_u64()).unwrap_or(0) as usize;
+                if skipped > 0 {
                     return Reply::Restyled { skipped };
                 }
             }

@@ -249,7 +249,7 @@ impl Worker {
                 self.act("connect", args);
             }
             Request::Restyle { ids, edit } => return self.restyle(&snap, &ids, &edit),
-            Request::SetCover { ids, file } => return self.set_cover(&snap, &ids, &file),
+            Request::SetCover { ids, file } => return self.set_cover(&ids, &file),
             Request::SetDeckCover { deck, file } => self.set_deck_cover(deck, &file),
             Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {

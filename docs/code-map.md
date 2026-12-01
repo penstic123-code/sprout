@@ -62,7 +62,7 @@ Knowledge Engine 程序入口。
 | `src/bench_map.rs` | 347 | "一张大地图"的基准（design/map.md 第 10 节）：`kb-app <库> --bench --map [--map-shots <目录>]`，离屏、不开窗口。 |
 | `src/bench_pages.rs` | 50 | 基准的"盖页"一段：盖在白板上的页（主页、日程、收集盒、目录 + 卡片流、闪卡）各装一份大数据，来回滚 `shots::PAN_FRAMES` 帧， |
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
-| `src/board_act.rs` | 174 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）： |
+| `src/board_act.rs` | 168 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）： |
 | `src/board_after.rs` | 139 | 白板一帧的收尾：kb-ui 和输入框都跑完之后，把这一帧收集到的东西落成动作（见 `BoardPage::finish`）。 |
 | `src/board_bar.rs` | 71 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
 | `src/board_input.rs` | 249 | 白板的输入路由：键盘（盖层页、播放、编辑页、白板快捷键各管各的一段）、鼠标、滚轮、触笔、拖入文件；返回要不要再画一帧。 |
@@ -75,7 +75,7 @@ Knowledge Engine 程序入口。
 | `src/board_page.rs` | 679 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 343 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_reply.rs` | 152 | 白板收到的两种回信：盖层页交回的事（`Effect`）、命令线程的回复（`Reply`）。 |
-| `src/board_scene.rs` | 275 | 白板每一帧画之前的准备和画白板本身：头一件事（地图、跳转、聊天栏、沉浸收放）、各后台缓存推一步、拖动预览、组装 `kb_scene::Ui` 画出白板， |
+| `src/board_scene.rs` | 266 | 白板每一帧画之前的准备和画白板本身：头一件事（地图、跳转、聊天栏、沉浸收放）、各后台缓存推一步、拖动预览、组装 `kb_scene::Ui` 画出白板， |
 | `src/board_shots.rs` | 132 | 白板本体的离屏截图（`--shots board` 的 board、style 两个场景）：几个缩放级别 × 两种窗口、级别过渡的中间帧、悬停、选中拖动框选、 |
 | `src/board_status.rs` | 41 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。离开 100% 才淡入，点一下回到 100%（board_input.rs `reset_zoom`）。 |
 | `src/board_steps.rs` | 89 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼。 |
@@ -118,7 +118,12 @@ Knowledge Engine 程序入口。
 | `src/float_bar/panel.rs` | 54 | 卡面 / 子白板风格面板的摆法：上面一组选项格（卡面按列数换行，风格单行排），下面按需放一行颜色（调色板 + 可选自选色入口）。 |
 | `src/float_bar/select.rs` | 123 | 浮条要知道的选区：是卡、是区域，还是混选；要改的是哪几个实例；它们此刻的颜色、卡面、边框……（都一样就是那个值，不一样就是 None）。 |
 | `src/float_shots.rs` | 159 | 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、 |
-| `src/float_window.rs` | 1179 | 通用浮动小窗（design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。 |
+| `src/float_window/body_board.rs` | 107 | 浮窗里的白板：一块独立 `Stage`（`here = Some(frame)` 只画该框内容；老库 Region 读书白板按区域过滤快照，不画整张根空间）。 |
+| `src/float_window/body_card.rs` | 48 | 浮窗里的单张卡片对照看：后台取文档（`DocFetch`），用纸面排版（`page::paint`，`Mode::Focus`）排进窗内容区，滚轮翻页。 |
+| `src/float_window/chrome.rs` | 175 | 浮窗的外壳：标题栏（左边白板名或切换器，右边按钮）、纸面、分隔线、右下角抓手、演示蒙层与点格底纹。 |
+| `src/float_window/mod.rs` | 510 | 浮窗（主人起的名字，design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。 |
+| `src/float_window/place.rs` | 149 | 浮窗摆在哪、多大：默认尺寸、标题栏拖动与右下角改大小、目标矩形、窗口动效。只算矩形，不画。 |
+| `src/float_window/win.rs` | 187 | 单个浮窗的状态：装什么内容（`Content`）、位置尺寸、拖动状态、上一帧的命中矩形。只存数据和"这个窗现在叫什么、画哪块白板"的判断，不画、不排版。 |
 | `src/focus.rs` | 34 | 视口一开始对准哪里：规则，不画东西。 |
 | `src/focus_shots.rs` | 166 | 聚焦看的离屏截图（`kb-app <库> --shots focus <目录>`，restyle-v3.md B4c）：两种窗口各一套—— |
 | `src/focus_view.rs` | 709 | 聚焦看（ui-redesign.md「白板编辑规矩」聚焦看、restyle-v3.md B4c）：打开卡的第二级——单击选中 → 双击 / 回车 / 右键"打开" = 聚焦看 → |
@@ -151,7 +156,7 @@ Knowledge Engine 程序入口。
 | `src/nav.rs` | 534 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
 | `src/note_edit.rs` | 40 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
 | `src/notice.rs` | 96 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
-| `src/ops/board.rs` | 105 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
+| `src/ops/board.rs` | 100 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
 | `src/ops/chat.rs` | 21 | 搜索：找笔记和找对话（聊天的读写在 ai.rs，这里只放搜索的命令调用）。 |
 | `src/ops/history.rs` | 134 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
 | `src/ops/mod.rs` | 318 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
@@ -376,7 +381,7 @@ Knowledge Engine 程序入口。
 | `src/commands/make_room.rs` | 37 | 命令 make_room（"让开"钮，design/map.md 第 8 节）：一块区域压到了同一空间的兄弟，把兄弟沿压过来的方向往外推， |
 | `src/commands/map.rs` | 175 | 命令 map（design/map.md 第 9 节）：把区域移成单独的地图（带 M4 传送门）、把独立地图收回当区域，或新建一张空白独立地图。 |
 | `src/commands/merge.rs` | 86 | merge：两张卡写的是同一件事时合并（design/organize.md 去重）。留 `keep`，把 `drop` 独有的段落接在 keep 正文后面； |
-| `src/commands/mod.rs` | 177 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
+| `src/commands/mod.rs` | 179 | 命令注册表：加一个命令 = 新建一个文件 + 在这张表里加一行（design/extending.md）。 |
 | `src/commands/move_.rs` | 151 | 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小、收集盒白板里拖出单张卡都走它）。 |
 | `src/commands/nest_board.rs` | 59 | 命令 nest_board：把一整块白板（区域）放进另一块白板，成为那里的一块子白板（收集盒托盘拖出整块白板，design/inbox.md）。 |
 | `src/commands/new_card.rs` | 49 | 命令 new_card：在白板上落点新建一张卡（建卡 + 摆上去，一次操作）。界面的 N 键、工具条"卡片"、双击空白处和 AI 共用这一处规则。 |
@@ -401,6 +406,7 @@ Knowledge Engine 程序入口。
 | `src/commands/review_queue.rs` | 66 | review_queue：现在该复习哪些卡（只读，roadmap P12，design/recall.md）。一篇笔记可以有几张卡（kb-domain card.rs），每张给笔记、卡键、题型和问题；揭开时用 `card` 取答案。 |
 | `src/commands/search.rs` | 63 | 命令 search：搜索卡片（全文或混合检索），结果带状态，按相关度排。 |
 | `src/commands/search_chat.rs` | 99 | 命令 search_chat：搜对话（会话标题和消息里的文字）。 |
+| `src/commands/set_cover.rs` | 62 | 命令 set_cover：给一批选中的对象换封面图（库内 `files/<名>`）。选中里有传送门就只改传送门的封面（update_portal）； |
 | `src/commands/set_pad.rs` | 37 | 命令 set_pad：给一批实例换留白档。`style` 写的是整份覆盖（样式文本 + 留白档）：样式原样带上，只换档；档没变的实例不写。一次操作。 |
 | `src/commands/set_property.rs` | 55 | 命令 set_property：改一张卡的一个 frontmatter 属性（design/properties.md）。 |
 | `src/commands/settle.rs` | 26 | settle：全库收拾一遍，让包含关系和空间父级对上（design/space-build.md 一条不变式）。 |
@@ -455,7 +461,7 @@ Knowledge Engine 程序入口。
 | `src/chat.rs` | 31 | 会话和消息（chat-ai.md）。消息是有序内容块；会话、消息和命令改的卡片一样走 Change 和操作日志。 |
 | `src/component.rs` | 37 | 组件：白板上不是笔记的东西（进度、关系白板）。数据放通用 `component` 表：kind + JSON（design/data.md 3.3）， |
 | `src/deck.rs` | 166 | 卡包和闪卡标记的键与读法（design/recall.md「卡包」）。全在笔记属性里，不加表： |
-| `src/demo.rs` | 19 | AI 演示板（design/ai-demo.md）：一张 `kind: ai_demo` 的枢纽卡，它的实例是一个框（实例覆盖 `frame = "ai_demo"` 选紫点描图纸）。 |
+| `src/demo.rs` | 30 | AI 演示板（design/ai-demo.md）：一张 `kind: ai_demo` 的枢纽卡，它的实例是一个框（实例覆盖 `frame = "ai_demo"` 选紫点描图纸）。 |
 | `src/excerpt.rs` | 80 | 摘录的出处（design/reading.md 第 3 节）：frontmatter 字段 `excerpt_at`，单行 JSON，只记**位置**； |
 | `src/extract.rs` | 83 | 从附件里取出的文字（design/inbox.md 5.5）：一页一份，按文件内容哈希（`fnv64_bytes`）存进 `extract` 表。 |
 | `src/free_title.rs` | 20 | 自由文字（功能 text）的标题规则：卡上只有正文，标题（文件名、链接用）取正文第一个非空行的前这么多个字。 |
@@ -755,7 +761,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/lib.rs` | 53 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
+| `src/lib.rs` | 65 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
 | `tests/set.rs` | 29 | 设置的写：原子写后读回来一致；文件不存在才当没有，读不了是错（B-S23）。 |
 
 ## kb-store
@@ -855,7 +861,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/me.rs` | 49 | [ui.me]：个人页的版面数（design/ui-redesign.md「个人页规矩」，样张 v3-me.js 的 ME）。 |
 | `src/oklab.rs` | 110 | sRGB ↔ OKLab / OKLCH 的换算，公式照 CSS Color 4（Björn Ottosson 的矩阵）。 |
 | `src/page.rs` | 204 | [ui.page]、[ui.page_text]、[ui.page_print]、[ui.page_edit]：编辑页的版面、字、照片、编辑（design/editor.md「编辑页」「主题段」）； |
-| `src/patch_text.rs` | 65 | 浮条对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
+| `src/patch_text.rs` | 59 | 浮条对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。 |
 | `src/read.rs` | 76 | [ui.read]：书架和阅读页的版面数、书上标记（design/ui-redesign.md「阅读规矩」，样张 v3-read.js 的 SH / RD）。 |
 | `src/recall.rs` | 120 | [recall.*]：闪卡复习页的版面和动作的数（design/ui-redesign.md「闪卡规矩」复习那几行，样张 v3-cards.js 的 FC）。 |
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
@@ -866,7 +872,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/untitled.rs` | 24 | 标题显示的唯一规则（主人 2026-11-26）：标题是空的（新建的卡没写标题），哪里显示标题都写 `[global.untitled]` 的字、 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |
 | `src/week.rs` | 30 | [week]：周历（连带月、日视图和时间线）的数（ui-redesign.md「日程规矩」周历、拖事件；样张 v3-plan.js 的 PL）。 |
-| `src/window.rs` | 42 | [ui.window]：浮动小窗（design/map.md 第 7 节，kb-app float_window.rs）的尺寸、比例、留白、抓手和蒙层。 |
+| `src/window.rs` | 39 | [ui.window]：浮动小窗（design/map.md 第 7 节，kb-app float_window.rs）的尺寸、比例、留白、抓手和蒙层。 |
 | `tests/merge.rs` | 57 | 主题合并：用户层盖内置层、token 替换；token 成环报错不崩。 |
 
 ## kb-ui

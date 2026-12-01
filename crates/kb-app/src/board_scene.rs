@@ -79,17 +79,8 @@ impl BoardPage {
                 Opens::Demo(frame) => {
                     if cx.snap.instance(frame).is_some_and(|i| kb_domain::board::on_map(cx.snap, i)) {
                         self.fit(cx, frame);
-                    } else if crate::float_window::is_demo_board(cx.snap, frame) {
-                        self.float_windows.open_demo(Some(frame));
                     } else {
-                        let title = cx
-                            .snap
-                            .instance(frame)
-                            .and_then(|i| cx.snap.nodes.get(&i.node))
-                            .map(|n| n.title.clone())
-                            .filter(|t| !t.is_empty())
-                            .unwrap_or_else(|| "白板".into());
-                        self.float_windows.open_board(frame, title);
+                        self.float_windows.open_frame(cx.snap, frame);
                     }
                 }
                 _ => {}

@@ -1,5 +1,4 @@
 //! [ui.window]：浮动小窗（design/map.md 第 7 节，kb-app float_window.rs）的尺寸、比例、留白、抓手和蒙层。
-//! 最小化后贴底的小条是普通部件 [ui.window_bar]（登记在 kb-ui parts.rs）。
 
 use serde::Deserialize;
 
@@ -35,8 +34,6 @@ pub struct WindowRule {
     pub grip_width: f32,
     /// 单张卡片内容滚轮步长（每格逻辑像素）。
     pub wheel: f32,
-    /// 贴底最小化小条的单条最大宽度（逻辑像素）。
-    pub tray_max_w: f32,
     /// 演示窗背景微暗蒙层颜色。
     pub veil: Rgba,
 }

@@ -17,3 +17,14 @@ pub fn frame(snap: &Snapshot, board: Id) -> Option<Id> {
     let node = snap.nodes.get(&board).filter(|n| is_demo(n))?;
     snap.instances.iter().find(|i| i.node == node.id).map(|i| i.id)
 }
+
+/// 这个 id（演示板枢纽卡，或指着它的框实例）是不是一块还没保留的演示板。
+/// 读书白板、浮窗、聊天跳转决定"弹演示窗还是去主地图"都问这一处。
+pub fn is_board(snap: &Snapshot, id: Id) -> bool {
+    frame(snap, id).is_some() || snap.instance(id).and_then(|i| snap.nodes.get(&i.node)).is_some_and(is_demo)
+}
+
+/// 快照里最近建的一块演示板（枢纽卡 id 最大的那块，要有它的框）。
+pub fn latest(snap: &Snapshot) -> Option<Id> {
+    snap.nodes.values().filter(|n| is_demo(n) && frame(snap, n.id).is_some()).map(|n| n.id).max()
+}
