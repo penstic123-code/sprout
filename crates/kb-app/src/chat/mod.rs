@@ -235,7 +235,7 @@ impl ChatPane {
             Reply::Ai(info) => self.ai = info,
             Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.previews.loaded_card(id, rev, comp),
-            Reply::AiChanged(c) => self.changed = Some(c),
+            Reply::AiChanged(c) => self.changed = c,
             _ => unreachable!("上面已经筛过"),
         }
         None

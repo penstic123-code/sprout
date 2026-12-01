@@ -64,6 +64,10 @@ impl Timer {
         if !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
+        // 没有真模型可用（没有密钥；本机 Claude Code 只接聊天）就不整理，也不记今天跑过：不拿假模型去改真库。
+        if secret::get().ok().flatten().is_none() {
+            return;
+        }
         // 先记下今天跑过：失败（离线、模型出错）也不在同一天里每半分钟重试。
         if let Err(e) = kb_ai::mark_run(vault, today) {
             return eprintln!("记不下整理日期：{e}");
@@ -92,7 +96,6 @@ impl Timer {
 
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。
 fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
-    let has_key = secret::get().ok().flatten().is_some();
-    let make = |task| make_provider(settings, has_key, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
+    let make = |task| make_provider(settings, true, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
     kb_ai::organize(engine, make(Task::Routine)?, make(Task::Hard)?, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

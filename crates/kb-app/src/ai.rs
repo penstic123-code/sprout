@@ -40,15 +40,12 @@ pub fn organize_choices(current: &str) -> Vec<String> {
     v
 }
 
-/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网）；整理会话（hard / routine）用会真的转正草稿的假模型。
+/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网，只演不改库）。
+/// 会真的转正草稿、合并卡的 fake-organize 只给 `--fake` 和测试，这里绝不造：定时整理没有密钥就不跑（organize_timer.rs）。
 /// 返回（模型, 是不是假的）。
 pub fn make_provider(settings: &Settings, has_key: bool, task: Task) -> Result<(Arc<dyn ModelProvider>, bool), String> {
     let fake = settings.ai.provider == "claude" && !has_key;
-    let name = match (fake, task != Task::Chat) {
-        (true, true) => "fake-organize",
-        (true, false) => "fake",
-        _ => settings.ai.provider.as_str(),
-    };
+    let name = if fake { "fake" } else { settings.ai.provider.as_str() };
     let provider = providers::make(name, settings, task).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
     Ok((Arc::from(provider), fake || name.starts_with("fake")))
 }
