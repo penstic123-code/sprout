@@ -121,8 +121,7 @@ impl BoardPage {
         let saved = self.map_views.get(&key).cloned();
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.switch_map(target);
-        self.gesture.selected_edge = None;
-        self.gesture.selected.clear();
+        self.gesture.sel.clear();
         if let Some(mv) = saved {
             l.stage.camera.look_at(&mut l.stage.view, mv.zoom, [mv.x, mv.y], area, cx.theme);
             let updated = kb_domain::MapView { at: kb_command::clock::now(), ..mv };
@@ -271,8 +270,7 @@ impl BoardPage {
         let now = l.start.elapsed().as_secs_f64();
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
-        self.gesture.selected_edge = None;
-        self.gesture.selected = [inst].into();
+        self.gesture.sel.set([inst]);
         let zoom = s.view.zoom.max(reading);
         s.camera.jump_to(inst, zoom, area, &mut s.view, c, now, cx.theme);
         self.search.close();
@@ -288,8 +286,7 @@ impl BoardPage {
         let s = &mut l.stage;
         let Some(c) = s.board.drawn() else { return };
         s.camera.open(frame, fill, area, &mut s.view, c, now, cx.theme);
-        self.gesture.selected_edge = None;
-        self.gesture.selected.clear();
+        self.gesture.sel.clear();
         l.window.request_redraw();
     }
 
@@ -307,8 +304,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return false };
         let closed = l.stage.camera.close(&mut l.stage.view);
         if closed {
-            self.gesture.selected_edge = None;
-            self.gesture.selected.clear();
+            self.gesture.sel.clear();
             l.window.request_redraw();
         }
         closed
@@ -433,7 +429,7 @@ impl BoardPage {
         l.stage.camera.cancel();
         if self.spot.active() {
             self.spot.exit();
-        } else if let [inst] = self.gesture.selected.iter().copied().collect::<Vec<_>>()[..] {
+        } else if let [inst] = self.gesture.sel.cards().iter().copied().collect::<Vec<_>>()[..] {
             self.spot.enter(inst, cx.snap, cx.theme, h);
         }
     }
@@ -446,7 +442,7 @@ impl BoardPage {
         if self.spot.active() {
             return;
         }
-        let picked = self.gesture.selected.iter().copied().min().and_then(|i| cx.snap.instance(i));
+        let picked = self.gesture.sel.cards().iter().copied().min().and_then(|i| cx.snap.instance(i));
         let target = match picked {
             Some(i) => Some((i.parent, i.region)),
             None => match self.place.last().and_then(|&f| cx.snap.instance(f)) {
@@ -455,7 +451,7 @@ impl BoardPage {
             },
         };
         let Some((space, region)) = target else { return };
-        let pinned: Vec<Id> = self.gesture.selected.iter().copied().collect();
+        let pinned: Vec<Id> = self.gesture.sel.cards().iter().copied().collect();
         cx.out.send(Request::Arrange { space, region, pinned, spacing: cx.theme.layout.spacing });
     }
 

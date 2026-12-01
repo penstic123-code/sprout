@@ -59,8 +59,7 @@ impl BoardPage {
                         }
                     }
                 }
-                self.gesture.selected_edge = None;
-                self.gesture.selected.clear();
+                self.gesture.sel.clear();
                 l.window.request_redraw();
             }
             Effect::Page(view, nav) => self.views.step(view, nav),

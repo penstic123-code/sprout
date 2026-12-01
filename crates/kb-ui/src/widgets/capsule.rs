@@ -12,12 +12,11 @@ use kb_theme::{Decor, NodeStyle, SurfaceStyle};
 
 use crate::{Event, Flags, Id, Measure as _, geom, paint::font_of, ui::Ui};
 
-/// 胶囊里画什么：卡面、边框、装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
+/// 胶囊里画什么：卡面、装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
 #[derive(Clone, Copy)]
 pub enum Sample<'a> {
     Text(&'a str),
     Face,
-    Border,
     Decor(Option<Decor>),
 }
 
@@ -66,7 +65,6 @@ impl Ui<'_> {
         let label = match sample {
             Sample::Text(l) => l,
             Sample::Face => return self.mini_card(inner, look, tab_k, op, true, None),
-            Sample::Border => return self.mini_card(inner, look, tab_k, op, false, None),
             Sample::Decor(dec) => return self.mini_card(inner, look, tab_k, op, false, Some(dec)),
         };
         // 页签先画、下半截压在胶囊底下，同白板上的卡（decor.rs）。

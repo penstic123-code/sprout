@@ -34,12 +34,10 @@ pub struct Theme {
     /// [elev.<名>]：成对的高度（棱 + 两层影 + 凹槽），样式里 `elev = "名"` 选一档（restyle-v3.md 1.2）。
     #[serde(default, deserialize_with = "elevs")]
     pub elev: HashMap<String, Elev>,
-    /// [face.<名>] [border.<名>] [heading.<名>]：卡面五种、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」）。
-    /// 每份是一层普通覆盖；样式里 `face = "sticky"` 选一份（Theme::resolve 在那一层先盖上），实例覆盖就靠这三个名字换样子。
+    /// [face.<名>] [heading.<名>]：卡面、标题装饰（ui-redesign.md「白板编辑规矩」）。
+    /// 每份是一层普通覆盖；样式里 `face = "sticky"` 选一份（Theme::resolve 在那一层先盖上），实例覆盖就靠这两个名字换样子。
     #[serde(default)]
     pub face: HashMap<String, NodePatch>,
-    #[serde(default)]
-    pub border: HashMap<String, NodePatch>,
     #[serde(default)]
     pub heading: HashMap<String, NodePatch>,
     /// [text.<名>]：字号三档（浮条的"字号"钮，标题 15 / 19 / 23、正文 12 / 14 / 16）。同 face，样式里 `text = "s"` 选一份；没写 = 中档（卡片本来的字号）。
@@ -112,14 +110,13 @@ pub struct WaveRule {
 }
 
 /// [float_bar]：选中物上方的两级浮条（kb-app float_bar/）。每个名字都要在对应的主题表里（加载时核对）：
-/// colors 是色板名（卡多一格"跟框走"），faces / borders / headings / sizes 是 [face.*] [border.*] [heading.*] [text.*]，
+/// colors 是色板名（卡多一格"跟框走"），faces / headings / sizes 是 [face.*] [heading.*] [text.*]，
 /// region_styles 是区域样式（[frame.look.*]，第一格"托盘"= [frame] 本身不用写）。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FloatBar {
     pub colors: Vec<String>,
     pub faces: Vec<String>,
-    pub borders: Vec<String>,
     pub headings: Vec<String>,
     /// 浮条"装饰"钮列出的卡片皮肤（[skin.*]，无 / 顶色带 / 大引号 / 行号槽 / 数字角标）。
     pub decors: Vec<String>,
@@ -138,7 +135,7 @@ pub struct FloatBar {
     pub cell: [f32; 2],
     /// 标题装饰那组样字相对部件字号的倍数（"标题"二字放大一点，装饰才看得清）。
     pub heading_scale: f32,
-    /// 选项底下的短名字：组名（border / heading / size / style）→ 按对应名单顺序排的名字（不按名字查：`thick` 这类键名归 check-look V5 管）；
+    /// 选项底下的短名字：组名（heading / size / style）→ 按对应名单顺序排的名字（不按名字查：`thick` 这类键名归 check-look V5 管）；
     /// 区域样式在最前多一格"托盘"（不写）；卡面的名字在 [toolbar] faces。
     pub names: HashMap<String, Vec<String>>,
     /// 复制出来错开多少（世界单位，ui-redesign.md「更多 / 右键」）。
@@ -1055,7 +1052,7 @@ impl Theme {
         if let Some(e) = layer.elev.as_deref().and_then(|n| self.elev.get(n)) {
             (style.bevel, style.shadow, style.shadow2, style.well) = (e.bevel, e.shadow, e.shadow2, e.well);
         }
-        let picked = [(&layer.face, &self.face), (&layer.border, &self.border), (&layer.heading, &self.heading), (&layer.text, &self.text)];
+        let picked = [(&layer.face, &self.face), (&layer.heading, &self.heading), (&layer.text, &self.text)];
         for p in picked.into_iter().filter_map(|(name, map)| map.get(name.as_deref()?)) {
             self.layer(style, p, cx);
         }

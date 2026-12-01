@@ -526,7 +526,7 @@ impl Overlay for InboxPage {
             menu.frame(ui, theme, d, f.area);
         }
         let busy = self.put.as_mut().is_some_and(|put| {
-            put.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &Choice::Book, None);
+            put.frame(ui, theme, d, f.win, f.input.pointer, f.snap, f.space, Mode::Move, &Choice::Book, None, &f.settings.space.default_board);
             put.busy()
         });
         if let Some(menu) = &mut self.import_menu {
@@ -561,7 +561,7 @@ impl Overlay for InboxPage {
         // 选了白板：这张卡摆上去（`Effect::Gather` 一条批量命令 = 一次撤销）。
         if let Some(choice) = self.put.as_mut().and_then(|p| p.handle(events))
             && let Some(node) = self.put_node.take()
-            && let Some(to) = board_picker::space_of(f.snap, board_picker::key_of(f.snap, &choice))
+            && let Some(to) = board_picker::space_of(f.snap, &f.settings.space.default_board, board_picker::key_of(f.snap, &f.settings.space.default_board, &choice))
         {
             self.out.push(Effect::Gather(HashSet::new(), vec![node], to));
         }

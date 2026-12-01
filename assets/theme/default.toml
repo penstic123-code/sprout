@@ -160,8 +160,7 @@ w_edge     = 1
 w_ring     = 2   # 键盘焦点圈
 w_dash     = 2   # 空书位的虚线
 w_lead     = 3   # 聊天卡片条左边的区域色条
-w_border       = 1     # 卡的边框：细线、粗线（世界单位，往卡里收）
-w_border_thick = 2.5
+w_border       = 1     # 线框皮肤的细边（世界单位，往卡里收）
 
 # ── 字：只有一种字体、两档字重；字号一档一个；字距按字号在 [type] 取档，tr_tight 是手写的例外（周历事件块）
 font_ui   = "'PB Kai', 'Microsoft YaHei UI', sans-serif"
@@ -482,7 +481,7 @@ fill      = "$paper"
 fill2     = "$desk"
 accent    = "$paper_ink"
 fill_mode = "solid"
-# 纸卡没有描边，靠一档成对的高度（elev = "card"：棱 + 接触影 + 环境影）。stroke 是边框（[border.*]）和草稿的虚线，往卡里收、不改尺寸。
+# 纸卡没有描边，靠一档成对的高度（elev = "card"：棱 + 接触影 + 环境影）。stroke 是线框皮肤的细边和草稿的虚线，往卡里收、不改尺寸。
 stroke    = { color = "$paper_ink", width = 0, dash = [] }
 edge      = { color = "$clear", width = 0, dash = [] }
 elev      = "card"
@@ -505,8 +504,8 @@ lift      = 0
 scale     = 1
 opacity   = 1
 
-# ── 卡面（名单和顺序在 [float_bar] faces）、边框三档、标题装饰四种（ui-redesign.md「白板编辑规矩」；样张 lab/v3-edit.css）。实例覆盖写 face / border / heading = "<名>"
-#    选一份（浮条 B4b 只写名字）；同一层里先盖标题装饰、再边框、最后卡面，所以便利贴能把荧光笔去掉。
+# ── 卡面（名单和顺序在 [float_bar] faces）、标题装饰四种（ui-redesign.md「白板编辑规矩」；样张 lab/v3-edit.css）。实例覆盖写 face / heading = "<名>"
+#    选一份（浮条 B4b 只写名字）；同一层里先盖标题装饰、最后卡面，所以便利贴能把荧光笔去掉。
 [face.plain]
 fill    = "$paper"
 body    = { color = "$paper_ink2" }
@@ -545,13 +544,6 @@ title = { color = "$ink_dark" }
 body  = { color = "$ink2_dark" }
 tag   = { color = "$ink3_dark" }
 sep   = { color = "mix($ink_dark, $clear, 0.88)" }
-
-[border.none]
-stroke = { width = 0 }
-[border.thin]
-stroke = { color = "@line", width = "$w_border" }
-[border.thick]
-stroke = { color = "@line", width = "$w_border_thick" }
 
 # 荧光笔 = 区域实色 35%（@mark），压在每行字的下半截（行框 54%–94%），左右各伸出 4；下划线 2，区域实色；页签 44 × 露出 8，离卡左边 18。
 [heading.none]
@@ -599,7 +591,7 @@ name  = "线框"
 decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 foot  = ["kind", "source", "links"]
-card  = { border = "thin" }
+card  = { stroke = { color = "@line", width = "$w_border" } }
 
 # 角标：右上角压着一枚大号圆形打勾贴纸（与想法卡的灯泡同尺同位），保留全部卡片内容槽、不强改卡尺寸。
 [skin.todo]
@@ -846,12 +838,11 @@ mint   = "green"
 butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
-# colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / borders / headings / sizes：[face.*] [border.*] [heading.*] [text.*]；
+# colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / headings / sizes：[face.*] [heading.*] [text.*]；
 # region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "sticky", "kraft", "grid", "lined", "index", "dots", "dark"]
-borders       = ["none", "thin", "thick"]
 headings      = ["none", "mark", "line", "tab"]
 decors        = ["card", "header-band", "quote-frame", "code", "todo", "title-fill"]
 sizes         = ["s", "m", "l"]
@@ -861,13 +852,13 @@ sample        = { text = "Aa", heading = "H" }
 face_cols     = 6
 cell          = [52, 58]
 heading_scale = 1.2
-names         = { border = ["无框", "细线", "粗线"], heading = ["无", "荧光笔", "下划线", "页签"], decor = ["无", "色带", "引号", "行号", "角标", "大标题"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
+names         = { heading = ["无", "荧光笔", "下划线", "页签"], decor = ["无", "色带", "引号", "行号", "角标", "大标题"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
 dup_offset    = 24
 
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", zoom_reset = "回到 100%", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索" }
 faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
@@ -1269,6 +1260,7 @@ marquee      = { color = "$ink40", width = "$w_edge" }
 marquee_fill = "$ink04"
 guide        = { color = "$ink4", width = "$w_edge" }
 pill         = { fill = "$ink", ink = "$paper", size = "$t_meta", weight = "$w_medium", font = "$font_ui", pad = ["$s8", "$s2"], radius = "$r_s", at = [14, 20] }
+lock         = { size = 12, width = "$w_sel", inset = 6, color = "$ink4" }
 
 [stroke.lasso]
 color = "$ink"
@@ -1862,6 +1854,9 @@ size    = [0, 32]
 padding = "$s24"
 title   = { size = "$t_sub", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 正好 100% 时淡出（点不了），缩放离开 100% 就淡入、点一下回到 100%。
+[ui.board_zoom_disabled]
+opacity = 0
 [ui.board_count]
 size    = [0, 32]
 padding = "$s24"

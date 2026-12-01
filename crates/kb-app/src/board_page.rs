@@ -138,6 +138,8 @@ pub struct BoardPage {
     /// 工具条「传送门」钮打开的目的地选择器（复用 `board_picker.rs`）和已选中的目的地 id。
     pub portal_picker: crate::board_picker::BoardPicker,
     pub portal_target: Option<Id>,
+    /// 右键 / "⋯" 的"移到…"：选择器挑的白板就是这些实例的新去处（空 = 选择器是给传送门挑目标用的）。
+    pub moving: Vec<Id>,
     /// 各张地图持久化的镜头与排序缓存（`map_state` 表，键为 `"main"` 或独立地图框实例 id）。
     pub map_views: HashMap<String, kb_domain::MapView>,
     pub map_ord: HashMap<String, i64>,
@@ -207,6 +209,7 @@ impl BoardPage {
             read_switch_rect: [0.0; 4],
             portal_picker: crate::board_picker::BoardPicker::new("portal_board_picker"),
             portal_target: None,
+            moving: Vec::new(),
             map_views: HashMap::new(),
             map_ord: HashMap::new(),
             maps_loaded: false,
@@ -262,7 +265,7 @@ impl BoardPage {
     /// 阅读页右边的白板对到这张卡：镜头跳过去（不留选中），一半时再挪到右半边的中间。
     pub(crate) fn show_beside(&mut self, cx: &mut Cx, node: Id) {
         self.jump(cx, node);
-        self.gesture.selected.clear();
+        self.gesture.sel.clear();
         let shift = self.overlays.read.half().then(|| f64::from(cx.theme.ui.read.split) / 2.0);
         if let (Some(l), Some(k)) = (cx.live.as_deref_mut(), shift) {
             l.stage.view.pan[0] += l.stage.view.size[0] * k;
@@ -341,7 +344,7 @@ impl Page for BoardPage {
             Opens::Settings => o.settings.show(),
             Opens::Inbox => o.inbox.show(),
             Opens::Read => o.read.show(),
-            Opens::List(at) => o.list.show(snap, at),
+            Opens::List(at) => o.list.show(at),
             Opens::Search => self.search.show(self.overlays.recall.open),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
@@ -366,8 +369,8 @@ impl Page for BoardPage {
         // 浮条不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
         let none = HashSet::new();
         let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();
-        let picked = if paintable { &self.gesture.selected } else { &none };
-        let picked_edge = paintable.then_some(self.gesture.selected_edge.as_ref()).flatten();
+        let picked = if paintable { self.gesture.sel.cards() } else { &none };
+        let picked_edge = paintable.then_some(self.gesture.sel.edge()).flatten();
         let editing_note = matches!(self.editing, Some(Editing::Note(_)));
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view) = (&l.stage.board, &l.stage.view);
@@ -376,7 +379,7 @@ impl Page for BoardPage {
         let ai = cx.chat.ai.clone();
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是当前地图框或露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = self.place.last().copied().or(here).or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
-        cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
+        cx.chat.set_board(self.gesture.sel.cards().iter().copied(), shown);
         // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
         self.room.update(snap, cx.cmd, cx.out.pending);
         let mut busy: std::collections::HashSet<Id> = HashSet::new();
@@ -440,6 +443,7 @@ impl Page for BoardPage {
             reduced,
             target: pane.target,
             space_cfg: cx.space,
+            main_board: &cx.cmd.space.default_board,
             sounds,
         };
         let (fields, out) = layers::run(&pass, st, cx.nav, |ui| {
@@ -491,9 +495,9 @@ impl Page for BoardPage {
             if !page_zen {
                 play_busy = play.frame(ui, &play_in);
                 focus_busy = focus.frame(ui, &focus_in);
-                demo_busy |= overlays.read.side_switch(ui, read_board_picker, read_switch_rect, &crate::read_page::SideSwitch { theme, snap, space: cx.space, win, dpr, pointer: input.pointer, in_window: float_windows.has_read_open() });
+                demo_busy |= overlays.read.side_switch(ui, read_board_picker, read_switch_rect, &crate::read_page::SideSwitch { theme, snap, space: cx.space, main: &cx.cmd.space.default_board, win, dpr, pointer: input.pointer, in_window: float_windows.has_read_open() });
                 demo_busy |= float_windows.frame(ui, &float_in);
-                portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None);
+                portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None, &cx.cmd.space.default_board);
                 demo_busy |= portal_picker.busy();
             }
             let panels = layers::panels(ui, theme, pane, snap, view, |ui| {
@@ -528,9 +532,20 @@ impl Page for BoardPage {
                 _ => None,
             };
             if let Some(to) = target {
-                self.portal_target = Some(to);
-                self.sketch.tool = kb_scene::ui::InkTool::Portal;
+                let moving = std::mem::take(&mut self.moving);
+                if moving.is_empty() {
+                    self.portal_target = Some(to);
+                    self.sketch.tool = kb_scene::ui::InkTool::Portal;
+                } else if let Some(space) = crate::board_picker::space_of(snap, &cx.cmd.space.default_board, crate::board_picker::key_of(snap, &cx.cmd.space.default_board, &choice)) {
+                    self.gesture.sel.clear();
+                    if cx.out.send(Request::Act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<Id>::new(), "region": space.region(), "parent": space.parent() }))) {
+                        cx.nav.notice.show("已移走", true);
+                    }
+                }
             }
+        }
+        if !self.portal_picker.is_open() {
+            self.moving.clear();
         }
         if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == kb_ui::id::Id::new(crate::read_page::SIDE_SWITCH))) {
             self.read_board_picker.toggle();

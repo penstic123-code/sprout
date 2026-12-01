@@ -33,7 +33,6 @@ pub struct Sel {
     pub mode: Mode,
     pub tint: Value,
     pub face: Value,
-    pub border: Value,
     pub heading: Value,
     pub hl_tint: Value,
     pub skin: Value,
@@ -47,6 +46,8 @@ pub struct Sel {
     pub flash: bool,
     /// 只选了一个时它是谁（连线、聚焦要）。
     pub single: Option<Id>,
+    /// 选中的卡有没有和同一层的别的卡叠在一起（"放到底层"只在叠着时才有用）。
+    pub overlaps: bool,
     /// 选中传送门时的当前样式和封面（全相同才是 Some）。
     pub portal_look: Option<String>,
     pub portal_cover: Value,
@@ -98,7 +99,6 @@ impl Sel {
         let pick = |f: fn(&NodePatch) -> &Option<String>| same(patches.iter().map(|p| f(p).clone()));
         self.tint = pick(|p| &p.tint);
         self.face = pick(|p| &p.face);
-        self.border = pick(|p| &p.border);
         self.heading = pick(|p| &p.heading);
         self.hl_tint = pick(|p| &p.hl_tint);
         // 皮肤装饰：优先读实例样式覆盖，没写时回退到节点 kind 的默认皮肤（如历史 quote / code / todo 卡），统一把 "card" 归一为 None。
@@ -114,6 +114,10 @@ impl Sel {
         self.locked = !picked.is_empty() && picked.iter().all(|i| prop::flag(snap, i.node, prop::LOCKED));
         self.flash = !picked.is_empty() && picked.iter().all(|i| snap.nodes.get(&i.node).is_some_and(|n| deck::mark(snap, n) == Some(deck::Mark::Card)));
         self.single = (picked.len() == 1).then(|| picked[0].id);
+        let parents: Vec<_> = picked.iter().map(|i| i.parent).collect();
+        self.overlaps = picked.iter().filter_map(|i| board.index().rect(i.id)).any(|r| {
+            board.index().cards().any(|(o, or)| !selected.contains(&o) && parents.contains(&snap.instance(o).and_then(|x| x.parent)) && kb_scene::draw::overlaps(r, or, 0.0))
+        });
         moved
     }
 }

@@ -34,7 +34,6 @@ fn sample_of<'a>(g: Group, o: &Opt, theme: &'a Theme) -> Sample<'a> {
     let s = &theme.float_bar.sample;
     match g {
         Group::Face => Sample::Face,
-        Group::Border => Sample::Border,
         Group::Decor => Sample::Decor(o.decor),
         Group::Heading => Sample::Text(&s.heading),
         Group::Style => Sample::Text(""),
@@ -490,10 +489,9 @@ impl FloatBar {
                 ui.caption(r, g.label());
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
-            Group::Face | Group::Border | Group::Decor | Group::Cover | Group::PortalLook => {
+            Group::Face | Group::Decor | Group::Cover | Group::PortalLook => {
                 let icon = match g {
                     Group::Face => Icon::FaceSheet,
-                    Group::Border => Icon::PicFrame,
                     Group::Decor => Icon::Ribbon,
                     Group::PortalLook => Icon::Portal,
                     _ => Icon::Image,

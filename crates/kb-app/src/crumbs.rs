@@ -103,18 +103,16 @@ fn back_id() -> UiId {
 }
 
 /// 当前地图的显示名（不含下拉箭头）。
-pub fn map_title(snap: &Snapshot, here: Option<Id>) -> String {
+pub fn map_title(theme: &Theme, snap: &Snapshot, here: Option<Id>) -> String {
     let Some(h) = here else { return MAIN_MAP.to_string() };
     snap.instance(h)
         .and_then(|i| snap.nodes.get(&i.node))
-        .map(|n| n.title.trim())
-        .filter(|t| !t.is_empty())
-        .unwrap_or("未命名")
+        .map_or_else(|| theme.shown_title("").0, |n| theme.shown_title(&n.title).0)
         .to_string()
 }
 
 /// 按 `map_state.ord` 排好的全部独立地图（架子根上 `kind == map` 且未删除的框实例）。
-pub fn maps_ordered(snap: &Snapshot, map_ord: &HashMap<String, i64>) -> Vec<(Id, String)> {
+pub fn maps_ordered(theme: &Theme, snap: &Snapshot, map_ord: &HashMap<String, i64>) -> Vec<(Id, String)> {
     let mut list: Vec<(i64, Id, String)> = snap
         .instances
         .iter()
@@ -124,7 +122,7 @@ pub fn maps_ordered(snap: &Snapshot, map_ord: &HashMap<String, i64>) -> Vec<(Id,
             if n.kind != kb_domain::board::MAP || n.status.retired() {
                 return None;
             }
-            let title = if n.title.trim().is_empty() { "未命名".to_string() } else { n.title.clone() };
+            let title = theme.shown_title(&n.title).0.to_string();
             let ord = map_ord.get(&i.id.to_string()).copied().unwrap_or(i64::MAX);
             Some((ord, i.id, title))
         })
@@ -151,7 +149,7 @@ impl Crumbs {
         let mut x = area[0] + bar.padding * d;
 
         // 构造所有格子：第 0 格永远是当前地图名 + " ▾"，后面是当前地图内的区域层。
-        let first_label = format!("{} ▾", map_title(snap, here));
+        let first_label = format!("{} ▾", map_title(theme, snap, here));
         let mut tail: Vec<(String, CellTarget)> = Vec::new();
         if here.is_none()
             && let Some(first_id) = path.first()
@@ -226,7 +224,7 @@ impl Crumbs {
     }
 
     /// 处理位置栏与地图下拉菜单事件。
-    pub fn handle(&mut self, events: &[Event], snap: &Snapshot, here: Option<Id>, map_ord: &HashMap<String, i64>) -> Option<Action> {
+    pub fn handle(&mut self, events: &[Event], theme: &Theme, snap: &Snapshot, here: Option<Id>, map_ord: &HashMap<String, i64>) -> Option<Action> {
         if let Some((pick, ())) = self.menu.handle(events) {
             return Some(Action::SwitchMap(pick));
         }
@@ -242,7 +240,7 @@ impl Crumbs {
                         label: MAIN_MAP.to_string(),
                         selected: here.is_none(),
                     }];
-                    for (id, title) in maps_ordered(snap, map_ord) {
+                    for (id, title) in maps_ordered(theme, snap, map_ord) {
                         rows.push(Row {
                             act: MapPick::Map(id),
                             icon: Some(Icon::Board),

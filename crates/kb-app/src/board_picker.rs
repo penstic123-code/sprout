@@ -112,8 +112,8 @@ pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
 pub const MAIN: &str = "主地图";
 
 /// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
-fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
-    let main = snap.region_named("main").map(|r| r.id);
+fn tree(snap: &Snapshot, main_name: &str, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
+    let main = snap.region_named(main_name).map(|r| r.id);
     let book = book_title.filter(|_| mode == Mode::Read).and_then(|t| snap.region_named(t)).map(|r| r.id).filter(|b| Some(*b) != main);
     let top = match mode {
         Mode::Demo => Some(TreeNode::leaf(Key::NewDemo, "新演示白板")),
@@ -148,22 +148,22 @@ fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) ->
 }
 
 /// 树里的一项落在哪个空间（置顶项和小标题不是现成的白板）。
-pub fn space_of(snap: &Snapshot, key: Key) -> Option<board::Space> {
+pub fn space_of(snap: &Snapshot, main_name: &str, key: Key) -> Option<board::Space> {
     match key {
         Key::NewDemo | Key::Book | Key::Heading(_) => None,
-        Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
+        Key::Main => snap.region_named(main_name).map(|r| board::Space::Root(r.id)),
         Key::Board(id) => board::space(snap, id).map(|(s, _)| s),
     }
 }
 
 /// 调用方记着的"当前白板"换成树里的键（演示板枢纽卡 id 换成它的框，主白板的区域 id 换成 Main）。
-pub fn key_of(snap: &Snapshot, choice: &Choice) -> Key {
+pub fn key_of(snap: &Snapshot, main_name: &str, choice: &Choice) -> Key {
     match choice {
         Choice::Book => Key::Book,
         Choice::NewDemo => Key::NewDemo,
         Choice::Main => Key::Main,
         Choice::Board { id, .. } => match board::space(snap, *id) {
-            Some((board::Space::Root(r), name)) if name == "main" && r == *id => Key::Main,
+            Some((board::Space::Root(r), name)) if name == main_name && r == *id => Key::Main,
             Some((board::Space::Frame { frame, .. }, _)) => Key::Board(frame),
             _ => Key::Board(*id),
         },
@@ -231,23 +231,24 @@ impl BoardPicker {
         mode: Mode,
         current: &Choice,
         book_title: Option<&str>,
+        main_name: &str,
     ) {
         if !self.is_open() {
             return;
         }
         if self.built.as_ref().is_none_or(|(rev, _)| *rev != snap.rev) {
-            self.built = Some((snap.rev, tree(snap, mode, book_title, &self.recent)));
+            self.built = Some((snap.rev, tree(snap, main_name, mode, book_title, &self.recent)));
         }
         let Some((_, roots)) = &self.built else { return };
         self.previews.poll();
         self.previews.set_space(space);
-        let current = key_of(snap, current);
+        let current = key_of(snap, main_name, current);
         let previews = &mut self.previews;
         let book = book_title.and_then(|t| snap.region_named(t)).map(|r| r.id);
         let margin = theme.ui_style("tree_preview", &[]).padding * d;
         let mut draw = |ui: &mut Ui, rect: Rect, key: &Key| {
             ui.surface(kb_ui::id::Id::new("tree_preview"), rect, "tree_preview");
-            let at = if *key == Key::Book { book.map(board::Space::Root) } else { space_of(snap, *key) };
+            let at = if *key == Key::Book { book.map(board::Space::Root) } else { space_of(snap, main_name, *key) };
             let Some(at) = at else { return };
             let size = [rect[2] - rect[0], rect[3] - rect[1]];
             if let Some(art) = previews.space(snap, theme, at, size, margin, d as f64) {
@@ -308,7 +309,7 @@ mod tests {
         for r in [main, other] {
             snap.regions.insert(r.id, r);
         }
-        let rows = tree_rows::visible(&tree(&snap, Mode::Demo, None, &[]), &HashSet::new());
+        let rows = tree_rows::visible(&tree(&snap, "main", Mode::Demo, None, &[]), &HashSet::new());
         let got: Vec<(Key, &str)> = rows.iter().filter(|r| r.name == "中国近代史").map(|r| (r.key, r.path.as_str())).collect();
         // Region 只是配色分组，树里不另起一层：只有主地图下那块白板。
         assert_eq!(got, [(Key::Board(Id(4)), "主地图")]);

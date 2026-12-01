@@ -11,6 +11,7 @@
 //!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / pile / edit / float / space / line / ink / chat / page / cards / inbox / list / tray / import / me / settings / home / plan / toolbar / focus / play / read / room / layer）
 
 mod board_act;
+mod selection;
 mod board_menu;
 mod board_list;
 mod list_shots;

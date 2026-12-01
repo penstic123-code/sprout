@@ -75,6 +75,11 @@ impl BoardPage {
                 None
             }
             toolbar::Intent::Board(act) => Some(act),
+            toolbar::Intent::Keep(tool) => {
+                self.sketch.tool = tool;
+                self.sketch.keep = Some(tool);
+                None
+            }
         }
     }
 
@@ -113,7 +118,7 @@ impl BoardPage {
                 edge_bar::Intent::Confirm(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: true }),
                 edge_bar::Intent::Reject(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: false }),
                 edge_bar::Intent::Jump(node) => {
-                    self.gesture.selected_edge = None;
+                    self.gesture.sel.clear();
                     self.jump(cx, node);
                 }
                 edge_bar::Intent::Note(key) => {
@@ -121,7 +126,7 @@ impl BoardPage {
                     self.editing = Some(crate::edit::Editing::Note(crate::note_edit::NoteEdit::new(key, was)));
                 }
                 edge_bar::Intent::Delete(key) => {
-                    self.gesture.selected_edge = None;
+                    self.gesture.sel.clear();
                     cx.out.send(Request::Connect { from: key.from, to: key.to, ty: Some(key.ty), note: None, remove: true });
                 }
             }
@@ -141,7 +146,10 @@ impl BoardPage {
             cx.out.send(Request::resolve(key, accept));
         }
         let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
-        if let Some(act) = self.crumbs.handle(&out.events, cx.snap, here, &self.map_ord) {
+        if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == crate::board_status::zoom_id())) {
+            self.reset_zoom(cx);
+        }
+        if let Some(act) = self.crumbs.handle(&out.events, cx.theme, cx.snap, here, &self.map_ord) {
             match act {
                 crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Main) => self.switch_map(cx, None),
                 crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Map(id)) => self.switch_map(cx, Some(id)),

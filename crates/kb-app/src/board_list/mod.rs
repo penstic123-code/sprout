@@ -23,7 +23,7 @@ pub use place::switch_rect;
 use data::Spot;
 
 use crate::{
-    board_picker::{self, BoardPicker, Choice, Key},
+    board_picker::{self, BoardPicker, Key},
     inbox_page::Item,
     measure::Measure,
     ops::Request,
@@ -79,6 +79,8 @@ struct Drag {
 pub struct BoardList {
     open: bool,
     board: Spot,
+    /// 进目录时指定的白板（区域 id 或框实例；Some(None) = 主白板）：主白板叫什么要读设置，下一帧画之前才换成树里的键。
+    want: Option<Option<Id>>,
     /// "查看"带来的卡：下一次建好树就选中装得下它们的那一层。
     reveal: Option<Arc<[Id]>>,
     /// 刚进来：树滚到当前白板、卡流回到顶。
@@ -115,6 +117,7 @@ impl Default for BoardList {
             board: Spot::Board(Key::Main),
             reveal: None,
             fresh: false,
+            want: None,
             closed: HashSet::new(),
             folded: HashSet::new(),
             picked: HashSet::new(),
@@ -137,11 +140,11 @@ impl Default for BoardList {
 
 impl BoardList {
     /// 进目录，停在白板 at（区域 id 或框实例；None = 主白板）。
-    pub fn show(&mut self, snap: &Snapshot, at: Option<Id>) {
+    pub fn show(&mut self, at: Option<Id>) {
         self.open = true;
         self.fresh = true;
         self.built = None;
-        self.board = Spot::Board(at.map_or(Key::Main, |id| board_picker::key_of(snap, &Choice::Board { id, name: String::new() })));
+        self.want = Some(at);
     }
 
     /// 进目录后停在"导入的资料"里装得下这些卡的那一层（导入结果行的"查看"）。
@@ -170,8 +173,8 @@ impl BoardList {
     }
 
     /// 勾上的卡搬到树里的这块白板：已经在白板上的挪过去，还没上板的摆上去。
-    fn gather(&mut self, snap: &Snapshot, to: Key) {
-        if let Some(to) = board_picker::space_of(snap, to) {
+    fn gather(&mut self, snap: &Snapshot, main: &str, to: Key) {
+        if let Some(to) = board_picker::space_of(snap, main, to) {
             let cards = self.take_picked();
             let moving = cards.iter().filter_map(|c| c.inst).collect();
             let bringing = cards.iter().filter(|c| c.inst.is_none()).map(|c| c.node).collect();
@@ -217,8 +220,8 @@ impl Overlay for BoardList {
 
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         if let Some(choice) = self.picker.handle(events) {
-            let key = board_picker::key_of(f.snap, &choice);
-            self.gather(f.snap, key);
+            let key = board_picker::key_of(f.snap, &f.settings.space.default_board, &choice);
+            self.gather(f.snap, &f.settings.space.default_board, key);
             return;
         }
         let dragged = std::mem::take(&mut self.dragged);
@@ -327,9 +330,9 @@ mod tests {
             Instance { id: Id(201), node: Id(20), region: Id(1), parent: Some(Id(101)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
         ];
         let mut list = BoardList::default();
-        list.show(&snap, Some(Id(101)));
+        list.show(Some(Id(101)));
         let roots = board_picker::forest(&snap, None);
-        let secs = data::sections(&snap, &roots, Key::Board(Id(101)), 40.0);
+        let secs = data::sections(&snap, "main", &roots, Key::Board(Id(101)), 40.0);
         list.shown = secs[0].cards.clone();
         list.clicked(id("go").child(0), false);
         let effects = list.take();

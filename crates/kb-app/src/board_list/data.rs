@@ -65,8 +65,8 @@ pub fn find(roots: &[TreeNode<Key>], key: Key) -> Option<&TreeNode<Key>> {
 }
 
 /// roots：整棵树；at：选中的那块；row：中心上下差多少以内算同一行。
-pub fn sections(snap: &Snapshot, roots: &[TreeNode<Key>], at: Key, row: f64) -> Vec<Section> {
-    let (Some(top), Some(space)) = (find(roots, at), board_picker::space_of(snap, at)) else { return Vec::new() };
+pub fn sections(snap: &Snapshot, main: &str, roots: &[TreeNode<Key>], at: Key, row: f64) -> Vec<Section> {
+    let (Some(top), Some(space)) = (find(roots, at), board_picker::space_of(snap, main, at)) else { return Vec::new() };
     fn walk(n: &TreeNode<Key>, title: String, below: &str, out: &mut Vec<Section>) {
         out.push(Section { key: Spot::Board(n.key), title, cards: Vec::new() });
         for k in &n.kids {
@@ -78,7 +78,7 @@ pub fn sections(snap: &Snapshot, roots: &[TreeNode<Key>], at: Key, row: f64) -> 
     walk(top, top.name.clone(), "", &mut out);
     // 框实例 → 第几节（根空间的白板那一节没有框）。
     let frames: HashMap<Id, usize> = out.iter().enumerate().filter_map(|(k, s)| match s.key {
-        Spot::Board(key @ Key::Board(id)) if snap.instance(id).is_some() => Some((board_picker::space_of(snap, key).and_then(|s| s.parent()), k)),
+        Spot::Board(key @ Key::Board(id)) if snap.instance(id).is_some() => Some((board_picker::space_of(snap, main, key).and_then(|s| s.parent()), k)),
         _ => None,
     }).filter_map(|(f, k)| Some((f?, k))).collect();
     let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
@@ -127,7 +127,7 @@ mod tests {
         put(8, "note", "没名字的框里的卡", Some(7), [0.0, 0.0]);
         put(9, board::KIND, "空白板", None, [900.0, 900.0]);
         let roots = board_picker::forest(&snap, None);
-        let got = |at| sections(&snap, &roots, at, 40.0).into_iter().map(|s| (s.title, s.cards.into_iter().map(|c| c.node.0).collect::<Vec<_>>())).collect::<Vec<_>>();
+        let got = |at| sections(&snap, "main", &roots, at, 40.0).into_iter().map(|s| (s.title, s.cards.into_iter().map(|c| c.node.0).collect::<Vec<_>>())).collect::<Vec<_>>();
         let want = |v: &[(&str, &[u128])]| v.iter().map(|(t, c)| (t.to_string(), c.to_vec())).collect::<Vec<_>>();
         assert_eq!(got(Key::Main), want(&[("主地图", &[3, 2]), ("历史", &[8]), ("历史 / 近代史", &[6])]));
         assert_eq!(got(Key::Board(Id(104))), want(&[("历史", &[8]), ("近代史", &[6])]));
@@ -152,12 +152,12 @@ mod tests {
             Instance { id: Id(301), node: Id(31), region: Id(1), parent: Some(Id(300)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
         ];
         let roots = board_picker::forest(&snap, None);
-        let a = sections(&snap, &roots, Key::Board(Id(100)), 40.0);
-        let b = sections(&snap, &roots, Key::Board(Id(101)), 40.0);
+        let a = sections(&snap, "main", &roots, Key::Board(Id(100)), 40.0);
+        let b = sections(&snap, "main", &roots, Key::Board(Id(101)), 40.0);
         assert_eq!(a[0].cards, [Card { node: Id(20), inst: Some(Id(200)), key: Id(200) }]);
         assert_eq!(b[0].cards, [Card { node: Id(20), inst: Some(Id(201)), key: Id(201) }]);
         // 主白板不收未保留演示板里的卡。
-        let main_all: Vec<Id> = sections(&snap, &roots, Key::Main, 40.0).into_iter().flat_map(|s| s.cards.into_iter().map(|c| c.node)).collect();
+        let main_all: Vec<Id> = sections(&snap, "main", &roots, Key::Main, 40.0).into_iter().flat_map(|s| s.cards.into_iter().map(|c| c.node)).collect();
         assert!(!main_all.contains(&Id(31)));
 
         // 导入节：双处卡取最早白板实例 Id(200)，架子单卡 inst 为 None。

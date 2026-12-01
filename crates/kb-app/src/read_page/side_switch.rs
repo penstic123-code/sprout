@@ -18,6 +18,8 @@ pub struct In<'a> {
     pub theme: &'a Theme,
     pub snap: &'a Arc<Snapshot>,
     pub space: kb_scene::space::Config,
+    /// 主白板的区域名（`[space] default_board`）：选择器里"主地图"对的是它。
+    pub main: &'a str,
     pub win: [f32; 2],
     pub dpr: f32,
     pub pointer: Option<[f32; 2]>,
@@ -47,7 +49,7 @@ impl ReadPage {
             BoardTarget::Board { id, name } => Choice::Board { id: *id, name: name.clone() },
         };
         ui.layer(layers::PAGE, |ui| ui.drop_trigger(kb_ui::id::Id::new(CLICK), sw_r, &label, picker.is_open(), false));
-        picker.frame(ui, theme, dpr, win, c.pointer, c.snap, c.space, Mode::Read, &cur_choice, Some(book_title));
+        picker.frame(ui, theme, dpr, win, c.pointer, c.snap, c.space, Mode::Read, &cur_choice, Some(book_title), c.main);
         picker.busy()
     }
 }

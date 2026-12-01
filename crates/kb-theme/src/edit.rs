@@ -33,6 +33,18 @@ pub struct EditRule {
     pub guide: Line,
     /// 改大小时指针旁的"宽 × 高"小签。
     pub pill: Pill,
+    /// 锁住的卡右上角里的小锁（平时就看得见，不用选中）。
+    pub lock: Badge,
+}
+
+/// 角上的小图标：size 见方、笔画 width 宽（逻辑像素），离卡的右、上边 inset。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Badge {
+    pub size: f32,
+    pub width: f32,
+    pub inset: f32,
+    pub color: Rgba,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

@@ -10,7 +10,6 @@ use super::select::{Mode, Sel, Value};
 pub enum Group {
     Color,
     Face,
-    Border,
     Heading,
     /// 标题荧光笔 / 装饰的二级调色板（再点一次荧光笔进入，不在一级 `groups`）。
     HeadingColor,
@@ -30,7 +29,6 @@ impl Group {
         match self {
             Group::Color => "颜色",
             Group::Face => "卡面",
-            Group::Border => "边框",
             Group::Heading => "标题",
             Group::HeadingColor => "笔色",
             Group::Decor => "装饰",
@@ -47,7 +45,6 @@ impl Group {
         match self {
             Group::Color => "color",
             Group::Face => "face",
-            Group::Border => "border",
             Group::Heading => "heading",
             Group::HeadingColor => "heading_color",
             Group::Decor => "decor",
@@ -65,7 +62,7 @@ impl Group {
 /// 子白板（Frames）去掉一级「颜色」，颜色收进「风格」面板下方（仅可改色样式出现，和卡片「卡面」一致）。
 pub fn groups(mode: Mode) -> &'static [Group] {
     match mode {
-        Mode::Cards => &[Group::Face, Group::Border, Group::Heading, Group::Decor, Group::Size, Group::More],
+        Mode::Cards => &[Group::Face, Group::Heading, Group::Decor, Group::Size, Group::More],
         Mode::Frames => &[Group::Style, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
         Mode::Portal => &[Group::PortalLook, Group::Cover, Group::More],
@@ -98,7 +95,6 @@ fn name_of(theme: &Theme, edit: &PatchEdit) -> String {
     };
     match edit {
         PatchEdit::Face(n) => n.as_ref().and_then(|n| theme.toolbar.faces.get(n)).cloned().unwrap_or_default(),
-        PatchEdit::Border(n) => pick("border", &b.borders, n, 0),
         PatchEdit::Heading(n) => pick("heading", &b.headings, n, 0),
         PatchEdit::Skin(n) => pick("decor", &b.decors, n, 0),
         PatchEdit::Text(n) => pick("size", &b.sizes, n, 0),
@@ -114,7 +110,6 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
     let b = &theme.float_bar;
     Some(match g {
         Group::Face => (&sel.face, PatchEdit::Face, &b.faces),
-        Group::Border => (&sel.border, PatchEdit::Border, &b.borders),
         Group::Heading => (&sel.heading, PatchEdit::Heading, &b.headings),
         Group::Decor => (&sel.skin, PatchEdit::Skin, &b.decors),
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
@@ -161,7 +156,7 @@ pub fn current(g: Group, theme: &Theme, sel: &Sel) -> Option<Opt> {
 /// 这一组的全部选项。
 pub fn options(g: Group, theme: &Theme, sel: &Sel) -> Vec<Opt> {
     let Some((value, make, names)) = spec(g, theme, sel) else { return Vec::new() };
-    let first = (g != Group::Face && g != Group::Border && g != Group::Heading && g != Group::Decor && g != Group::Size).then_some(None);
+    let first = (g != Group::Face && g != Group::Heading && g != Group::Decor && g != Group::Size).then_some(None);
     // 卡面 / 边框 / 标题装饰 / 装饰 / 字号：名单本身就是全部；区域样式第一格是"默认"。
     let all = first.into_iter().chain(names.iter().map(|n| Some(n.clone())));
     all.map(|n| {

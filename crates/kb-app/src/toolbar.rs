@@ -40,6 +40,8 @@ pub enum Intent {
     Pen(Pick),
     /// 白板上的事（要整个 Cx，intents.rs 做）。
     Board(Act),
+    /// 双击"放一个"的钮：拿着这个工具连着放，直到 Esc 或点别的钮（`Sketcher::keep`）。
+    Keep(InkTool),
 }
 
 pub enum Act {
@@ -84,6 +86,8 @@ pub struct Toolbar {
     more_at: Rect,
     /// 钮上卡片图标垫的底色：按（主题版本，卡面）记住，不每帧合样式。
     fill: Option<(u64, Option<String>, Color)>,
+    /// 上一次点的"放一个"钮和时刻：同一颗钮 [`DOUBLE_CLICK`] 内再点一下就是连放。
+    last_tap: Option<(&'static str, std::time::Instant)>,
     measure: Measure,
 }
 
@@ -312,6 +316,15 @@ impl Toolbar {
         }
         events.iter().find_map(|e| {
             if let Event::Clicked(i) = *e {
+                let place = [("card", InkTool::Card), ("text", InkTool::Text), ("board", InkTool::Board)];
+                if let Some(&(name, tool)) = place.iter().find(|(n, _)| i == id(n)) {
+                    let double = self.last_tap.take().is_some_and(|(n, t)| n == name && t.elapsed() <= crate::interact::DOUBLE_CLICK);
+                    if double {
+                        (self.cards, self.more, self.open) = (None, None, None);
+                        return Some(Intent::Keep(tool));
+                    }
+                    self.last_tap = Some((name, std::time::Instant::now()));
+                }
                 if i == id("card") {
                     return self.card(theme, sk);
                 }
