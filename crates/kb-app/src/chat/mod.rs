@@ -44,6 +44,8 @@ pub struct ChatPane {
     pub waiting: Option<Request>,
     pub draft: String,
     pub folded: bool,
+    /// 上一帧窗口是不是窄到该自动收起（`fit`）；只在由宽变窄的那一帧收。
+    pub narrow: bool,
     /// 用户拖过的宽（逻辑像素；None = 主题默认）。拖完存进设置 `[chat] width`，开机从设置读回。
     pub width: Option<f32>,
     /// 内边缘的抓手这一帧刚松手（`handle` 把宽存盘）。
@@ -173,6 +175,13 @@ impl ChatPane {
         self.history = false;
         self.status = None;
         Request::Open(Some(s))
+    }
+
+    /// 每帧一次、排版之前：窗口刚变窄（或开机就窄）就把面板收起，白板整宽、内容居中；用户之后再展开不再被收回去。
+    pub fn fit(&mut self, theme: &kb_theme::Theme, win: [f32; 2], dpr: f32) {
+        let narrow = crate::layers::chat_auto_fold(theme, win, dpr);
+        self.folded |= narrow && !self.narrow;
+        self.narrow = narrow;
     }
 
     /// 展开聊天面板（搜索浮层里点了一个会话时用）。

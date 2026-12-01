@@ -58,7 +58,7 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }));
     if !p.zen {
         ui.layer(NAV, |ui| {
-            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, &mut nav.measure);
+            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
             let (icon, text) = logo(p.theme, p.win, p.dpr);
             ui.icon_as(icon, Icon::Sprout, "logo_icon");
             ui.label(text, "brain.", "logo");
@@ -73,6 +73,16 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
 /// 顶部导航那一条（物理像素）：窗口顶上整宽，高取 `[ui.nav_strip]`；胶囊、圆钮在条里怎么排归 kb-ui navbar。
 pub fn nav_strip(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     [0.0, 0.0, win[0], theme.ui_style("nav_strip", &[]).size[1] * dpr]
+}
+
+/// 窄窗口规矩（`[ui.narrow]`：size[0] 以下导航只留图标，size[1] 以下聊天面板自动收起；窗口宽按逻辑像素比）。导航那一条要不要只留图标。
+pub fn nav_icons_only(theme: &Theme, win: [f32; 2], dpr: f32) -> bool {
+    win[0] / dpr < theme.ui_style("narrow", &[]).size[0]
+}
+
+/// 窗口窄到聊天面板该自动收起（`ChatPane::fit` 在窗口刚变窄的那一帧收一次，用户之后想展开照常展开）。
+pub fn chat_auto_fold(theme: &Theme, win: [f32; 2], dpr: f32) -> bool {
+    win[0] / dpr < theme.ui_style("narrow", &[]).size[1]
 }
 
 /// 左上 logo（物理像素）：（芽的框，字框）。在导航那一条的左端、垂直居中，左边离窗口 `[ui.nav_strip]` size[0]（和右上圆钮离右边一样）；字紧跟芽。

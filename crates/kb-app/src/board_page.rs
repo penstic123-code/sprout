@@ -779,6 +779,11 @@ impl Page for BoardPage {
             let files = std::mem::take(&mut self.dropped);
             self.drop_files(cx, files, true);
         }
+        // 窗口窄到放不下聊天面板：自动收起（先于一切排版；之后用户展开不再收回）。
+        if let Some(l) = cx.live.as_deref() {
+            let v = &l.stage.view;
+            cx.chat.fit(cx.theme, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32);
+        }
         // 沉浸编辑页开着：聊天面板先收起（左下角的圆钮还在，点了照常叫出来），关上时还原。
         // 闪卡复习页、阅读页同样沉浸（restyle-v3.md P12c、S7）：导航退下、聊天收起。
         let zen = self.page.zen() || self.overlays.recall.studying() || self.overlays.read.zen() || self.play_view.shown();

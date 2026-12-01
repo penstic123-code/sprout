@@ -2,7 +2,7 @@
 
 本文件记录 `main`（2D 空间白板主线）的总体进度、近期改动、当前未完事项与待主人裁决项。接手先看 [handoff.md](handoff.md)。设计细节在 [design/](design/)，架构与依赖边界在 [architecture.md](architecture.md)，重要取舍在 [decisions.md](decisions.md)，派包固定规矩在 [package-rules.md](package-rules.md)。
 
-> **分支说明**：`paperdesk`（3D 纸桌面版）与 `main` 自 `d05fc979` 起作为两条独立产品线并行演进，只在 `paperdesk` 分支施工，不反向覆盖 `main`；3D 版设计见 [design/paper-desk.md](design/paper-desk.md)。
+> **分支说明**：`paperdesk`（3D 纸桌面版）与 `main` 自 `d05fc979` 起作为两条独立产品线并行演进，只在 `paperdesk` 分支施工，不反向覆盖 `main`；3D 版的设计和状态只在 paperdesk 分支的 `docs/roadmap.md`，见 [design/paper-desk.md](design/paper-desk.md)。
 
 ## 1. 阶段状态总览
 
