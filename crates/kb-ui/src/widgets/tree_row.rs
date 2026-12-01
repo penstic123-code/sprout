@@ -62,19 +62,6 @@ impl Ui<'_> {
         r.hover || fold.is_some_and(|f| f.hover)
     }
 
-    /// 写着当前选项名、右端带向下箭头的钮（外观同部件 button）。
-    pub fn drop_button(&mut self, id: Id, rect: Rect, label: &str, open: bool) {
-        let (r, drawn, s) = self.pressable(id, rect, "button", Flags { selected: open, disabled: false });
-        let pad = s.padding * self.dpr;
-        let side = self.size("icon")[0];
-        let end = drawn[2] - pad;
-        self.draw_text([drawn[0] + pad, drawn[1], end - side - pad / 2.0, drawn[3]], 0.0, label, &s.title, s.opacity, Align::Start);
-        self.draw_icon(Icon::ChevronDown, [end - side, drawn[1], end, drawn[3]], s.title.color.alpha(s.title.opacity * s.opacity));
-        if r.clicked {
-            self.emit(Event::Clicked(id));
-        }
-    }
-
     /// 让可滚区域里 [top, bottom]（内容坐标，物理像素）这一段露出来（键盘移到屏外的行时）。
     pub fn scroll_into(&mut self, id: Id, top: f32, bottom: f32, view: f32) {
         let at = self.st.scroll.get(&id).copied().unwrap_or(0.0);

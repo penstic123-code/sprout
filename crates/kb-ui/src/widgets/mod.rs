@@ -7,7 +7,7 @@ pub mod chips;
 pub mod demo_strip;
 pub mod capsule;
 mod divider;
-mod drop_title;
+mod drop_trigger;
 mod glyph;
 pub mod grip;
 mod hit;

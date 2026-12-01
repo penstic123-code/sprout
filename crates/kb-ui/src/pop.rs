@@ -4,7 +4,7 @@
 
 use kb_scene::draw::{Color, Point, Prim, Rect};
 
-use crate::{Id, ui::Ui};
+use crate::{Id, Layer, hits::EVERYWHERE, ui::Ui};
 
 /// 一个弹层最后一次画出来的样子（关掉以后淡出用）。
 #[derive(Default)]
@@ -47,7 +47,7 @@ impl Ui<'_> {
         // 界面的第一帧没有"打开"这回事（离屏截图只画一帧），直接是开好的样子。
         let from = if self.st.framed { 0.0 } else { 1.0 };
         let t = self.st.pop_motion.drive_from(id.0, from, 1.0, spec, self.now);
-        let on_top = self.popup();
+        let on_top = self.in_popup();
         let marks = [self.items.len(), self.overlay.len()];
         let panel = f(self);
         let center = [(panel[0] + panel[2]) / 2.0, (panel[1] + panel[3]) / 2.0];
@@ -60,6 +60,17 @@ impl Ui<'_> {
         put(&mut self.overlay, top, t, scale, center);
         self.st.pops.insert(id, Pop { veil, parts: kept, center, on_top, seen: true });
         panel
+    }
+
+    /// 摆一个弹出层（菜单、模态、选择器）：在 POPUP 层里占满整个平面，下面各层这一帧都拿不到指针，点它外面不会同时点到底下的东西。
+    /// 层和占位只在这里定，调用方不用各自记得包。其余同 `pop`。
+    pub fn popup(&mut self, id: Id, veil: Option<(Rect, &str)>, f: impl FnOnce(&mut Self) -> Rect) -> Rect {
+        self.layer(Layer::POPUP, |ui| {
+            ui.pop(id, veil, |ui| {
+                ui.claim(EVERYWHERE);
+                f(ui)
+            })
+        })
     }
 
     /// 一帧结束：这一帧没人摆的弹层接着淡出，淡完忘掉。返回还有没有在走。

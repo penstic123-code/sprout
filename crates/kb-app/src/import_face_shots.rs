@@ -62,13 +62,13 @@ pub fn run(c: &Env) {
         let mut rig = Rig::new(Nav::new(), ChatPane::default());
         // 筛选在后台线程：画到它回来为止。
         loop {
-            let (_, busy) = rig.frame(&f, false, |ui| picker.frame(ui, &theme, &snap, win, &input, None, d));
+            let (_, busy) = rig.frame(&f, false, |ui| picker.frame(ui, &theme, &snap, win, d));
             if !busy {
                 break;
             }
             std::thread::sleep(Duration::from_millis(2));
         }
-        let (out, _) = rig.frame(&f, false, |ui| picker.frame(ui, &theme, &snap, win, &input, None, d));
+        let (out, _) = rig.frame(&f, false, |ui| picker.frame(ui, &theme, &snap, win, d));
         s.save(&format!("{tag}-picker"), &out.list, dim);
 
         for (name, zoom) in [("board", 0.8), ("board-far", 0.2)] {

@@ -1,6 +1,6 @@
 //! Esc：一次按键只有一个消费者，顺序固定（design/ui-redesign.md「Esc 与返回」）：
-//! 文字框（打字时键根本不进 kb-ui，`UiInput` 已挡掉）→ kb-ui 部件（`Output::escape` 已被用掉就不再往下）→ 弹层栈 → 页内一级 → 回上一页。
-//! "有没有弹层开着"只在这里答（`picker_open` / `close_popup` 两个函数，同一份清单）：滚轮、egui 输入框、Esc 都问它。
+//! 文字框（打字时键根本不进 kb-ui，`UiInput` 已挡掉）→ kb-ui 部件（`Output::escape` 已被用掉就不再往下）→ 弹层栈（`close_menu`；切页、点白板空处是同一张清单全收：`close_popups`）→ 页内一级 → 回上一页。
+//! "有没有弹层开着"只在这里答（`picker_open` / `close_menu` 两个函数，同一份清单）：滚轮、egui 输入框、Esc 都问它。
 
 use crate::{board_page::BoardPage, overlays::Overlay, page::{Cx, Opens}};
 
@@ -18,9 +18,9 @@ impl BoardPage {
         self.crumbs.menu_open() || self.picker_open()
     }
 
-    /// 弹层栈：收起最上面开着的那一个，收了返回 true。
-    fn close_popup(&mut self) -> bool {
-        if self.crumbs.close_menu() {
+    /// 弹层栈（菜单、选白板弹层、托盘……）：收起最上面开着的那一个，收了返回 true。所有弹层都在这一张清单里。
+    fn close_menu(&mut self) -> bool {
+        if self.crumbs.close_menu() || self.float_windows.close_picker() {
             return true;
         }
         for picker in [&mut self.portal_picker, &mut self.read_board_picker] {
@@ -33,7 +33,17 @@ impl BoardPage {
             self.toolbar.dismiss();
             return true;
         }
-        self.tray.close() || self.edge_tags.close() || self.menu.close() || self.float.back()
+        self.tray.close() || self.edge_tags.close() || self.menu.close()
+    }
+
+    /// 弹层栈全收起（切页、点白板空处）：和 Esc 同一张清单，一层一层收到没有。
+    pub(crate) fn close_popups(&mut self) {
+        while self.close_menu() {}
+    }
+
+    /// Esc 收一层：弹层，再是浮条退一级。
+    fn close_popup(&mut self) -> bool {
+        self.close_menu() || self.float.back()
     }
 
     /// 白板页内退一级，退了返回 true：编辑页、浮窗、聚焦看、播放 → 聚焦 → 放下工具 → 清选中 → 关掉单独打开的板。

@@ -17,7 +17,6 @@ use crate::{
     page_edit::{Session, editable},
     page_keys::{self, End},
     page_text::PageText,
-    pop_menu::place,
 };
 
 /// 键盘刚动过光标时，视口该如何滚随光标。
@@ -672,11 +671,11 @@ fn gap(s: &Slot, p: [f32; 2]) -> f32 {
     (s.rows[0] - p[1]).max(p[1] - s.rows[1]).max(0.0)
 }
 
-/// 补全菜单：光标正下方（隔一圈内边距），宽是菜单的宽，高按行数；放法同别的菜单（pop_menu::place：放不下翻到光标上方 / 左边）。
+/// 补全菜单：光标正下方（隔一圈内边距），宽是菜单的宽，高按行数；放法同别的菜单（kb_ui::geom::place：放不下翻到光标上方 / 左边）。
 fn menu_rect(ui: &Ui, theme: &Theme, caret: Rect, n: usize, win: Rect, d: f32) -> Rect {
     let pad = (theme.ui_style("menu", &[]).padding + theme.ui_style("list", &[]).padding) * d;
     let h = n as f32 * ui.size("list_item")[1] + pad * 2.0;
-    place([caret[0], caret[1], caret[2], caret[3] + pad], [ui.size("menu")[0], h], win)
+    kb_ui::geom::place([caret[0], caret[1], caret[2], caret[3] + pad], [ui.size("menu")[0], h], win)
 }
 
 #[cfg(test)]

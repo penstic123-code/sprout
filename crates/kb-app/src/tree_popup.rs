@@ -8,7 +8,7 @@ use std::{collections::HashSet, hash::Hash};
 
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Icon, Layer, TreeRow, Ui, id::Id as UiId};
+use kb_ui::{Event, Icon, TreeRow, Ui, id::Id as UiId};
 
 use crate::{
     egui_layer::{bare, line_field},
@@ -247,54 +247,51 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
         let (rows, cursor) = (&self.rows, &mut self.cursor);
         let empty_query = self.query.is_empty();
         let (hint, none) = (self.hint, self.none);
-        ui.layer(Layer::POPUP, |ui| {
-            ui.pop(pop_id, Some((full, "tree_veil")), |ui| {
-                ui.claim(full);
-                ui.surface(panel_id, panel, "tree_pop");
-                let side = ui.size("icon")[0];
-                ui.icon([line[0], line[1], line[0] + side, line[3]], Icon::Search, "tree_find");
-                if empty_query {
-                    ui.label([line[0] + side + find.padding * d, line[1], line[2], line[3]], hint, "input_hint");
-                }
+        ui.popup(pop_id, Some((full, "tree_veil")), |ui| {
+            ui.surface(panel_id, panel, "tree_pop");
+            let side = ui.size("icon")[0];
+            ui.icon([line[0], line[1], line[0] + side, line[3]], Icon::Search, "tree_find");
+            if empty_query {
+                ui.label([line[0] + side + find.padding * d, line[1], line[2], line[3]], hint, "input_hint");
+            }
 
-                if listed && rows.is_empty() {
-                    ui.label([list_r[0], list_r[1], list_r[2], list_r[1] + row_h], none, "input_hint");
-                }
-                if listed {
-                    ui.scroll(scroll, list_r, rows.len() as f32 * row_h, |ui, top| {
-                        let first = (top / row_h).floor() as usize;
-                        let last = (((top + list_r[3] - list_r[1]) / row_h).ceil() as usize).min(rows.len());
-                        for i in first..last {
-                            let y = list_r[1] + i as f32 * row_h - top;
-                            let r = &rows[i];
-                            if r.heading {
-                                let left = list_r[0] + theme.ui_style("list_item", &[]).padding * d / 2.0;
-                                ui.label([left, y, list_r[2], y + row_h], &r.name, "tree_note");
-                                continue;
-                            }
-                            let row = TreeRow {
-                                indent: r.depth as f32 * indent,
-                                fold: r.fold,
-                                icon: icon(&r.key),
-                                name: &r.name,
-                                note: if searching { &r.path } else { &r.note },
-                                // 打开看的时候左边只标打开着的那一层（光标），现在待着的地方由右边的内容标。
-                                selected: !opens && current == Some(&r.key),
-                                cursor: *cursor == i,
-                            };
-                            // 右边让出滚动条。
-                            if ui.tree_row(row_id.child(i), [list_r[0], y, list_r[2] - pad / 2.0, y + row_h], &row) && moved && !opens {
-                                *cursor = i;
-                            }
+            if listed && rows.is_empty() {
+                ui.label([list_r[0], list_r[1], list_r[2], list_r[1] + row_h], none, "input_hint");
+            }
+            if listed {
+                ui.scroll(scroll, list_r, rows.len() as f32 * row_h, |ui, top| {
+                    let first = (top / row_h).floor() as usize;
+                    let last = (((top + list_r[3] - list_r[1]) / row_h).ceil() as usize).min(rows.len());
+                    for i in first..last {
+                        let y = list_r[1] + i as f32 * row_h - top;
+                        let r = &rows[i];
+                        if r.heading {
+                            let left = list_r[0] + theme.ui_style("list_item", &[]).padding * d / 2.0;
+                            ui.label([left, y, list_r[2], y + row_h], &r.name, "tree_note");
+                            continue;
                         }
-                    });
-                }
-                if !wide && let Some(r) = rows.get(*cursor) {
-                    right(ui, view_r, &r.key);
-                }
-                ui.away(away, &[panel]);
-                panel
-            });
+                        let row = TreeRow {
+                            indent: r.depth as f32 * indent,
+                            fold: r.fold,
+                            icon: icon(&r.key),
+                            name: &r.name,
+                            note: if searching { &r.path } else { &r.note },
+                            // 打开看的时候左边只标打开着的那一层（光标），现在待着的地方由右边的内容标。
+                            selected: !opens && current == Some(&r.key),
+                            cursor: *cursor == i,
+                        };
+                        // 右边让出滚动条。
+                        if ui.tree_row(row_id.child(i), [list_r[0], y, list_r[2] - pad / 2.0, y + row_h], &row) && moved && !opens {
+                            *cursor = i;
+                        }
+                    }
+                });
+            }
+            if !wide && let Some(r) = rows.get(*cursor) {
+                right(ui, view_r, &r.key);
+            }
+            ui.away(away, &[panel]);
+            panel
         });
         let side = ui.size("icon")[0];
         self.field = Some([line[0] + side + find.padding * d, line[1], line[2], line[3]]);

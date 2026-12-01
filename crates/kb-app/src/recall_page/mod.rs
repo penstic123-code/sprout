@@ -811,10 +811,10 @@ impl Overlay for Recall {
             m.frame(ui, theme, &mut self.measure, d, f.win, f.snap, &self.decks, f.pointer);
         }
         if let Some(pr) = self.prompt.as_mut() {
-            pr.frame(ui, theme, f.win, f.input, f.pointer, d);
+            pr.frame(ui, theme, f.win, d);
         }
         if let Some(pk) = self.picker.as_mut() {
-            busy |= pk.frame(ui, theme, f.snap, f.win, f.input, f.pointer, d);
+            busy |= pk.frame(ui, theme, f.snap, f.win, d);
         }
         busy
     }

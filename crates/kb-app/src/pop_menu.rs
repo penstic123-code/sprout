@@ -1,11 +1,11 @@
 //! 浮起的菜单（白板右键 / 页脚 ⋯、块 ⋯、工具条 ⋯ 共用）：状态、放的规则、画行、点了哪一行。
 //! 调用方只管"有哪些项、点了做什么"（行里带 `act`，点了连同 `tag` 一起还回去）。
-//! 放的规则只有 `place` 一条：先在锚点右下，放不下翻到另一侧，再夹进区域。样子在 `[ui.board_menu]` `[ui.board_item]`，列顶小标题 `[ui.user_page_menu_head]`。
+//! 放的规则只有 kb_ui::geom::place 一条：先在锚点右下，放不下翻到另一侧，再夹进区域。样子在 `[ui.board_menu]` `[ui.board_item]`，列顶小标题 `[ui.user_page_menu_head]`。
 //! 点别处收起走 `eat`（调用方在按下时问）；Esc 由调用方的退出顺序调 `close`。
 
 use kb_scene::draw::Rect;
 use kb_theme::{NodeStyle, Theme};
-use kb_ui::{Event, Flags, Icon, Layer, Ui, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Ui, geom::place, id::Id as UiId};
 
 /// 一行：点了发 act。
 pub struct Row<A> {
@@ -42,13 +42,6 @@ pub struct PopMenu<A, T> {
     open: Option<Open<A, T>>,
     /// 这一帧画出来的纸（点它外面就收起；没画 = 这一帧点不到）。
     rect: Option<Rect>,
-}
-
-/// 菜单矩形：左上在锚的右下，右边 / 下边放不下翻到锚的左 / 上，再夹进 area。
-pub fn place(at: Rect, size: [f32; 2], area: Rect) -> Rect {
-    let x = if at[2] + size[0] <= area[2] { at[2] } else { (at[0] - size[0]).max(area[0]) };
-    let y = if at[3] + size[1] <= area[3] { at[3] } else { (at[1] - size[1]).max(area[1]) };
-    [x, y, x + size[0], y + size[1]]
 }
 
 impl<A, T> PopMenu<A, T> {
@@ -108,11 +101,7 @@ impl<A, T> PopMenu<A, T> {
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, area: Rect) {
         if self.open.is_some() && self.rect.take().is_some_and(|r| ui.pressed_outside(r)) {
             self.open = None;
-            let all = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
-            ui.layer(Layer::POPUP, |ui| ui.pop(self.id("pop"), None, |ui| {
-                ui.claim(all);
-                all
-            }));
+            ui.popup(self.id("pop"), None, |_| [0.0; 4]);
             return;
         }
         self.rect = None;
@@ -122,10 +111,8 @@ impl<A, T> PopMenu<A, T> {
         let rows = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head + m.foot.is_some() as usize;
         let size = [w * m.cols.len().max(1) as f32, rows as f32 * ih + pad * 2.0];
         let rect = place(m.at, size, area);
-        // 菜单一律摆在 POPUP 层并占满整个平面：下面各层的按钮（含同层的）这一帧都拿不到指针，点菜单项不会同时点到底下的东西，
-        // 点菜单外面也只是收起、不点穿。层在这里定，各页调用方不用各自记得包。
-        ui.layer(Layer::POPUP, |ui| ui.pop(self.id("pop"), None, |ui| {
-            ui.claim([f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY]);
+        // 菜单是弹出层（kb-ui `popup`）：点菜单项不会同时点到底下的东西，点菜单外面也只是收起、不点穿。
+        ui.popup(self.id("pop"), None, |ui| {
             ui.surface(self.id("bg"), rect, "board_menu");
             for (c, col) in m.cols.iter().enumerate() {
                 let (l, r) = (rect[0] + c as f32 * w + pad, rect[0] + (c + 1) as f32 * w - pad);
@@ -146,8 +133,8 @@ impl<A, T> PopMenu<A, T> {
                 ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
             }
             ui.claim(rect);
-    rect
-        }));
+            rect
+        });
         self.rect = Some(rect);
     }
 
@@ -167,21 +154,5 @@ impl<A, T> PopMenu<A, T> {
             None => m.foot?.act,
         };
         Some((act, m.tag))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::place;
-
-    #[test]
-    fn flips_then_clamps() {
-        let area = [0.0, 0.0, 100.0, 100.0];
-        // 放得下：在锚的右下。
-        assert_eq!(place([10.0, 10.0, 10.0, 10.0], [30.0, 20.0], area), [10.0, 10.0, 40.0, 30.0]);
-        // 右边、下边放不下：翻到锚的左 / 上。
-        assert_eq!(place([90.0, 90.0, 90.0, 90.0], [30.0, 20.0], area), [60.0, 70.0, 90.0, 90.0]);
-        // 两侧都放不下：夹进区域。
-        assert_eq!(place([10.0, 10.0, 10.0, 95.0], [30.0, 120.0], area), [10.0, 0.0, 40.0, 120.0]);
     }
 }
