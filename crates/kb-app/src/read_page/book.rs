@@ -53,7 +53,7 @@ impl BoardTarget {
     pub fn label(&self) -> &str {
         match self {
             BoardTarget::Book => "本书白板",
-            BoardTarget::Main => "主白板",
+            BoardTarget::Main => crate::board_picker::MAIN,
             BoardTarget::Board { name, .. } => name.as_str(),
         }
     }

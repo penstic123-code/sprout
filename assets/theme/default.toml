@@ -3394,7 +3394,7 @@ fill    = "$ink4"
 fill    = "$ink2"
 # 月节点比年节点往里缩多少（size[0]；圆点还在线上）。
 [ui.inbox_indent]
-size    = [18, 0]
+size    = [36, 0]
 # 节点里的小格：缩小的抽屉面（标签、指扣、黄点同一副画法）。size = 宽高，padding = 格距，band = 标签槽离面边、小格到卡；
 # 指着 / 开着的样子同大格。
 [ui.inbox_box]

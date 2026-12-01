@@ -96,22 +96,20 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// 主白板和它下面的、其余区域（按名字），各带自己的框。skip：另外摆了的区域（本书专属）。
+/// 一个根"主地图"，下面是主地图上全部的白板（design/map.md R1：几块 Region 只是同一个根空间里的配色分组，树里不另起一层）。
+/// skip：另外摆了的区域（本书专属）。
 pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
     let frames = Frames::of(snap);
     let mut seen = HashSet::new();
-    let main = snap.region_named("main").map(|r| r.id);
-    let mut regions: Vec<_> = snap
-        .regions
-        .values()
-        .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != main && Some(r.id) != skip && !r.name.trim().is_empty())
-        .collect();
-    regions.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-    let mut node = |key, name: &str, region: Option<Id>| TreeNode { kids: region.map(|r| frames.under(r, None, &mut seen)).unwrap_or_default(), ..TreeNode::leaf(key, name) };
-    let mut out = vec![node(Key::Main, "主白板", main)];
-    out.extend(regions.into_iter().map(|r| node(Key::Board(r.id), &r.name, Some(r.id))));
-    out
+    let mut regions: Vec<_> = snap.regions.values().filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != skip).map(|r| r.id).collect();
+    regions.sort();
+    let mut kids: Vec<_> = regions.into_iter().flat_map(|r| frames.under(r, None, &mut seen)).collect();
+    kids.sort_by(|a, b| a.name.cmp(&b.name));
+    vec![TreeNode { kids, ..TreeNode::leaf(Key::Main, MAIN) }]
 }
+
+/// 主地图的名字（树、聊天目标、读书的放到哪里都用它；位置栏同名）。
+pub const MAIN: &str = "主地图";
 
 /// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
 fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
@@ -302,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn same_named_boards_sit_under_their_own_parents() {
+    fn regions_are_not_tree_levels() {
         let (main, other) = (region(1, "main"), region(2, "中国近代史"));
         let mut snap = Snapshot::default();
         snap.nodes.insert(Id(3), board_node(3, "中国近代史"));
@@ -312,7 +310,8 @@ mod tests {
         }
         let rows = tree_rows::visible(&tree(&snap, Mode::Demo, None, &[]), &HashSet::new());
         let got: Vec<(Key, &str)> = rows.iter().filter(|r| r.name == "中国近代史").map(|r| (r.key, r.path.as_str())).collect();
-        assert_eq!(got, [(Key::Board(Id(4)), "主白板"), (Key::Board(Id(2)), "")]);
+        // Region 只是配色分组，树里不另起一层：只有主地图下那块白板。
+        assert_eq!(got, [(Key::Board(Id(4)), "主地图")]);
     }
 
     #[test]
@@ -333,6 +332,6 @@ mod tests {
 
         let rows = tree_rows::visible(&forest(&snap, None), &HashSet::new());
         let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(names, ["主白板", "已保留白板"]);
+        assert_eq!(names, ["主地图", "已保留白板"]);
     }
 }

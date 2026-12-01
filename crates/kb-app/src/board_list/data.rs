@@ -83,7 +83,9 @@ pub fn sections(snap: &Snapshot, roots: &[TreeNode<Key>], at: Key, row: f64) -> 
     }).filter_map(|(f, k)| Some((f?, k))).collect();
     let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
     let mut cards: Vec<Vec<([f64; 2], (Id, Id))>> = out.iter().map(|_| Vec::new()).collect();
-    for i in snap.instances.iter().filter(|i| i.region == space.region()) {
+    // 主地图收整张地图上的卡（R1 `on_map`，几块 Region 都算）；子白板只看它那块 Region。
+    let whole = at == Key::Main;
+    for i in snap.instances.iter().filter(|i| if whole { board::on_map(snap, i) } else { i.region == space.region() }) {
         // 框是白板，不是卡；还没保留的 AI 演示板（及其里面的卡）不在地图上，不归进主白板。
         let in_demo = kb_layout::space::ancestors(snap, i.id).any(|a| snap.nodes.get(&a.node).is_some_and(kb_domain::demo::is_demo));
         if in_demo || parents.contains(&i.id) || snap.nodes.get(&i.node).is_none_or(board::is_board) {
@@ -127,7 +129,7 @@ mod tests {
         let roots = board_picker::forest(&snap, None);
         let got = |at| sections(&snap, &roots, at, 40.0).into_iter().map(|s| (s.title, s.cards.into_iter().map(|c| c.node.0).collect::<Vec<_>>())).collect::<Vec<_>>();
         let want = |v: &[(&str, &[u128])]| v.iter().map(|(t, c)| (t.to_string(), c.to_vec())).collect::<Vec<_>>();
-        assert_eq!(got(Key::Main), want(&[("主白板", &[3, 2]), ("历史", &[8]), ("历史 / 近代史", &[6])]));
+        assert_eq!(got(Key::Main), want(&[("主地图", &[3, 2]), ("历史", &[8]), ("历史 / 近代史", &[6])]));
         assert_eq!(got(Key::Board(Id(104))), want(&[("历史", &[8]), ("近代史", &[6])]));
         assert_eq!(got(Key::Board(Id(109))), want(&[]));
     }
