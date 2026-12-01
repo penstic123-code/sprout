@@ -112,8 +112,8 @@ pub struct SettingsPage {
     pub open: bool,
     /// 设置页写的几项，此刻显示的那一份：点了先改这里，命令线程写完回来的再盖上（`set_look`）。没收到之前是 None，页上不画。
     pub look: Option<Look>,
-    /// 往下翻了多少（物理像素）。
-    scroll: f32,
+    /// 截图要翻到的位置（物理像素），下一帧交给 ui.scroll。
+    scroll_to: Option<f32>,
     /// 点了返回钮，这一帧交给外壳回上一页。
     back_asked: bool,
     measure: crate::measure::Measure,
@@ -147,7 +147,7 @@ impl SettingsPage {
 
     /// 截图用：翻到哪。
     pub fn scroll_to(&mut self, y: f32) {
-        self.scroll = y;
+        self.scroll_to = Some(y);
     }
 
 }
@@ -180,32 +180,36 @@ impl Overlay for SettingsPage {
         true
     }
 
-    /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
+    /// 画一帧（滚动是 `ui.scroll`：跟着滚轮一帧到位，没有动画）。
     fn frame(&mut self, ui: &mut Ui, p: &PageIn) -> bool {
         ui.surface(id("page"), p.area, "settings");
         ui.claim(p.area);
         let Some(look) = &self.look else { return false };
         let secs = sections(look, p.theme);
-        let over = p.input.pointer.is_some_and(|q| q[0] >= p.area[0] && q[0] < p.area[2] && q[1] >= p.area[1] && q[1] < p.area[3]);
         let laid = place::places(p.theme, p.area, p.dpr, &secs);
-        self.scroll = (self.scroll + if over { p.input.wheel } else { 0.0 }).clamp(0.0, (laid.height - (p.area[3] - p.area[1])).max(0.0));
-        let places = laid.scrolled(self.scroll);
-        if let Desks::Idle = self.desks {
-            let names: Vec<String> = look.styles.iter().map(|[name, _]| name.clone()).collect();
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || _ = tx.send(desk_colors(&names)));
-            self.desks = Desks::Pending(rx);
+        let (scroll, height) = (id("scroll"), laid.height);
+        if let Some(y) = self.scroll_to.take() {
+            ui.set_scroll(scroll, y);
         }
-        if let Desks::Pending(rx) = &self.desks
-            && let Ok(done) = rx.try_recv()
-        {
-            self.desks = Desks::Ready(done);
-        }
-        let desks = match &self.desks {
-            Desks::Ready(c) => c.as_slice(),
-            _ => &[],
-        };
-        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &mut self.measure);
+        ui.scroll(scroll, p.area, height, |ui, top| {
+            let places = laid.scrolled(top);
+            if let Desks::Idle = self.desks {
+                let names: Vec<String> = look.styles.iter().map(|[name, _]| name.clone()).collect();
+                let (tx, rx) = std::sync::mpsc::channel();
+                std::thread::Builder::new().name("kb-desks".into()).spawn(move || _ = tx.send(desk_colors(&names))).expect("起小桌面取色线程");
+                self.desks = Desks::Pending(rx);
+            }
+            if let Desks::Pending(rx) = &self.desks
+                && let Ok(done) = rx.try_recv()
+            {
+                self.desks = Desks::Ready(done);
+            }
+            let desks = match &self.desks {
+                Desks::Ready(c) => c.as_slice(),
+                _ => &[],
+            };
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &mut self.measure);
+        });
         matches!(self.desks, Desks::Pending(_))
     }
 

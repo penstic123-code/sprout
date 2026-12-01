@@ -257,7 +257,7 @@ impl Tray {
                 ("tab_boards", "白板", self.tab == Tab::Boards),
                 ("by_date", "按日期", self.by_date),
             ] {
-                let w = (kb_scene::measure::width(label, chip_st.title.size, chip_st.title.tracking) + chip_st.padding * 2.0) * d + 8.0 * d;
+                let w = ui.text_width("chip", label) + (chip_st.padding * 2.0 + 8.0) * d;
                 ui.button_as(id(tag), [nx, nav_y, nx + w, nav_y + chip_h], None, label, "chip", Flags { selected: on, disabled: false });
                 nx += w + nav_gap;
             }

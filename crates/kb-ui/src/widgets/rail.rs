@@ -6,7 +6,7 @@
 
 use kb_scene::draw::Rect;
 
-use crate::{Cursor, Id, Measure, geom, paint::font_of, state::Rail, ui::Ui};
+use crate::{Cursor, Id, Measure, fit, geom, state::Rail, ui::Ui};
 
 impl Ui<'_> {
     /// 槽（含两侧的抓取余量）占的屏幕矩形；内容不比 rect 高时是 None。rect：纸上看得见的那块。
@@ -91,7 +91,7 @@ impl Ui<'_> {
         if let Some(i) = self.input.pointer.filter(|_| r.hover && !drag).and_then(|p| pick(p[1])) {
             let s = self.look("toolbar_tag", 0);
             let text = heads[i].1.as_str();
-            let tw = (m.width(text, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
+            let tw = fit(m, &self.theme.global.font, &s.title, text, d) + s.padding * d * 2.0;
             let y = at(heads[i].0);
             let hot = [zone[0], y - slop, zone[2], y + slop];
             self.hover_tag(id.part("tag").child(i), hot, [x1 - tick_len(&tick, d, w) - inset - tw / 2.0, y + s.size[1] * d / 2.0], text, "toolbar_tag", m);

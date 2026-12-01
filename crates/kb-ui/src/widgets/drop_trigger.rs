@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Measure, paint::font_of, ui::Ui};
 
 impl Ui<'_> {
     /// 胶囊触发器。返回这一下有没有点中（同时发 Clicked），由调用方（或 `menu`）决定开合。

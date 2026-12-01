@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Measure, paint::font_of, ui::Ui};
 
 /// 导航的一项。icon 为 None 时圆钮里写名字（"我"）；corner：放在右上角的圆钮里，不进胶囊。
 pub struct NavItem<'a> {

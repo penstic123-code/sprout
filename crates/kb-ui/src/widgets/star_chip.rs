@@ -4,12 +4,12 @@
 
 use kb_scene::draw::{Align, Rect};
 
-use crate::{Event, Flags, Icon, Id, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, Measure, fit, ui::Ui};
 
 /// 星芒片的宽（排版单位；字宽向上取整再多一点，同 chips.rs）：内边距 + 星芒 + 半个内边距 + 字 + （点亮时 × 和它前面的空）+ 内边距；不超过 size[0]。
 pub fn star_chip_width(ui: &mut Ui, label: &str, lit: bool, m: &mut dyn Measure) -> f32 {
     let (s, x, icon) = (ui.look("chat_target", 0), ui.look("chat_chip_x", 0), ui.look("icon", 0));
-    let text = m.width(label, font_of(&s.title, &ui.theme.global.font), s.title.size, s.title.weight, s.title.tracking).ceil() + 1.0;
+    let text = fit(m, &ui.theme.global.font, &s.title, label, 1.0);
     let tail = if lit { s.band + x.size[0] } else { 0.0 };
     let pad = s.padding;
     (pad + icon.size[0] + pad / 2.0 + text + tail + pad).min(s.size[0])

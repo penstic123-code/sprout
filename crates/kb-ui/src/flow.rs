@@ -4,7 +4,7 @@
 
 use kb_scene::measure::{closing, tokens};
 
-use crate::{markdown::Mark, measure::Measure};
+use crate::{Measure, markdown::Mark};
 
 /// 一行里的一段：从 x 起，同一种记号。
 #[derive(Clone, Debug)]

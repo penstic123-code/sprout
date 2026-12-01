@@ -242,7 +242,7 @@ graph BT
 | 段 | `[段]` 个数 | 读的文件 |
 |---|---|---|
 | `tokens` | 1 | kb-theme/load.rs |
-| `global` | 1 | kb-app/board_status.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/edge_tags.rs、kb-app/float_bar/mod.rs、kb-app/float_window.rs、kb-app/focus_view.rs、kb-app/me_page.rs、kb-app/notice.rs、kb-app/page_shell.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/place.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/page/mod.rs、kb-scene/painter.rs、kb-theme/load.rs、kb-theme/theme.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/button.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/chips.rs、kb-ui/widgets/demo_strip.rs、kb-ui/widgets/drop_trigger.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/navbar.rs、kb-ui/widgets/path.rs、kb-ui/widgets/rail.rs、kb-ui/widgets/star_chip.rs、kb-ui/widgets/tag.rs |
+| `global` | 1 | kb-app/board_status.rs、kb-app/chat/view.rs、kb-app/crumbs.rs、kb-app/edge_bar.rs、kb-app/edge_tags.rs、kb-app/float_bar/mod.rs、kb-app/float_window.rs、kb-app/me_page.rs、kb-app/notice.rs、kb-app/page_shell.rs、kb-app/page_view.rs、kb-app/paint.rs、kb-app/progress_row.rs、kb-app/proposal_bar.rs、kb-app/read_page/book.rs、kb-app/settings_page/view.rs、kb-app/toolbar.rs、kb-app/user_page/place.rs、kb-scene/board.rs、kb-scene/board/edges.rs、kb-scene/page/mod.rs、kb-scene/painter.rs、kb-theme/load.rs、kb-theme/theme.rs、kb-ui/paint.rs、kb-ui/ui.rs、kb-ui/widgets/button.rs、kb-ui/widgets/capsule.rs、kb-ui/widgets/chat_list.rs、kb-ui/widgets/chips.rs、kb-ui/widgets/demo_strip.rs、kb-ui/widgets/drop_trigger.rs、kb-ui/widgets/link_preview.rs、kb-ui/widgets/navbar.rs、kb-ui/widgets/path.rs、kb-ui/widgets/rail.rs、kb-ui/widgets/star_chip.rs、kb-ui/widgets/tag.rs |
 | `view` | 1 | kb-app/bench.rs、kb-app/bench_map.rs、kb-app/board_page.rs、kb-app/camera.rs、kb-app/chat/preview.rs、kb-app/float_window.rs、kb-app/nav.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/bench_map.rs、kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/float_window.rs、kb-app/play_view.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/components/portal.rs、kb-scene/components/view/mod.rs、kb-scene/frame.rs、kb-scene/glance.rs、kb-scene/node.rs、kb-scene/page/ink.rs、kb-scene/painter.rs、kb-scene/slots.rs、kb-scene/space.rs、kb-scene/walk.rs、kb-ui/paint.rs |
 | `pencil` | 2 | kb-app/ai_board_view.rs、kb-app/board_shots.rs、kb-app/paint.rs、kb-app/read_page/shelf.rs、kb-app/recall_page/folder.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/page/mod.rs、kb-scene/painter.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
@@ -262,7 +262,7 @@ graph BT
 | `skin` | 18 | kb-app/attach_files.rs、kb-app/board_list/view.rs、kb-app/canvas.rs、kb-app/card_face.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/toolbar.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/glance.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-scene/slots.rs、kb-theme/load.rs |
 | `skin_alias` | 1 | kb-app/float_bar/select.rs |
 | `kind` | 17 | kb-app/attach_files.rs、kb-app/board_list/view.rs、kb-app/canvas.rs、kb-app/card_face.rs、kb-app/co2_shots.rs、kb-app/drop_in.rs、kb-app/float_bar/options.rs、kb-app/float_bar/select.rs、kb-app/toolbar.rs、kb-scene/basis.rs、kb-scene/board/cards.rs、kb-scene/components/relation_board.rs、kb-scene/fit.rs、kb-scene/glance.rs、kb-scene/looks.rs、kb-scene/page/doc.rs、kb-scene/slots.rs、kb-theme/load.rs |
-| `palette` | 7 | kb-app/ink_pop.rs、kb-app/settings_page/view.rs、kb-theme/load.rs |
+| `palette` | 7 | kb-app/ink_pop.rs、kb-theme/load.rs |
 | `region` | 1 | （没认出） |
 | `palette_alias` | 1 | （没认出） |
 | `float_bar` | 1 | kb-app/board_act.rs、kb-app/float_bar/mod.rs、kb-app/float_bar/options.rs、kb-app/frame_look_shots.rs、kb-app/materials_shots.rs、kb-app/toolbar.rs、kb-theme/load.rs |
@@ -301,7 +301,7 @@ graph BT
 | `kb-app/organize_timer.rs` | 78：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
-| `kb-app/settings_page/mod.rs` | 196：thread::spawn | 195 |
+| `kb-app/settings_page/mod.rs` | 199：thread::Builder `kb-desks` | 198 |
 | `kb-app/themes.rs` | 76：thread::spawn | — |
 | `kb-app/vault.rs` | 72：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |

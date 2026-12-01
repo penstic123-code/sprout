@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Prim, Rect, Text};
 
-use crate::{Event, Flags, Id, Layer, flow, geom, markdown::Mark, measure::Measure, ui::Ui};
+use crate::{Event, Flags, Id, Layer, flow, geom, markdown::Mark, Measure, ui::Ui};
 
 impl Ui<'_> {
     /// from 是被点的那段链接文字的位置，面板贴在它下面（放不下就放上面）；bounds 是面板不能越出的范围。物理像素。

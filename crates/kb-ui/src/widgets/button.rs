@@ -4,7 +4,7 @@
 use kb_scene::draw::{Align, Rect};
 use kb_theme::NodeStyle;
 
-use crate::{Event, Flags, Icon, Id, paint::font_of, ui::Ui};
+use crate::{Event, Flags, Icon, Id, fit, ui::Ui};
 
 /// 按钮字前面的小图：线描图标，或一小块真卡面。
 enum Lead<'a> {
@@ -32,6 +32,23 @@ impl Ui<'_> {
         self.lead_button(id, rect, Some(Lead::Face(look)), label, part, flags, 1.0);
     }
 
+    /// 一行字在 s 的字样下占的整像素宽（空串 0）：图标 + 字的钮量它整体居中，`labelled_width` 量它定钮宽。
+    fn label_width(&mut self, s: &NodeStyle, label: &str) -> f32 {
+        if label.is_empty() { 0.0 } else { fit(&mut self.st.text, &self.theme.global.font, &s.title, label, self.dpr) }
+    }
+
+    /// 部件 part 的字样下一行字的整像素宽（物理像素，不含 padding）：调用方按字定钮宽用。
+    pub fn text_width(&mut self, part: &str, label: &str) -> f32 {
+        let s = self.look(part, 0);
+        self.label_width(&s, label)
+    }
+
+    /// 图标 + 字的钮整宽（物理像素，调用方定钮宽用；排法同 `lead_button`）：左右 padding + 图标 + 半个 padding + 字。
+    pub fn labelled_width(&mut self, part: &str, label: &str) -> f32 {
+        let pad = self.look(part, 0).padding * self.dpr;
+        pad * 2.0 + self.size("icon")[0] + pad / 2.0 + self.text_width(part, label)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn lead_button(&mut self, id: Id, rect: Rect, lead: Option<Lead>, label: &str, part: &str, flags: Flags, fade: f32) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
@@ -43,8 +60,7 @@ impl Ui<'_> {
             Some(lead) => {
                 let side = self.size("icon")[0];
                 let gap = pad / 2.0;
-                let font = font_of(&s.title, &self.theme.global.font).to_string();
-                let text_w = if label.is_empty() { 0.0 } else { self.st.text.width(label, &font, s.title.size, s.title.weight, s.title.tracking).ceil() * self.dpr + 1.0 };
+                let text_w = self.label_width(&s, label);
                 let (inner_l, inner_r) = (drawn[0] + pad, drawn[2] - pad);
                 let group = side + gap + text_w;
                 // 只有带底板的钮（胶囊）居中；没有底的菜单行、列表行（静止时底是透明）靠左，整行一条读线。

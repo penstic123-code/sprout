@@ -145,9 +145,17 @@ fn evict_lru<V>(map: &mut HashMap<u64, (V, u64)>) {
     map.retain(|_, (_, s)| *s >= cutoff);
 }
 
-impl Measurer {
+/// 量字的唯一接口（宽度和折行）：kb-ui 的控件、kb-app 的各页、编辑页都按它量，实现只有 `Measurer`，量的和画的是同一套排版。
+pub trait Measure {
+    /// 一行不断行时的宽度，排版单位（逻辑像素，未乘 dpr），含末尾空格和字距（tracking，em）。
+    fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32;
+    /// 一段字按 s 折行后的高和每行。
+    fn lines(&mut self, s: &Style) -> Lines;
+}
+
+impl Measure for Measurer {
     /// 一行不断行时的宽度（排版单位，含末尾空格和字距）。
-    pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
+    fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
         let mut h = DefaultHasher::new();
         (text, font, [size, weight, tracking].map(f32::to_bits)).hash(&mut h);
         let key = h.finish();
@@ -167,7 +175,7 @@ impl Measurer {
     }
 
     /// 一段字按 s 折行后的高和每行。
-    pub fn lines(&mut self, s: &Style) -> Lines {
+    fn lines(&mut self, s: &Style) -> Lines {
         let mut h = DefaultHasher::new();
         (s.text, s.font, [s.size, s.weight, s.line_height, s.tracking, s.max_width].map(f32::to_bits), s.center, s.spans).hash(&mut h);
         let key = h.finish();
@@ -194,7 +202,9 @@ impl Measurer {
         self.lines.insert(key, (l.clone(), stamp));
         l
     }
+}
 
+impl Measurer {
     /// 里面那个排版器：编辑页的光标、选区（Field）和量字用同一个，不再另建一份字体库。
     pub fn typesetter(&mut self) -> &mut Typesetter {
         &mut self.set

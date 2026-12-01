@@ -63,19 +63,8 @@ pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, side: Rect, d:
 /// 画右栏的浮卡（仅输出卡片与空提示图元，供切换卡包时做"旧卡原地淡出 + 新卡右侧滑入"过渡动画）。
 #[allow(clippy::too_many_arguments)]
 pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_node: Option<Id>, hot: &[kb_theme::NodeStyle], now: i64, d: f32) {
-    let s = theme.ui_style("recall_side", &[]);
-    let band = s.band * d;
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
     let (_, rects) = layout(theme, deck, cards, side, extra_top, d);
-    if cards.is_empty() {
-        let hint = if deck.key.is_none() {
-            "当前时间范围内没有未分类闪卡，可点右上 ＋ 新建"
-        } else {
-            "这个卡包还没有闪卡，点左侧文件夹进入添加，或从右侧拖入"
-        };
-        text(out, theme, [side[0], side[1] + band + extra_top + 8.0 * d], side[2] - side[0], hint, &s.minor, d, Align::Start);
-        return;
-    }
     for (i, (c, (r, center, angle))) in cards.iter().take(COLS * ROWS).zip(rects).enumerate() {
         // 指着的那张浮起来一点（转角的中心跟着挪）。
         let f = hot.get(i).map_or_else(|| f.clone(), |h| paint::lifted(f.clone(), h));

@@ -26,7 +26,7 @@ use crate::{
     markdown::{self, Links, Mark},
     widgets::chips::{self, Chip, ChipLooks, ChipsLayout},
     widgets::demo_strip::{self, Step, StripLayout},
-    measure::Measure,
+    Measure,
     paint::{fade, font_of},
     ui::Ui,
 };
