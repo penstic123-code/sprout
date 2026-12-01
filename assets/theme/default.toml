@@ -4018,7 +4018,19 @@ grip_long    = 9
 grip_short   = 4
 grip_width   = "$w_lead"
 wheel        = 60
+tray_max_w   = 220
 veil         = "$veil"
+# 小窗最小化后贴底的小条（kb-app float_window.rs）：纸面 + s-ctl，点一下恢复。
+[ui.window_bar]
+size    = [160, 32]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 [ui.play_count]
 size    = [0, 32]
 padding = 0

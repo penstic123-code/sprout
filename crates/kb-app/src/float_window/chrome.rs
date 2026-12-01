@@ -1,5 +1,5 @@
 //! 浮窗的外壳：标题栏（左边白板名或切换器，右边按钮）、纸面、分隔线、右下角抓手、演示蒙层与点格底纹。
-//! 按钮只有放大（全屏 / 小窗）和关闭，演示窗有内容时多一颗「保留」。尺寸来自主题 `[ui.window]`。
+//! 按钮：关闭、放大（全屏 / 小窗）、最小化（贴底小条，`draw_tray`），演示窗有内容时多一颗「保留」。尺寸来自主题 `[ui.window]`。
 
 use kb_scene::{
     Viewport,
@@ -13,7 +13,7 @@ use kb_ui::{Cursor, Flags, Icon, Ui};
 use super::{
     In,
     place::Limits,
-    win::{FloatWin, win_id},
+    win::{FloatWin, bar_id, win_id},
 };
 use crate::{layers::COVER, measure::Measure};
 
@@ -25,6 +25,7 @@ pub(super) struct Bar {
     pub head: Rect,
     pub close: Rect,
     pub full: Rect,
+    pub min: Rect,
     pub keep: Option<Rect>,
     /// 演示窗 / 读书白板的切换钮；别的窗没有，写纯标题字。
     pub switch: Option<Rect>,
@@ -33,7 +34,7 @@ pub(super) struct Bar {
 }
 
 impl Bar {
-    /// 排标题栏：按钮从右往左（关闭、放大、保留），左边是切换钮或标题字。
+    /// 排标题栏：按钮从右往左（关闭、放大、最小化、保留），左边是切换钮或标题字。
     pub fn layout(ui: &mut Ui, f: &In, w: &FloatWin, panel: Rect, lim: &Limits, text: String) -> Self {
         let rule = &f.theme.ui.window;
         let [x0, y0, x1, y1] = panel;
@@ -44,8 +45,9 @@ impl Bar {
         let at = |right: f32| [right - icon_sz[0], btn_y, right, btn_y + icon_sz[1]];
         let close = at(x1 - pad * 0.5);
         let full = at(close[0] - gap);
-        let keep = w.demo_node(f.snap).map(|_| at(full[0] - gap));
-        let right_edge = keep.map_or(full[0], |r| r[0]) - gap;
+        let min = at(full[0] - gap);
+        let keep = w.demo_node(f.snap).map(|_| at(min[0] - gap));
+        let right_edge = keep.map_or(min[0], |r| r[0]) - gap;
         let switch = w.picker_mode().map(|_| {
             let btn_w = (ui.text_width("button", &text) + ui.size("icon")[0] + pad * 2.0)
                 .min((x1 - x0) * rule.title_max)
@@ -59,6 +61,7 @@ impl Bar {
             head: [drag_left, y0, right_edge.max(drag_left), y0 + head_h],
             close,
             full,
+            min,
             keep,
             switch,
             title_r: [x0 + pad * 0.5, y0, right_edge.max(x0 + pad), y0 + head_h],
@@ -153,6 +156,8 @@ pub(super) fn draw(ui: &mut Ui, f: &In, w: &FloatWin, bar: &Bar, panel: Rect, ve
             ui.icon_button_as(win_id(wid, "keep"), kr, Icon::Check, "enter_btn", Flags::default());
             ui.hover_tag(win_id(wid, "keep_tag"), kr, tag_at(kr), "保留", "toolbar_tag", measure);
         }
+        ui.icon_button_as(win_id(wid, "min"), bar.min, Icon::ChevronDown, "enter_btn", Flags::default());
+        ui.hover_tag(win_id(wid, "min_tag"), bar.min, tag_at(bar.min), "最小化", "toolbar_tag", measure);
         let (full_icon, full_tip) = if w.fullscreen { (Icon::Half, "小窗") } else { (Icon::Expand, "放大") };
         ui.icon_button_as(win_id(wid, "full"), bar.full, full_icon, "enter_btn", Flags::default());
         ui.hover_tag(win_id(wid, "full_tag"), bar.full, tag_at(bar.full), full_tip, "toolbar_tag", measure);
@@ -171,5 +176,28 @@ pub(super) fn draw(ui: &mut Ui, f: &In, w: &FloatWin, bar: &Bar, panel: Rect, ve
         }
 
         ui.claim(if is_demo { full } else { panel });
+    });
+}
+
+/// 贴底最小化小条：所有最小化的浮窗并排居中贴在可用区底部，点一下恢复并置顶。`tray` 是 (窗 id, 标题)。
+pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, String)>) {
+    if tray.is_empty() {
+        return;
+    }
+    let bar_style = f.theme.ui_style("window_bar", &[]);
+    let bar_sz = ui.size("window_bar");
+    let max_bw = f.theme.ui.window.tray_max_w * lim.d;
+    let widths: Vec<f32> = tray.iter().map(|(_, t)| (ui.text_width("window_bar", t) + bar_style.padding * lim.d * 2.0).clamp(bar_sz[0] * 0.5, max_bw)).collect();
+    let total_w: f32 = widths.iter().sum::<f32>() + lim.gap * (widths.len().saturating_sub(1) as f32);
+    let mut x = ((f.area[0] + f.area[2] - total_w) * 0.5).max(f.area[0] + lim.pad);
+    let y1 = f.area[3] - lim.pad;
+    let y0 = y1 - bar_sz[1];
+    ui.layer(COVER, |ui| {
+        for ((wid, title), bw) in tray.into_iter().zip(widths) {
+            let r: Rect = [x, y0, x + bw, y1];
+            ui.button_as(bar_id(wid), r, None, &title, "window_bar", Flags::default());
+            ui.claim(r);
+            x += bw + lim.gap;
+        }
     });
 }

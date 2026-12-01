@@ -20,6 +20,11 @@ pub(super) fn win_id(wid: u64, part: &str) -> UiId {
     UiId::new("float_window").child(wid as usize).part(part)
 }
 
+/// 最小化后贴底小条的控件 id。
+pub(super) fn bar_id(wid: u64) -> UiId {
+    UiId::new("float_window_bar").child(wid as usize)
+}
+
 /// 单个浮窗装的内容。
 pub(super) enum Content {
     /// AI 演示窗（淡紫点格底 + 微暗蒙层 + 选白板切换器 + 保留钮）。
@@ -49,6 +54,7 @@ pub(super) struct FloatWin {
     pub pos: Option<[f32; 2]>,
     /// 逻辑像素尺寸（None = 按默认尺寸）。
     pub size: Option<[f32; 2]>,
+    pub minimized: bool,
     pub fullscreen: bool,
     /// 演示窗点了「保留」后的缩小飞出中。
     pub keeping: bool,
@@ -82,6 +88,7 @@ impl FloatWin {
             region_snap: None,
             pos: None,
             size: None,
+            minimized: false,
             fullscreen: false,
             keeping: false,
             moving: None,

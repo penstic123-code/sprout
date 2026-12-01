@@ -1,6 +1,6 @@
 //! 浮窗（主人起的名字，design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。
 //! - 支持同时开多个，点击任一浮窗自动置顶，Esc 先收起选白板弹层、再关最顶层浮窗；
-//! - 统一窗口交互：标题栏拖动移动、右下角拖拽改大小、放大 / 还原、关闭；标题写白板名；
+//! - 统一窗口交互：标题栏拖动移动、右下角拖拽改大小、放大 / 还原、最小化为贴底小条（点击恢复）、关闭；标题写白板名；
 //! - 仅演示窗开背景微暗蒙层，画布底沿用 `[frame.look.ai_demo]` 淡紫点格，标题栏带「保留」钮（走 `demo_steps::keep` + `kb_layout::room` 找空位）并缩小飞出；
 //! - 区域 / 单张 / 演示板 / 读书白板用独立 `Stage`（body_board.rs），单张卡片对照看复用 `kb_scene::page::paint`（body_card.rs）。
 //!
@@ -33,7 +33,7 @@ use crate::{
     page_text::PageText,
 };
 use chrome::{Bar, Inside};
-use win::{Content, FloatWin, win_id};
+use win::{Content, FloatWin, bar_id, win_id};
 
 /// 浮窗里这一帧需要主界面执行的动作。
 pub enum Action {
@@ -92,14 +92,14 @@ impl FloatWindows {
         !self.windows.is_empty()
     }
 
-    /// 是否有阅读读书白板浮窗正在显示。
+    /// 是否有未最小化的阅读读书白板浮窗正在显示。
     pub fn has_read_open(&self) -> bool {
-        self.windows.iter().any(|w| w.is_read())
+        self.windows.iter().any(|w| w.is_read() && !w.minimized)
     }
 
-    /// 是否有浮窗正在显示（滚轮归属判断前的快速出口）。
+    /// 是否有未最小化的浮窗正在显示（滚轮归属判断前的快速出口）。
     pub fn has_any(&self) -> bool {
-        !self.windows.is_empty()
+        self.windows.iter().any(|w| !w.minimized)
     }
 
     pub fn picker_open(&self) -> bool {
@@ -129,11 +129,11 @@ impl FloatWindows {
 
     /// 指针按下时置顶命中的最顶层浮窗；若未命中任一浮窗且有演示窗开着，则关闭演示窗（点蒙层关闭）。返回是否命中了浮窗。
     fn press_at(&mut self, p: [f32; 2]) -> bool {
-        if let Some(idx) = self.windows.iter().rposition(|w| !w.keeping && contains(w.panel_rect, p)) {
+        if let Some(idx) = self.windows.iter().rposition(|w| !w.minimized && !w.keeping && contains(w.panel_rect, p)) {
             self.bring_to_front(idx);
             return true;
         }
-        if let Some(idx) = self.windows.iter().rposition(|w| !w.keeping && w.is_demo()) {
+        if let Some(idx) = self.windows.iter().rposition(|w| !w.minimized && !w.keeping && w.is_demo()) {
             let wid = self.windows[idx].id;
             self.close_id(wid);
         }
@@ -151,6 +151,7 @@ impl FloatWindows {
     fn raise(&mut self, pred: impl Fn(&FloatWin) -> bool) -> bool {
         let Some(idx) = self.windows.iter().position(pred) else { return false };
         self.windows[idx].clear_drags();
+        self.windows[idx].minimized = false;
         self.windows[idx].keeping = false;
         self.bring_to_front(idx);
         true
@@ -230,12 +231,12 @@ impl FloatWindows {
         self.close_where(|w| w.id == wid);
     }
 
-    /// Esc：先收起选白板弹层，再关闭最顶层的浮窗。
+    /// Esc：先收起选白板弹层，再关闭最顶层未最小化的浮窗。
     pub fn esc(&mut self) -> bool {
         if self.close_picker() {
             return true;
         }
-        let Some(top) = self.windows.last().map(|w| w.id) else { return false };
+        let Some(top) = self.windows.iter().rev().find(|w| !w.minimized).map(|w| w.id) else { return false };
         self.close_id(top);
         true
     }
@@ -246,7 +247,7 @@ impl FloatWindows {
             return true;
         }
         let pf = [pointer[0] as f32, pointer[1] as f32];
-        self.windows.iter().any(|w| w.is_demo() || contains(w.panel_rect, pf))
+        self.windows.iter().any(|w| !w.minimized && (w.is_demo() || contains(w.panel_rect, pf)))
     }
 
     /// 滚轮：命中顶层浮窗画布时缩放白板或滚动卡片正文；命中浮窗外壳或演示蒙层时消费掉不穿到主地图。
@@ -255,8 +256,8 @@ impl FloatWindows {
             return true;
         }
         let pf = [pointer[0] as f32, pointer[1] as f32];
-        let Some(w) = self.windows.iter_mut().rev().find(|w| contains(w.panel_rect, pf)) else {
-            return self.windows.iter().any(|w| w.is_demo());
+        let Some(w) = self.windows.iter_mut().rev().find(|w| !w.minimized && contains(w.panel_rect, pf)) else {
+            return self.windows.iter().any(|w| !w.minimized && w.is_demo());
         };
         if contains(w.canvas_rect, pf) {
             match w.stage.as_mut() {
@@ -290,8 +291,8 @@ impl FloatWindows {
             .windows
             .iter()
             .rev()
-            .find(|w| !w.keeping && (w.moving.is_some() || w.resizing.is_some() || w.panning.is_some()))
-            .or_else(|| f.input.pointer.and_then(|p| self.windows.iter().rev().find(|w| !w.keeping && contains(w.panel_rect, p))))
+            .find(|w| !w.minimized && !w.keeping && (w.moving.is_some() || w.resizing.is_some() || w.panning.is_some()))
+            .or_else(|| f.input.pointer.and_then(|p| self.windows.iter().rev().find(|w| !w.minimized && !w.keeping && contains(w.panel_rect, p))))
             .map(|w| w.id);
 
         let mut animating = false;
@@ -301,6 +302,10 @@ impl FloatWindows {
 
         // 2) 自底向上逐窗：摆位 -> 内容 -> 外壳。
         for w in &mut self.windows {
+            if w.minimized {
+                w.clear_drags();
+                continue;
+            }
             let active = active_wid == Some(w.id);
             let def = place::default_size(w, f, &lim);
             place::drag(w, f, &lim, active, picker_open, def);
@@ -332,9 +337,13 @@ impl FloatWindows {
             self.close_id(wid);
         }
 
-        // 3) 选白板弹层（居中盖整窗，摆在所有浮窗之上）。
+        // 3) 贴底最小化小条。
+        let tray = self.windows.iter().filter(|w| w.minimized).map(|w| (w.id, w.title(f.theme, f.snap, f.target))).collect();
+        chrome::draw_tray(ui, f, &lim, tray);
+
+        // 4) 选白板弹层（居中盖整窗，摆在所有浮窗之上）。
         if let Some(owner_id) = self.picker_owner
-            && let Some(owner) = self.windows.iter().find(|w| w.id == owner_id)
+            && let Some(owner) = self.windows.iter().find(|w| w.id == owner_id && !w.minimized)
             && let Some(mode) = owner.picker_mode()
         {
             let (current_choice, book_title) = match &owner.content {
@@ -373,12 +382,22 @@ impl FloatWindows {
         }
 
         let mut close_wid = None;
+        let mut restore_wid = None;
         let mut keep_action = None;
         for e in events {
             let Event::Clicked(clicked) = e else { continue };
             for w in &mut self.windows {
-                if *clicked == win_id(w.id, "close") {
+                if *clicked == bar_id(w.id) {
+                    restore_wid = Some(w.id);
+                } else if *clicked == win_id(w.id, "close") {
                     close_wid = Some(w.id);
+                } else if *clicked == win_id(w.id, "min") {
+                    w.minimized = true;
+                    w.clear_drags();
+                    if self.picker_owner == Some(w.id) {
+                        self.picker.close();
+                        self.picker_owner = None;
+                    }
                 } else if *clicked == win_id(w.id, "full") {
                     w.fullscreen = !w.fullscreen;
                     w.clear_drags();
@@ -407,6 +426,10 @@ impl FloatWindows {
         if let Some(wid) = close_wid {
             self.close_id(wid);
         }
+        if let Some(idx) = restore_wid.and_then(|wid| self.windows.iter().position(|w| w.id == wid)) {
+            self.windows[idx].minimized = false;
+            self.bring_to_front(idx);
+        }
         keep_action
     }
 
@@ -432,7 +455,7 @@ mod tests {
     use kb_domain::{Id, Snapshot};
     use kb_ui::Event;
 
-    use super::{Content, FloatWindows, win_id};
+    use super::{Content, FloatWindows, bar_id, win_id};
 
     fn id(n: u64) -> Id {
         Id(n as u128)
@@ -465,6 +488,23 @@ mod tests {
         assert!(fw.esc());
         assert!(!fw.is_open());
         assert!(!fw.esc());
+    }
+
+    #[test]
+    fn minimize_restore_and_esc_skips_minimized() {
+        let mut fw = FloatWindows::default();
+        let snap = Snapshot::default();
+        fw.open_frame(&snap, id(10));
+        fw.open_card(id(20), None);
+        let top_id = fw.windows[1].id;
+        fw.handle(&[Event::Clicked(win_id(top_id, "min"))], &snap);
+        assert!(fw.windows[1].minimized && fw.has_any());
+        // Esc 跳过已最小化的，关掉可见的底层窗口；全最小化时不吞 Esc
+        assert!(fw.esc());
+        assert_eq!(fw.windows.len(), 1);
+        assert!(!fw.has_any() && !fw.esc());
+        fw.handle(&[Event::Clicked(bar_id(top_id))], &snap);
+        assert!(!fw.windows[0].minimized);
     }
 
     #[test]
