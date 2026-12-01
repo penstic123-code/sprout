@@ -1016,6 +1016,8 @@ impl Page for BoardPage {
             if !page_zen && !drag_prims.is_empty() {
                 ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
             }
+            // 位置栏、右上工具条要在盖层页、聚焦看之前摆：后摆的画在上面。
+            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, place, !back.is_empty(), covered);
             // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
             if !page_zen {
                 // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
@@ -1057,7 +1059,7 @@ impl Page for BoardPage {
                 portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None);
                 demo_busy |= portal_picker.busy();
             }
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, here, place, !back.is_empty(), covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, snap, view, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
             });
             if let Some(n) = drop_n {
