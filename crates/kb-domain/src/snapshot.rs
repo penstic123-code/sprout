@@ -113,9 +113,18 @@ impl Snapshot {
         changes
     }
 
+    /// 标题 -> 用了这个标题的全部笔记（重名时不止一个）。要按标题查很多次时先建一份，别每次线性扫 `nodes`。
+    pub fn by_title(&self) -> HashMap<&str, Vec<Id>> {
+        let mut out: HashMap<&str, Vec<Id>> = HashMap::new();
+        for n in self.nodes.values() {
+            out.entry(n.title.as_str()).or_default().push(n.id);
+        }
+        out
+    }
+
     /// 把一条改动并进快照（纯内存）。命令层的 batch 靠它让后面的命令看到前面的结果；
     /// kb-store 并实例和区域时也走这里，所以两边对"改动落到快照上"只有一种理解。
-    /// 双链按标题解析，规则和 kb-store 一样：恰好一篇同名笔记才连上。
+    /// 双链走和 kb-store 同一条 `link::resolve`；快照里没有文件名，只有标题这一路：恰好一篇同名笔记才连上。
     pub fn apply(&mut self, ch: &Change) {
         match ch {
             Change::Note { before, after } => {
@@ -126,12 +135,14 @@ impl Snapshot {
                 }
                 if let Some(n) = after {
                     let id = n.node.id;
-                    for t in link::titles(&n.node.body) {
-                        let mut same = self.nodes.values().filter(|x| x.title == t).map(|x| x.id);
-                        if let (Some(to), None) = (same.next(), same.next())
-                            && !self.relations.iter().any(|r| r.from == id && r.to == to && r.kind == RelationKind::Reference)
-                        {
-                            self.relations.push(Relation::new(id, to, RelationKind::Reference));
+                    let titles = link::titles(&n.node.body);
+                    if !titles.is_empty() {
+                        let by_title = self.by_title();
+                        let found: Vec<Id> = titles.into_iter().filter_map(|t| link::resolve(None, by_title.get(t).map_or(&[], Vec::as_slice))).collect();
+                        for to in found {
+                            if !self.relations.iter().any(|r| r.from == id && r.to == to && r.kind == RelationKind::Reference) {
+                                self.relations.push(Relation::new(id, to, RelationKind::Reference));
+                            }
                         }
                     }
                     self.relations.extend(n.relations.iter().cloned());

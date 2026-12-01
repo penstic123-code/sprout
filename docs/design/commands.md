@@ -14,16 +14,16 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 - 撤销、审计、崩溃恢复只在 `Change` 这一层实现。每个 `Change` 自带逆操作。
 - 命令只负责把意图翻译成一组 `Change`。所以新命令自动拥有撤销、日志、CLI、MCP、AI 工具。
-- `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
+- `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。步骤参数里的 `"$N"` 只在 schema 标了 ID 的字段里换成第 N 步的 id，标题、正文里写 `$100` 就是 `$100`。
 
 整理的大改动（`merge`、`supersede`、`propose_topic`、`accept`、`decline`）的做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
 
 ## 4.2 一次写入的流程
 
 1. 调用方带 `expected_revision`、`actor`（user / ai / cli / mcp / external）、`session_id`；`operation_id` 由命令层生成。
-2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。
+2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。命令层的 `exec` 在调用方没钉 rev 时遇到冲突会按新快照重新规划，最多 3 次；钉了 rev 的调用方自己看到冲突。写之前还核对要改的笔记在磁盘上的内容哈希和名字簿记的是否一致：不一致说明外部改动还在等监听，先把它收成一次 external 操作（rev 前进，本次操作按冲突重来），不盖掉它。
 3. 在一个 SQLite 事务里写 `op_log`（状态 pending，含完整的正向改动；逆向撤销时现算）和 SQLite 侧的改动。改前改后都空的改动整个操作拒收。
-4. 写 Markdown：临时文件 + 重命名。
+4. 写 Markdown：临时文件（写完 `sync_all`）+ 重命名。
 5. 标记操作完成，更新索引，发布新快照。
 
 启动时发现 pending 操作就重做第 4、5 步（重做是幂等的）。每次写入前也先补完还 pending 的操作，补不完就拒收新操作（否则重启重放旧 pending 会盖掉新改动）；第 4、5 步失败时按磁盘和库重读快照，pending 留着下次补。重复的 `operation_id` 直接返回上次结果。关窗口时还没收到 Done 的聊天轮（`ChatPane.ending`），最后的改动已进库和操作日志，但不进界面的撤销历史。

@@ -293,7 +293,7 @@ graph BT
 | `kb-app/settings_page/mod.rs` | 191：thread::spawn | 190 |
 | `kb-app/themes.rs` | 76：thread::spawn | — |
 | `kb-app/vault.rs` | 69：thread::Builder `kb-extract-scan` | — |
-| `kb-bridge/pipe.rs` | 102：thread::Builder `kb-bridge` | — |
+| `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |

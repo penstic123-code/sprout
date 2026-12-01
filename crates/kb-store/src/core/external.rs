@@ -40,6 +40,28 @@ impl Core {
         self.scan_texts(texts, None)
     }
 
+    /// 写文件前的核对：这次操作要改的笔记，磁盘上的内容哈希和名字簿记的不一样 = 外部改动还在等监听的静默期，
+    /// 写下去会盖掉它。先把它们收成一次外部操作（rev 前进），本次操作的 `expected_rev` 对不上就按冲突让调用方重新规划。
+    pub(super) fn absorb_external(&mut self, op: &Operation) -> Res<()> {
+        if op.actor == Actor::External {
+            return Ok(());
+        }
+        let stale: HashSet<PathBuf> = op
+            .changes
+            .iter()
+            .filter_map(|c| match c {
+                Change::Note { after: Some(n), .. } => self.names.file(n.node.id),
+                _ => None,
+            })
+            .filter(|f| fs::read_to_string(&f.path).is_ok_and(|t| kb_domain::fnv64(&t) != f.hash))
+            .map(|f| f.path.clone())
+            .collect();
+        if !stale.is_empty() {
+            self.scan_paths(&stale)?;
+        }
+        Ok(())
+    }
+
     /// 只看监听给出的这些路径（文件名对得上 notes/ 下的 .md；写文件时的 .md.tmp 等别的路径忽略）：
     /// 一次保存只读一篇，不重读全库。路径上的文件没了就按删除处理。
     pub fn scan_paths(&mut self, paths: &HashSet<PathBuf>) -> Res<bool> {

@@ -4,6 +4,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -327,6 +328,7 @@ impl Core {
             return Ok(rev);
         }
         self.settle()?;
+        self.absorb_external(op)?;
         if op.expected_rev.is_some_and(|e| e != self.rev) {
             return Err(StoreError::Conflict { current: self.rev });
         }
@@ -566,7 +568,8 @@ impl Core {
 /// 先写临时文件再改名：读的人看到的要么是旧的、要么是新的。
 fn write_atomic(path: &Path, text: &str) -> Res<()> {
     let tmp = path.with_extension("md.tmp");
-    fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
+    // sync_all 在改名之前：断电后不会留下改了名却没落盘的空文件。
+    fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all())).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
 }
 
 /// 删笔记文件。本来就没有算删成：重做第 4 步时上次可能已经删过，用户也可能先在外面删了。
