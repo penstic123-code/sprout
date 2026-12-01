@@ -76,9 +76,6 @@ pub fn map_key(map: Option<Id>) -> String {
     map.map_or_else(|| "main".to_string(), |id| id.to_string())
 }
 
-fn unix_now() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64)
-}
 
 impl BoardPage {
     /// 把当前所在地图（主地图或独立地图）的镜头写入内存缓存与 `map_state` 表。
@@ -99,7 +96,7 @@ impl BoardPage {
             x: center[0],
             y: center[1],
             zoom: l.stage.view.zoom,
-            at: unix_now(),
+            at: kb_command::clock::now(),
             ord,
         };
         self.map_ord.insert(key.clone(), ord);
@@ -129,7 +126,7 @@ impl BoardPage {
         self.gesture.selected.clear();
         if let Some(mv) = saved {
             l.stage.camera.look_at(&mut l.stage.view, mv.zoom, [mv.x, mv.y], area, cx.theme);
-            let updated = kb_domain::MapView { at: unix_now(), ..mv };
+            let updated = kb_domain::MapView { at: kb_command::clock::now(), ..mv };
             self.map_views.insert(key, updated.clone());
             cx.out.tell(Request::SetMapView(updated));
         } else if let Some(c) = l.stage.board.drawn() {
@@ -141,7 +138,7 @@ impl BoardPage {
                 x: center[0],
                 y: center[1],
                 zoom: l.stage.view.zoom,
-                at: unix_now(),
+                at: kb_command::clock::now(),
                 ord,
             };
             self.map_ord.insert(key, ord);

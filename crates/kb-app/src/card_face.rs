@@ -1,4 +1,4 @@
-//! 收集盒里一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。
+//! 卡面（收集盒页、托盘、白板目录共用）：一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。
 //! 版面只有一个函数 `layout`：卡高和卡里每一块的矩形一起算，摆放（place.rs 排列要卡高）和画（`draw`）都用它，量的和画的不会对不上。
 //! 画法小件（样式、面、字、量宽）在 paint.rs，各页共用。
 
@@ -15,7 +15,7 @@ use kb_scene::{
 use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
 use kb_ui::Icon;
 
-use super::data::{Board, Item};
+use crate::inbox_page::{Board, Item};
 use crate::{measure::Measure, paint::{lines, raised, sheet, style, text, title, width}};
 
 /// 一张卡画什么：收集盒里的卡，或一块白板。
@@ -226,25 +226,23 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     l
 }
 
-/// 记录时间的写法：5 分钟内"刚才"，否则 HH:MM（本地时间）；dated 且不是今天记的，前面带上几月几日。
+/// 记录时间的写法：当天 5 分钟内"刚才"，否则 HH:MM（本地时间）；dated 且不是今天记的，前面带上几月几日。
 fn when(ts: i64, now: i64, dated: bool) -> String {
-    use chrono::TimeZone;
-    if (now - ts).abs() < 300 {
+    use crate::dates;
+    if dates::just_now(ts, now) {
         return "刚才".into();
     }
-    let local = |ts: i64| chrono::Local.timestamp_opt(ts, 0).single();
-    local(ts).map_or_else(String::new, |t| {
-        let other_day = dated && local(now).is_some_and(|n| n.date_naive() != t.date_naive());
-        t.format(if other_day { "%-m 月 %-d 日 %H:%M" } else { "%H:%M" }).to_string()
+    dates::local(ts).map_or_else(String::new, |t| {
+        let other_day = dated && dates::local(now).is_some_and(|n| n.date_naive() != t.date_naive());
+        let hm = t.format("%H:%M").to_string();
+        if other_day { format!("{} {hm}", dates::md(t.date_naive())) } else { hm }
     })
 }
 
 /// 波形第 k 根的高（0–1）：按卡 id 和 k 哈希定，每次画都一样，不随机（真波形以后从录音探测接）。
 fn bar(id: Id, k: usize) -> f32 {
-    let mut x = (id.0 as u64) ^ (k as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-    ((x ^ (x >> 31)) % 1000) as f32 / 1000.0
+    let h = kb_domain::relation::fnv64_parts(&[&id.0.to_le_bytes(), &(k as u64).to_le_bytes()]);
+    ((h >> 20) % 1000) as f32 / 1000.0
 }
 
 /// 每帧画一张卡要的：快照（用来取卡片在架子/白板上的实例样式覆盖）、版面（已挪到位）、悬停没有、去处的区域色板名、现在（Unix 秒）。

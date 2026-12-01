@@ -46,7 +46,7 @@ pub fn natural(theme: &Theme, d: f32, count: usize) -> [f32; 2] {
 #[allow(clippy::too_many_arguments)]
 pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, view: Rect, scroll: kb_ui::Id, tiles: &[Tile], reveal: bool) {
     let ([w, h], gap, _) = cell(theme, d);
-    let cols = (((view[2] - view[0] - gap) / (w + gap)) as usize).max(1);
+    let cols = kb_ui::geom::grid(view[2] - view[0] - 2.0 * gap, w, gap);
     let content = tiles.len().div_ceil(cols) as f32 * (h + gap) + gap;
     if reveal && let Some(i) = tiles.iter().position(|t| t.current) {
         let top = (i / cols) as f32 * (h + gap);

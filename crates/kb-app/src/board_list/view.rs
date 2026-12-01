@@ -1,4 +1,4 @@
-//! 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（inbox_page/card.rs 托盘的小卡），节头也是树行。
+//! 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（card_face.rs 托盘的小卡），节头也是树行。
 //! 常驻的只有树、节头和卡；勾选框和"在白板上看"指着卡才出，批量操作勾了才出。树和卡流都只摆看得见的。
 
 use kb_scene::draw::{Prim, Rect};
@@ -7,10 +7,8 @@ use kb_ui::{Cursor, Flags, Icon, Layer, TreeRow, Ui, geom::contains};
 use super::{BoardList, Built, Drag, FlowKey, data::{self, Spot}, id, imports, place, switch};
 use crate::{
     board_picker::{self, Choice, Key, Mode},
-    inbox_page::{
-        Item,
-        card::{self, What},
-    },
+    card_face::{self as card, What},
+    inbox_page::Item,
     overlays::PageIn,
     tree_rows,
 };
@@ -30,9 +28,7 @@ fn aspect(f: &PageIn, c: &data::Card) -> f32 {
 
 /// 一张卡面要的几样，和 `inbox` 命令给收集盒的是同一份取法。
 fn face(f: &PageIn, node: kb_domain::Id) -> Option<Item> {
-    let n = f.snap.nodes.get(&node)?;
-    let (text, file) = kb_command::card_face(&n.body, f.settings.inbox.text_chars);
-    Some(Item { id: node, title: n.title.clone(), kind: n.kind.clone(), ts: (node.millis() / 1000) as i64, text, file, dest: None, tint: None })
+    Some(Item::from_node(f.snap.nodes.get(&node)?, f.settings.inbox.text_chars))
 }
 
 impl BoardList {
@@ -96,7 +92,7 @@ impl BoardList {
         if !self.picked.is_empty() {
             self.draw_acts(ui, f, p.acts);
         }
-        let dragging = self.drag.as_ref().is_some_and(|g| g.on);
+        let dragging = self.drag.as_ref().is_some_and(|g| g.press.moved);
         if let (true, Some(q)) = (dragging, f.input.pointer) {
             // 跟着指针的小签：拖着几张。
             let s = theme.ui_style("board_list_drag", &[]);
@@ -125,14 +121,13 @@ impl BoardList {
     fn follow_drag(&mut self, f: &PageIn, pointer: Option<[f32; 2]>) {
         let Some(g) = &mut self.drag else { return };
         if let Some(q) = pointer {
-            let far = f.theme.ui_style("board_list_drag", &[]).band * f.dpr;
-            g.on |= (q[0] - g.from[0]).hypot(q[1] - g.from[1]) > far;
+            g.press.track(q, f.theme, f.dpr);
         }
         if f.input.down && !f.input.released {
             return;
         }
         let g = self.drag.take().expect("上面刚看过");
-        if g.on {
+        if g.press.moved {
             self.dragged = true;
             if let Some(key) = g.over {
                 self.gather(f.snap, key);
@@ -157,7 +152,7 @@ impl BoardList {
             ui.scroll_into(scroll, top, top + row_h, inner[3] - inner[1]);
         }
         let (rows, board) = (&self.tree, self.board);
-        let drag = self.drag.as_mut().filter(|g| g.on);
+        let drag = self.drag.as_mut().filter(|g| g.press.moved);
         let mut over = None;
         let dragging = drag.is_some();
         ui.scroll(scroll, inner, rows.len() as f32 * row_h, |ui, top| {
@@ -264,7 +259,7 @@ impl BoardList {
                 ui.cursor_over(cell, Cursor::Arrow);
                 ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
                 if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
-                    *drag = over.map(|from| Drag { from, on: false, over: None });
+                    *drag = over.map(|from| Drag { press: crate::press::Press::at(from), over: None });
                 }
                 shown.push(*c);
             }

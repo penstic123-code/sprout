@@ -81,7 +81,7 @@ pub fn places(theme: &Theme, area: Rect, dpr: f32, folders: usize, subs: &[f32])
         ty = last[3] + gap;
     }
     let cg = card.band * d;
-    let n = (((w + cg) / (card.size[0] * d + cg)).floor() as usize).max(1);
+    let n = kb_ui::geom::grid(w, card.size[0] * d, cg);
     let cw = (w - cg * (n - 1) as f32) / n as f32;
     let ch = cw * card.size[1] / card.size[0];
     let grid = [area[0], ty, area[2], y1];

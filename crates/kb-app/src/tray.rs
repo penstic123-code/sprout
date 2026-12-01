@@ -7,18 +7,14 @@
 
 use std::{cmp::Reverse, collections::HashSet};
 
-use chrono::{Local, TimeZone};
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::draw::{Prim, Rect};
 use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::contains};
 
 use crate::{
-    inbox_page::{
-        Entry, InboxPage, Item,
-        card::{self, What},
-        pick, what,
-    },
+    card_face::{self as card, What},
+    inbox_page::{Entry, InboxPage, Item, pick, what},
     layers::{self, COVER},
     measure::Measure,
     overlays::PageIn,
@@ -118,17 +114,7 @@ fn id(name: &str) -> kb_ui::Id {
 }
 
 fn date_badge(ts: i64, now_unix: i64) -> String {
-    if ts <= 0 {
-        return "更早".into();
-    }
-    let Some(t) = Local.timestamp_opt(ts, 0).single() else { return "更早".into() };
-    let Some(n) = Local.timestamp_opt(now_unix, 0).single() else { return t.format("%m.%d").to_string() };
-    let days = (n.date_naive() - t.date_naive()).num_days();
-    match days {
-        0 => "今天".into(),
-        1 => "昨天".into(),
-        _ => t.format("%m.%d").to_string(),
-    }
+    if ts <= 0 { "更早".into() } else { crate::dates::day_label(ts, now_unix) }
 }
 
 /// 某块收集盒白板上直接摆着的实例：框（演示板、收回的子白板）是框的子项，区域是它根空间里的。
@@ -148,19 +134,7 @@ fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashS
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
-        // 卡面取法和收集盒、目录视图同一份。
-        let (text, file) = kb_command::card_face(&node.body, chars);
-        let ts = (node.id.millis() / 1000) as i64;
-        out.push(Item {
-            id: node.id,
-            title: node.title.clone(),
-            kind: node.kind.clone(),
-            ts,
-            text,
-            file,
-            dest: None,
-            tint: None,
-        });
+        out.push(Item::from_node(node, chars));
     }
     out.sort_by_key(|it| Reverse(it.ts));
     out
@@ -275,8 +249,7 @@ impl Tray {
             let back_w = 56.0 * d;
             ui.button_as(id("board_back"), [nx, nav_y, nx + back_w, nav_y + chip_h], Some(Icon::ChevronLeft), "返回", "chip", Flags::default());
             nx += back_w + nav_gap;
-            let title = format!("{} · 拖拽单张卡片到白板", exp.name);
-            ui.label([nx, nav_y, (r.inbox[0] - nav_gap).max(nx + 40.0 * d), nav_y + chip_h], &title, "search_group");
+            ui.label([nx, nav_y, (r.inbox[0] - nav_gap).max(nx + 40.0 * d), nav_y + chip_h], &exp.name, "search_group");
         } else {
             for (tag, label, on) in [
                 ("tab_all", "全部", self.tab == Tab::All),
@@ -390,11 +363,10 @@ impl Tray {
                 dragging: false,
             });
         }
-        let threshold = paint::style(theme, &["tray_ghost"], None).padding * d;
         if let (Some(pr), Some(p)) = (&mut self.press, pointer)
             && f.input.down
             && !pr.dragging
-            && (p[0] - pr.from[0]).hypot(p[1] - pr.from[1]) > threshold
+            && crate::press::beyond(pr.from, p, theme, d)
         {
             pr.dragging = true;
         }

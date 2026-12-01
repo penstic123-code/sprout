@@ -132,12 +132,10 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let mut right_card = None;
     let right_hit = v.input.context.then_some(v.pointer).flatten().filter(|&q| contains(p.grid, q));
     if v.cards.is_empty() {
-        let mut out = Vec::new();
-        let hint = if v.deck.total == 0 { "这个卡包还没有闪卡，点右上角 ＋ 新建或从笔记选卡" } else { "当前筛选下没有闪卡" };
-        let side = theme.ui_style("recall_side", &[]);
-        let cy = (p.grid[1] + p.grid[3]) / 2.0 - side.minor.line(d);
-        text(&mut out, theme, [p.head[0], cy], p.head[2] - p.head[0], hint, &side.minor, d, Align::Center);
-        ui.prims(out);
+        // 卡包本来就空时不写字；只有筛选筛光了才写一个词。
+        if v.deck.total > 0 {
+            ui.empty(p.grid, "无");
+        }
     } else {
         ui.scroll(id("grid").child(v.deck.key.map_or(0, |k| k.seed() as usize)), p.grid, p.grid_content(v.cards.len()), |ui, top| {
             let mut out = Vec::new();

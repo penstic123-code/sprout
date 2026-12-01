@@ -22,7 +22,6 @@ mod study_place;
 
 use std::{collections::HashMap, path::PathBuf};
 
-use chrono::{Local, TimeZone};
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim, Rect};
@@ -98,16 +97,7 @@ impl TimeRange {
     fn keeps(self, created_ts: i64, now: i64) -> bool {
         match self {
             TimeRange::All => true,
-            TimeRange::Today => {
-                let start = Local
-                    .timestamp_opt(now, 0)
-                    .single()
-                    .and_then(|dt| dt.date_naive().and_hms_opt(0, 0, 0))
-                    .and_then(|naive| Local.from_local_datetime(&naive).earliest())
-                    .map(|dt| dt.timestamp())
-                    .unwrap_or(now - 86_400);
-                created_ts >= start
-            }
+            TimeRange::Today => created_ts >= crate::dates::local_midnight(now),
             TimeRange::Week => created_ts >= now - 7 * 86_400,
             TimeRange::Month => created_ts >= now - 30 * 86_400,
         }
@@ -132,11 +122,6 @@ struct DragDeck {
     grab: [f32; 2],
     size: [f32; 2],
     dragging: bool,
-}
-
-/// 按下后指针挪开了这么远才算拖（卡和文件夹同一条），不到就还是点击。
-fn pulled(from: [f32; 2], to: [f32; 2], d: f32) -> bool {
-    (to[0] - from[0]).hypot(to[1] - from[1]) > 5.0 * d
 }
 
 /// 切换右栏预览卡包时的过渡时长（秒）：旧卡原地淡出，新卡从右侧平缓滑入淡入。
@@ -557,7 +542,7 @@ impl Overlay for Recall {
             if let Some(dc) = self.drag_card.as_mut() {
                 if f.input.down
                     && let Some(pt) = active_ptr
-                    && pulled(dc.start, pt, d)
+                    && crate::press::beyond(dc.start, pt, theme, d)
                 {
                     dc.dragging = true;
                 }
@@ -566,7 +551,7 @@ impl Overlay for Recall {
             if let Some(dd) = self.drag_deck.as_mut()
                 && f.input.down
                 && let Some(pt) = active_ptr
-                && pulled(dd.start, pt, d)
+                && crate::press::beyond(dd.start, pt, theme, d)
             {
                 dd.dragging = true;
             }
@@ -586,19 +571,6 @@ impl Overlay for Recall {
             let (lift_m, drag_deck) = (&mut self.lift, &mut self.drag_deck);
             ui.scroll(id("folders_scroll"), p.folder_area, p.folder_content, |ui, top| {
                 let mut out = Vec::new();
-                if shown.is_empty() {
-                    let s = theme.ui_style("recall_side", &[]);
-                    paint::text(
-                        &mut out,
-                        theme,
-                        [p.title[0], p.folder_area[1] + 24.0 * d],
-                        (p.folder_area[2] - p.title[0]).max(120.0 * d),
-                        "还没有卡包，点右上 ＋ 新建卡包后，可把右侧未分类闪卡拖进来",
-                        &s.minor,
-                        d,
-                        Align::Start,
-                    );
-                }
                 for (i, (k, base)) in shown.iter().zip(&p.folders).enumerate() {
                     let r = [base[0], base[1] - top, base[2], base[3] - top];
                     let on = over_folders.is_some_and(|q| contains(r, q));

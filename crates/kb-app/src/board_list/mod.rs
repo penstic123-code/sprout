@@ -69,10 +69,9 @@ struct FlowKey {
     theme: u64,
 }
 
-/// 在选中的卡上按下之后：挪过 `[ui.board_list_drag]` band 就算拖。
+/// 在选中的卡上按下之后：挪过 [edit] slop 就算拖。
 struct Drag {
-    from: [f32; 2],
-    on: bool,
+    press: crate::press::Press,
     /// 指着树里的哪块白板。
     over: Option<Key>,
 }

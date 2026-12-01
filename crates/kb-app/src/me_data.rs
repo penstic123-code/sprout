@@ -49,7 +49,7 @@ impl MeData {
             .as_array()
             .into_iter()
             .flatten()
-            .map(|r| RegionCount { color: r["id"].as_str().and_then(|s| s.parse().ok()).and_then(|id| theme.region_solid(snap.regions.get(&id)?.style.as_deref())), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
+            .map(|r| RegionCount { color: r["id"].as_str().and_then(|s| s.parse().ok()).and_then(|id| crate::region_color::solid(theme, snap, id)), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
             .collect();
         let (spend, tasks) = month_usage(&today, usage);
         MeData {

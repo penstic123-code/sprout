@@ -1821,6 +1821,14 @@ fill    = "$ink25"
 opacity = 1
 scale   = 1
 
+# 空状态：页面里没有内容时写的一个词（ui.empty），居中、淡灰。
+[ui.empty]
+size    = [0, 0]
+padding = 0
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+
 [ui.divider]
 size    = [0, 0]
 stroke  = { color = "$hair", width = "$w_hair" }

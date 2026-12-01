@@ -5,9 +5,9 @@
 //! （卡朝右上飞走）。整页可竖滚。
 //! 数据只经命令拿（`inbox`、`last_organize`，ops.rs 的 Read；照办和撤回是 Act），快照换了版本才重取；页没开时只数待整理几张
 //! （`query` 的 total），聊天面板的黄点按它亮。
-//! 摆放在 place.rs（唯一的函数），一张卡的版面和画法在 card.rs，读回答、分组和开合状态在 data.rs。
+//! 摆放在 place.rs（唯一的函数），一张卡的版面和画法在顶层 card_face.rs，读回答、分组和开合状态在 data.rs。
 
-pub mod card;
+use crate::card_face as card;
 mod data;
 mod place;
 
@@ -196,7 +196,7 @@ impl InboxPage {
         if self.stamp == Some(stamp) {
             return;
         }
-        let tint = |r: Id| f.theme.region_tint(f.snap.regions.get(&r)?.style.as_deref());
+        let tint = |r: Id| crate::region_color::tint(f.theme, f.snap, r);
         for it in &mut self.data.items {
             it.tint = it.dest.as_ref().and_then(|d| tint(d.region));
         }
@@ -740,7 +740,6 @@ fn draw_face(out: &mut Vec<Prim>, theme: &Theme, what: &Face, r: Rect, face: &kb
 
 /// 昨晚整理：一行"昨晚 HH:MM · 放好 n 张 · 每块区域几张（区域实色小签）"，点一下展开逐张（标题、区域签 + 名、撤回钮）。
 fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Last, p: &place::Places, open: bool) {
-    use chrono::TimeZone;
     let d = f.dpr;
     let (st, tag) = (paint::style(theme, &["inbox_last"], None), paint::style(theme, &["inbox_tag"], None));
     let mut out = Vec::new();
@@ -751,16 +750,9 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
     ui.button_as(id("last"), p.last, None, "", "hit_row", Flags::default());
     let pad = st.padding * d;
     let my = |r: Rect, t: &kb_theme::TextStyle| (r[1] + r[3] - t.line(d)) / 2.0;
-    // 哪天：今天整理的写"今天"，昨天的写"昨晚"，再早写日期。
-    let when = last.at.and_then(|t| chrono::Local.timestamp_opt(t, 0).single());
-    let today = chrono::Local.timestamp_opt(f.unix, 0).single().map(|t| t.date_naive());
-    let head = when.map_or_else(String::new, |t| {
-        let day = match today.map(|n| (n - t.date_naive()).num_days()) {
-            Some(0) => "今天".to_string(),
-            Some(1) => "昨晚".to_string(),
-            _ => t.format("%-m 月 %-d 日").to_string(),
-        };
-        format!("{day} {} · 放好 {} 张", t.format("%H:%M"), last.placed.len())
+    // 哪天：今天整理的写"今天"，昨天的写"昨天"，再早写日期。
+    let head = last.at.and_then(|t| crate::dates::local(t).map(|l| (t, l))).map_or_else(String::new, |(t, l)| {
+        format!("{} {} · 放好 {} 张", crate::dates::day_label(t, f.unix), l.format("%H:%M"), last.placed.len())
     });
     let mut x = p.last[0] + pad;
     let y = my(p.last, &st.minor);
