@@ -1,5 +1,5 @@
-//! 复习页的小件和结束页：右上进度点（多了换细条）、右下已做堆、结束页三堆（厚度跟张数走，落下时错开）+ 张数 / 分钟一行。
-//! 摆放来自 study_place.rs；样子是 [ui.study_dot]、[ui.study_pile]，数在 [recall.study]。
+//! 复习页的小件和结束页：右上进度字（3 / 6）、右下已做堆、结束页三堆（厚度跟张数走，落下时错开）+ 张数 / 分钟一行。
+//! 摆放来自 study_place.rs；样子是 [ui.study_progress]、[ui.study_pile]，数在 [recall.study]。
 
 use kb_motion::Motion;
 use kb_scene::draw::{Align, Prim};
@@ -9,29 +9,15 @@ use kb_ui::Ui;
 use super::{study::{GRADES, Item}, study_place::Places};
 use crate::{measure::Measure, paint};
 
-/// 进度点：评过的、当前的（长一点）、没到的三种颜色，从右往左贴着右边；超过 dots_max 张换成一道细条（评过的比例）。
-pub fn dots(out: &mut Vec<Prim>, theme: &Theme, p: &Places, items: &[Item], at: usize, d: f32) {
-    let r = &theme.recall.study;
-    let s = theme.ui_style("study_dot", &[]);
-    let (dot, on, gap) = (r.dot * d, r.dot_on * d, r.dot_gap * d);
-    let n = items.len();
-    let y = p.dots[1];
-    if n as f32 > r.dots_max {
-        let w = (p.dots[2] - p.dots[0]) / 2.0;
-        let h = dot / 2.0;
-        let bar = [p.dots[2] - w, y + h / 2.0, p.dots[2], y + h * 1.5];
-        let done = items.iter().filter(|i| i.grade.is_some()).count() as f32 / n as f32;
-        out.push(Prim::Fill { rect: bar, radius: h / 2.0, corner: 1.0, color: s.accent.0 });
-        out.push(Prim::Fill { rect: [bar[0], bar[1], bar[0] + w * done, bar[3]], radius: h / 2.0, corner: 1.0, color: s.fill2.0 });
-        return;
-    }
-    let total = n.saturating_sub(1) as f32 * (dot + gap) + on;
-    let mut x = p.dots[2] - total;
-    for (i, it) in items.iter().enumerate() {
-        let (w, color) = if i == at { (on, s.fill2.0) } else if it.grade.is_some() { (dot, s.fill.0) } else { (dot, s.accent.0) };
-        out.push(Prim::Fill { rect: [x, y, x + w, y + dot], radius: dot / 2.0, corner: 1.0, color });
-        x += w + gap;
-    }
+/// 右上进度字“3 / 6”：现在做第几张（评过几张 + 1，不超过总数）/ 一共几张；贴着右边。跳过的卡留在队里，所以数的是评过的，不是翻到第几页。
+pub fn progress(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, p: &Places, items: &[Item], d: f32) {
+    let s = theme.ui_style("study_progress", &[]);
+    let done = items.iter().filter(|i| i.grade.is_some()).count();
+    let label = format!("{} / {}", (done + 1).min(items.len()), items.len());
+    let w = paint::width(m, theme, &label, &s.minor) * d;
+    let lh = s.minor.line(d);
+    let mid = (p.progress[1] + p.progress[3]) / 2.0;
+    paint::text(out, theme, [p.progress[2] - w, mid - lh / 2.0], w + 1.0, &label, &s.minor, d, Align::Start);
 }
 
 /// 右下已做堆：一张小卡（有评过的才出现），左边写张数。
@@ -73,7 +59,8 @@ pub fn end(ui: &mut Ui, theme: &Theme, motion: &mut Motion<f32>, p: &Places, cou
         paint::text(&mut out, theme, [base[0], base[3] + r.end_row * d / 2.0], base[2] - base[0], &label, &s.title, d, Align::Center);
     }
     let total: usize = counts.iter().sum();
-    let line = format!("{total} 张      {minutes} 分钟");
+    // 不足一分钟不写时长（“0 分钟”像没记录）。
+    let line = if minutes > 0 { format!("{total} 张      {minutes} 分钟") } else { format!("{total} 张") };
     paint::text(&mut out, theme, [p.stats[0], p.stats[1]], p.stats[2] - p.stats[0], &line, &s.body, d, Align::Center);
     ui.prims(out);
     for (rect, icon) in icons {

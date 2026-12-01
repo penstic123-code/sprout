@@ -355,18 +355,20 @@ impl Study {
         if self.finished() {
             let t = *self.ended.get_or_insert(f.now);
             let counts = GRADES.map(|g| self.items.iter().filter(|i| i.grade == Some(g.0)).count());
-            let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
+            let minutes = ((t - self.started.unwrap_or(t)) / 60.0) as usize;
             study_end::end(ui, theme, &mut self.motion, &p, counts, minutes, f.now, d);
             ui.button_as(id("done"), p.done, Some(Icon::Check), "完成", "recall_start", Flags::default());
             return self.motion.sweep();
         }
         let mut out = Vec::new();
-        study_end::dots(&mut out, theme, &p, &self.items, self.at, d);
+        study_end::progress(&mut out, theme, &mut self.measure, &p, &self.items, d);
         let done = self.items.iter().filter(|i| i.grade.is_some()).count();
         study_end::pile(&mut out, theme, &mut self.measure, &p, done, d);
         ui.prims(out);
         ui.icon_button_as(id("prev"), p.prev, Icon::ChevronLeft, "round_button", Flags::default());
-        ui.icon_button_as(id("next"), p.next, Icon::ChevronRight, "round_button", Flags::default());
+        // 没有别的没评的卡可去时 › 变灰（跳过的卡留在队里，不是被丢掉）。
+        let can_skip = self.next_open(self.at + 1).is_some_and(|i| i != self.at);
+        ui.icon_button_as(id("next"), p.next, Icon::ChevronRight, "round_button", Flags { disabled: !can_skip, ..Flags::default() });
         self.gesture(ui, f, &p);
         self.draw_card(ui, f, &p);
         self.motion.sweep() | self.judged_at.is_some() | self.drag.is_some()

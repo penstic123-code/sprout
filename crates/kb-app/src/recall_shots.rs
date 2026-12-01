@@ -16,7 +16,7 @@ use crate::{
     page::{Nav, Opens},
     overlays::{Overlay, PageIn},
     search::Search,
-    recall_page::{Card, Deck, DeckKey, Decks, Moving, Recall},
+    recall_page::{Card, Deck, DeckKey, DeckList, Moving, Recall, Within},
     shots::{Rig, Env, SIZES, Shooter},
 };
 
@@ -32,7 +32,7 @@ pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_
         .map(|i| Card { node: id(1000 + i as u64), card: format!("big-{i}"), question: format!("第 {i} 张的问题"), deck: decks.list[0].key, state: State::Learning, due: Some(NOW - DAY) })
         .collect();
     let mut sh = Shot::new(theme, size);
-    sh.recall.fill(decks.clone(), [((decks.list[0].key, 0), big)].into(), 0);
+    sh.recall.fill(decks.clone(), [((decks.list[0].key, 0, Within::All), big)].into(), 0);
     sh.recall.enter(decks.list[0].key);
     for k in 0..crate::shots::PAN_FRAMES {
         sink(sh.frame(&crate::shots::pan_wheel(size, k)).0);
@@ -66,6 +66,7 @@ pub fn run(c: &Env) {
         sh.recall.enter(Some(id(3)));
         sh.shoot(&mut s, &format!("{tag}-deck"), None);
         for (i, name) in ["add", "more"].into_iter().enumerate() {
+            sh.settle(None);
             sh.click_header(i);
             sh.shoot(&mut s, &format!("{tag}-deck-{name}"), None);
             sh.recall.back();
@@ -208,7 +209,7 @@ fn id(n: u64) -> Id {
     Id(0x5eed_0000 + n as u128)
 }
 
-fn snapshot(decks: &Decks) -> Snapshot {
+fn snapshot(decks: &DeckList) -> Snapshot {
     let mut snap = Snapshot::default();
     let mut add = |id: Id, kind: &str, title: &str, body: &str, props: Vec<(&str, String)>| {
         let node = Node { id, kind: kind.into(), status: Status::Confirmed, title: title.into(), body: body.into(), aliases: vec![] };
@@ -228,15 +229,16 @@ fn snapshot(decks: &Decks) -> Snapshot {
     snap
 }
 
-type Fake = (Decks, HashMap<(DeckKey, usize), Vec<Card>>);
+type Fake = (DeckList, HashMap<(DeckKey, usize, Within), Vec<Card>>);
 
 /// count 个并排的卡包，谁也不套谁。
 fn plain(count: u64) -> Fake {
     let colors = ["violet", "sky", "coral", "lime", "teal"];
-    let list = (1..=count)
+    let mut list: Vec<Deck> = (1..=count)
         .map(|n| Deck { key: Some(id(n)), title: format!("卡包 {n}"), color: colors[n as usize % colors.len()].into(), cover: None, parent: None, total: 4, due: 0, new: 1, remembered: 1, suggested: 0 })
         .collect();
-    (Decks { list, due_total: 0 }, HashMap::new())
+    list.push(Deck { key: None, title: "未分类".into(), color: "sun".into(), cover: None, parent: None, total: 0, due: 0, new: 0, remembered: 0, suggested: 0 });
+    (DeckList { list, due_total: 0, new_total: 0 }, HashMap::new())
 }
 
 /// 假数据：四个卡包（同样张的读书、设计心理学、日语、写作）+ 收集盒，每包几张卡。
@@ -258,7 +260,7 @@ fn fake() -> Fake {
         deck(2, "设计心理学", "sky", [9, 8, 1, 2]),
         deck(3, "日语", "coral", [18, 8, 4, 4]),
         deck(4, "写作", "lime", [4, 1, 0, 3]),
-        deck(0, "收集盒", "sun", [3, 0, 3, 0]),
+        deck(0, "未分类", "sun", [3, 0, 3, 0]),
     ];
     let questions: [&[&str]; 5] = [
         &["收件箱", "日语助词"],
@@ -282,7 +284,7 @@ fn fake() -> Fake {
                 Card { node: id(100 + i as u64), card: format!("{}-{i}", k.title), question: (*q).into(), deck: k.key, state, due }
             })
             .collect();
-        cards.insert((k.key, 0), made);
+        cards.insert((k.key, 0, Within::All), made);
     }
     // 日语下面两个子卡包（颜色跟上层）。
     for sub in [deck(6, "N3 语法", "coral", [7, 3, 1, 2]), deck(7, "单词", "coral", [5, 0, 2, 1])] {
@@ -293,9 +295,9 @@ fn fake() -> Fake {
         let sub = deck(n, title, "coral", [2, 0, 1, 0]);
         list.push(Deck { parent: Some(id(parent)), ..sub });
     }
-    let inside: Vec<Card> = cards[&(Some(id(3)), 0)].iter().take(4).map(|c| Card { deck: Some(id(6)), ..c.clone() }).collect();
-    cards.insert((Some(id(6)), 0), inside);
-    (Decks { list, due_total: 17 }, cards)
+    let inside: Vec<Card> = cards[&(Some(id(3)), 0, Within::All)].iter().take(4).map(|c| Card { deck: Some(id(6)), ..c.clone() }).collect();
+    cards.insert((Some(id(6)), 0, Within::All), inside);
+    (DeckList { list, due_total: 17, new_total: 13 }, cards)
 }
 
 impl Shot<'_> {

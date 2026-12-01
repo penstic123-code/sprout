@@ -3,9 +3,9 @@
 //! 放的规则只有 kb_ui::geom::place 一条：先在锚点右下，放不下翻到另一侧，再夹进区域。样子在 `[ui.board_menu]` `[ui.board_item]`，列顶小标题 `[ui.user_page_menu_head]`。
 //! 点别处收起走 `eat`（调用方在按下时问）；Esc 由调用方的退出顺序调 `close`。
 
-use kb_scene::draw::Rect;
+use kb_scene::draw::{Prim, Rect};
 use kb_theme::{NodeStyle, Theme};
-use kb_ui::{Event, Flags, Icon, Ui, geom::place, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::place, id::Id as UiId};
 
 /// 一行：点了发 act。
 pub struct Row<A> {
@@ -26,6 +26,13 @@ pub fn column<A>(rows: Vec<Row<A>>) -> Vec<Col<A>> {
     vec![Col { head: "", rows }]
 }
 
+/// 点中菜单里的哪一处。
+enum Hit {
+    Row(usize, usize),
+    Swatch(usize),
+    Foot,
+}
+
 struct Open<A, T> {
     /// 锚：点就是零大小的框；菜单放在它的右下，放不下翻到上 / 左。
     at: Rect,
@@ -35,6 +42,17 @@ struct Open<A, T> {
     tag: T,
     /// 第一列各行前面画的真卡面（工具条卡面菜单）：第 k 行用第 k 个；空 = 各行画自己的图标。
     faces: Vec<NodeStyle>,
+    /// 各列底下一行色点（卡包颜色）：点了发 act；选中的点里有小点。
+    swatches: Vec<Swatch<A>>,
+    /// 色点：直径、点距、选中小点占直径的比例（theme 给，调用方原样递进来）。
+    swatch_size: [f32; 3],
+}
+
+/// 色点一格：点了发 act，color 是它的色。
+pub struct Swatch<A> {
+    pub act: A,
+    pub color: [f32; 4],
+    pub selected: bool,
 }
 
 pub struct PopMenu<A, T> {
@@ -58,7 +76,14 @@ impl<A, T> PopMenu<A, T> {
     }
 
     pub fn open(&mut self, at: Rect, cols: Vec<Col<A>>, foot: Option<Row<A>>, tag: T) {
-        self.open = Some(Open { at, cols, foot, tag, faces: Vec::new() });
+        self.open = Some(Open { at, cols, foot, tag, faces: Vec::new(), swatches: Vec::new(), swatch_size: [0.0; 3] });
+    }
+
+    /// 刚 `open` 完接着给菜单底下加一行色点（size = 直径、点距、选中小点占比，逻辑像素）。
+    pub fn swatches(&mut self, row: Vec<Swatch<A>>, size: [f32; 3]) {
+        if let Some(o) = &mut self.open {
+            (o.swatches, o.swatch_size) = (row, size);
+        }
     }
 
     /// 刚 `open` 完接着给第一列每行配一小块真卡面。
@@ -108,7 +133,8 @@ impl<A, T> PopMenu<A, T> {
         let Some(m) = &self.open else { return };
         let (pad, w, ih) = (theme.ui_style("board_menu", &[]).padding * d, ui.size("board_menu")[0], ui.size("board_item")[1]);
         let head = m.cols.iter().any(|c| !c.head.is_empty()) as usize;
-        let rows = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head + m.foot.is_some() as usize;
+        let body = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head;
+        let rows = body + !m.swatches.is_empty() as usize + m.foot.is_some() as usize;
         let size = [w * m.cols.len().max(1) as f32, rows as f32 * ih + pad * 2.0];
         let rect = place(m.at, size, area);
         // 菜单是弹出层（kb-ui `popup`）：点菜单项不会同时点到底下的东西，点菜单外面也只是收起、不点穿。
@@ -128,6 +154,23 @@ impl<A, T> PopMenu<A, T> {
                     }
                 }
             }
+            if !m.swatches.is_empty() {
+                let [dia, gap, mark] = m.swatch_size.map(|v| v * d);
+                let mid = rect[1] + pad + (body as f32 + 0.5) * ih;
+                let mut out = Vec::new();
+                for (k, s) in m.swatches.iter().enumerate() {
+                    let x = rect[0] + pad * 2.0 + k as f32 * (dia + gap);
+                    let r = [x, mid - dia / 2.0, x + dia, mid + dia / 2.0];
+                    ui.hit(self.id("swatch").child(k), r, "menu_swatch", Flags::default(), Cursor::Hand);
+                    out.push(Prim::Fill { rect: r, radius: dia, corner: 1.0, color: s.color });
+                    if s.selected {
+                        let c = [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0];
+                        let h = dia * mark / 2.0;
+                        out.push(Prim::Fill { rect: [c[0] - h, c[1] - h, c[0] + h, c[1] + h], radius: h, corner: 1.0, color: theme.ui_style("menu_swatch", &[]).fill.0 });
+                    }
+                }
+                ui.prims(out);
+            }
             if let Some(f) = &m.foot {
                 let top = rect[3] - pad - ih;
                 ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
@@ -143,15 +186,19 @@ impl<A, T> PopMenu<A, T> {
         self.rect?;
         let m = self.open.as_ref()?;
         let hit = events.iter().find_map(|e| match *e {
-            Event::Clicked(i) if i == self.id("foot") => m.foot.as_ref().map(|_| None),
-            Event::Clicked(i) => m.cols.iter().enumerate().find_map(|(c, col)| (0..col.rows.len()).find(|&k| i == self.row_id(c, k)).map(|k| Some((c, k)))),
+            Event::Clicked(i) if i == self.id("foot") => m.foot.as_ref().map(|_| Hit::Foot),
+            Event::Clicked(i) => (0..m.swatches.len())
+                .find(|&k| i == self.id("swatch").child(k))
+                .map(Hit::Swatch)
+                .or_else(|| m.cols.iter().enumerate().find_map(|(c, col)| (0..col.rows.len()).find(|&k| i == self.row_id(c, k)).map(|k| Hit::Row(c, k)))),
             _ => None,
         })?;
         let m = self.open.take()?;
         self.rect = None;
         let act = match hit {
-            Some((c, k)) => m.cols.into_iter().nth(c)?.rows.into_iter().nth(k)?.act,
-            None => m.foot?.act,
+            Hit::Row(c, k) => m.cols.into_iter().nth(c)?.rows.into_iter().nth(k)?.act,
+            Hit::Swatch(k) => m.swatches.into_iter().nth(k)?.act,
+            Hit::Foot => m.foot?.act,
         };
         Some((act, m.tag))
     }

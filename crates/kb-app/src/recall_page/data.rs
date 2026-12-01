@@ -7,7 +7,35 @@ use serde_json::Value;
 /// 哪一包：卡包 id；None 是收集盒（没有 `deck` 的闪卡，不是笔记）。
 pub type DeckKey = Option<Id>;
 
-/// 一个卡包（或收集盒）和它的数（都含子卡包）。
+/// 一份卡的出处：哪一包、`SORTS` 的第几档、新建时间限（回答缓存的键）。
+pub type At = (DeckKey, usize, Within);
+
+/// 只要这段时间里新建的卡（`deck_cards` 的 `created`，算在命令里；页面只给档位）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Within {
+    #[default]
+    All,
+    Today,
+    Week,
+    Month,
+}
+
+/// 右栏「未分类」顶上的时间筛选档位和字。
+pub const WITHINS: [(Within, &str); 4] = [(Within::All, "全部"), (Within::Today, "今天"), (Within::Week, "近7天"), (Within::Month, "近30天")];
+
+impl Within {
+    /// `deck_cards` 的 `created` 参数；全部 = 不写。
+    pub fn arg(self) -> Option<&'static str> {
+        match self {
+            Within::All => None,
+            Within::Today => Some("today"),
+            Within::Week => Some("week"),
+            Within::Month => Some("month"),
+        }
+    }
+}
+
+/// 一个卡包（或未分类）和它的数（都含子卡包）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Deck {
     pub key: DeckKey,
@@ -49,26 +77,27 @@ impl Card {
     pub fn is_due(&self, now: i64) -> bool {
         self.due.is_some_and(|d| d <= now)
     }
-
-    /// 卡片创建时间（Unix 秒，从 ULID 节点 id 提取）。
-    pub fn created_ts(&self) -> i64 {
-        (self.node.millis() / 1000) as i64
-    }
 }
 
-/// `decks` 的回答：首页画的全部卡包（收集盒在最后）和今天到期总数。顺序照命令给的（建包先后），页面不另排。
+/// `decks` 的回答：首页画的全部卡包（未分类在最后，命令一直给）和今天到期、没复习过的总数。顺序照命令给的（建包先后），页面不另排。
+/// 这是页面读回答的样子；kb-domain 的 `deck::Decks` 是嵌套规则（能不能放进去），两个不是一回事，别混。
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Decks {
+pub struct DeckList {
     pub list: Vec<Deck>,
     pub due_total: usize,
+    pub new_total: usize,
 }
 
-impl Decks {
+impl DeckList {
     pub fn read(v: &Value) -> Self {
         let mut list: Vec<Deck> = v["decks"].as_array().into_iter().flatten().filter_map(|d| deck(d, d["id"].as_str()?.parse().ok())).collect();
-        // 未归属任何卡包的闪卡统一归到"未分类"，避免和顶部导航栏的"收集盒"混淆。
-        list.extend(deck(&v["inbox"], None).filter(|_| v["inbox"].is_object()).map(|d| Deck { title: "未分类".into(), ..d }));
-        Decks { list, due_total: count(&v["due_total"]) }
+        list.extend(deck(&v["inbox"], None));
+        DeckList { list, due_total: count(&v["due_total"]), new_total: count(&v["new_total"]) }
+    }
+
+    /// 今日复习：全部到期 + 没复习过的新卡（同 `review_queue` 不写包时给的）。
+    pub fn ready_total(&self) -> usize {
+        self.due_total + self.new_total
     }
 
     /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上收集盒。

@@ -93,11 +93,13 @@ impl Command for DecksCmd {
                 v
             })
             .collect();
-        let inbox = (inbox.total + inbox.suggested > 0).then(|| {
+        // 「未分类」一直给（没有卡也给），页面不必自己兜底；名字和颜色也在这里定。
+        let inbox = {
             let mut v = inbox.json();
+            v["title"] = json!("未分类");
             v["color"] = json!(cx.settings.recall.inbox_color);
             v
-        });
+        };
         Ok(Plan::read(json!({ "decks": list, "inbox": inbox, "due_total": all.due, "new_total": all.new })))
     }
 }
