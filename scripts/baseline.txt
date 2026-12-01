@@ -6,7 +6,6 @@ R15	crates/kb-app/src/me_layout.rs	let grid = 7.0 * cell + 6.0 * px(m.cell_gap);
 R15	crates/kb-app/src/read_page/book.rs	let current = visible.iter().find(|&&k| shown[k as usize][3] > f.win[1] / 3.0).map_or(0, |k| k + 1);
 R15	crates/kb-app/src/read_page/book.rs	self.scroll = top - f.win[1] / 3.0;
 R15	crates/kb-app/src/read_page/shelf.rs	0.2126 * c.0[0] + 0.7152 * c.0[1] + 0.0722 * c.0[2] > 0.55
-R15	crates/kb-app/src/read_page/shelf.rs	if let Some(k) = books.iter().position(|b| Some(b.id) == front).filter(|&k| turns[k] > 0.6) {
 R15	crates/kb-app/src/read_page/shelf.rs	let k = (id.0 % 997) as f32 / 996.0;
 R15	crates/kb-app/src/read_page/shelf.rs	let spine = (pages as f32 / 100.0 * r.per100).clamp(r.spine[0], r.spine[1]);
 R15	crates/kb-app/src/read_page/shelf.rs	ui.prims([Prim::Shadow { rect: [a[0] - h, y - h / 4.0, z[2] + h, y + h / 4.0], radius: h / 2.0, blur: h, color: fl.fill.0 }]);

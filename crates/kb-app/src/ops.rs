@@ -1040,7 +1040,7 @@ mod tests {
         let geometry = settings.space.geometry();
         let e = Engine::new(vault.clone(), settings);
         let u = Ctx::new(Actor::User);
-        let mut card = |title: &str, at: [f64; 2]| {
+        let card = |title: &str, at: [f64; 2]| {
             let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
             id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance")
         };
