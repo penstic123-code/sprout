@@ -45,6 +45,9 @@ pub enum ChatItem<'a> {
     Proposal { text: &'a str, done: bool },
     /// AI 建的卡：一条小纸条（卡名、区域名、左边区域色竖条；color = None 用主题里的默认色）。
     Card { title: &'a str, region: &'a str, color: Option<[f32; 4]> },
+    /// 每日整理的结果小卡：一条小纸条（一句话，右边一枚撤销图标；done = 已撤销，图标灰着不能点）；点条展开（open），
+    /// 下面一张一张列出动过的卡（同 Card 的小条）。点条发 Picked(id, i)，点撤销发 Picked(id.part("undo"), i)，点某一行发 Picked(id.child(i).part("row"), 第几行)。
+    Result { text: &'a str, rows: &'a [CardRow<'a>], open: bool, done: bool },
     /// 日期分隔：居中一行淡字。
     Day(&'a str),
     /// 用户那句话附着的选中（小片一排，靠右，没有 ×）；排在那句话后面，离它近一点（`chat_chips` size[1]）。
@@ -53,6 +56,16 @@ pub enum ChatItem<'a> {
     Demo { name: &'a str, steps: &'a [Step<'a>] },
     /// 不显示（收起的工具日志）：不占高度也不占间距，但条目序号照旧对得上。
     Hidden,
+}
+
+/// 结果小卡展开后的一行：卡名、所在区域名、区域色（同 `ChatItem::Card`）。
+#[derive(Clone, Copy, Debug)]
+pub struct CardRow<'a> {
+    /// 它是结果小卡的第几张卡（跳过已不在的卡之后行号和卡号对不上，点行发这个）。
+    pub at: usize,
+    pub title: &'a str,
+    pub region: &'a str,
+    pub color: Option<[f32; 4]>,
 }
 
 /// 一条消息排好的样子，排版单位，相对消息左上角。
@@ -285,25 +298,43 @@ impl Ui<'_> {
                     }
                     ChatItem::Card { title, region, color } => {
                         let [x, yy] = at(0.0, y0);
+                        ui.card_strip(id.child(i), [x, yy, right, yy + l.h * d], title, region, color, fade_by, m);
+                    }
+                    ChatItem::Result { text, rows, open, done } => {
+                        let [x, yy] = at(0.0, y0);
                         let c = &looks.card;
-                        let strip = NodeStyle { opacity: c.opacity * fade_by, lead: kb_theme::StrokeStyle { color: color.map_or(c.lead.color, kb_theme::Rgba), ..c.lead }, ..c.clone() };
-                        let r = [x, yy, right, yy + l.h * d];
-                        ui.draw_box(id.child(i), r, &strip);
+                        let head = [x, yy, right, yy + c.size[1] * d];
+                        // 撤销钮压在条上：先登记命中，按下时归它，不归整条。
+                        let side = ui.size("chat_tool_button");
                         let pad = c.padding * d;
-                        let font = font_of(&c.tag, &ui.theme.global.font).to_string();
-                        let name_w = m.width(region, &font, c.tag.size, c.tag.weight, c.tag.tracking) * d;
-                        let name_x = r[2] - pad - name_w;
-                        // 卡和它所在的白板各一枚小图标，一眼分得出哪个是卡、哪个是白板。
-                        let ic = ui.size("icon")[0];
-                        let icon_at = |x: f32| [x, (r[1] + r[3] - ic) / 2.0, x + ic, (r[1] + r[3] + ic) / 2.0];
-                        let (card_x, board_x) = (r[0] + pad + c.lead.width * d, name_x - pad / 2.0 - ic);
-                        ui.draw_icon(Icon::Card, icon_at(card_x), fade(c.title.color.0, c.title.opacity * strip.opacity));
-                        if !region.is_empty() {
-                            ui.draw_icon(Icon::Board, icon_at(board_x), fade(c.tag.color.0, c.tag.opacity * strip.opacity));
+                        let undo = [head[2] - pad / 2.0 - side[0], (head[1] + head[3] - side[1]) / 2.0, head[2] - pad / 2.0, (head[1] + head[3] + side[1]) / 2.0];
+                        let bid = id.child(i).part("undo");
+                        let (ur, udrawn, us) = ui.pressable(bid, undo, "chat_tool_button", Flags { selected: false, disabled: done });
+                        let strip = NodeStyle { opacity: c.opacity * fade_by, ..c.clone() };
+                        let bar = ui.interact(id.child(i), head, true);
+                        ui.draw_box(id.child(i), head, &strip);
+                        ui.draw_text([head[0], head[1], undo[0], head[3]], pad + c.lead.width * d, text, &faded(&c.title), strip.opacity, Align::Start);
+                        ui.draw_icon(Icon::Undo, udrawn, fade(us.title.color.0, us.title.opacity * us.opacity));
+                        if !done {
+                            let tag = ui.size("toolbar_tag")[1];
+                            ui.hover_tag(bid.part("tag"), undo, [(undo[0] + undo[2]) / 2.0, undo[3] + tag], ui.theme.toolbar.tag("undo"), "toolbar_tag", m);
                         }
-                        ui.draw_text([name_x, r[1], r[2], r[3]], 0.0, region, &faded(&c.tag), strip.opacity, Align::Start);
-                        let (title, fade) = ui.theme.shown_title(title);
-                        ui.draw_text([r[0], r[1], board_x - pad, r[3]], pad + c.lead.width * d + ic + pad / 2.0, title, &faded(&c.title), strip.opacity * fade, Align::Start);
+                        if ur.clicked {
+                            ui.emit(Event::Picked(id.part("undo"), i));
+                        } else if bar.clicked {
+                            ui.emit(Event::Picked(id, i));
+                        }
+                        if open {
+                            for (k, row) in rows.iter().enumerate() {
+                                let top = head[3] + (c.band + k as f32 * (c.band + c.size[1])) * d;
+                                let r = [x, top, right, top + c.size[1] * d];
+                                let rid = id.child(i).part("row").child(k);
+                                if ui.interact(rid, r, true).clicked {
+                                    ui.emit(Event::Picked(id.child(i).part("row"), row.at));
+                                }
+                                ui.card_strip(rid, r, row.title, row.region, row.color, fade_by, m);
+                            }
+                        }
                     }
                     ChatItem::Proposal { done, .. } => {
                         ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body);
@@ -326,6 +357,31 @@ impl Ui<'_> {
         }
     }
 
+    /// 一张小纸条：左边区域色竖条、卡图标 + 卡名，右边白板图标 + 区域名（`chat_ref`）。AI 建的卡和整理结果小卡展开的行都画它。
+    #[allow(clippy::too_many_arguments)]
+    fn card_strip(&mut self, id: Id, r: Rect, title: &str, region: &str, color: Option<[f32; 4]>, fade_by: f32, m: &mut dyn Measure) {
+        let d = self.dpr;
+        let c = self.look("chat_ref", 0);
+        let faded = |t: &TextStyle| TextStyle { opacity: t.opacity * fade_by, ..*t };
+        let strip = NodeStyle { opacity: c.opacity * fade_by, lead: kb_theme::StrokeStyle { color: color.map_or(c.lead.color, kb_theme::Rgba), ..c.lead }, ..c.clone() };
+        self.draw_box(id, r, &strip);
+        let pad = c.padding * d;
+        let font = font_of(&c.tag, &self.theme.global.font).to_string();
+        let name_w = m.width(region, &font, c.tag.size, c.tag.weight, c.tag.tracking) * d;
+        let name_x = r[2] - pad - name_w;
+        // 卡和它所在的白板各一枚小图标，一眼分得出哪个是卡、哪个是白板。
+        let ic = self.size("icon")[0];
+        let icon_at = |x: f32| [x, (r[1] + r[3] - ic) / 2.0, x + ic, (r[1] + r[3] + ic) / 2.0];
+        let (card_x, board_x) = (r[0] + pad + c.lead.width * d, name_x - pad / 2.0 - ic);
+        self.draw_icon(Icon::Card, icon_at(card_x), fade(c.title.color.0, c.title.opacity * strip.opacity));
+        if !region.is_empty() {
+            self.draw_icon(Icon::Board, icon_at(board_x), fade(c.tag.color.0, c.tag.opacity * strip.opacity));
+        }
+        self.draw_text([name_x, r[1], r[2], r[3]], 0.0, region, &faded(&c.tag), strip.opacity, Align::Start);
+        let (title, fade) = self.theme.shown_title(title);
+        self.draw_text([r[0], r[1], board_x - pad, r[3]], pad + c.lead.width * d + ic + pad / 2.0, title, &faded(&c.title), strip.opacity * fade, Align::Start);
+    }
+
     /// 第 i 条排好的行；内容、宽度、主题都没变就用上一帧的。
     #[allow(clippy::too_many_arguments)]
     fn laid(&mut self, i: usize, item: &ChatItem, epoch: u64, width: f32, looks: &Looks, links: &Links, m: &mut dyn Measure) -> Arc<Laid> {
@@ -338,6 +394,7 @@ impl Ui<'_> {
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
             ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),
+            ChatItem::Result { text, rows, open, done } => (text, rows.len(), open, done).hash(&mut h),
             ChatItem::Day(t) => t.hash(&mut h),
             ChatItem::Picks(cs) => cs.iter().for_each(|c| (c.title, c.frame).hash(&mut h)),
             ChatItem::Demo { name, steps } => demo_strip::hash_steps(name, steps, &mut h),
@@ -472,6 +529,11 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, theme: &kb_the
         }
         ChatItem::Canvas { .. } => Laid { h: looks.canvas.size[1], ..Laid::default() },
         ChatItem::Card { .. } => Laid { h: looks.card.size[1], ..Laid::default() },
+        ChatItem::Result { rows, open, .. } => {
+            let c = &looks.card;
+            let n = if open { rows.len() as f32 } else { 0.0 };
+            Laid { h: c.size[1] + n * (c.band + c.size[1]), ..Laid::default() }
+        }
         ChatItem::Day(_) => Laid { h: looks.day.size[1], ..Laid::default() },
         ChatItem::Picks(chips) => {
             let c = chips::chips_layout(&looks.chips, theme, width, chips, false, true, 0.0, m);

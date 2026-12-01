@@ -194,7 +194,8 @@ impl Worker {
             Request::TurnGone => return Reply::AiChanged(None),
             Request::Open(id) => {
                 let (session, messages) = self.ai.open(id);
-                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings() };
+                let undone = self.ai.undone(&messages);
+                return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings(), undone };
             }
             Request::Say { session, canvas, text, picks } => match self.ai.say(session, canvas, text, picks) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
@@ -265,7 +266,10 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::OrganizeNow => self.timer.now(),
+            Request::OrganizeNow => match self.ai.organize_settings() {
+                Some(st) if organize_timer::backend(&st.ai).is_none() => return Reply::NoModel,
+                _ => self.timer.now(),
+            },
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {
                 self.jobs.drop_scan();

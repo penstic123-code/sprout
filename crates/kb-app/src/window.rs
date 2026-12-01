@@ -346,6 +346,7 @@ impl App {
     fn reply(&mut self, r: Reply) {
         match &r {
             Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::NoModel => return self.nav.notice.say("没有密钥，也没装 Claude Code", crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),
             _ => {}

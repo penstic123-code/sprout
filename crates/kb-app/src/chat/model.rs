@@ -20,6 +20,8 @@ pub enum Entry {
     Component { component: Id, rev: u64, kind: String },
     /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。点过没有以库为准（`Reply::Proposals`），这里不记。
     Proposal { message: Id, index: usize, label: String },
+    /// 每日整理的结果小卡（`Block::Organized`）：所在消息 id（展开、撤销过的记号按它记）、整轮操作 id、新增几张、关联几条、动过的卡。
+    Result { message: Id, ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
     /// 日期分隔（"今天 · 11月26日"）：换了一天的第一句话之前插一条。消息没有存时间，所以只有这一次打开期间发的话才有（`day_mark`）。
     Day(String),
     /// 上一句用户的话附着的选中（实例 / 区域 id，画成小片一排）：存下来的 `Block::Picks` 和当场发出的都变成它。
@@ -49,6 +51,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (_, Block::DemoStep { board, title, cards, total }) => demo(&mut out, *board, title, cards, *total),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
                 (_, Block::Proposal { label, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone() }),
+                (_, Block::Organized { ops, added, linked, cards }) => out.push(Entry::Result { message: m.id, ops: ops.clone(), added: *added, linked: *linked, cards: cards.clone() }),
                 _ => {}
             }
         }

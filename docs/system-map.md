@@ -300,7 +300,7 @@ graph BT
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
 | `kb-app/ops/mod.rs` | 65：thread::spawn | 62、103 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
-| `kb-app/organize_timer.rs` | 77：thread::spawn | — |
+| `kb-app/organize_timer.rs` | 74：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
 | `kb-app/themes.rs` | 88：thread::spawn | — |

@@ -17,6 +17,8 @@ pub enum Tail {
     Plain,
     Undo,
     Jump,
+    /// 去设置（没有密钥也没装 Claude Code 时点"现在整理"）：聊天栏接（`settings_clicked`），打开设置页。
+    Settings,
 }
 
 struct Shown {
@@ -59,6 +61,11 @@ impl Notice {
         events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("jump")))
     }
 
+    /// 这一帧点了"去设置"没有（聊天栏收，各页都画同一条）。
+    pub fn settings_clicked(events: &[Event]) -> bool {
+        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("settings")))
+    }
+
     /// 摆在窗口右上、导航条下面（跟白板右上那句旧状态句同一处）；到点就收。strip：导航那一条。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, strip: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
         let Some(s) = &self.0 else { return };
@@ -78,6 +85,7 @@ impl Notice {
             Tail::Plain => None,
             Tail::Undo => Some(("undo", Icon::Undo)),
             Tail::Jump => Some(("jump", Icon::ChevronRight)),
+            Tail::Settings => Some(("settings", Icon::Settings)),
         };
         if let Some((name, glyph)) = button {
             let at = [right - icon[0], row[1], right, row[1] + icon[1]];

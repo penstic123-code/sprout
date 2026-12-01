@@ -67,11 +67,8 @@ impl Timer {
         if !force && !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
-        // 有密钥走接口；没有就走本机 Claude Code（聊天用的同一个判断）；两样都没有就不整理，也不记今天跑过：不拿假模型去改真库。
-        let has_key = secret::get().ok().flatten().is_some();
-        if !has_key && !Chat::claude_code_ready(&settings.ai) {
-            return;
-        }
+        // 两样都没有就不整理，也不记今天跑过：不拿假模型去改真库。「现在整理」那一下会先问 `backend`，没有就在状态条说（ops/mod.rs），这里只是不起。
+        let Some(has_key) = backend(&settings.ai) else { return };
         let cancel = Arc::new(AtomicBool::new(false));
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
         let handle = thread::spawn(move || {
@@ -108,6 +105,12 @@ impl Timer {
         }
         self.finished();
     }
+}
+
+/// 整理用谁答：Some(true) 有密钥走接口；Some(false) 没有密钥但本机 Claude Code 能用（聊天用的同一个判断）；None 两样都没有。
+pub fn backend(settings: &kb_ai::Settings) -> Option<bool> {
+    let has_key = secret::get().ok().flatten().is_some();
+    (has_key || Chat::claude_code_ready(settings)).then_some(has_key)
 }
 
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。

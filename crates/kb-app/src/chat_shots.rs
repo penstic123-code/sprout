@@ -126,6 +126,14 @@ pub fn run(c: &crate::shots::Env) {
         shoot(s, &after_organize, theme, size, &format!("chat-organize-sessions-{tag}"), &mut list, &[]);
         list.history = false;
         shoot(s, &after_organize, theme, size, &format!("chat-organize-summary-{tag}"), &mut list, &[]);
+        // 结果小卡展开：列出动过的卡；撤销过的小卡图标灰着。
+        let result = messages.iter().find(|m| m.blocks.iter().any(|b| matches!(b, kb_domain::Block::Organized { .. }))).map(|m| m.id).expect("整理留下结果小卡");
+        list.result_open.insert(result);
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-result-{tag}"), &mut list, &[]);
+        list.reverted.insert(result);
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-result-undone-{tag}"), &mut list, &[]);
+        list.result_open.clear();
+        list.reverted.clear();
     }
 
     // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。

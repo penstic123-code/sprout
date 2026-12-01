@@ -4,7 +4,7 @@
 //! 2. 去重、过时、主题：代码挑出候选（organize_agenda.rs），AI 判断后调 merge / supersede / propose_topic。
 //! 低风险的（草稿转正、建议、放置）立即执行；`[organize] confirm` 里的大改动只记成"待确认"，
 //! 整轮最后作为一条消息（`Block::Proposal`）写进"整理"会话，用户点确认才由 `accept` 执行。
-//! 整轮立即执行的操作 id 放在报告里，界面按顺序倒着撤销就是"一键撤销"。摘要是这轮 AI 说的话。
+//! 整轮立即执行的操作 id 放在报告里，也随一块 `Block::Organized`（结果小卡）写进同一条消息，界面一钮整体撤销（`Request::Revert`）。摘要是这轮 AI 说的话。
 
 use std::{path::Path, sync::{atomic::AtomicBool, Arc}};
 
@@ -51,18 +51,22 @@ fn session(engine: &Engine) -> Result<Id, String> {
     out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
 }
 
-/// 从操作记录数：草稿转正几张、新提议几条关系。
-fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
-    let (mut confirmed, mut suggested) = (0, 0);
+/// 从操作记录数：草稿转正几张、新提议几条关系，和这轮动过的卡（节点 id，先后顺序、不重复）。
+fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Vec<Id>) {
+    let (mut confirmed, mut suggested, mut cards) = (0, 0, Vec::new());
     for rec in ops.iter().filter_map(|id| engine.store().op(id).ok().flatten()) {
         for ch in &rec.op.changes {
-            let Change::Note { before: Some(b), after: Some(a) } = ch else { continue };
+            let Change::Note { before, after: Some(a) } = ch else { continue };
+            if !cards.contains(&a.node.id) {
+                cards.push(a.node.id);
+            }
+            let Some(b) = before else { continue };
             confirmed += (b.node.status == NodeStatus::Draft && a.node.status == NodeStatus::Confirmed) as usize;
             let was = |r: &kb_domain::Relation| b.relations.iter().any(|o| o.same_edge(r.from, r.to, &r.kind) && o.status == RelationStatus::Suggested);
             suggested += a.relations.iter().filter(|r| r.status == RelationStatus::Suggested && !was(r)).count();
         }
     }
-    (confirmed, suggested)
+    (confirmed, suggested, cards)
 }
 
 /// 跑一次整理，阻塞到模型说完。第 ① 步用 `routine` 模型、第 ② 步用 `hard` 模型（design/tokens.md 第 5 节）。
@@ -153,12 +157,17 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
     }
     let mut held = connect.take_held();
     held.extend(judge.iter().flat_map(|j| j.take_held()));
-    if !held.is_empty() {
-        connect.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
+    let (confirmed, suggested, cards) = count(&engine, &ops);
+    // 待确认和结果小卡一起作为这轮最后一条消息；小卡带着整轮的操作 id，界面一钮整体撤销。
+    let mut tail = held.clone();
+    if !ops.is_empty() {
+        tail.push(Block::Organized { ops: ops.clone(), added: confirmed as u32, linked: suggested as u32, cards });
+    }
+    if !tail.is_empty() {
+        connect.append(session, &[(Role::Assistant, &tail[..])], Actor::Ai)?;
     }
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);
     let summary = said.filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join("\n");
-    let (confirmed, suggested) = count(&engine, &ops);
     Ok(OrganizeReport { status, ops, confirmed, suggested, held: held.len(), summary })
 }
