@@ -7,7 +7,8 @@ panel = "#F6F7F8"
 face  = "#FBFCFD"
 ink   = "#282A2E"
 ink2  = "#3D4046"
-ink3  = "#80858C"
+ink3  = "#6B7078"
+select = "mix($ink2, $clear, 0.84)"   # 冷灰桌上的选区底仍用冷墨 16%（暖沙只配暖白桌面）
 shade = "#1C2430"   # 影的冷黑 (28, 36, 48)
 sink  = "#EFF1F4"   # oklch(0.958 0.005 250)：冷一点的浅槽底
 
