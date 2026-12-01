@@ -85,9 +85,11 @@ pub fn paint<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, p: &mut Painter) -> La
     let k = p.k;
     let pitch = parts::pitch(st, k);
     let l = lay(p, feed, b, st, k);
+    // 列宽正好是字的估宽：给折行的宽度再借半个列间距。否则宽度 ×k 再 ÷k 的浮点误差会让"刚好放下"逐帧变成"放不下"，缩放时列头、格子字在全文和省略号之间闪。
+    let room = |c: &Col| c.w + st.padding * k / 2.0;
     for (j, c) in l.cols.iter().enumerate() {
         if let Some(key) = feed.heads.get(j).map(String::as_str).or(c.key) {
-            p.text(key, &st.tag, c.x, parts::text_top(&st.tag, k, l.head, pitch), c.w, Align::Start, 1.0);
+            p.text(key, &st.tag, c.x, parts::text_top(&st.tag, k, l.head, pitch), room(c), Align::Start, 1.0);
         }
     }
     for (i, (row, y)) in l.rows.iter().enumerate() {
@@ -95,9 +97,9 @@ pub fn paint<'a>(feed: &'a Feed, b: Rect, st: &NodeStyle, p: &mut Painter) -> La
         parts::sep(p, st, b[0], b[2], *y, sub);
         for (j, c) in l.cols.iter().enumerate() {
             match c.key.map(|key| row.prop(key)) {
-                None => _ = p.title(&row.title, &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
+                None => _ = p.title(&row.title, &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), room(c), Align::Start, 1.0),
                 Some(Some(Value::Bool(on))) => parts::check(p, st, [c.x, y + (pitch - parts::box_side(st, k)) / 2.0], *on, sub + j as u32 + 1),
-                Some(Some(v)) => _ = p.text(&parts::text_of(v), &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), c.w, Align::Start, 1.0),
+                Some(Some(v)) => _ = p.text(&parts::text_of(v), &st.body, c.x, parts::text_top(&st.body, k, *y, pitch), room(c), Align::Start, 1.0),
                 Some(None) => {}
             }
         }
