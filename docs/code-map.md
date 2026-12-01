@@ -119,9 +119,9 @@ Knowledge Engine 程序入口。
 | `src/image_pick.rs` | 117 | 系统的选文件 / 文件夹框（rfd）：对话框会一直等到用户选完，所以在自己的线程上开，界面线程每帧用 `take` 收结果、不等它。 |
 | `src/import_face_shots.rs` | 118 | 真实导入以后卡面摘要在各处长什么样（`kb-app <库> --shots import <目录>`，库先用 `kb <库> import` 导好）： |
 | `src/import_shots.rs` | 75 | 导入导出界面的离屏截图（`kb-app --fake --shots import <目录>`，ui-redesign.md「导入导出规矩」，对照样张 `?s=inbox&v=j&m=drop`、`&m=importing`、`?s=settings&v=j&m=exporting`）： |
-| `src/inbox_page/card.rs` | 462 | 收集盒里一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
+| `src/inbox_page/card.rs` | 461 | 收集盒里一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
 | `src/inbox_page/data.rs` | 423 | 收集盒页的数据：只从命令的回答里读（`inbox`、`last_organize`，kb-command commands/inbox.rs、last_organize.rs），页面不碰存储。 |
-| `src/inbox_page/mod.rs` | 767 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
+| `src/inbox_page/mod.rs` | 761 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
 | `src/inbox_page/place.rs` | 279 | 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/inbox_shots.rs` | 229 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
 | `src/ink_pop.rs` | 264 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
@@ -632,7 +632,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/view/list.rs` | 50 | 列表画法（design/views.md）：按查询的排序一行一张卡。左边一个方框（勾 → done），标题，右边截止日期。 |
 | `src/components/view/matrix.rs` | 155 | 四象限画法（design/views.md、ui-redesign.md「日程规矩」坐标面）：一张纸（和页上别的块同一张：样子全走 [component.view]），两根轴在中间相交——横轴紧急（左不急 → 右急）， |
 | `src/components/view/mod.rs` | 147 | 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。 |
-| `src/components/view/month.rs` | 148 | 月历画法（design/views.md VW5）：整周铺满的日子格（周一到周日七列、5–6 行，前后补邻月的日子，数字淡一点）， |
+| `src/components/view/month.rs` | 145 | 月历画法（design/views.md VW5）：整周铺满的日子格（周一到周日七列、5–6 行，前后补邻月的日子，数字淡一点）， |
 | `src/components/view/nav.rs` | 86 | 日历、时间线的翻页（design/views.md VW5「日期窗口」）：按住画面空处左右拖翻一个窗口，标题行右边的窗口名（"2026年11月"、"11月23日 – 29日"）点了回到今天。 |
 | `src/components/view/parts.rs` | 116 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
 | `src/components/view/proposals.rs` | 81 | 待确认画法（ui-redesign.md「主页规矩」提议；主页的"待确认"，配 `waiting` 来源）：一行 = 提议那句话 + 右边两颗圆钮（确认、不要）。 |

@@ -623,7 +623,7 @@ fn day_ranges(sec: &Section) -> Vec<(bool, Range<usize>)> {
     if sec.days.is_empty() { vec![(false, sec.range.clone())] } else { sec.days.iter().map(|d| (true, d.range.clone())).collect() }
 }
 
-/// 时间线上的一个节点名：圆点在线上（开着的墨色深）；名字 + 张数 + 箭头（有今天记的再加黄点），整行指着垫浅底、点一下折起 / 展开。
+/// 时间线上的一个节点名：圆点在线上（开着的墨色深）；名字 + 张数 + 箭头（黄点只留在最深一层的抽屉面上，年、月节点不带），整行指着垫浅底、点一下折起 / 展开。
 fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::NodePlace, dr: &Drawer, open: bool) {
     let st = paint::style(theme, &["inbox_line"], None);
     let node = paint::style(theme, if open { &["inbox_node", "inbox_node_selected"] } else { &["inbox_node"] }, None);
@@ -640,12 +640,6 @@ fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::No
     let side = st.lift * d;
     let cy = (np.title[1] + np.title[3]) / 2.0;
     let chev = [x, cy - side / 2.0, x + side, cy + side / 2.0];
-    if dr.fresh {
-        let dot = paint::style(theme, &["inbox_dot"], None);
-        let [dw, dh] = dot.size.map(|v| v * d);
-        let dx = chev[2] + pad;
-        out.push(Prim::Fill { rect: [dx, cy - dh / 2.0, dx + dw, cy + dh / 2.0], radius: dw / 2.0, corner: 1.0, color: dot.fill.0 });
-    }
     ui.prims(out);
     ui.icon(chev, if open { Icon::ChevronUp } else { Icon::ChevronDown }, "inbox_undo");
 }

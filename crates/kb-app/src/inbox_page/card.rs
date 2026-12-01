@@ -16,7 +16,7 @@ use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
 use kb_ui::Icon;
 
 use super::data::{Board, Item};
-use crate::{measure::Measure, paint::{lines, outline, raised, sheet, style, text, title, width}};
+use crate::{measure::Measure, paint::{lines, raised, sheet, style, text, title, width}};
 
 /// 一张卡画什么：收集盒里的卡，或一块白板。
 #[derive(Clone, Copy)]
@@ -150,12 +150,11 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     let tl = meta.title.line(d);
     l.time = [l.icon[2] + meta.padding * d, mid(tl)];
     if let What::Card(Item { dest: Some(to), .. }) = w {
-        let nw = width(m, theme, &to.name, &meta.minor) * d;
-        let [chw, chh] = dest.size.map(|v| v * d);
-        let gap = dest.padding * d;
-        let left = x1 - nw - gap - chw;
-        l.chip = [left, mid(chh), left + chw, mid(chh) + chh];
-        l.dest_name = [left + chw + gap, mid(tl)];
+        let nw = width(m, theme, &to.name, &dest.title) * d;
+        let (chh, gap) = (dest.size[1] * d, dest.padding * d);
+        let left = x1 - nw - 2.0 * gap;
+        l.chip = [left, mid(chh), x1, mid(chh) + chh];
+        l.dest_name = [left + gap, mid(tl)];
         l.dest = [left - gap, pad, x1 + gap, pad + row];
     }
     let mut y = pad + row + card.band * d;
@@ -296,7 +295,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。
     let l = &l.at(raised(l.rect, &card, d));
     let meta = style(theme, &["inbox_meta"], None);
-    let (mut title_st, mut body_st, mut meta_title, mut meta_minor) = (card.title.clone(), card.body.clone(), meta.title.clone(), meta.minor.clone());
+    let (mut title_st, mut body_st, mut meta_title) = (card.title.clone(), card.body.clone(), meta.title.clone());
     let mut hl = card.hl;
     match w {
         What::Card(it) => {
@@ -322,7 +321,6 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
             body_st.color = ns.body.color;
             if ns.tag.color.0[3] > 0.0 {
                 meta_title.color = ns.tag.color;
-                meta_minor.color = ns.tag.color;
             }
             hl = ns.hl;
         }
@@ -337,8 +335,9 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
         if let Some(color) = p.chip.filter(|c| c[3] > 0.0) {
             out.push(Prim::Fill { rect: l.dest, radius: chip.radius * d, corner: 1.0, color });
         }
-        outline(out, theme, l.chip, &chip, d);
-        text(out, theme, l.dest_name, l.rect[2] - l.dest_name[0], &to.name, &meta_minor, d, Align::Start);
+        // 去处标签 = 区域色淡底（@soft）+ 墨色字，和四象限的小签同一条规矩（visual-language.md）。
+        out.push(Prim::Fill { rect: l.chip, radius: chip.radius * d, corner: 1.0, color: chip.fill.0 });
+        text(out, theme, l.dest_name, l.rect[2] - l.dest_name[0], &to.name, &chip.title, d, Align::Start);
     }
     let radius = card.radius * d;
     if l.bleed != [0.0; 4] {
