@@ -235,7 +235,7 @@ impl PlayView {
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         let Some(o) = self.open.as_mut() else { return false };
         let (d, r, fr) = (f.dpr, &f.theme.ui.play, &f.theme.ui.focus);
-        let dt = self.last.map_or(0.0, |l| (f.now - l).clamp(0.0, 0.1)) as f32;
+        let dt = self.last.map_or(0.0, |l| (f.now - l).max(0.0)) as f32;
         self.last = Some(f.now);
         let n = o.levels.last().expect("至少一层").cards.len();
 

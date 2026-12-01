@@ -10,6 +10,7 @@ use kb_motion::{Motion, ease::lerp};
 use kb_theme::{Lod, NodeStyle, Rgba};
 
 use super::{Cx, Layers, drawn::Drawn};
+use crate::{marks, order::order};
 use crate::{
     cull::Key,
     draw::{Prim, Rect, centre, overlaps},
@@ -227,6 +228,10 @@ impl Cards {
             let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身过渡：展开与收起共享同一份白板颜色与材质；过渡途中先用满不透明度垫好底纸（无半透明发虚），再平滑叠入展开态。
             let parent_alpha = o.parent.map_or(1.0, |i| opened[i].xf.alpha);
+            if selected {
+                let locked = kb_domain::prop::flag(snap, item.node, kb_domain::prop::LOCKED);
+                marks::halo(&mut layers.bodies, theme, rect, theme.frame.radius * rect_unit(rect, item.size), locked, cx.dpr, p);
+            }
             if q < 1.0 {
                 pv.opacity = parent_alpha;
                 frame::peek(&mut layers.bodies, &pv, theme);
@@ -285,13 +290,11 @@ impl Cards {
         };
         let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
-        let out = if dragging {
-            &mut layers.drag
-        } else if hover || selected {
-            &mut layers.top
-        } else {
-            &mut layers.items
-        };
+        let out = layers.at(order(hover, selected, dragging));
+        if selected {
+            let locked = kb_domain::prop::flag(snap, item.node, kb_domain::prop::LOCKED);
+            marks::halo(out, theme, rect, paper.radius * pv.unit, locked, cx.dpr, p.alpha * fade);
+        }
         if drawn.get(p.item).is_some() {
             frame::index_card(out, &pv, theme, &mut self.titles);
         } else {
@@ -357,13 +360,7 @@ impl Cards {
             editing: false,
             missing: false,
         };
-        let out = if dragging {
-            &mut layers.drag
-        } else if hover || selected {
-            &mut layers.top
-        } else {
-            &mut layers.items
-        };
+        let out = layers.at(order(hover, selected, dragging));
         let card = nv.paint_far(out);
         // 标题的笔和纸同一个尺寸单位（不按 `unit_of` 冻在进地图档那一刻）：标题按纸的单位排一次、跟着纸缩放（glance.rs）。
         let mut pen = Painter::new(out, theme, nv.k(), dpr, inst.id.seed(), style.opacity, centre(rect));
@@ -436,13 +433,7 @@ impl Cards {
         // 悬停的、选中的卡画在最上层（按过的卡到最上层，ui-redesign.md「白板编辑规矩」移动）；正在拖动的卡单独放进 layers.drag 供界面叠在收集盒托盘上方。
         if ui.hidden != Some(inst.id) {
             let dragging = ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
-            let out = if dragging {
-                &mut layers.drag
-            } else if hover || flags[1] {
-                &mut layers.top
-            } else {
-                &mut layers.items
-            };
+            let out = layers.at(order(hover, flags[1], dragging));
             let far_image = content.image_src.as_ref().filter(|s| skin.far_image && !cx.missing.contains(*s));
             let hits = if far_t > 0.0 && !nv.editing && far_image.is_some() {
                 // 照片卡近看 ↔ 远看过渡：照片从近看高平滑缩至 [frame.cover] top，近看页脚随 (1 - far_t) 淡出、远看标题随 far_t 淡入。
@@ -512,4 +503,9 @@ fn first_image(sp: &crate::space::SpaceView, basis: &crate::basis::Basis, missin
         }
     }
     None
+}
+
+/// 一块框此刻一个样式单位占多少屏幕像素（屏上宽 / 局部宽）。
+fn rect_unit(rect: Rect, size: [f64; 2]) -> f32 {
+    if size[0] > 0.0 { (rect[2] - rect[0]) / size[0] as f32 } else { 0.0 }
 }

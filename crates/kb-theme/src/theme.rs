@@ -539,7 +539,7 @@ pub struct MotionSet {
     pub transitions: HashMap<String, Transition>,
 }
 
-/// [motion.spring.<名>]：带速度的弹簧（kb-motion spring.rs）。七组：drag、lift、tilt、open、float、zoom、far。
+/// [motion.spring.<名>]：带速度的弹簧（kb-motion spring.rs）。几组：open、zoom、play，外加退路 default。
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Spring {
@@ -552,8 +552,9 @@ pub struct Spring {
 }
 
 impl Theme {
+    /// 弹簧参数；写错或缺的名字退回 [motion.spring.default]（和 `transition` 同一个规矩），不 panic。
     pub fn spring(&self, name: &str) -> Spring {
-        self.motion.spring[name]
+        self.motion.spring.get(name).or_else(|| self.motion.spring.get("default")).copied().expect("[motion.spring.default] 必须有")
     }
 }
 

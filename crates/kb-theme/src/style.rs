@@ -129,10 +129,10 @@ style!(
 style!(MarkStyle / MarkPatch { size: [f32; 2], gap: f32, color: Rgba });
 
 style!(
-    /// 选中框（ui-redesign.md「白板编辑规矩」选中框）：离纸边 off 画一圈 width 宽的墨线，圆角 = 纸的圆角 + off、角形跟纸一样。
-    /// width、off、lock 是屏幕逻辑像素（乘 dpr，不随缩放变）。锁住的卡换 faint 色，右上角外一枚 lock 大的小锁（doodle `lock`）。
-    /// 平时全是 0 / 透明，[state.selected] 写上；状态过渡时跟着淡入。画在 kb-scene marks.rs `outline`。
-    OutlineStyle / OutlinePatch { width: f32, off: f32, color: Rgba, faint: Rgba, lock: f32 }
+    /// 选中光晕（ui-redesign.md「白板编辑规矩」选中）：纸四周向外 spread 的一圈柔光、模糊 blur，没有线。圆角 = 纸的圆角 + spread。
+    /// blur、spread、lock 是屏幕逻辑像素（乘 dpr，不随缩放变）。锁住的卡换 faint 色，右上角外一枚 lock 大、笔画 lock_width 宽的小锁（doodle `lock`）。
+    /// 平时全是 0 / 透明，[state.selected] 写上；状态过渡时跟着淡入。画在 kb-scene marks.rs `glow`。
+    GlowStyle / GlowPatch { blur: f32, spread: f32, color: Rgba, faint: Rgba, lock: f32, lock_width: f32 }
 );
 
 style!(TextStyle / TextPatch {
@@ -244,10 +244,10 @@ style!(
         strike: StrokeStyle,
         /// 粗墨横线（几何线）：标题下、页脚上那一道，版面的骨架（visual-language.md「纸卡片」）。
         rule: StrokeStyle,
-        /// 控件选中时的短横（kb-ui 用；白板的卡不画它，选中看 outline）。
+        /// 控件选中时的短横（kb-ui 用；白板的卡不画它，选中看 glow）。
         mark: MarkStyle,
-        /// 选中框（平时透明）。
-        outline: OutlineStyle,
+        /// 选中光晕（平时透明）。
+        glow: GlowStyle,
         /// 标题装饰（[heading.<名>] 写它）。
         hl: HeadingStyle,
         /// 标题装饰单独挑的色板（荧光笔 / 下划线 / 页签改色，不改卡片底色）。

@@ -173,7 +173,7 @@ impl Ui<'_> {
         let radius = self.theme.ui_style("palette_hue", &[]).radius * self.dpr;
         self.hue_strip(rect, radius);
         let x = rect[0] + at.map_or(h, |p| p[0]) * geom::width(rect);
-        self.palette_mark(id, [x, geom::center(rect)[1]]);
+        self.palette_mark(id, [x, geom::centre(rect)[1]]);
     }
 
     /// 方块、色相带上的小圈：[ui.palette_mark] 一个胶囊圆角的空心框（size 是直径、stroke 是线），和别的框一样经 draw_box 画。

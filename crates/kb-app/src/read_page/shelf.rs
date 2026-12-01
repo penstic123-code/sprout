@@ -136,7 +136,8 @@ impl Shelf {
             ui.prims([Prim::Shadow { rect: [a[0] - h, y - h / 4.0, z[2] + h, y + h / 4.0], radius: h / 2.0, blur: h, color: fl.fill.0 }]);
         }
         for (k, b) in books.iter().enumerate() {
-            let bg = r.spines[k % r.spines.len()];
+            // 主题没写书脊色就一本书脊也不画（取模前先挡掉空表）。
+            let Some(&bg) = r.spines.get(k % r.spines.len().max(1)) else { break };
             paint(ui, theme, b, rects[k], turns[k], bg, d);
             ui.cursor_over(rects[k], Cursor::Hand);
         }

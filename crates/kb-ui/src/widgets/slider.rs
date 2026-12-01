@@ -17,7 +17,7 @@ impl Ui<'_> {
         // 头的中心走在槽两头各让出半个头的范围里，头不会伸出槽。
         let (x0, x1) = (rect[0] + kw / 2.0, rect[2] - kw / 2.0);
         let x = x0 + at.map_or(t, |p| p[0]).clamp(0.0, 1.0) * (x1 - x0).max(0.0);
-        let cy = geom::center(rect)[1];
+        let cy = geom::centre(rect)[1];
         let th = track.size[1] * self.dpr;
         let slot = self.draw_box(id, [rect[0], cy - th / 2.0, rect[2], cy + th / 2.0], &track);
         let fill = self.look("slider_fill", 0);

@@ -105,7 +105,7 @@ fn shoot(sh: &mut Shooter, theme: &Theme, size: (u32, u32, f64), name: &str, bas
     for (k, now) in [0.0, 0.0, 1.0].into_iter().enumerate() {
         if k == 1 {
             match look {
-                Look::Hover => input.pointer = Some(geom::center(bar.card_at())),
+                Look::Hover => input.pointer = Some(geom::centre(bar.card_at())),
                 Look::Cards => bar.show_cards(theme, Some("sticky")),
                 Look::Plain | Look::Tray => {}
             }

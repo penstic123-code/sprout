@@ -32,7 +32,7 @@ impl Ui<'_> {
         let (d, pad) = (self.dpr, s.padding * self.dpr);
         let swatch = self.look("search_swatch", 0);
         let side = swatch.size[0] * d;
-        let cy = geom::center(drawn)[1];
+        let cy = geom::centre(drawn)[1];
         let lead = [drawn[0] + pad, cy - side / 2.0, drawn[0] + pad + side, cy + side / 2.0];
         self.draw_box(id.part("swatch"), lead, &swatch);
         self.draw_icon(icon, lead, swatch.title.color.alpha(swatch.title.opacity));

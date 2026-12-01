@@ -35,7 +35,6 @@ pub use widgets::chips::{Chip, ChipLooks, ChipsLayout, chips_layout};
 pub use widgets::demo_strip::{Step, StepMark};
 pub use widgets::star_chip::star_chip_width;
 pub use widgets::grip::Grip;
-pub use widgets::grip_marks::GripDrag;
 pub use widgets::navbar::NavItem;
 pub use widgets::capsule::Sample;
 pub use widgets::palette::{Palette, hsv_rgb, rgb_hex, rgb_hsv};

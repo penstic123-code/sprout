@@ -223,10 +223,12 @@ impl NodeView<'_> {
     }
 
     /// 纸和纸上的装饰（近看、远看同一段）：背卡、闪卡露出的卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；
-    /// 栏目条、行号槽压在纸上；边框；引号、大数字；功能记号（mark = false 不画：远看纸小到只剩纸面）；选中框。
+    /// 栏目条、行号槽压在纸上；边框；引号、大数字；功能记号（mark = false 不画：远看纸小到只剩纸面）；选中光晕（垫在最底下）。
     #[allow(clippy::too_many_arguments)]
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
+        // 选中光晕垫在最底下（柔光是阴影，画在纸上会把纸盖灰）：纸四周一圈，圆角跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中）；平时透明，不画。
+        crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         decors.iter().for_each(|d| d.under(p, &b, s));
         // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。
         if self.content.flash && mark && s.fill.0[3] > 0.0 {
@@ -249,9 +251,6 @@ impl NodeView<'_> {
         if let Some(m) = self.skin.mark.as_ref().filter(|_| mark) {
             skins::mark::paint(p, b, m);
         }
-        // 选中框：离纸边一圈墨线，圆角和角形跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中框）；平时透明，不画。
-        let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
-        crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
     }
 }
 

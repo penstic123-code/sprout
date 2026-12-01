@@ -51,6 +51,7 @@ pub enum Phase {
 }
 
 use crate::{
+    order::Layer,
     anchor::{self, Anchors},
     basis::Basis,
     cull::{Cull, Job, Key},
@@ -219,6 +220,15 @@ struct Layers {
 }
 
 impl Layers {
+    /// order() 排出的那一层。
+    fn at(&mut self, l: Layer) -> &mut Vec<Prim> {
+        match l {
+            Layer::Base => &mut self.items,
+            Layer::Top => &mut self.top,
+            Layer::Drag => &mut self.drag,
+        }
+    }
+
     /// 一条线画进哪一层：远看（far）时展开的框里的线（space 不是当前空间）另收，叠的时候插在那个框的框底上面、里面子框的框底下面；
     /// 其余（近看的线、当前空间里的线）在 lines。
     fn lines_in(&mut self, far: bool, space: usize, cur: usize) -> &mut Vec<Prim> {
@@ -518,20 +528,13 @@ impl Board {
             layers.top.push(Prim::Line { points: vec![l.start, l.to], color: [r, g, b, a * theme.edge.ghost_alpha], width: theme.edge.ghost_width * dpr });
         }
         let (mut items, drag) = layers.stack(paper_len, far_t >= 0.5);
-        // 悬停的节点在命中顺序里也排最后。
-        let mut rects = laid.rects;
+        let rects = laid.rects;
         let first = rects.len() - laid.start.len();
-        let mut seq: Vec<usize> = (0..rects.len()).map(|k| k.saturating_sub(first)).collect();
-        if let Some(i) = rects.iter().position(|(k, _)| Some(*k) == hovered) {
-            let r = rects.remove(i);
-            rects.push(r);
-            seq.remove(i);
-            seq.push(usize::MAX);
-        }
+        let seq: Vec<usize> = (0..rects.len()).map(|k| k.saturating_sub(first)).collect();
         reach(&mut self.phase, Phase::Rest);
-        self.hits.index = hit::Index::new(rects, seq, laid.names, ui.selected, std::mem::take(&mut self.hits.over.covers));
-        // 编辑记号盖在最上面：区域和文件夹的选中框、对齐线、框选框、手柄、尺寸小签。
-        marks::paint(&mut items, &ui.marks, ui.selected, &self.hits.index, snap, sp, theme, dpr);
+        self.hits.index = hit::Index::new(rects, seq, laid.names, hovered, ui.selected, std::mem::take(&mut self.hits.over.covers));
+        // 编辑记号盖在最上面：对齐线、框选框、手柄、尺寸小签。
+        marks::paint(&mut items, &ui.marks, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
         self.opened = shown.release();
         let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;

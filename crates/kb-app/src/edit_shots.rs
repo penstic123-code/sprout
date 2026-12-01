@@ -51,8 +51,10 @@ pub fn run(c: &Env) {
     for sz in SIZES {
         let v = view(sz, ZOOM);
         let tag = crate::shots::tag(sz);
-        // 选中一张：选中框 + 八个手柄（白板先画一帧让状态过渡走完）。
+        // 选中一张：光晕；指针在卡上时再加四个角手柄（白板先画一帧让状态过渡走完）。
         let one: HashSet<Id> = [id].into();
+        let quiet = || Ui { selected: &one, ..plain(None) };
+        s.shoot_with(&format!("select-rest-{tag}"), &snap, &theme, &[(v, quiet(), 0.0), (v, quiet(), 1.0)]);
         let ui = || Ui { selected: &one, marks: Marks { handles: Some((rect(&v, at, size), Handles::All)), ..Marks::default() }, ..plain(None) };
         s.shoot_with(&format!("select-{tag}"), &snap, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
 

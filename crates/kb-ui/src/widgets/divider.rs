@@ -7,7 +7,7 @@ use crate::{geom, ui::Ui};
 impl Ui<'_> {
     pub fn divider(&mut self, rect: Rect) {
         let s = self.look("divider", 0);
-        let [cx, cy] = geom::center(rect);
+        let [cx, cy] = geom::centre(rect);
         let points = if geom::width(rect) >= geom::height(rect) { vec![[rect[0], cy], [rect[2], cy]] } else { vec![[cx, rect[1]], [cx, rect[3]]] };
         let (color, width) = (s.stroke.color.alpha(s.opacity), s.stroke.width * self.dpr);
         self.sink().push(Prim::Line { points, color, width });

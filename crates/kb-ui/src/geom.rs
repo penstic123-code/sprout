@@ -2,27 +2,7 @@
 
 use kb_scene::draw::{Paint, Point, Prim};
 
-pub use kb_scene::draw::{Rect, contains, overlaps};
-
-pub fn width(r: Rect) -> f32 {
-    r[2] - r[0]
-}
-
-pub fn height(r: Rect) -> f32 {
-    r[3] - r[1]
-}
-
-pub fn center(r: Rect) -> Point {
-    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
-}
-
-pub fn intersect(a: Rect, b: Rect) -> Rect {
-    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
-}
-
-pub fn inset(r: Rect, d: f32) -> Rect {
-    [r[0] + d, r[1] + d, r[2] - d, r[3] - d]
-}
+pub use kb_scene::draw::{Rect, centre, contains, height, inset, intersect, norm, overlaps, width};
 
 /// 一份按原点 (0, 0) 画好的图元整体挪到 d（嵌进界面的白板预览用）。
 pub fn offset(p: &Prim, d: Point) -> Prim {
