@@ -14,7 +14,7 @@ use std::{
 
 use notify::Watcher;
 
-use kb_domain::{recall::Review, BlockVec, Excerpt, Hit, Id, Import, Key, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, UsageDay, VectorStore};
+use kb_domain::{recall::Review, BlockVec, Excerpt, Hit, Id, Import, Key, MapView, Message, OpRecord, Operation, Retriever, SearchMode, Session, Snapshot, Store, StoreError, Tokens, Usage, UsageDay, VectorStore};
 use rusqlite::{Connection, OpenFlags};
 
 use crate::{
@@ -22,7 +22,7 @@ use crate::{
     watch,
     feed::Feed,
     err::{fail, Res},
-    attach_index, chat_state, concept, embedding, excerpt_index, extract, files, gist, index, op_log, reading, recall_state, short_id, usage,
+    attach_index, chat_state, concept, embedding, excerpt_index, extract, files, gist, index, map_state, op_log, reading, recall_state, short_id, usage,
 };
 
 enum Job {
@@ -38,6 +38,7 @@ enum Job {
     /// 导入给一张新卡预定文件名（Store::claim_stem）。
     ClaimStem(Id, String, mpsc::Sender<String>),
     Reading(Id, String, mpsc::Sender<Res<()>>),
+    MapView(MapView, mpsc::Sender<Res<()>>),
     /// 取出的文字：不回信（Store::put_extract 不等落盘），出错只记一句，下次打开时补取。
     Extract(String, kb_domain::extract::FileStamp, u64, Option<Vec<kb_domain::extract::Page>>),
     /// notes/ 里有动静（文件监听发来）：这些路径变了；None = 事件丢了，全扫。
@@ -122,6 +123,9 @@ impl Vault {
                     }
                     Ok(Job::Reading(book, position, reply)) => {
                         let _ = reply.send(core.set_reading(book, &position));
+                    }
+                    Ok(Job::MapView(view, reply)) => {
+                        let _ = reply.send(core.set_map_view(&view));
                     }
                     Ok(Job::Extract(name, stamp, hash, pages)) => {
                         if let Err(e) = core.put_extract(&name, stamp, hash, pages.as_deref()) {
@@ -336,6 +340,21 @@ impl Store for Vault {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Reading(book, position.into(), tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn map_views(&self) -> Res<Vec<MapView>> {
+        self.read(|c| map_state::all(c).map_err(fail))
+    }
+
+    fn map_view(&self, map: &str) -> Res<Option<MapView>> {
+        self.read(|c| map_state::get(c, map).map_err(fail))
+    }
+
+    fn set_map_view(&self, view: &MapView) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::MapView(view.clone(), tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 

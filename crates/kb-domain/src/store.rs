@@ -4,7 +4,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 
 use serde::{Deserialize, Serialize};
 
-use crate::{recall::Review, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Key, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
+use crate::{recall::Review, Change, Excerpt, HiddenPair, HiddenQuery, Hit, Id, Key, MapView, Message, SearchMode, Session, Snapshot, Tokens, Usage, UsageDay};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -129,6 +129,12 @@ pub trait Store: Send + Sync {
     fn readings(&self) -> Result<Vec<(Id, String)>, StoreError>;
     /// 记读到哪：由写入线程落盘，不进操作日志、不可撤销。
     fn set_reading(&self, book: Id, position: &str) -> Result<(), StoreError>;
+    /// 全部地图的镜头与排序状态（`map_state` 表，按 `ord` 升序）。
+    fn map_views(&self) -> Result<Vec<MapView>, StoreError>;
+    /// 单张地图的镜头状态（`map` 为 `"main"` 或独立地图框实例 id）。
+    fn map_view(&self, map: &str) -> Result<Option<MapView>, StoreError>;
+    /// 写入一张地图的镜头状态：由写入线程落盘，不进操作日志、不可撤销。
+    fn set_map_view(&self, view: &MapView) -> Result<(), StoreError>;
     /// 这份文件（内容哈希 `fnv64_bytes`）取过文字没有。
     fn has_extract(&self, hash: u64) -> Result<bool, StoreError>;
     /// 这份文件取出的全部页，按页序；没取过是空的。

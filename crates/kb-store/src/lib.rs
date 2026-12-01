@@ -19,6 +19,7 @@ pub mod md;
 mod md_props;
 mod md_relation;
 mod maintain;
+mod map_state;
 mod names;
 mod op_log;
 mod owner;
@@ -37,6 +38,7 @@ mod watch;
 
 pub use core::{Core, Step};
 pub use feed::Feed;
+pub use kb_domain::MapView;
 pub use recover::Recovery;
 pub use usage::UsageSum;
 pub use vault::Vault;

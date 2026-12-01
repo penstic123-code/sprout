@@ -141,4 +141,6 @@ CREATE INDEX IF NOT EXISTS extract_file_hash ON extract_file(hash);
 CREATE TABLE IF NOT EXISTS gist(id TEXT PRIMARY KEY, hash INTEGER NOT NULL, model TEXT NOT NULL, text TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS concept(node TEXT NOT NULL, slot INTEGER NOT NULL, text TEXT NOT NULL, hash INTEGER NOT NULL, model TEXT NOT NULL, embed_model TEXT, vec BLOB, PRIMARY KEY(node, slot));
 CREATE TABLE IF NOT EXISTS embedding(node_id TEXT NOT NULL, block INTEGER NOT NULL, hash TEXT NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL, vec BLOB NOT NULL, PRIMARY KEY(node_id, block));
+-- 每张地图的镜头、最后到访、排序（map_state.rs，design/map.md 第 9、11 节）：权威表，不进操作日志与撤销。
+CREATE TABLE IF NOT EXISTS map_state(map TEXT PRIMARY KEY, x REAL, y REAL, zoom REAL, at INTEGER, ord INTEGER);
 ";

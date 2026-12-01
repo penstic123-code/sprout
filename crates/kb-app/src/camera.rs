@@ -113,6 +113,43 @@ impl Camera {
         self.zoom_goal = Some(ZoomGoal { target, anchor: at, bounds, spec, started });
     }
 
+    /// 换到另一张地图（None = 主地图，Some(id) = 独立地图框实例）：直接切换，不做换层动画。
+    /// 调用方在切换前后自行读写 `map_state` 镜头。
+    pub fn switch_map(&mut self, map: Option<Id>) {
+        self.cancel();
+        self.sheet = map;
+        self.under = None;
+    }
+
+    /// 不飞，直接把视口对准当前空间的点 `center`、缩放 `zoom`（落在 `area` 正中）。
+    pub fn look_at(&mut self, view: &mut Viewport, zoom: f64, center: [f64; 2], area: [f64; 4], theme: &Theme) {
+        self.cancel();
+        let zoom = zoom.clamp(theme.view.zoom_min, theme.view.zoom_max);
+        look(view, zoom, center, area);
+    }
+
+    /// 首次打开一张地图（`map_state` 里还没有记录）：不飞，直接装下当前地图的全部内容；空地图则对准原点。
+    pub fn fit_all_instant(&mut self, view: &mut Viewport, c: &Cull, area: [f64; 4], theme: &Theme) {
+        self.cancel();
+        let space = self.sheet.and_then(|f| c.spaces.at.get(&f)).and_then(|&k| c.spaces.items[k].frame).unwrap_or(0);
+        match contents(c, space, None) {
+            Some(b) => {
+                let (inner, zoom) = fitted([(b[2] - b[0]).max(1.0), (b[3] - b[1]).max(1.0)], view.dpr, area, theme);
+                let zoom = zoom.min(theme.view.reading).max(theme.view.zoom_min);
+                look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], inner);
+            }
+            None => {
+                let center = if self.sheet.is_some() { [0.0; 2] } else { crate::focus::home(&c.snap) };
+                look(view, theme.view.zoom_start, center, area);
+            }
+        }
+    }
+
+    /// 当前视口在 `area` 中心对应的世界坐标（存 `map_state` 用）。
+    pub fn center_of(view: &Viewport, area: [f64; 4]) -> [f64; 2] {
+        view.to_world(middle(area))
+    }
+
     /// 换到另一块单独的板（None = 回主地图）：离开地图时记下地图镜头，回地图时放回去。
     fn switch(&mut self, sheet: Option<Id>, view: &mut Viewport) {
         self.cancel();
@@ -142,9 +179,9 @@ impl Camera {
         (self.sheet, self.under) = (None, None);
     }
 
-    /// 换上新快照后：单独打开的板没了（删掉、撤销）就回地图。
+    /// 换上新快照后：单独打开的板没了（删掉、撤销）或被收回主地图了就回主地图。
     pub fn sync(&mut self, snap: &Snapshot, view: &mut Viewport) {
-        if self.sheet.is_some_and(|f| snap.instance(f).is_none()) {
+        if self.sheet.is_some_and(|f| snap.instance(f).is_none_or(|i| kb_domain::board::on_map(snap, i))) {
             self.close(view);
         }
     }

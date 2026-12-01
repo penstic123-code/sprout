@@ -71,14 +71,97 @@ pub fn teleport_route(snap: &Snapshot, to: Id) -> Option<TeleportRoute> {
     None
 }
 
+/// 地图在 `map_state` 表里的键：主地图为 `"main"`，独立地图为框实例 id 字符串。
+pub fn map_key(map: Option<Id>) -> String {
+    map.map_or_else(|| "main".to_string(), |id| id.to_string())
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64)
+}
+
 impl BoardPage {
-    /// 传送门双击传送：压返回栈，按目标类型平滑飞向目标（区域 `fit`，卡片 `jump`，根区域 `fit_region`）。
+    /// 把当前所在地图（主地图或独立地图）的镜头写入内存缓存与 `map_state` 表。
+    pub fn save_map_view(&mut self, cx: &Cx) {
+        let area = self.board_area(cx);
+        let Some(l) = cx.live.as_deref() else { return };
+        let here = l.stage.camera.here();
+        if let Some(h) = here
+            && !cx.snap.instance(h).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(h))
+        {
+            return;
+        }
+        let key = map_key(here);
+        let center = crate::camera::Camera::center_of(&l.stage.view, area);
+        let ord = self.map_ord.get(&key).copied().unwrap_or_else(|| if here.is_none() { 0 } else { self.map_ord.len() as i64 + 1 });
+        let mv = kb_domain::MapView {
+            map: key.clone(),
+            x: center[0],
+            y: center[1],
+            zoom: l.stage.view.zoom,
+            at: unix_now(),
+            ord,
+        };
+        self.map_ord.insert(key.clone(), ord);
+        self.map_views.insert(key, mv.clone());
+        cx.out.tell(Request::SetMapView(mv));
+    }
+
+    /// 切换到另一张地图（`None` = 主地图，`Some(id)` = 独立地图框实例）：
+    /// 离开前保存当前地图镜头到 `map_state`，切入后还原目标地图镜头（首次打开自动全览），直接切换不做换层动画。
+    pub fn switch_map(&mut self, cx: &mut Cx, target: Option<Id>) {
+        let cur = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        if cur == target {
+            return;
+        }
+        if let Some(id) = target
+            && !cx.snap.instance(id).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(id))
+        {
+            return;
+        }
+        self.save_map_view(cx);
+        let area = self.board_area(cx);
+        let key = map_key(target);
+        let saved = self.map_views.get(&key).cloned();
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        l.stage.camera.switch_map(target);
+        self.gesture.selected_edge = None;
+        self.gesture.selected.clear();
+        if let Some(mv) = saved {
+            l.stage.camera.look_at(&mut l.stage.view, mv.zoom, [mv.x, mv.y], area, cx.theme);
+            let updated = kb_domain::MapView { at: unix_now(), ..mv };
+            self.map_views.insert(key, updated.clone());
+            cx.out.tell(Request::SetMapView(updated));
+        } else if let Some(c) = l.stage.board.drawn() {
+            l.stage.camera.fit_all_instant(&mut l.stage.view, c, area, cx.theme);
+            let center = crate::camera::Camera::center_of(&l.stage.view, area);
+            let ord = self.map_ord.get(&key).copied().unwrap_or_else(|| if target.is_none() { 0 } else { self.map_ord.len() as i64 + 1 });
+            let mv = kb_domain::MapView {
+                map: key.clone(),
+                x: center[0],
+                y: center[1],
+                zoom: l.stage.view.zoom,
+                at: unix_now(),
+                ord,
+            };
+            self.map_ord.insert(key, ord);
+            self.map_views.insert(mv.map.clone(), mv.clone());
+            cx.out.tell(Request::SetMapView(mv));
+        }
+        l.window.request_redraw();
+    }
+
+    /// 传送门双击传送：压返回栈，按目标类型平滑飞向目标（独立地图直接切换，区域 `fit`，卡片 `jump`，根区域 `fit_region`）。
     pub fn teleport(&mut self, cx: &mut Cx, to: Id) {
         let Some(route) = teleport_route(cx.snap, to) else { return };
         match route {
             TeleportRoute::Frame(frame) => self.jump_area(cx, frame),
             TeleportRoute::Instance(inst) => {
                 self.push_back(cx);
+                let target_map = cx.snap.instance(inst).and_then(|i| kb_domain::board::map_of(cx.snap, i));
+                if target_map != cx.live.as_deref().and_then(|l| l.stage.camera.here()) {
+                    self.save_map_view(cx);
+                }
                 self.jump_instance(cx, inst);
             }
             TeleportRoute::Node(node) => {
@@ -87,6 +170,12 @@ impl BoardPage {
             }
             TeleportRoute::Region(region) => {
                 self.push_back(cx);
+                if cx.live.as_deref().and_then(|l| l.stage.camera.here()).is_some() {
+                    self.save_map_view(cx);
+                    if let Some(l) = cx.live.as_deref_mut() {
+                        l.stage.camera.switch_map(None);
+                    }
+                }
                 let area = self.board_area(cx);
                 let Some(l) = cx.live.as_deref_mut() else { return };
                 let now = l.start.elapsed().as_secs_f64();
@@ -103,9 +192,13 @@ impl BoardPage {
         self.back.push(l.stage.camera.save(&l.stage.view));
     }
 
-    /// 弹栈并平滑飞回上一个镜头（跨地图则切回原地图）。
+    /// 弹栈并平滑飞回上一个镜头（跨地图则先存当前地图镜头再切回原地图）。
     pub fn go_back(&mut self, cx: &mut Cx) -> bool {
         let Some(shot) = self.back.pop() else { return false };
+        let cur = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        if shot.map() != cur {
+            self.save_map_view(cx);
+        }
         let Some(l) = cx.live.as_deref_mut() else { return false };
         let now = l.start.elapsed().as_secs_f64();
         l.stage.camera.fly_shot(&shot, &mut l.stage.view, cx.snap, now, cx.theme);
@@ -113,10 +206,30 @@ impl BoardPage {
         true
     }
 
-    /// 飞到区域（搜索选中区域、卡面链接或去处签指向区域）：先压返回栈，在地图上的平滑 `fit`，不在地图上的单独打开。
+    /// 飞到区域或独立地图（搜索选中区域、传送门、卡面链接或去处签指向区域）：先压返回栈，跨地图时自动切换再定位。
     pub fn jump_area(&mut self, cx: &mut Cx, frame: Id) {
         self.push_back(cx);
-        if crate::camera::sheet_of(cx.snap, frame).is_some() {
+        let cur = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        let inst = cx.snap.instance(frame);
+        let target_map = inst.and_then(|i| kb_domain::board::map_of(cx.snap, i));
+        // 目标本身就是一张独立地图：直接切换地图（还原其记忆镜头或首次全览）。
+        if target_map == Some(frame) && inst.is_some_and(|i| i.parent.is_none()) {
+            self.switch_map(cx, Some(frame));
+            return;
+        }
+        if target_map != cur {
+            self.save_map_view(cx);
+            if target_map.is_some() {
+                self.open_frame(cx, frame);
+                return;
+            }
+            if let Some(l) = cx.live.as_deref_mut() {
+                l.stage.camera.switch_map(None);
+            }
+            self.fit(cx, frame);
+            return;
+        }
+        if crate::camera::sheet_of(cx.snap, frame) != cur {
             self.open_frame(cx, frame);
         } else {
             self.fit(cx, frame);
@@ -132,13 +245,24 @@ impl BoardPage {
             self.jump(cx, node);
         }
     }
-    /// 搜索 / 卡片关联跳转：选中它的卡，相机平滑飞过去并放大到能看清卡片（落在聊天栏右侧露出来的白板正中）。
+
+    /// 搜索 / 卡片关联跳转：优先取当前地图上的实例，跨地图时先保存当前地图镜头再切过去并放大到能看清卡片。
     pub fn jump(&mut self, cx: &mut Cx, node: Id) {
-        // 按白板正在画的那份快照找（路径要和画出来的空间一致；过滤掉架子上的实例）。
-        let drawn = cx.live.as_deref().and_then(|l| l.stage.board.drawn());
-        if let Some(inst) = drawn.and_then(|c| kb_domain::board::placed(&c.snap, node).next()).map(|i| i.id) {
-            self.jump_instance(cx, inst);
+        // 按白板正在画的那份快照找（路径要和画出来的空间一致；包含独立地图里的实例，排除收集盒架子单卡）。
+        let (cur_map, target) = {
+            let Some(l) = cx.live.as_deref() else { return };
+            let cur = l.stage.camera.here();
+            let Some(c) = l.stage.board.drawn() else { return };
+            let picked = kb_domain::board::placed(&c.snap, node)
+                .find(|i| kb_domain::board::map_of(&c.snap, i) == cur)
+                .or_else(|| kb_domain::board::placed(&c.snap, node).next());
+            let Some(i) = picked else { return };
+            (cur, (i.id, kb_domain::board::map_of(&c.snap, i)))
+        };
+        if target.1 != cur_map {
+            self.save_map_view(cx);
         }
+        self.jump_instance(cx, target.0);
     }
 
     /// 同 `jump`，指定跳到哪一个实例（拖进来的笔记本来就在这块白板上时用）。
@@ -230,12 +354,13 @@ impl BoardPage {
     /// - 选「本书专属白板」或收集盒里的独立演示板 → 用浮动小窗打开；
     /// - 选「主白板」或主白板上的任意子白板 → 关闭读书小窗，切到分屏并把右侧主白板对到目标白板。
     pub fn switch_read_board(&mut self, cx: &mut Cx, choice: crate::board_picker::Choice) {
-        let Some((book_title, _)) = self.overlays.read.reading_target().map(|(t, b)| (t.to_string(), b)) else { return };
+        let Some((book_id, book_title, _)) = self.overlays.read.reading_book().map(|(id, t, b)| (id, t.to_string(), b)) else { return };
         match choice {
             crate::board_picker::Choice::Book => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Book);
-                let reg = cx.snap.region_named(&book_title).map(|r| r.id);
-                self.float_windows.open_book_board(book_title, reg);
+                let target = kb_domain::board::book_frame(cx.snap, book_id)
+                    .or_else(|| cx.snap.region_named(&book_title).map(|r| r.id));
+                self.float_windows.open_book_board(book_title, target);
             }
             crate::board_picker::Choice::Main => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Main);
@@ -297,7 +422,8 @@ impl BoardPage {
     /// 还有选中的就清掉选中；都没有、而且开着一块单独的板，才关掉它回地图。
     pub fn escape(&mut self, cx: &mut Cx) {
         // 编辑页开着时 Esc 先关它，再是传送门目的地弹层、演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
-        if self.portal_picker.is_open() {
+        if self.crumbs.close_menu() {
+        } else if self.portal_picker.is_open() {
             self.portal_picker.close();
         } else if self.read_board_picker.is_open() {
             self.read_board_picker.close();
@@ -318,7 +444,12 @@ impl BoardPage {
         } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
             self.gesture.selected_edge = None;
             self.gesture.selected.clear();
-        } else {
+        } else if !cx
+            .live
+            .as_deref()
+            .and_then(|l| l.stage.camera.here())
+            .is_some_and(|h| cx.snap.instance(h).is_some_and(|i| kb_domain::board::map_of(cx.snap, i) == Some(h)))
+        {
             self.close_sheet(cx);
         }
         if let Some(l) = cx.live.as_deref() {
@@ -326,23 +457,13 @@ impl BoardPage {
         }
     }
 
-    /// 点位置栏的一格（crumbs.rs）：0 = "首页"（装下全部），1 = 区域名（装下那块区域），再往后是 `place` 里的框。
-    /// 开着单独的板时前两格都是关掉它回地图。
-    pub fn crumb_go(&mut self, cx: &mut Cx, level: usize, place: &[Id]) {
-        if level < 2 && self.close_sheet(cx) {
-            return;
-        }
-        if let Some(&frame) = level.checked_sub(2).and_then(|k| place.get(k)) {
-            return self.fit(cx, frame);
-        }
+    /// 点位置栏里的区域名（主地图上的顶层 Region）：平滑飞过去装下它。
+    pub fn fit_region_crumb(&mut self, cx: &mut Cx, region: Id) {
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let now = l.start.elapsed().as_secs_f64();
         let Some(c) = l.stage.board.drawn() else { return };
-        match place.first().and_then(|&f| c.snap.instance(f)).filter(|_| level == 1) {
-            Some(first) => l.stage.camera.fit_region(first.region, &l.stage.view, c, area, now, cx.theme),
-            None => l.stage.camera.fit_all(&l.stage.view, c, area, now, cx.theme),
-        }
+        l.stage.camera.fit_region(region, &l.stage.view, c, area, now, cx.theme);
         l.window.request_redraw();
     }
 

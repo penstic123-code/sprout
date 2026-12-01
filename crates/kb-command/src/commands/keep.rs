@@ -1,9 +1,9 @@
 //! 命令 keep：把聊天里选中的几轮问答各留成一张草稿卡（聊天选取模式的"做成白板""放进收集盒"，design/chat-ai.md）。
 //! 每轮一张卡：标题取用户那句话的第一行，正文是问和答。放进收集盒 = 只建卡（没摆在任何白板上就在收集盒里，
-//! design/inbox.md 第 1 节）；做成白板 = 再新建一块区域，把卡按网格摆进去（区域同样没放进别的白板，也在收集盒里）。
+//! design/inbox.md 第 1 节）；做成白板 = 在收集盒架子根新建一块 `kind: group` 框实例，把卡按网格作为子项放进去（design/map.md 第 9 节）。
 //! 文字由调用方（界面）带来：界面的条目和库里的消息块不是一一对应，命令只管把文字变成卡。
 
-use kb_domain::{Change, Id, Instance, Node, Note, Status};
+use kb_domain::{board, shelf, Change, Id, Instance, Node, Note, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -75,13 +75,23 @@ impl Command for Keep {
         let mut changes = Vec::new();
         if let Dest::Board = a.to {
             let base = a.name.as_deref().map(str::trim).filter(|s| !s.is_empty()).map_or_else(|| notes[0].title.clone(), str::to_string);
-            let region = cx.settings.space.new_board(&free_name(cx, &base));
+            if !cx.snap.regions.contains_key(&shelf::ID) {
+                changes.push(Change::Region { before: None, after: Some(shelf::region()) });
+            }
+            let hub_id = new_id();
+            let frame_id = new_id();
+            let hub = Node { id: hub_id, kind: board::KIND.into(), status: Status::Draft, title: base, body: String::new(), aliases: vec![] };
+            changes.push(Change::Note { before: None, after: Some(Note { node: hub, relations: vec![], props: Default::default() }) });
+            changes.push(Change::Instance {
+                before: None,
+                after: Some(Instance { id: frame_id, node: hub_id, region: shelf::ID, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None }),
+            });
             for (i, n) in notes.iter().enumerate() {
                 let pos = [k.origin[0] + (i % k.columns) as f64 * k.step[0], k.origin[1] + (i / k.columns) as f64 * k.step[1]];
-                changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: region.id, parent: None, pos, size: None, style: None, pad: None, z: None }) });
+                changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: shelf::ID, parent: Some(frame_id), pos, size: None, style: None, pad: None, z: None }) });
             }
-            out["region"] = json!(region.id);
-            changes.insert(0, Change::Region { before: None, after: Some(region) });
+            out["frame"] = json!(frame_id);
+            out["region"] = json!(shelf::ID);
         }
         changes.splice(0..0, notes.into_iter().map(|node| Change::Note { before: None, after: Some(Note { node, relations: vec![], props: Default::default() }) }));
         Ok(Plan::write(changes, out))

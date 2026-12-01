@@ -152,6 +152,10 @@ pub enum Request {
     Viewing(kb_bridge::View),
     /// 界面此刻正拖着、正编辑的实例（room_button.rs，变了才发）：命令层 AI 排版时不挪它们。没有回复。
     Busy(std::collections::HashSet<Id>),
+    /// 读取全部地图的镜头与排序状态（`map_state` 表），回 `Reply::MapViews`。
+    MapViews,
+    /// 写入一张地图的镜头与排序状态（不占 pending，无回复，不进撤销）。
+    SetMapView(kb_domain::MapView),
     /// 导入之前先清点来源里有什么（kb-import `scan`，在自己的线程上；新的清点顶掉旧的，已经在导就不理）。
     /// 回 Done；先推一个"清点中"，数完推"等确认"（都是 `Reply::Transfer`）。
     Scan(Vec<PathBuf>),
@@ -214,6 +218,8 @@ pub enum Reply {
     Canvas { region: Id, rev: u64, snap: Snapshot },
     /// 历史版本的组件（那时还没有就是 None）。
     Component { id: Id, rev: u64, comp: Option<kb_domain::Component> },
+    /// 全部地图的镜头与排序状态（`map_state` 表）。
+    MapViews(Vec<kb_domain::MapView>),
 }
 
 /// 界面这一侧：只管发请求。
@@ -262,6 +268,11 @@ impl Ops {
                     Ok(Request::Remote(call, back)) => w.remote(&call, back),
                     Ok(Request::Viewing(view)) => w.view = view,
                     Ok(Request::Busy(ids)) => w.engine.set_busy(ids),
+                    Ok(Request::SetMapView(view)) => {
+                        if let Err(e) = w.engine.store().set_map_view(&view) {
+                            eprintln!("记不下地图镜头：{e}");
+                        }
+                    }
                     Ok(req) => reply(w.handle(req)),
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -480,6 +491,11 @@ impl Worker {
                 let list: Vec<Value> = list.into_iter().map(|(book, position)| json!({ "book": book, "position": position })).collect();
                 return Reply::Read("readings", Value::Array(list), 0);
             }
+            Request::MapViews => {
+                let list = self.engine.store().map_views().inspect_err(|e| eprintln!("读不出地图镜头：{e}")).unwrap_or_default();
+                return Reply::MapViews(list);
+            }
+            Request::SetMapView(_) => unreachable!("SetMapView 已在事件循环中直接处理"),
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };

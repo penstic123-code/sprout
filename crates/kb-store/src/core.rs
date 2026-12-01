@@ -17,7 +17,7 @@ use crate::{
     feed::Feed,
     filename::Reserved,
     names::Names,
-    attach_index, board_state, concept, embedding, extract, gist, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    attach_index, board_state, concept, embedding, extract, gist, index, maintain, map_state, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -162,6 +162,11 @@ impl Core {
     /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
     pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
         reading::set(&self.conn, book, position).map_err(fail)
+    }
+
+    /// 记地图镜头状态（vault.rs 的写入线程调用）：单条写入，不进操作日志。
+    pub fn set_map_view(&mut self, view: &kb_domain::MapView) -> Res<()> {
+        map_state::set(&self.conn, view).map_err(fail)
     }
 
     /// 一个 files/ 文件取完字（vault.rs 的写入线程调用）：有新文字就整份替换，再记下名字现在是哪份内容，一个事务。

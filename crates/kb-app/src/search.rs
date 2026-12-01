@@ -100,7 +100,7 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
+    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme, current_map: Option<Id>) {
         if self.flashcards_only {
             hits.retain(|h| snap.nodes.get(&h.id).is_some_and(|n| kb_domain::deck::mark(snap, n).is_some()));
             chats.clear();
@@ -111,6 +111,20 @@ impl Search {
         }
         for h in &mut hits {
             h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+            // 多张地图（design/map.md 第 9 节）：优先取当前地图上的实例，非当前地图时在行尾标明所在地图名。
+            let inst = kb_domain::board::placed(snap, h.id)
+                .find(|i| kb_domain::board::map_of(snap, i) == current_map)
+                .or_else(|| kb_domain::board::placed(snap, h.id).next());
+            if let Some(inst) = inst {
+                let target_map = kb_domain::board::map_of(snap, inst);
+                if target_map != current_map {
+                    h.region = Some(crate::crumbs::map_title(snap, target_map));
+                    h.tag_color = None;
+                } else if h.region.as_deref() == Some("收集盒") {
+                    h.region = None;
+                    h.tag_color = None;
+                }
+            }
         }
         let mut areas = Vec::new();
         if !self.flashcards_only && self.connect_from.is_none() {
