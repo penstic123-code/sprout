@@ -46,7 +46,7 @@ pub struct Pivot<'a, 'l> {
 }
 
 /// 框的底色：走 Frame::resolve_fill（自带色档只认档名；区域色槽在无色板时取 plain）。
-pub(crate) fn fill_of(look: &Frame, tint: Option<&str>, theme: &Theme) -> Rgba {
+pub fn fill_of(look: &Frame, tint: Option<&str>, theme: &Theme) -> Rgba {
     look.resolve_fill(tint, theme)
 }
 

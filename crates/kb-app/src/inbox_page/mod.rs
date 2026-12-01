@@ -455,7 +455,7 @@ impl Overlay for InboxPage {
                             let [dx, dy] = fly_to.size.map(|v| v * d * flown);
                             out.push(Prim::Layer { clip: p.page, alpha: 1.0 - flown, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                         }
-                        card::draw(&mut out, theme, &w, &card::Paint { l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
+                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
                         if flown > 0.0 {
                             out.push(Prim::Unlayer);
                         }

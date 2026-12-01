@@ -179,7 +179,7 @@ impl BoardList {
                             l.rect[3] = l.rect[1] + flow.cell[1];
                             let l = l.at(cell);
                             let hover = over.is_some_and(|q| contains(cell, q));
-                            card::draw(&mut prims, theme, &what, &card::Paint { l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
+                            card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
                             // 长正文不出纸。
                             ui.prims(std::mem::take(&mut prims));
                             let n = shown.len();

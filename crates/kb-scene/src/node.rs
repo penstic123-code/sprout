@@ -196,6 +196,18 @@ impl NodeView<'_> {
         (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
     }
 
+    /// 只画纸面、卡面纹理、边框、页签、装饰与角标（不画内容槽和页脚），返回装饰让过后的内容区（物理像素）。
+    /// 供收集盒、白板托盘与目录视图复用白板卡的同一套外观。
+    pub fn paint_shell(&self, out: &mut Vec<Prim>) -> Rect {
+        let k = self.k();
+        let s = self.style;
+        let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
+        let info = self.info(0.0);
+        let (b, decors) = self.geometry(s, k);
+        self.draw_paper(&mut p, s, k, &info, &b, &decors, true);
+        decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info))
+    }
+
     /// 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
     fn narrowed(&self) -> NodeStyle {
         let mut narrow = *self.style;
