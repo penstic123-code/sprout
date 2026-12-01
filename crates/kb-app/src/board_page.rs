@@ -152,8 +152,8 @@ pub struct BoardPage {
     pub pending_map: Option<Id>,
     /// 盖层页的来源栈：从哪一页切到这一页（Esc 退到头回它，没有就回白板；escape.rs）。
     pub(crate) came_from: Vec<Opens>,
-    /// 这一次是"回上一页"，不把当前页再记成来源（escape.rs）。
-    pub(crate) returning: bool,
+    /// 这一次是"回上一页"或导航条并列切页，不把当前页记成来源（escape.rs）。
+    pub(crate) skip_from: bool,
 }
 
 impl BoardPage {
@@ -218,7 +218,7 @@ impl BoardPage {
             new_map_tag: None,
             pending_map: None,
             came_from: Vec::new(),
-            returning: false,
+            skip_from: false,
         }
     }
 
@@ -1187,6 +1187,11 @@ impl Page for BoardPage {
             cx.open = Some(Opens::List(cx.chat.board.and_then(|b| b.here)));
         }
         if let Some(o) = cx.nav.clicked(&out.events) {
+            // 导航条上的页是并列的：切过去不记来源，来源栈清掉（escape.rs）。
+            if o.is_place() {
+                self.came_from.clear();
+                self.skip_from = true;
+            }
             cx.open = Some(o);
         }
 

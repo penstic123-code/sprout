@@ -85,7 +85,7 @@ impl BoardPage {
 
     /// 盖层页没得再退：回到进来的那页（来源栈记着，没有就回白板）。
     pub(crate) fn back_page(&mut self, cx: &mut Cx) {
-        self.returning = true;
+        self.skip_from = true;
         cx.open = Some(self.came_from.pop().unwrap_or(Opens::Page(crate::page::BOARD)));
     }
 
@@ -97,9 +97,9 @@ impl BoardPage {
             .find_map(|(open, at)| open.then_some(at))
     }
 
-    /// 去一个新地方之前调：从别的盖层页来的记下来源；回上一页本身不记；落到白板上就清栈。
+    /// 去一个新地方之前调：从别的盖层页"打开"的记下来源；回上一页、导航条并列切页不记；落到白板上就清栈。
     pub(crate) fn note_from(&mut self, to: Opens) {
-        if std::mem::take(&mut self.returning) {
+        if std::mem::take(&mut self.skip_from) {
             return;
         }
         if let Some(from) = self.place_now().filter(|from| std::mem::discriminant(from) != std::mem::discriminant(&to)) {
