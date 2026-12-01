@@ -177,7 +177,7 @@ struct BookSearch {
 }
 
 /// 读到哪（design/reading.md 第 3 节）：进书先等命令线程回上次那页（回来之前不记，免得拿第 1 页盖掉它），
-/// 页码出来后滚过去；之后页码一变就记一次。
+/// 页码出来后滚过去并记一次当前页（刷新 `reading.at`，只读第 1 页不翻页也算读过）；之后页码一变就记一次。
 enum Place {
     Asking,
     Resume(u32),
@@ -1268,9 +1268,46 @@ fn hit_pdf_strokes(snap: &Snapshot, book: Id, page: u32, at: [f32; 2], radius: f
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use kb_domain::Stroke;
+    use kb_ui::{Input, UiState};
 
     use super::*;
+
+    /// 打开新书或停在第 1 页不翻页时，`resume` 回来后第一帧就会记一次 `Request::Reading(Some((book, 1)))`，后续帧不重复发。
+    #[test]
+    fn opening_book_on_page_one_records_reading_once_without_flipping() {
+        use crate::{layers::{self, Pass}, page::Nav};
+
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let snap = Arc::new(Snapshot::default());
+        let input = Input::default();
+        let f = crate::shots::page_in(&theme, &snap, &input, (1280, 800, 1.0));
+        let pass = Pass { theme: &theme, input: &input, dpr: 1.0, now: 0.0, reduced: true, win: f.win, search: None, zen: true };
+        let sizes = [[600.0, 800.0], [600.0, 800.0]];
+        let layers = HashMap::new();
+
+        for initial in [None, Some(1)] {
+            let mut r = Reading::new(Book { id: Id(7), title: "测试书".into(), file: "files/b.pdf".into() });
+            let (mut state, mut nav) = (UiState::default(), Nav::new());
+            // `readings` 还没回来前不提前记第 1 页（免得盖掉旧进度）。
+            let (drawn, _) = layers::run(&pass, &mut state, &mut nav, |ui| r.frame(ui, &f, &sizes, &layers, &[], &[]));
+            assert!(drawn.requests.is_empty());
+
+            r.resume(initial);
+            // 收到二次 `readings` 回包（例如写回后的回包）不会重置进度。
+            r.resume(Some(2));
+
+            let (drawn, _) = layers::run(&pass, &mut state, &mut nav, |ui| r.frame(ui, &f, &sizes, &layers, &[], &[]));
+            assert_eq!(drawn.requests.len(), 1);
+            assert!(matches!(drawn.requests[0], Request::Reading(Some((Id(7), 1)))));
+
+            // 停在同一页继续画帧不会重复发 `Request::Reading`。
+            let (drawn, _) = layers::run(&pass, &mut state, &mut nav, |ui| r.frame(ui, &f, &sizes, &layers, &[], &[]));
+            assert!(drawn.requests.is_empty());
+        }
+    }
 
     /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。
     #[test]
