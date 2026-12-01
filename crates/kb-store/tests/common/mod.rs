@@ -38,7 +38,7 @@ pub fn note(id: u128, title: &str, body: &str, relations: Vec<(RelationKind, u12
 }
 
 pub fn op(id: &str, changes: Vec<Change>) -> Operation {
-    Operation { id: id.into(), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes }
+    Operation { id: id.into(), actor: Actor::Cli, session: None, expected_rev: None, undoes: Vec::new(), changes }
 }
 
 pub fn create(n: Note) -> Change {

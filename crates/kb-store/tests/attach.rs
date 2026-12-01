@@ -34,7 +34,7 @@ fn attach_is_one_undo_and_keeps_the_file() {
     assert!(fs::read(&src).is_ok(), "原文件不动");
 
     // 一次撤销：笔记和实例都没了，files/ 里的文件还在。
-    e.exec("undo", json!({ "op": out["op"] }), &cli).unwrap();
+    e.exec("undo", json!({ "ops": [out["op"]] }), &cli).unwrap();
     let s = vault.snapshot();
     assert!(s.nodes.is_empty() && s.instances.is_empty());
     assert!(dir.join("files/杯子 (1).png").exists());
@@ -87,7 +87,7 @@ fn insert_into_note_is_one_undo() {
     let out = e.exec("batch", json!({ "commands": [step(&a, 0), step(&b, 1)] }), &cli).unwrap();
     let node: kb_domain::Id = id.parse().unwrap();
     assert_eq!(vault.snapshot().nodes[&node].body, "第一段\n\n![](<../files/a.png>)\n\n![](<../files/b.jpg>)\n\n第二段\n");
-    e.exec("undo", json!({ "op": out["op"] }), &cli).unwrap();
+    e.exec("undo", json!({ "ops": [out["op"]] }), &cli).unwrap();
     assert_eq!(vault.snapshot().nodes[&node].body, body);
     assert!(dir.join("files/a.png").exists() && dir.join("files/b.jpg").exists());
 }

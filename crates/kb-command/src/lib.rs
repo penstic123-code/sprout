@@ -155,7 +155,7 @@ impl Engine {
         let snap = self.store.snapshot();
         let plan = self.plan(&snap, name, args, ctx)?;
         let mut out = plan.output;
-        let (op, rev) = if plan.changes.is_empty() {
+        let (op, rev) = if plan.changes.is_empty() && plan.undoes.is_empty() {
             (None, snap.rev)
         } else {
             let id = ctx.op.clone().unwrap_or_else(ids::new_op_id);

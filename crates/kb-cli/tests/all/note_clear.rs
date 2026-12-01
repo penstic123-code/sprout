@@ -30,6 +30,6 @@ fn empty_note_clears_and_undo_restores() {
     assert_eq!(note(&vault.snapshot()).as_deref(), Some("因为"));
     let cleared = link(Some(""));
     assert_eq!(note(&vault.snapshot()), None);
-    e.exec("undo", json!({ "op": cleared["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [cleared["op"]] }), &u).unwrap();
     assert_eq!(note(&vault.snapshot()).as_deref(), Some("因为"));
 }

@@ -1,4 +1,4 @@
-//! 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。
+﻿//! 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。
 
 use std::{collections::HashMap, fmt, sync::Arc};
 
@@ -25,8 +25,8 @@ pub struct Operation {
     pub session: Option<String>,
     /// 调用方看到的全局序号；和当前不一致就拒绝。
     pub expected_rev: Option<u64>,
-    /// 这是对哪个操作的撤销。
-    pub undoes: Option<String>,
+    /// 这是对哪些操作的撤销（一组一起撤销是一个操作；空 = 不是撤销）。
+    pub undoes: Vec<String>,
     pub changes: Vec<Change>,
 }
 

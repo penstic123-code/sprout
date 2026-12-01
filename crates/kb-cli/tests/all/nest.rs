@@ -51,7 +51,7 @@ fn topic_nests_members_undo_restores_and_merge_with_children_works() {
     assert!(r.get("op").is_none(), "settle 应当没有改动");
 
     // 撤销一次全回去（实例位置、父级、包含关系）。
-    e.exec("undo", json!({ "op": t["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [t["op"]] }), &u).unwrap();
     let after = vault.snapshot();
     assert_eq!(format!("{:?}", before.instances), format!("{:?}", after.instances));
     assert_eq!(before.relations.len(), after.relations.len());
@@ -134,7 +134,7 @@ fn stroke_drawn_in_frame_keeps_parent_and_points_and_undoes() {
     assert_eq!(stroke.parent, Some(fi));
     assert_eq!(stroke.points, vec![[10.0, 20.0, 1.0], [30.0, 40.0, 0.5], [50.0, 25.0, 1.0]]);
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
-    e.exec("undo", json!({ "op": op }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [op] }), &u).unwrap();
     assert!(vault.snapshot().strokes.is_empty());
 
     let old: kb_domain::Stroke = serde_json::from_str(&format!(r#"{{"id":"{sid}","region":"{}","tool":"pen","points":[]}}"#, stroke.region)).unwrap();
@@ -163,7 +163,7 @@ fn merging_frame_rehomes_its_strokes_and_undo_restores() {
     let moved = &s.strokes[&sid];
     assert_eq!(moved.parent, None, "框没了，笔迹挂到根空间");
     assert_ne!(moved.points[0], before.points[0], "坐标按几何换算到根空间");
-    e.exec("undo", json!({ "op": m["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [m["op"]] }), &u).unwrap();
     assert_eq!(vault.snapshot().strokes[&sid], before);
     drop(e);
     drop(vault);
@@ -250,7 +250,7 @@ fn board_expands_only_unplace_returns_to_inbox_and_plan_excluded() {
     assert!(vault.snapshot().nodes.contains_key(&c1));
     let inbox = e.exec("inbox", json!({}), &u).unwrap();
     assert!(inbox["items"].as_array().unwrap().iter().any(|it| it["id"].as_str() == Some(&c1.to_string())), "unplace 后进入收集盒");
-    e.exec("undo", json!({ "op": up["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [up["op"]] }), &u).unwrap();
     assert!(vault.snapshot().instance(ci1).is_some(), "撤销 unplace 后卡片回到白板");
 
     // 6. 日程页创建的卡片（horizon / importance / due）全部排除在收集盒外。
@@ -315,7 +315,7 @@ fn unplace_subboard_round_trips_and_undoes() {
     assert!(!inbox["items"].as_array().unwrap().iter().any(|c| [outer, inner, leaf].iter().any(|n| c["id"] == json!(n))), "不是一堆散卡");
     assert_ne!(s.region_at(None, [0.0, 0.0]), Some(kb_domain::shelf::ID), "落点不认架子");
 
-    e.exec("undo", json!({ "op": up["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [up["op"]] }), &u).unwrap();
     assert!(all(&vault.snapshot()) == all(&before), "收回一次撤销全回去");
 
     e.exec("unplace", json!({ "instances": [oi.to_string()] }), &u).unwrap();
@@ -356,7 +356,7 @@ fn pdf_page_anchor_stroke_persists_erases_undoes_and_cleans_on_book_delete() {
     let e = Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap());
     let er = e.exec("erase", json!({ "strokes": [sid.to_string()] }), &u).unwrap();
     assert!(!vault.snapshot().strokes.contains_key(&sid));
-    e.exec("undo", json!({ "op": er["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [er["op"]] }), &u).unwrap();
     assert!(vault.snapshot().strokes.contains_key(&sid));
 
     // 删除书笔记：挂在该书上的 PDF 批注一起清理，不留孤儿。
@@ -394,7 +394,7 @@ fn commands_reject_invalid_geometry_draw_retired_reparent_and_clean_bends() {
     assert!(vault.snapshot().bends.contains_key(&bend_id));
     let rm = e.exec("connect", json!({ "from": a.to_string(), "to": b.to_string(), "type": "supports", "remove": true }), &u).unwrap();
     assert!(!vault.snapshot().bends.contains_key(&bend_id), "删线后孤儿弯法应被一并删除");
-    e.exec("undo", json!({ "op": rm["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [rm["op"]] }), &u).unwrap();
     assert!(vault.snapshot().bends.contains_key(&bend_id), "撤销删线后弯法应恢复");
 
     // reparent 拒绝挂到已删除（退役）目标。
@@ -432,7 +432,7 @@ fn unplace_card_keeps_style_on_shelf_and_place_restores_it() {
     let list = e.exec("list", json!({}), &u).unwrap();
     assert!(list["nodes"][0]["boards"].as_array().unwrap().is_empty());
 
-    e.exec("undo", json!({ "op": up["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [up["op"]] }), &u).unwrap();
     assert_eq!(inst(&vault.snapshot(), i), inst(&placed, i), "收回一次撤销全回去");
     e.exec("unplace", json!({ "instances": [i.to_string()] }), &u).unwrap();
 
@@ -443,7 +443,7 @@ fn unplace_card_keeps_style_on_shelf_and_place_restores_it() {
     assert_eq!((now.pos, now.size, now.style.clone(), kb_domain::shelf::holds(&now)), ([50.0, 60.0], Some([300.0, 200.0]), inst(&placed, i).style, false));
     assert_eq!(s.instances.iter().filter(|x| x.node == n).count(), 1, "没有多出实例");
     assert!(!listed(&e));
-    e.exec("undo", json!({ "op": back["op"] }), &u).unwrap();
+    e.exec("undo", json!({ "ops": [back["op"]] }), &u).unwrap();
     assert!(kb_domain::shelf::holds(&inst(&vault.snapshot(), i)), "摆回一次撤销回到架子");
     e.exec("unplace", json!({ "instances": [] }), &u).ok();
 

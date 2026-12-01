@@ -55,7 +55,7 @@ pub use snapshot::Snapshot;
 pub use replay::{region_view, rewind, RegionView};
 pub use bend::Bend;
 pub use block::Block;
-pub use change::{invert_all, Change, Key};
+pub use change::{fold_all, invert_all, Change, Key};
 pub use chat::{Message, Role, Session, ORGANIZE_SESSION};
 pub use note::{Note, Props};
 pub use component::Component;

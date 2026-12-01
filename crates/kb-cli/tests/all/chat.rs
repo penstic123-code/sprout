@@ -57,7 +57,7 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
     // 每一步都能撤销：倒着一个个撤，回到空白。
     let ctx = Ctx::new(Actor::User);
     for o in edits.iter().rev() {
-        engine.exec("undo", json!({ "op": o.op.id }), &ctx).unwrap();
+        engine.exec("undo", json!({ "ops": [o.op.id] }), &ctx).unwrap();
     }
     let snap = engine.store().snapshot();
     assert!(snap.nodes.is_empty() && snap.instances.is_empty() && snap.regions.is_empty());

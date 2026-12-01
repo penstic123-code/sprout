@@ -63,7 +63,7 @@ fn map_out_with_portal_undo_and_back_in() {
     }
 
     // 2. 一次撤销：框与子卡回到主地图、kind 变回 group、传送门消失。
-    e.exec("undo", json!({ "op": out["op"] }), &cli).unwrap();
+    e.exec("undo", json!({ "ops": [out["op"]] }), &cli).unwrap();
     {
         let s = vault.snapshot();
         let f = s.instance(frame).unwrap();

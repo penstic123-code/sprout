@@ -97,7 +97,7 @@ fn origin_is_recorded_survives_rebuild_and_backfill_undoes() {
     let r = import(&store, &engine, &src2);
     assert!(origin(&store.snapshot(), old).is_some());
     for op in r.ops.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &Ctx::new(Actor::User)).unwrap();
+        engine.exec("undo", json!({ "ops": [op] }), &Ctx::new(Actor::User)).unwrap();
     }
     let snap = store.snapshot();
     assert!(snap.nodes.contains_key(&old) && origin(&snap, old).is_none());

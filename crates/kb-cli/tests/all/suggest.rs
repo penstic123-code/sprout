@@ -38,7 +38,7 @@ fn suggest_confirm_reject_and_cap() {
     assert_eq!(status(&snap(), a, b), Some(RelationStatus::Suggested));
     let op = engine.exec("confirm_relation", edge(b), &user).unwrap()["op"].as_str().unwrap().to_string();
     assert_eq!(status(&snap(), a, b), Some(RelationStatus::Confirmed));
-    engine.exec("undo", json!({ "op": op }), &user).unwrap();
+    engine.exec("undo", json!({ "ops": [op] }), &user).unwrap();
     assert_eq!(status(&snap(), a, b), Some(RelationStatus::Suggested));
 
     // 建议 → 拒绝 → 同一正文不再提 → 改正文后可以再提。

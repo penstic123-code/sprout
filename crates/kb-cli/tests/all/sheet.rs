@@ -32,7 +32,7 @@ fn sheet_round_trip_and_undo() {
     let s: Sheet = serde_json::from_str(&e.store().snapshot().components[&id].data).unwrap();
     assert_eq!((s.rows.len(), s.cols.len(), s.cell("r2", "n"), s.cell("r1", "n")), (3, 1, "米", "茶"));
 
-    e.exec("undo", json!({ "op": filled["op"] }), &Ctx::new(Actor::User)).unwrap();
+    e.exec("undo", json!({ "ops": [filled["op"]] }), &Ctx::new(Actor::User)).unwrap();
     let s: Sheet = serde_json::from_str(&e.store().snapshot().components[&id].data).unwrap();
     assert_eq!((s.rows.len(), s.cols.len(), s.cell("r1", "d")), (2, 2, "2026-11-30"));
     drop(e);
