@@ -8,6 +8,7 @@
 mod book;
 mod data;
 mod shelf;
+mod side_switch;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -24,6 +25,7 @@ use crate::{books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect
 pub use book::{BoardTarget, Reading, column, pages, to_screen};
 pub use data::Book;
 pub use shelf::{dims, layout};
+pub use side_switch::{CLICK as SIDE_SWITCH, In as SideSwitch};
 
 /// 一本打开过的书：页尺寸（点）、目录书签树、取回来的文字层、交出去还没回来的文字层。
 #[derive(Default)]
