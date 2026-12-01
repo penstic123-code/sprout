@@ -363,6 +363,7 @@
 
 **W7-C 截图工具出正式程序 + 零碎死代码**
 - 目标：
+  - （W6-B 留下）阅读页 Esc 丢掉 T 标注草稿（`escape()` 里 take），改成和 `ending` 一样存；书页文字标注小框去掉描边；`read_page/book/view.rs` 620 行 frame 拆小；`[ui.read]` 字面数进主题。
   - （W6-C 留下）弹层改每页一个 `Vec<Popup>` 栈（加 trait 适配七类弹层）；浮条返回箭头走 `page_head::back_as`；800 宽主页热力图月份标签重叠；截图夹具在窄窗口也走聊天自动收起。
   - （W4-B 留下）kb-ui 去掉自带 Measurer（`Ui::new` 接窗口测量器，拿掉 17 处 `m` 参数）；board_page 字表估宽与 card_face 标题折行改真排版；悬停抬起三处（recall/user_page/inbox card）合成一个 `Lift` 状态。tray 筛选不换 segmented（视觉变化，不做）。
   - *_shots、bench、fake 放到 `--features shots` 后面，正式程序不编进去。
