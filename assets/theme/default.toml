@@ -3918,6 +3918,35 @@ elev    = "ctl"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
+# 浮动小窗（design/map.md 第 7 节，kb-app float_window.rs）：多小窗、拖动移动、右下角改大小、最小化条、全屏切换、演示窗。
+[ui.window]
+default_size = [560, 440]
+card_size    = [460, 520]
+min_size     = [360, 280]
+read_min_w   = 380
+demo         = 0.84
+cascade      = 28
+pad          = "$s12"
+gap          = "$s4"
+title_max    = 0.62
+grip         = 22
+grip_inset   = 5
+grip_long    = 9
+grip_short   = 4
+grip_width   = "$w_lead"
+wheel        = 60
+tray_max_w   = 220
+veil         = "$veil"
+# 小窗最小化后贴底的小条（kb-app float_window.rs）：纸面 + s-ctl，点一下恢复。
+[ui.window_bar]
+size    = [160, 32]
+radius  = "$r_pill"
+padding = "$s12"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
 scale   = 1
 [ui.play_count]
 size    = [0, 32]

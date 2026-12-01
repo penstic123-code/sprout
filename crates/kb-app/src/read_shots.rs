@@ -141,18 +141,31 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
     }
 }
 
-/// 演示白板弹窗：空的一张、装着一块白板的一张（纸面、画布裁剪看这两张）。
+/// 演示白板小窗：空的一张、装着一块白板的一张（纸面、淡紫点格底、画布裁剪看这两张）。
 fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
     for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
-        let mut p = crate::demo_popup::DemoPopup::default();
-        p.open(shown);
+        let mut p = crate::float_window::FloatWindows::default();
+        p.open_demo(shown);
         let (mut state, input) = (UiState::default(), Input::default());
         let mut list = None;
         for _ in 0..3 {
             let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
             let area = [0.0, 0.0, win[0], win[1]];
-            let cx = crate::demo_popup::In { theme, snap, area, win, input: &input, dpr: d, now: 0.0, reduced: true, target: kb_ai::Target::NewDemo, space_cfg: crate::vault::default_space() };
+            let cx = crate::float_window::In {
+                theme,
+                snap,
+                area,
+                win,
+                input: &input,
+                root: None,
+                dpr: d,
+                now: 0.0,
+                reduced: true,
+                target: kb_ai::Target::NewDemo,
+                space_cfg: crate::vault::default_space(),
+                sounds: kb_scene::skins::Sounds::default(),
+            };
             p.frame(&mut ui, &cx);
             list = Some(ui.finish().list);
         }

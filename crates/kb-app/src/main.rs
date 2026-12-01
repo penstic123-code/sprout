@@ -101,7 +101,7 @@ mod sheet_edit;
 mod board_picker;
 mod attach_files;
 mod board_steps;
-mod demo_popup;
+mod float_window;
 mod demo_steps;
 mod ai_board;
 mod ai_board_view;

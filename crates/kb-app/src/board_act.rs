@@ -15,6 +15,8 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Open,
+    /// 在小窗中对照查看这张卡或这块区域（design/map.md 第 7 节）。
+    OpenWindow,
     Connect,
     Duplicate,
     Lock(bool),
@@ -44,6 +46,7 @@ pub fn more(sel: &Sel) -> Vec<Item> {
     let cards = sel.mode == Mode::Cards;
     let one_card = cards && sel.single.is_some();
     let all = [
+        (sel.single.is_some(), item(Act::OpenWindow, Icon::Expand, "在小窗打开")),
         (sel.single.is_some(), item(Act::Connect, Icon::Link, "连线")),
         (true, item(Act::Duplicate, Icon::Copy, "复制")),
         (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
@@ -87,6 +90,7 @@ impl BoardPage {
         let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
         match (act, single) {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
+            (Act::OpenWindow, Some(inst)) => self.open_in_window(cx, inst),
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),
@@ -121,6 +125,27 @@ impl BoardPage {
                 _ = cx.out.send(Request::Act("delete", json!({ "instances": targets })));
             }
             _ => {}
+        }
+    }
+
+    /// 在浮动小窗中打开选中的卡片或区域（design/map.md 第 7 节）。
+    pub fn open_in_window(&mut self, cx: &mut Cx, inst: Id) {
+        let Some(i) = cx.snap.instance(inst) else { return };
+        let node = cx.snap.nodes.get(&i.node);
+        let is_frame = node.is_some_and(kb_domain::board::is_board)
+            || cx.snap.instances.iter().any(|c| c.parent == Some(inst));
+        if is_frame {
+            if crate::float_window::is_demo_board(cx.snap, inst) {
+                self.float_windows.open_demo(Some(inst));
+            } else {
+                let title = node.map(|n| n.title.clone()).filter(|t| !t.is_empty()).unwrap_or_else(|| "白板".into());
+                self.float_windows.open_board(inst, title);
+            }
+        } else {
+            self.float_windows.open_card(i.node, Some(inst));
+        }
+        if let Some(l) = cx.live.as_deref() {
+            l.window.request_redraw();
         }
     }
 }

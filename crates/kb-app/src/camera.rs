@@ -240,6 +240,21 @@ impl Camera {
         look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], area);
     }
 
+    /// 小窗直接把任意框（主地图上的区域、架子上的单张、演示板、读书白板）设成当前空间，并把里面的内容装进 `area`。
+    pub fn open_here(&mut self, frame: Id, fill: f64, area: [f64; 4], view: &mut Viewport, c: &Cull) -> bool {
+        let Some(space) = c.spaces.at.get(&frame).and_then(|&k| c.spaces.items[k].frame) else { return false };
+        self.switch(Some(frame), view);
+        let Some(b) = contents(c, space, None) else {
+            view.center_on([0.0; 2]);
+            return true;
+        };
+        let bw = (b[2] - b[0]).max(1.0);
+        let bh = (b[3] - b[1]).max(1.0);
+        let zoom = (((area[2] - area[0]) / bw).min((area[3] - area[1]) / bh) * fill / view.dpr).min(view.zoom.max(1.0));
+        look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], area);
+        true
+    }
+
     /// 记下此刻的镜头。
     pub fn save(&self, view: &Viewport) -> Shot {
         Shot { sheet: self.sheet, under: self.under, pan: view.pan, zoom: view.zoom }

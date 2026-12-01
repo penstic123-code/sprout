@@ -137,8 +137,8 @@ pub struct BoardPage {
     ai_measure: crate::measure::Measure,
     /// AI 落卡、挪卡的动画（ai_motion.rs）：白板按它的偏移画；点步骤片重放也走它。
     pub ai_motion: crate::ai_motion::AiMotion,
-    /// 独立的「演示白板 / 书籍专属白板」可缩放弹窗（demo_popup.rs）：收集盒里的演示板或书籍白板在此弹出，左上角统一搜索切换工作白板。
-    pub demo_popup: crate::demo_popup::DemoPopup,
+    /// 通用浮动小窗管理器（float_window.rs）：多小窗、拖动移动、缩放、最小化条、全屏切换、单张卡片对照、演示窗与读书白板。
+    pub float_windows: crate::float_window::FloatWindows,
     /// 阅读分屏下右侧主白板左上角的统一可搜索白板切换器（切回主白板后也能再切别的白板或本书弹窗）。
     pub read_board_picker: crate::board_picker::BoardPicker,
     read_switch_rect: kb_scene::draw::Rect,
@@ -198,7 +198,7 @@ impl BoardPage {
             ai: Default::default(),
             ai_motion: Default::default(),
             ai_measure: Default::default(),
-            demo_popup: Default::default(),
+            float_windows: Default::default(),
             read_board_picker: crate::board_picker::BoardPicker::new("read_side_board_picker"),
             read_switch_rect: [0.0; 4],
         }
@@ -417,14 +417,16 @@ impl BoardPage {
                 self.dropped.push(path.clone());
             }
             // 选白板的弹层开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
-            WindowEvent::MouseWheel { .. } if self.demo_popup.picker_open() || self.read_board_picker.is_open() => {}
-            WindowEvent::MouseWheel { delta, .. } if self.demo_popup.is_open() => {
+            WindowEvent::MouseWheel { .. } if self.float_windows.picker_open() || self.read_board_picker.is_open() => {}
+            WindowEvent::MouseWheel { delta, .. }
+                if self.float_windows.has_visible() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
+            {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
                 };
                 if let Some(at) = l.cursor
-                    && self.demo_popup.wheel(at, notches, theme)
+                    && self.float_windows.wheel(at, notches, theme)
                 {
                     return true;
                 }
@@ -468,10 +470,10 @@ impl BoardPage {
             }
             Effect::Go(to) => cx.open = Some(to),
             Effect::OpenBookBoard { title, region } => {
-                if self.demo_popup.is_open() && self.demo_popup.mode() == crate::board_picker::Mode::Read {
-                    self.demo_popup.close();
+                if self.float_windows.has_read_open() {
+                    self.float_windows.close_read();
                 } else {
-                    self.demo_popup.open_book_board(title, region);
+                    self.float_windows.open_book_board(title, region);
                 }
             }
             Effect::PanBoard(space) => {
@@ -707,7 +709,22 @@ impl Page for BoardPage {
                 Opens::Jump(node) => self.jump(cx, node),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
-                Opens::Demo(frame) => self.open_frame(cx, frame),
+                Opens::Demo(frame) => {
+                    if cx.snap.instance(frame).is_some_and(|i| kb_domain::board::on_map(cx.snap, i)) {
+                        self.fit(cx, frame);
+                    } else if crate::float_window::is_demo_board(cx.snap, frame) {
+                        self.float_windows.open_demo(Some(frame));
+                    } else {
+                        let title = cx
+                            .snap
+                            .instance(frame)
+                            .and_then(|i| cx.snap.nodes.get(&i.node))
+                            .map(|n| n.title.clone())
+                            .filter(|t| !t.is_empty())
+                            .unwrap_or_else(|| "白板".into());
+                        self.float_windows.open_board(frame, title);
+                    }
+                }
                 _ => {}
             }
         }
@@ -894,21 +911,23 @@ impl Page for BoardPage {
             focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch, sounds }
         };
         let mut play_busy = false;
-        let demo_popup = &mut self.demo_popup;
+        let float_windows = &mut self.float_windows;
         let read_board_picker = &mut self.read_board_picker;
         let read_switch_rect = &mut self.read_switch_rect;
         let mut demo_busy = false;
-        let demo_in = crate::demo_popup::In {
+        let float_in = crate::float_window::In {
             theme,
             snap,
             area,
             win,
             input: &input,
+            root,
             dpr,
             now,
             reduced,
             target: pane.target,
             space_cfg: cx.space,
+            sounds,
         };
         let (fields, mut out) = layers::run(&pass, st, cx.nav, |ui| {
             if let Some(c) = board_held {
@@ -957,8 +976,8 @@ impl Page for BoardPage {
             if !page_zen {
                 play_busy = play.frame(ui, &play_in);
                 focus_busy = focus.frame(ui, &focus_in);
-                // 分屏读书且右侧显示主白板（未开独立弹窗）时，在右侧白板左上角放「切换工作白板」按钮，避免和左栏顶条混在一起。
-                if overlays.read.half() && !demo_popup.is_open()
+                // 分屏读书且右侧显示主白板（未开读书小窗）时，在右侧白板左上角放「切换工作白板」按钮，避免和左栏顶条混在一起。
+                if overlays.read.half() && !float_windows.has_read_open()
                     && let Some((book_title, cur_target)) = overlays.read.reading_target()
                 {
                     let split_x = win[0] * overlays.read.split_ratio(theme.ui.read.split);
@@ -978,7 +997,7 @@ impl Page for BoardPage {
                     read_board_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Read, &cur_choice, Some(book_title));
                     demo_busy |= read_board_picker.busy();
                 }
-                demo_busy |= demo_popup.frame(ui, &demo_in);
+                demo_busy |= float_windows.frame(ui, &float_in);
             }
             let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, !back.is_empty(), covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
@@ -1003,7 +1022,7 @@ impl Page for BoardPage {
         if let Some((inst, node, from)) = self.play_view.take_focus() {
             self.focus.open(inst, node, from);
         }
-        let demo_act = self.demo_popup.handle(&out.events);
+        let float_act = self.float_windows.handle(&out.events, snap);
         let read_side_pick = self.read_board_picker.handle(&out.events);
         if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == kb_ui::id::Id::new("read_side_switch"))) {
             self.read_board_picker.toggle();
@@ -1082,7 +1101,7 @@ impl Page for BoardPage {
 
         let mut done = false;
         let mut send_key = false;
-        let (pane, search, editing, page, focus, overlays, demo_popup, read_board_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.demo_popup, &mut self.read_board_picker);
+        let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker);
         let mut typed = (false, None);
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
@@ -1095,8 +1114,8 @@ impl Page for BoardPage {
                 crate::overlays::Overlay::field(&mut overlays.list, ctx, &pin);
                 return;
             }
-            if demo_popup.picker_open() || read_board_picker.is_open() {
-                demo_popup.field(ctx, theme, dpr);
+            if float_windows.picker_open() || read_board_picker.is_open() {
+                float_windows.field(ctx, theme, dpr);
                 read_board_picker.field(ctx, theme, dpr);
                 return;
             }
@@ -1116,7 +1135,7 @@ impl Page for BoardPage {
             }
             // 盖层页自己的输入框（沉浸编辑页打开时底层盖层挂起，不画 egui 框以免穿层叠画与抢焦）。
             if !page_zen {
-                demo_popup.field(ctx, theme, dpr);
+                float_windows.field(ctx, theme, dpr);
                 read_board_picker.field(ctx, theme, dpr);
                 for o in overlays.all() {
                     if o.is_open() {
@@ -1155,23 +1174,28 @@ impl Page for BoardPage {
                 self.player.seek_file(root, &src, frac, shape.secs);
             }
         }
-        if let Some(crate::demo_popup::Action::Switch { mode, choice }) = demo_act {
-            match mode {
-                crate::board_picker::Mode::Demo => {
-                    let next = match choice {
-                        crate::board_picker::Choice::NewDemo => kb_ai::Target::NewDemo,
-                        crate::board_picker::Choice::Main => kb_ai::Target::Main,
-                        crate::board_picker::Choice::Board { id, .. } => kb_ai::Target::Board(id),
-                        crate::board_picker::Choice::Book => kb_ai::Target::Session,
-                    };
-                    cx.chat.target = next;
-                    self.open_target(cx, next);
+        if let Some(act) = float_act {
+            match act {
+                crate::float_window::Action::Switch { mode, choice } => match mode {
+                    crate::board_picker::Mode::Demo => {
+                        let next = match choice {
+                            crate::board_picker::Choice::NewDemo => kb_ai::Target::NewDemo,
+                            crate::board_picker::Choice::Main => kb_ai::Target::Main,
+                            crate::board_picker::Choice::Board { id, .. } => kb_ai::Target::Board(id),
+                            crate::board_picker::Choice::Book => kb_ai::Target::Session,
+                        };
+                        cx.chat.target = next;
+                        self.open_target(cx, next);
+                    }
+                    crate::board_picker::Mode::Read => {
+                        self.switch_read_board(cx, choice);
+                    }
+                    // 浮动小窗的切换器只有上面两种。
+                    crate::board_picker::Mode::Move => {}
+                },
+                crate::float_window::Action::KeepDemo(board) => {
+                    cx.out.send(Request::KeepDemo { board, centre: crate::focus::home(cx.snap) });
                 }
-                crate::board_picker::Mode::Read => {
-                    self.switch_read_board(cx, choice);
-                }
-                // 演示弹窗的切换器只有上面两种。
-                crate::board_picker::Mode::Move => {}
             }
         }
         if let Some(choice) = read_side_pick {

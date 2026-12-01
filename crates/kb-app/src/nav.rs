@@ -149,17 +149,17 @@ impl BoardPage {
     /// 收集盒里的独立演示板（Session / NewDemo / ai_demo 板）→ 弹出独立白板窗；
     /// 主白板或主白板上的子白板 → 关闭弹窗，直接在主白板打开 / 跳转。
     pub fn open_target(&mut self, cx: &mut Cx, target: kb_ai::Target) {
-        if crate::demo_popup::is_standalone(cx.snap, target) {
+        if crate::float_window::is_standalone(cx.snap, target) {
             let board = match target {
                 kb_ai::Target::Board(id) => Some(id),
                 kb_ai::Target::NewDemo => None,
-                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| crate::demo_popup::latest_demo(cx.snap)),
+                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| crate::float_window::latest_demo(cx.snap)),
                 kb_ai::Target::Main => None,
             };
-            self.demo_popup.open(board);
+            self.float_windows.open_demo(board);
             return;
         }
-        self.demo_popup.close();
+        self.float_windows.close_demo();
         match target {
             kb_ai::Target::Main => _ = self.close_sheet(cx),
             kb_ai::Target::Board(id) => _ = self.open_board(cx, id),
@@ -168,38 +168,38 @@ impl BoardPage {
     }
 
     /// 阅读页白板切换器选定了新工作白板：
-    /// - 选「本书专属白板」或收集盒里的独立演示板 → 用可缩放独立白板弹窗打开；
-    /// - 选「主白板」或主白板上的任意子白板 → 关闭弹窗，切到分屏并把右侧主白板对到目标白板。
+    /// - 选「本书专属白板」或收集盒里的独立演示板 → 用浮动小窗打开；
+    /// - 选「主白板」或主白板上的任意子白板 → 关闭读书小窗，切到分屏并把右侧主白板对到目标白板。
     pub fn switch_read_board(&mut self, cx: &mut Cx, choice: crate::board_picker::Choice) {
         let Some((book_title, _)) = self.overlays.read.reading_target().map(|(t, b)| (t.to_string(), b)) else { return };
         match choice {
             crate::board_picker::Choice::Book => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Book);
                 let reg = cx.snap.region_named(&book_title).map(|r| r.id);
-                self.demo_popup.open_book_board(book_title, reg);
+                self.float_windows.open_book_board(book_title, reg);
             }
             crate::board_picker::Choice::Main => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Main);
                 self.overlays.read.set_full(false);
-                self.demo_popup.close();
+                self.float_windows.close_read();
                 if let Some(reg) = cx.snap.region_named("main") {
                     self.apply(cx, crate::overlays::Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
                 }
             }
             crate::board_picker::Choice::Board { id, name } => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Board { id, name: name.clone() });
-                if crate::demo_popup::is_demo_board(cx.snap, id) {
-                    self.demo_popup.open_book_board(name, Some(id));
+                if crate::float_window::is_demo_board(cx.snap, id) {
+                    self.float_windows.open_book_board(name, Some(id));
                 } else {
                     self.overlays.read.set_full(false);
-                    self.demo_popup.close();
+                    self.float_windows.close_read();
                     if let Some((sp, _)) = kb_domain::board::space(cx.snap, id) {
                         self.apply(cx, crate::overlays::Effect::PanBoard(sp));
                     }
                 }
             }
             crate::board_picker::Choice::NewDemo => {
-                self.demo_popup.open(None);
+                self.float_windows.open_demo(None);
             }
         }
     }
@@ -240,7 +240,7 @@ impl BoardPage {
         // 编辑页开着时 Esc 先关它，再是演示白板弹窗、聚焦看（分层退）、播放（在子框里先退出这一层）。
         if self.read_board_picker.is_open() {
             self.read_board_picker.close();
-        } else if self.page.close() || self.demo_popup.esc() || self.focus.escape() || self.play_view.escape() {
+        } else if self.page.close() || self.float_windows.esc() || self.focus.escape() || self.play_view.escape() {
         } else if self.toolbar.has_popup() {
             self.toolbar.dismiss();
         } else if self.tray.close() {

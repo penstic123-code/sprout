@@ -775,6 +775,8 @@ pub struct UiTheme {
     pub read: crate::ReadRule,
     /// [ui.chat_width]：聊天面板的宽度范围、边缘抓手（chat.rs）。
     pub chat_width: crate::ChatWidth,
+    /// [ui.window]：浮动小窗的尺寸、留白、抓手和蒙层（window.rs）。
+    pub window: crate::WindowRule,
     #[serde(flatten)]
     pub parts: HashMap<String, NodePatch>,
 }
