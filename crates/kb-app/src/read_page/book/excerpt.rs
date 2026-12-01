@@ -84,11 +84,10 @@ pub(super) fn color_highlight(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, r
     }
 }
 
-/// MarginNote 风格框选摘录：半透明彩色底 + 清晰的实线圆角彩色框（回跳时微亮强调）。
+/// 框选摘录：淡彩色填充加一圈柔影，不描边（回跳时填充亮一档）。数在主题 `[ui.read] mark_box`。
 pub(super) fn color_box(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, s: Rect, p: f32, d: f32) {
-    let fill_a = if p < 1.0 { 0.28 } else { 0.14 };
-    items.push(Prim::Fill { rect: s, radius: theme.ui_style("read_tip", &[]).radius * d, corner: 1.0, color: col.alpha(fill_a) });
-    let mut ring = Vec::new();
-    kb_scene::pencil::ring(&mut ring, s, theme.ui_style("read_tip", &[]).radius * d, 1.0, col.alpha(0.88), 1.6 * d);
-    items.extend(ring);
+    let [rest, flash, blur, glow] = theme.ui.read.mark_box;
+    let radius = theme.ui_style("read_tip", &[]).radius * d;
+    items.push(Prim::Shadow { rect: s, radius, blur: blur * d, color: col.alpha(glow) });
+    items.push(Prim::Fill { rect: s, radius, corner: 1.0, color: col.alpha(if p < 1.0 { flash } else { rest }) });
 }

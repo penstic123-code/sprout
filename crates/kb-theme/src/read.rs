@@ -47,6 +47,8 @@ pub struct ReadRule {
     pub mark: Rgba,
     pub line: [f32; 2],
     pub crop: [f32; 2],
+    /// 框选摘录的框（淡填充加柔影，不描边）：[静止填充透明度, 回跳时填充透明度, 柔影模糊（逻辑像素）, 柔影透明度]。
+    pub mark_box: [f32; 4],
     /// 几句字：顶行名字和本数（{} 换数字）、封面下的钮和页数、"摘"、顶栏页码（两个 {}：当前页、总页数）。
     pub title: String,
     pub count: String,
@@ -68,8 +70,6 @@ pub struct ReadRule {
     pub hl_width: [f32; 2],
     pub pen_width: [f32; 2],
     pub hl_alpha: [f32; 2],
-    /// 顶栏目标白板选择钮宽度相对圆钮直径的夹取倍数 [最小, 最大]。
-    pub board_btn: [f32; 2],
     /// 工具栏图标几何（逻辑像素）：荧光笔 [dx, dy, 线宽]、画笔 [外dx, 内dx, dy, 线宽]。
     pub hl_icon: [f32; 3],
     pub pen_icon: [f32; 4],

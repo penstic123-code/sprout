@@ -368,9 +368,8 @@ impl Reading {
         let right_edge = area[2] - b[0];
         let search_r = [right_edge - w, b[1], right_edge, b[3]];
         let toc_r = [search_r[0] - gap - w, b[1], search_r[0] - gap, b[3]];
-        let board_label = self.target.label();
-        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w + ui.size("icon")[0] + theme.ui_style("round_button", &[]).padding * d / 2.0).clamp(w * r.board_btn[0], w * r.board_btn[1]);
-        let board_r = [toc_r[0] - gap - board_w, b[1], toc_r[0] - gap, b[3]];
+        let board_label = self.target.label().to_string();
+        let board_r = [toc_r[0] - gap - w, b[1], toc_r[0] - gap, b[3]];
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
         let pages_r = [board_r[0] - gap - pw, mid - ph / 2.0, board_r[0] - gap, mid + ph / 2.0];
 
@@ -390,9 +389,14 @@ impl Reading {
             requests.push(Request::Reading(Some((self.book.id, current))));
         }
         ui.label(pages_r, &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
-        ui.button_as(id("board_open"), board_r, Some(Icon::Board), board_label, "round_button", Flags::default());
+        // 顶栏全是图标钮，名字悬停才出（落在钮下面；本书白板钮的名字就是当前目标白板的名字）。
+        ui.icon_button_as(id("board_open"), board_r, Icon::Board, "round_button", Flags::default());
         ui.icon_button_as(id("toc"), toc_r, Icon::Rows, "round_button", Flags { selected: self.toc_open, disabled: false });
         ui.icon_button_as(id("search"), search_r, Icon::Search, "round_button", Flags { selected: self.search.open, disabled: false });
+        let tag_gap = theme.ui_style("toolbar_note", &[]).padding * d + ui.size("toolbar_tag")[1];
+        for (k, (rect, name)) in [(board_r, board_label.as_str()), (toc_r, theme.toolbar.tag("toc")), (search_r, theme.toolbar.tag("read_search"))].into_iter().enumerate() {
+            ui.hover_tag(id("top_tag").child(k), rect, [(rect[0] + rect[2]) / 2.0, rect[3] + tag_gap], name, "toolbar_tag", &mut self.measure);
+        }
 
         // 4) 书内搜索浮条（点放大镜呼出）
         self.search.panel_rect = None;

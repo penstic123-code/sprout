@@ -99,8 +99,8 @@ impl<'a> Docs<'a> {
         out
     }
 
-    /// 裁剪渲染 PDF 页面的某个矩形区域 `[x, y, w, h]`（PDF 用户空间点，原点左下），返回高清位图用于框选截图摘录。
-    pub fn crop(&mut self, book: &Book, page: u32, rect: [f32; 4], side: u32) -> Result<Bitmap, String> {
+    /// 裁剪渲染 PDF 页面的某个矩形区域 `[x, y, w, h]`（PDF 用户空间点，原点左下），返回编好的 PNG 用于框选截图摘录（编码在文档线程做，不卡界面帧）。
+    pub fn crop(&mut self, book: &Book, page: u32, rect: [f32; 4], side: u32) -> Result<Vec<u8>, String> {
         let p = self.doc(book)?.pages().get(page as _).map_err(err)?;
         let (pw, ph) = (p.width().value, p.height().value);
         let [rx, ry, rw, rh] = rect;
@@ -116,7 +116,10 @@ impl<'a> Docs<'a> {
         let (cw, ch) = ((x1 - x0).max(1), (y1 - y0).max(1));
         let mut bitmap = PdfBitmap::empty(cw, ch, PdfBitmapFormat::BGRA).map_err(err)?;
         p.render_into_bitmap_with_config(&mut bitmap, &PdfRenderConfig::new().set_target_size(full_w, full_h).set_origin(-x0, -y0)).map_err(err)?;
-        Ok(Bitmap { width: cw as u32, height: ch as u32, rgba: bitmap.as_rgba_bytes() })
+        let img = image::RgbaImage::from_raw(cw as u32, ch as u32, bitmap.as_rgba_bytes()).ok_or("截图尺寸不对")?;
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
+        Ok(png)
     }
 
     /// 在整本 PDF 的文字层里不区分大小写搜索关键词，返回命中页码、精准行框与上下文摘要（最多 200 条）。

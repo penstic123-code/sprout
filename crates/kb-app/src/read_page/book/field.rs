@@ -67,17 +67,15 @@ impl Reading {
         if let Some(td) = self.text_draft.as_mut() {
             let rect = td.rect;
             let resp = line_field(ctx, "read_text_note", rect, f.theme, f.dpr, "chat_input", |ui, size| {
-                ui.add_sized(size, bare(egui::TextEdit::singleline(&mut td.text).hint_text("输入文字标注，回车确认…")))
+                ui.add_sized(size, bare(egui::TextEdit::singleline(&mut td.text).hint_text("文字标注")))
             });
+            // 收尾键规则全程序一处（egui_layer::ending）：回车、Esc、点到外面都是存；刚打开那帧不算。
             if std::mem::take(&mut td.fresh) {
                 crate::egui_layer::grab(&resp);
-            }
-            if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
-                if let Some(done) = self.text_draft.take() {
-                    self.commit_text_draft(done, f.snap.rev, requests);
-                }
-            } else if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-                self.text_draft = None;
+            } else if crate::egui_layer::ending(ctx, &resp) == crate::egui_layer::Ending::Commit
+                && let Some(done) = self.text_draft.take()
+            {
+                self.commit_text_draft(done, f.snap.rev, requests);
             }
         }
     }

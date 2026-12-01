@@ -21,8 +21,8 @@ pub enum Reply {
     Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String>, outline: Vec<OutlineItem> },
     Page { want: Want, image: Result<Bitmap, String> },
     Text { want: Want, layer: Result<TextLayer, String> },
-    /// 框选区域高清截图回信。
-    Cropped { token: u64, image: Result<Bitmap, String> },
+    /// 框选区域高清截图回信（已在文档线程编成 PNG，界面线程不碰像素）。
+    Cropped { token: u64, png: Result<Vec<u8>, String> },
     /// 书内搜索回信。
     Searched { token: u64, query: String, hits: Result<Vec<SearchHit>, String> },
     /// `Job::Hash`：文件内容哈希和算哈希时的大小、修改时间。
@@ -140,7 +140,7 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
         // 截图与书内搜索属于用户即时交互，优先立刻响应，不排在预取队列后面。
         for u in urgent {
             let (client, reply) = match u {
-                Msg::Crop { client, token, book, page, rect, side } => (client, Reply::Cropped { token, image: with(&mut docs, |d| d.crop(&book, page, rect, side)) }),
+                Msg::Crop { client, token, book, page, rect, side } => (client, Reply::Cropped { token, png: with(&mut docs, |d| d.crop(&book, page, rect, side)) }),
                 Msg::Search { client, token, book, query } => {
                     let hits = with(&mut docs, |d| d.search(&book, &query));
                     (client, Reply::Searched { token, query, hits })

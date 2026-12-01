@@ -28,8 +28,9 @@ impl Worker {
                 Reply::Read("excerpt", self.act("excerpt", args).unwrap_or_default(), 0)
             }
             Err(e) => {
-                eprintln!("保存框选截图失败：{e}");
-                Reply::Read("excerpt", Value::Null, 0)
+                // 失败走全局状态条（Reply::Failed），不只打日志。
+                self.fail(format!("保存框选截图失败：{e}"));
+                Reply::Failed(self.failed.take().unwrap_or_default())
             }
         }
     }

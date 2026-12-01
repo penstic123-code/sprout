@@ -22,8 +22,6 @@ use super::{card, parts, rows, Drawing, Vx};
 
 pub struct Matrix;
 
-/// 轴两头的字：左、右、上、下。
-const AXES: [&str; 4] = ["不急", "急", "重要", "不重要"];
 /// 一张卡最多让几次（让开一张又撞上另一张再让），还撞就不画。
 const SETTLE_ROUNDS: usize = 6;
 
@@ -130,12 +128,16 @@ impl Drawing for Matrix {
         p.line(&polyline(&[[mx, b[3]], [mx, b[1]]], false), ink, w, [0.0, 0.0], 2);
         p.line(&polyline(&[[b[2] - a, my - a], [b[2], my], [b[2] - a, my + a]], false), ink, w, [0.0, 0.0], 3);
         p.line(&polyline(&[[mx - a, b[1] + a], [mx, b[1]], [mx + a, b[1] + a]], false), ink, w, [0.0, 0.0], 4);
-        let (tag, th) = (&st.tag, parts::line_h(&st.tag, k));
+        // 轴头字比小字大一档，字和倍数都在主题 [matrix]。
+        let m = &vx.cx.theme.matrix;
+        let axis_ts = kb_theme::TextStyle { size: st.tag.size * m.axis_scale, ..st.tag };
+        let (tag, th) = (&axis_ts, parts::line_h(&axis_ts, k));
+        let axes = &m.axes;
         let gap = st.padding * k / 2.0;
-        p.text(AXES[0], tag, b[0], my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
-        p.text(AXES[1], tag, b[2] - parts::width(AXES[1], tag, k), my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
-        p.text(AXES[2], tag, mx + gap, b[1], b[2] - mx, Align::Start, 1.0);
-        p.text(AXES[3], tag, mx + gap, b[3] - th, b[2] - mx, Align::Start, 1.0);
+        p.text(&axes[0], tag, b[0], my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
+        p.text(&axes[1], tag, b[2] - parts::width(&axes[1], tag, k), my + gap / 2.0, b[2] - b[0], Align::Start, 1.0);
+        p.text(&axes[2], tag, mx + gap, b[1], b[2] - mx, Align::Start, 1.0);
+        p.text(&axes[3], tag, mx + gap, b[3] - th, b[2] - mx, Align::Start, 1.0);
         let dim = parts::dim(vx.cx.theme);
         let base = p.opacity;
         let lifted = vx.cx.lift.and_then(|(id, d)| l.cards.iter().find(|c| c.row.id == id).map(|c| (c, d)));
@@ -149,7 +151,7 @@ impl Drawing for Matrix {
         }
         if l.more > 0 {
             let s = parts::more(l.more);
-            p.text(&s, tag, mx - parts::width(&s, tag, k) - gap, b[3] - th, b[2] - b[0], Align::Start, 1.0);
+            p.text(&s, &st.tag, mx - parts::width(&s, &st.tag, k) - gap, b[3] - th, b[2] - b[0], Align::Start, 1.0);
         }
     }
 }

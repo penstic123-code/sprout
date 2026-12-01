@@ -101,6 +101,11 @@ fn ring_room(theme: &Theme, k: f32, m: &Metrics, tick: bool) -> f32 {
     if tick { theme.component_style(kb_domain::view::KIND, "ring").size[0] * k + m.inset } else { 0.0 }
 }
 
+/// 标题在 room（屏幕像素）里要几行：放得下一行就一行，放不下折两行（不再截成"成为能独…"）。
+fn title_lines(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, room: f32) -> usize {
+    measure::wrap(theme.shown_title(&row.title).0, st.title.size, st.title.tracking, (room / k).max(1.0), 2).len().max(1)
+}
+
 /// 一张卡多大（屏幕像素）：宽 = 字宽 + 两边，不超过 max_w；高 = 一行或两行。with_chip、tick 同 `paint`。
 pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_chip: bool, tick: bool) -> [f32; 2] {
     let m = metrics(st, k);
@@ -110,7 +115,8 @@ pub fn size(theme: &Theme, row: &Row, st: &NodeStyle, k: f32, max_w: f32, with_c
     let w = (text_x(row, &m) + ring_room(theme, k, &m, tick) + wide(theme.shown_title(&row.title).0, &st.title).max(line) + m.pad)
         .max((st.size[0] / 2.0) * k)
         .min(max_w);
-    let h = (m.inset * 2.0 + m.title_h + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 }).max(st.size[1] * k);
+    let room = w - text_x(row, &m) - ring_room(theme, k, &m, tick) - m.pad;
+    let h = (m.inset * 2.0 + m.title_h * title_lines(theme, row, st, k, room) as f32 + if chip.is_some() || tail.is_some() { m.gap + m.meta_h } else { 0.0 }).max(st.size[1] * k);
     [w, h]
 }
 
@@ -143,7 +149,8 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
         }
     }
     let room = (x1 - tx - m.pad).max(0.0);
-    p.title(&row.title, &ts, tx, y0 + m.inset, room, Align::Start, 1.0);
+    let lines = title_lines(p.theme, row, st, k, room);
+    p.title(&row.title, &ts, tx, y0 + m.inset, room, Align::Start, lines as f32);
     if tick == Some(true) {
         let w = (measure::width(p.shown(&row.title), ts.size, ts.tracking) * k).min(room);
         let mid = y0 + m.inset + m.title_h / 2.0;
@@ -153,7 +160,7 @@ pub fn paint(p: &mut Painter, row: &Row, rect: Rect, st: &NodeStyle, with_chip: 
     if chip.is_none() && tail.is_none() {
         return;
     }
-    let y = y0 + m.inset + m.title_h + m.gap;
+    let y = y0 + m.inset + m.title_h * lines as f32 + m.gap;
     let mut x = tx;
     if let Some(g) = chip {
         let w = (measure::width(&g.title, st.tag.size, st.tag.tracking) * k + m.inset * 2.0).min(room);

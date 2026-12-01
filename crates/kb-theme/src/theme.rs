@@ -75,6 +75,8 @@ pub struct Theme {
     pub edit: crate::EditRule,
     /// [week]：周历的时段、吸附、版面数（kb-scene components/view/calendar.rs）。
     pub week: crate::WeekRule,
+    /// [matrix]：四象限轴头的字和字号（kb-scene components/view/matrix.rs）。
+    pub matrix: crate::MatrixRule,
     /// [ai_demo]：演示板画面上的数（ai_demo.rs）。
     pub ai_demo: crate::AiDemoLook,
     /// [frame.look.<名>]：框的皮肤，加载时已和 [frame] 合好（load.rs）；实例覆盖的 `frame` 选哪一套（Theme::frame_for）。
