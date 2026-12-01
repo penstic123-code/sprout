@@ -74,7 +74,7 @@ pub fn fresh_id(body: &str, mut rand: impl FnMut() -> u64) -> String {
     }
 }
 
-/// 一篇闪卡笔记里的卡，按出现先后。一张也认不出来就整篇一张问答卡（标题问、正文答）。
+/// 一篇闪卡笔记里的卡，按出现先后。一张也认不出来就整篇一张问答卡（标题问、正文答；没有标题就正文第一行问、其余答）。
 pub fn cards(title: &str, body: &str) -> Vec<Card> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
@@ -102,7 +102,12 @@ pub fn cards(title: &str, body: &str) -> Vec<Card> {
         }
     }
     if out.is_empty() {
-        out.push(Card { key: String::new(), kind: Type::Qa, question: title.to_string(), answer: body.trim().to_string(), options: vec![], blanks: vec![], tail: None });
+        // 没有标题的卡：正文第一行当问题，其余是答案（不然问题是空的）。
+        let (question, answer) = match title.trim() {
+            "" => body.trim().split_once('\n').map_or((body.trim(), ""), |(q, a)| (q.trim(), a.trim())),
+            t => (t, body.trim()),
+        };
+        out.push(Card { key: String::new(), kind: Type::Qa, question: question.to_string(), answer: answer.to_string(), options: vec![], blanks: vec![], tail: None });
     }
     out
 }

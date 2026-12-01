@@ -4,11 +4,11 @@
 //! 这里只剩日程自己的三件事：
 //! - 顶行右边两档开关（四象限 / 本周）：切到哪档就藏掉另一档的块（`UserPages::hide`，按画法认）。
 //! - 点亮一串：块按位置排成一串，前面的看板栏各是一级，其余（四象限、周历、待安排）合成最后一级；点第 i 级的一张目标卡，
-//!   下一级只亮挂在它下面的（`Views::set_focus`），再往下的选择清掉；再点一次同一张取消。点最后一级的卡是点开它。
+//!   下一级只亮挂在它下面的（`Views::set_focus`），再往下的选择清掉；再点一次同一张取消。最后一级的卡点一下只是选中。
 //! - 拖卡换父、落点由 `UserPages` 按组件报的落点认（kb-scene `components::parent_in` / `drop_in`）。
-//! - 就地增删改（edit.rs）：点块里的空处或块右上的＋ = 在那里新写一项（属性取这块查询的 `Feed::fresh`，再压上点的位置的落点：
-//!   四象限按位置写重要 / 紧急、周历按格子写日期时刻）；点最后一级的卡的字 = 改它；右键菜单改名 / 打开 / 删除；四象限和待安排的圈点一下写 done。
-//!   写都经命令线程（create / patch / delete / set_property），快照回来画面才变。目标栏的卡点一下仍是点亮一串，改名走右键菜单。
+//! - 就地增删改（edit.rs）：块右上的＋ = 在那里新写一项（属性取这块查询的 `Feed::fresh`，再压上点的位置的落点：四象限按位置写重要 / 紧急、周历按格子写日期时刻）；
+//!   双击卡或右键菜单「改名」= 改它的标题；右键菜单还有打开 / 删除；四象限和待安排的圈点一下写 done。点空白只取消选中、收起手上的编辑。
+//!   Esc、回车、点到外面都是存（空字不存）。写都经命令线程（create / patch / delete / set_property），快照回来画面才变。
 
 use kb_domain::{view::{Show, View}, Component, Id, Snapshot};
 use kb_scene::{components, draw::Rect};
@@ -341,10 +341,11 @@ impl Overlay for PlanPage {
         self.ended(how, r[3] - r[1]);
     }
 
-    /// Esc：优先放弃手上行内编辑，否则收起卡片右键菜单。
+    /// Esc：优先收口手上行内编辑（存，空字不存，同点到外面），否则收起卡片右键菜单。
     fn back(&mut self) {
-        if self.edit.take().is_some() {
-            self.edit_at = None;
+        if self.edit.is_some() {
+            let req = self.flush_edit();
+            self.out.extend(req.map(Effect::Send));
         } else {
             self.pages.back();
         }

@@ -114,6 +114,8 @@ pub struct Study {
     queue_tag: u64,
     cards_waiting: HashMap<u64, usize>,
     reviews_waiting: HashMap<u64, usize>,
+    /// 评过分的卡（按评的先后，改评不重复入栈）：Ctrl+Z 一张张退回去。
+    graded: Vec<usize>,
     motion: Motion<f32>,
     measure: Measure,
     /// 弹回、升起每次用新的轨道（`drive_from` 只在新 key 上从起点出发）。
@@ -169,6 +171,7 @@ impl Study {
             queue_tag,
             cards_waiting: HashMap::new(),
             reviews_waiting: HashMap::new(),
+            graded: Vec::new(),
             motion: Motion::default(),
             measure: Measure::default(),
             serial: 0,
@@ -282,12 +285,28 @@ impl Study {
         if let Some(op) = it.op.take() {
             self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
         }
+        if it.grade.is_none() {
+            self.graded.push(self.at);
+        }
         it.grade = Some(g);
         let t = next_tag();
         self.reviews_waiting.insert(t, self.at);
         self.asks.push(Request::ActTagged("review", study_data::ask_review(&it.ask, GRADES[g.index()].1), t));
         self.judged_at = None;
         self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
+    }
+
+    /// Ctrl+Z：撤掉最近评的那一张的分（`undo` 它的 review 操作），回到那张、还原成没评过的样子。返回有没有撤成；
+    /// 飞走中、没有评过、评分的回包还没到（还没有操作 id）都不撤。
+    pub fn undo_last(&mut self) -> bool {
+        let Some(&i) = self.graded.last() else { return false };
+        let Some(op) = self.items[i].op.take().filter(|_| self.fly.is_none()) else { return false };
+        self.graded.pop();
+        self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
+        let it = &mut self.items[i];
+        *it = Self::item(it.ask.clone(), it.face.take());
+        (self.at, self.ended, self.judged_at, self.grab) = (i, None, None, true);
+        true
     }
 
     /// ‹ 上一张（已评的亮出原评分，可以改评）；› 跳过，去下一张没评的。

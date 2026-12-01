@@ -104,7 +104,7 @@ pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, sele
 }
 
 impl BoardPage {
-    /// 左键按下：连线中点了第二张卡就连上；点卡页脚的"⋯"开右键菜单；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处哪一级都能建卡。
+    /// 左键按下：连线中点了第二张卡就连上；点卡页脚的"⋯"开右键菜单；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处是飞过去（`fit`，远看近看都一样），不建卡；建卡走 N、工具条的卡片 / 文字工具。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     pub fn press(&mut self, cx: &mut Cx) {
         let h = Self::here(cx);
@@ -430,13 +430,17 @@ impl BoardPage {
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
-    /// 工具条的"白板"放置工具：在点击位置 pos 新建一块空白子白板（落在子白板内则嵌套进去，ops.rs `Request::Frame`，一次撤销）。
+    /// 工具条的"白板"放置工具：在点击位置 pos 新建一块子白板（落在子白板内则嵌套进去，ops.rs `Request::Frame`，一次撤销），建好直接进改名。
+    /// 有选中的卡 / 框就把它们收进这块新框（框落在它们正中），没有就是空白框；框外点的位置只决定嵌在哪一层，选中的自己和里面的不算。
     pub fn create_board_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
+        let ids: HashSet<Id> = self.gesture.selected.clone();
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
-        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
-        cx.out.send(Request::Frame { ids: Vec::new(), here, into, at: pos });
+        let into = Self::frame_at(cx, at, &ids).or(here);
+        let mut ids: Vec<Id> = ids.into_iter().collect();
+        ids.sort();
+        cx.out.send(Request::Frame { ids, here, into, at: pos });
     }
 
     /// 工具条的"表格"放置工具：在点击位置 pos 新建一个可编辑表格组件（3 列 × 2 行，点格子即改、点 + 加行列），落在展开的框里就进那个框，和卡片同一个判断。
@@ -475,7 +479,7 @@ impl BoardPage {
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），
-    /// 和双击空白同一条建卡的路（`create_at`），建好马上可打字。颜色、卡面之后可以在浮条里换。
+    /// 和工具条卡片工具同一条建卡的路（`create_at`），建好马上可打字。颜色、卡面之后可以在浮条里换。
     pub fn new_card(&mut self, cx: &mut Cx) {
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref() else { return };
@@ -544,7 +548,7 @@ impl BoardPage {
     }
 
     /// 区域改名：缓冲区放现在的名字（无标题的区域是空串），写回和卡片改标题同一条 Retitle。
-    fn start_rename(&mut self, cx: &mut Cx, inst: Id) {
+    pub fn start_rename(&mut self, cx: &mut Cx, inst: Id) {
         let Some(i) = cx.snap.instance(inst) else { return };
         let Some(n) = cx.snap.nodes.get(&i.node) else { return };
         let (node, title) = (i.node, n.title.clone());

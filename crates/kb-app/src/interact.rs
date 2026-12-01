@@ -101,6 +101,8 @@ pub struct Interact {
     pub selected: HashSet<Id>,
     pub selected_edge: Option<EdgeKey>,
     last_click: Option<(Instant, [f64; 2])>,
+    /// 点区域名飞过去的那一下（按下时刻、区域）。镜头一动名字就挪了位置，位置不能再比；第二下还按在这个名字上就算双击改名。
+    flown: Option<(Instant, Id)>,
     settle: Option<Settle>,
     /// 这一下的修饰键（按下、移动、松手时更新）。
     mods: Mods,
@@ -151,6 +153,7 @@ impl Interact {
             selected: HashSet::new(),
             selected_edge: None,
             last_click: None,
+            flown: None,
             settle: None,
             mods: Mods::default(),
             slop: 0.0,
@@ -203,7 +206,8 @@ impl Interact {
             hit.is_none() && (board.lod() == Lod::Card || self.selected_edge.as_ref().is_some_and(|k| k.is(board.hits().edges.relation(l))))
         });
         let edge_hit = hit.is_none().then(|| board.hits().edges.near(pf)).flatten();
-        if self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
+        let again = self.flown.take().is_some_and(|(t, f)| at - t <= DOUBLE_CLICK && name == Some(f));
+        if again || self.last_click.take().is_some_and(|(t, q)| at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP) {
             self.gesture = Gesture::Idle;
             // 双击弯过的线的把手：回到自动走线。没弯过的线上双击照旧写批注。
             if let Some(line) = handle.filter(|l| l.bent) {
@@ -383,9 +387,9 @@ impl Interact {
         }
     }
 
-    /// 点区域名：飞过去。镜头一动，紧接着的第二下落在别处，不能再凑成一次双击。
+    /// 点区域名：飞过去。镜头一动，紧接着的第二下落在别处，位置比不上了，所以改记 `flown`：第二下还按在这个名字上就算双击（改名）。
     fn fly_to(&mut self, region: Id) -> Action {
-        self.last_click = None;
+        self.flown = self.last_click.take().map(|(t, _)| (t, region));
         Action::Fit(region)
     }
 
