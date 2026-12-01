@@ -1,4 +1,4 @@
-//! 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`，
+//! 标题自动链接在聊天栏的接线：从快照取匹配规则（`TitleLinks::refresh`，和白板的缓存同一处；标题集合没变就不重建，指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`，
 //! 记着点开的是哪张卡、预览取什么字。匹配规则在 `kb_domain::TitleLinks`；画法在 kb-ui（链接样子 `[ui.title_link]`、
 //! 预览面板 `[ui.link_preview]`）；设置在 `assets/link/defaults.toml`，知识库的 `settings.toml` 的 `[link]` 覆盖；由命令线程读（settings.rs），这里只收一份。
 
@@ -48,8 +48,7 @@ impl Links {
         }
         let (snap, rule, old) = (snap.clone(), self.rule, self.titles.clone());
         self.work.submit(move || {
-            let same = TitleLinks::fingerprint(snap.nodes.values(), &rule) == old.print();
-            (snap.rev, if same { old } else { Arc::new(TitleLinks::build(snap.nodes.values(), &rule)) })
+            (snap.rev, TitleLinks::refresh(snap.nodes.values(), &rule, Some(&old)))
         });
     }
 

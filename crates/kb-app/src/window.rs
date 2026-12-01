@@ -372,7 +372,7 @@ impl App {
         self.chat.pump(&mut self.out, self.space);
         let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: Some(l), nav: &mut self.nav, open: None };
         page.frame(&mut cx);
-        let open = cx.open;
+        let open = cx.open.or(self.chat.take_settings().then_some(Opens::Settings));
         self.chat.report_view(&self.out);
         // 预览、链接匹配在后台算着时继续画，算好那帧换上。
         if let (true, Some(l)) = (self.chat.busy(), &self.live) {

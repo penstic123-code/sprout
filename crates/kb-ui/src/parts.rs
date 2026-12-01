@@ -15,7 +15,7 @@ pub const PARTS: &[&str] = &[
     "chat_day", "chat_demo", "chat_demo_hover", "chat_fab", "chat_fab_dot", "chat_head", "chat_head_arrow", "chat_input", "chat_new",
     "chat_pick", "chat_pick_button", "chat_pick_selected", "chat_pickbar", "chat_ref", "chat_send", "chat_send_disabled",
     "chat_status", "chat_step", "chat_step_disabled", "chat_step_hover", "chat_step_selected", "chat_target", "chat_target_find",
-    "chat_target_list", "chat_target_selected", "chat_text", "chat_tool", "chat_tool_button", "tree_cursor", "tree_find", "tree_note", "tree_pop", "tree_pop_column", "tree_preview", "tree_veil",
+    "chat_target_list", "chat_target_selected", "chat_text", "chat_tool", "chat_tool_button", "chat_organize", "tree_cursor", "tree_find", "tree_note", "tree_pop", "tree_pop_column", "tree_preview", "tree_veil",
     "chat_unpicked", "check", "check_mark", "check_selected", "chip", "cover_back", "crumb", "crumb_arrow",
     "crumb_current", "divider", "empty", "edge_actions", "edge_button", "edge_reason", "edge_tag", "enter_btn", "export_dot",
     "export_open", "float_bar", "float_btn", "float_cap", "float_cap_hover",

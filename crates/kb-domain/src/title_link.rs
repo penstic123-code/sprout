@@ -13,6 +13,7 @@
 use std::{
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
+    sync::Arc,
 };
 
 use aho_corasick::{AhoCorasick, MatchKind};
@@ -96,6 +97,14 @@ impl TitleLinks {
         let word = texts.iter().map(|(t, _)| t.chars().all(|c| c.is_ascii_alphanumeric())).collect();
         let ac = (!texts.is_empty()).then(|| AhoCorasick::builder().match_kind(MatchKind::LeftmostLongest).ascii_case_insensitive(true).build(texts.iter().map(|(t, _)| t)).expect("模式是普通字符串，自动机必能建"));
         Self { ac, owner, cards, word, print }
+    }
+
+    /// 标题集合没变（指纹相同）就沿用上一份，变了才重建：白板的缓存（mention.rs）和聊天栏（kb-app chat/links.rs）都从这一处取，各自不重写这一步。
+    pub fn refresh<'a>(nodes: impl Iterator<Item = &'a Node> + Clone, rule: &LinkRule, prev: Option<&Arc<Self>>) -> Arc<Self> {
+        match prev {
+            Some(p) if Self::fingerprint(nodes.clone(), rule) == p.print => p.clone(),
+            _ => Arc::new(Self::build(nodes, rule)),
+        }
     }
 
     pub fn print(&self) -> u64 {

@@ -32,6 +32,8 @@ struct Running {
 }
 
 pub struct Timer {
+    /// 用户点了「现在整理」：下一次看钟不看时刻，直接起一轮。
+    force: bool,
     /// 下一次看钟的时刻。
     next: Instant,
     running: Option<Running>,
@@ -39,7 +41,7 @@ pub struct Timer {
 
 impl Timer {
     pub fn new() -> Self {
-        Self { next: Instant::now() + TICK, running: None }
+        Self { force: false, next: Instant::now() + TICK, running: None }
     }
 
     /// 命令线程等请求最多等多久：到下一次看钟为止。
@@ -55,13 +57,14 @@ impl Timer {
             return;
         }
         self.next = now + TICK;
+        let force = std::mem::take(&mut self.force);
         let Some(settings) = settings else { return };
         if self.running.is_some() {
             return;
         }
         let clock = Local::now();
         let today = i64::from(clock.date_naive().num_days_from_ce());
-        if !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
+        if !force && !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
         // 有密钥走接口；没有就走本机 Claude Code（聊天用的同一个判断）；两样都没有就不整理，也不记今天跑过：不拿假模型去改真库。
@@ -77,6 +80,12 @@ impl Timer {
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
         let handle = thread::spawn(move || done(run(engine, &settings.ai, has_key, &vault, &stop).unwrap_or_default()));
         self.running = Some(Running { handle, cancel });
+    }
+
+    /// 「现在整理」：立刻看一次钟，并且这一次不管到没到点。
+    pub fn now(&mut self) {
+        self.force = true;
+        self.next = Instant::now();
     }
 
     /// 整理线程送回结果之后调：它已经做完，收掉句柄，下次到点可以再起。

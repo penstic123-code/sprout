@@ -27,10 +27,7 @@ impl Mentions {
     /// 从快照算一遍。prev 是上一份：标题集合没变就沿用它的自动机（正文变了反链照样重算）。
     pub fn build(snap: &Snapshot, rule: &LinkRule, prev: Option<&Mentions>) -> Self {
         let live = || snap.nodes.values().filter(|n| !n.status.retired());
-        let titles = match prev {
-            Some(p) if TitleLinks::fingerprint(snap.nodes.values(), rule) == p.titles.print() => p.titles.clone(),
-            _ => Arc::new(TitleLinks::build(snap.nodes.values(), rule)),
-        };
+        let titles = TitleLinks::refresh(snap.nodes.values(), rule, prev.map(|p| &p.titles));
         let mut seen: HashMap<u32, Vec<Id>> = HashMap::new();
         if !titles.is_empty() {
             for n in live() {

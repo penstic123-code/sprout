@@ -111,6 +111,11 @@ pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
 /// 主地图的名字（树、聊天目标、读书的放到哪里都用它；位置栏同名）。
 pub const MAIN: &str = "主地图";
 
+/// 区域在界面上的名字：库里根区域叫 "main"（内部名），屏上一律写 `MAIN`；别的原样。
+pub fn shown(name: &str) -> &str {
+    if name == "main" { MAIN } else { name }
+}
+
 /// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
 fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
     let main = snap.region_named("main").map(|r| r.id);

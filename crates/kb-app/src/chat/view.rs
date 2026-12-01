@@ -69,26 +69,30 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let btn = ui.size("chat_tool_button");
         let head = [r[0] + pad, r[1] + pad / 2.0, r[2] - pad, r[1] + pad / 2.0 + head_h];
 
-        // 顶上一行：右边两枚小圆钮（收起、选取），左边会话名 + 小箭头，中间状态标记。
+        // 顶上一行：右边两枚小圆钮（收起、选取），左边会话名 + 小箭头，中间状态点（有问题才出）。名字悬停才出。
         let y = (head[1] + head[3] - btn[1]) / 2.0;
         let mut x = head[2];
         for (name, icon, on) in [("fold", Icon::Panel, false), ("pick", Icon::Pick, *picking)] {
-            ui.icon_button_as(id(name), [x - btn[0], y, x, y + btn[1]], icon, "chat_tool_button", Flags { selected: on, disabled: false });
+            let r = [x - btn[0], y, x, y + btn[1]];
+            ui.icon_button_as(id(name), r, icon, "chat_tool_button", Flags { selected: on, disabled: false });
+            named(ui, theme, id(name), r, &format!("chat_{name}"), &mut *measure as &mut dyn Measure);
+            x -= btn[0] + pad / 2.0;
+        }
+        // 状态点：点了去设置（没有密钥、密钥无效、没装 Claude Code 都在那里改）；名字就是问题本身。
+        let mark = status_mark(ai, status.as_ref());
+        if let Some(m) = &mark {
+            let r = [x - btn[0], y, x, y + btn[1]];
+            ui.icon_button_as(id("status"), r, Icon::Settings, "chat_tool_button", Flags::default());
+            named_as(ui, id("status"), r, m, &mut *measure as &mut dyn Measure);
             x -= btn[0] + pad / 2.0;
         }
         x += pad / 2.0;
-        let mark = status_mark(ai, status.as_ref());
-        let st = part("chat_status");
-        let mark_w = mark.as_deref().map_or(0.0, |m| measure.width(m, &theme.global.font, st.title.size, st.title.weight, st.title.tracking) * d);
-        let title_end = x - mark_w - pad / 2.0;
+        let title_end = x - pad / 2.0;
         let title = session.as_ref().map(|s| s.title.as_str()).filter(|t| !t.is_empty()).unwrap_or("新对话");
         ui.drop_title(id("history"), [head[0], head[1], title_end, head[3]], title, "chat_head", *history, &mut *measure as &mut dyn Measure);
-        if let Some(m) = &mark {
-            ui.label([title_end, head[1], x, head[3]], m, "chat_status");
-        }
-        // 头下面的状态行：左边假模型，右边整理时间。
+        // 头下面的状态行：左边假模型，右边整理时间（点它 = 现在整理）。
         let status_row = [head[0], head[3], head[2], head[3] + part("chat_status").size[1] * d];
-        status_line(ui, theme, status_row, d, ai, &mut *measure as &mut dyn Measure);
+        status_line(ui, theme, status_row, ai, turn.is_none(), &mut *measure as &mut dyn Measure);
         let body = [head[0], status_row[3] + pad / 2.0, head[2], r[3] - pad];
 
         // 过去的对话：盖住消息和输入框。
@@ -139,21 +143,18 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
 
         // 中间：消息列表。
         let list = [body[0], body[1], body[2], bottom_top - pad];
-        // 角标：嵌入时的版本；改画最新版时写最新的版本号。
-        let shown = |i: usize, rev: u64| if latest.contains(&i) { snap.rev } else { rev };
-        let labels: Vec<String> = entries.iter().enumerate().map(|(i, e)| if let Entry::Canvas { rev, .. } = e { format!("第 {} 版", shown(i, *rev)) } else { String::new() }).collect();
         // AI 建的卡 → 小条（卡名、区域名、区域色）；别的工具调用收起，不显示原始日志。演示条的板名也放在这里（title）。
         let cards: Vec<(String, String, Option<[f32; 4]>)> = entries
             .iter()
             .map(|e| match e {
                 // 板名：认得出的白板按 kb-domain board.rs 取；演示板保留后不再是演示板，退回枢纽卡的标题。
                 Entry::Demo { board, .. } => {
-                    let name = kb_domain::board::space(snap, *board).map(|(_, n)| n).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
+                    let name = kb_domain::board::space(snap, *board).map(|(_, n)| crate::board_picker::shown(&n).to_string()).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
                     (name, String::new(), None)
                 }
                 Entry::Tool { name, brief } if name == "create" => {
                     let (title, region) = model::card_ref(brief.as_deref(), snap);
-                    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone()).unwrap_or_default();
+                    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| crate::board_picker::shown(&r.name).to_string()).unwrap_or_default();
                     (title, name, region.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0))
                 }
                 _ => Default::default(),
@@ -182,8 +183,8 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         let items: Vec<ChatItem> = entries
             .iter()
             .enumerate()
-            .zip(labels.iter().zip(&cards))
-            .map(|((i, e), (l, (title, region, color)))| match e {
+            .zip(&cards)
+            .map(|((i, e), (title, region, color))| match e {
                 Entry::User(t) => ChatItem::User(t),
                 Entry::Ai(t) => ChatItem::Ai(t),
                 Entry::Faint(t) => ChatItem::Faint(t),
@@ -193,7 +194,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Day(t) => ChatItem::Day(t),
                 Entry::Picks(_) if picked_chips[i].is_empty() => ChatItem::Hidden,
                 Entry::Picks(_) => ChatItem::Picks(&picked_chips[i]),
-                Entry::Canvas { rev, .. } => ChatItem::Canvas { mark: l, stale: *rev < snap.rev, latest: latest.contains(&i) },
+                Entry::Canvas { rev, .. } => ChatItem::Canvas { stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !pane.proposals.iter().any(|p| p.key == (*message, *index)) },
             })
@@ -256,27 +257,46 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     None
 }
 
-/// 状态行：左边假模型标记，右边每日整理的时刻（设置里关了就没有）。待整理数和托盘入口在白板工具条的收集盒钮上（toolbar.rs）。
-fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, d: f32, ai: &super::AiInfo, measure: &mut dyn Measure) {
-    let st = theme.ui_style("chat_status", &[]);
-    let width = |m: &mut dyn Measure, t: &str| m.width(t, &theme.global.font, st.title.size, st.title.weight, st.title.tracking) * d;
+/// 状态行：左边假模型标记，右边每日整理的时刻（设置里关了就没有）：钟 + 时间是一颗钮，点了现在整理（整理在跑时点不动）。
+/// 待整理数和托盘入口在白板工具条的收集盒钮上（toolbar.rs）。
+fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, ai: &super::AiInfo, idle: bool, measure: &mut dyn Measure) {
     if ai.fake {
         ui.label(row, "假模型", "chat_status");
     }
     if !ai.organize.is_empty() {
-        let text = format!("整理 {}", ai.organize);
-        let w = width(&mut *measure, &text);
-        ui.label([row[2] - w, row[1], row[2], row[3]], &text, "chat_status");
+        let w = ui.labelled_width("chat_organize", &ai.organize);
+        let r = [row[2] - w, row[1], row[2], row[3]];
+        ui.button_as(id("organize"), r, Some(Icon::History), &ai.organize, "chat_organize", Flags { selected: false, disabled: !idle });
+        named(ui, theme, id("organize"), r, "chat_organize", measure);
     }
 }
 
-/// 过去的对话：盖住 area（消息和输入框的地方）。顶上一颗"新对话"，下面会话列表，新的在上，当前打开的高亮（列表自己滚）。
+/// 钮 hot 悬停时在它下面出主题 `[toolbar] tags` 里 key 的名字。
+fn named(ui: &mut Ui, theme: &Theme, id: Id, hot: Rect, key: &str, m: &mut dyn Measure) {
+    named_as(ui, id, hot, theme.toolbar.tag(key), m);
+}
+
+fn named_as(ui: &mut Ui, id: Id, hot: Rect, text: &str, m: &mut dyn Measure) {
+    let tag = ui.size("toolbar_tag")[1];
+    ui.hover_tag(id.part("tag"), hot, [(hot[0] + hot[2]) / 2.0, hot[3] + tag], text, "toolbar_tag", m);
+}
+
+/// 过去的对话：盖住 area（消息和输入框的地方）。顶上一颗"新对话"，下面会话列表，新的在上，当前打开的高亮（列表自己滚）；
+/// 每日整理的系统会话单独在最底下一颗钮（不混在用户的对话里）。
 fn history_panel(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, sessions: &[kb_domain::Session], current: Option<&kb_domain::Session>) {
     let new = theme.ui_style("chat_new", &[]);
     let top = area[1] + new.size[1] * d;
     ui.button_as(id("new"), [area[0], area[1], area[2], top], Some(Icon::Plus), "新对话", "chat_new", Flags::default());
-    let rect = [area[0], top + new.padding * d, area[2], area[3]];
-    let titles: Vec<String> = sessions.iter().rev().map(|s| if s.title.is_empty() { "新对话".to_string() } else { s.title.clone() }).collect();
-    let selected = current.and_then(|c| sessions.iter().rev().position(|s| s.id == c.id));
+    let mut bottom = area[3];
+    if model::system_session(sessions).is_some() {
+        bottom -= new.size[1] * d;
+        let current_is_system = current.is_some_and(|c| c.title == kb_domain::ORGANIZE_SESSION);
+        ui.button_as(id("mine"), [area[0], bottom, area[2], area[3]], Some(Icon::History), theme.toolbar.tag("chat_mine"), "chat_new", Flags { selected: current_is_system, disabled: false });
+        bottom -= new.padding * d;
+    }
+    let rect = [area[0], top + new.padding * d, area[2], bottom];
+    let user = model::user_sessions(sessions);
+    let titles: Vec<String> = user.iter().map(|s| if s.title.is_empty() { "新对话".to_string() } else { s.title.clone() }).collect();
+    let selected = current.and_then(|c| user.iter().position(|s| s.id == c.id));
     ui.list(id("sessions"), rect, titles.len(), selected, &|i| titles[i].clone());
 }

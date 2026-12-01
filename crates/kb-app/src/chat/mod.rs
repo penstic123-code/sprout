@@ -89,6 +89,8 @@ pub struct ChatPane {
     pub inbox_count: Option<u32>,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<Proposed>,
+    /// 状态点被点了：外壳这一帧之后打开设置页（`take_settings`）。
+    pub settings: bool,
     /// 最近一轮 AI 在用户白板上改的（「AI 改了 N 张」，turn_changes.rs）：收在聊天栏（外壳的），回复到的时候开着哪一页都不丢；
     /// 白板页在被改的那块板上出那条（ai_board_view.rs），保留或撤回时清掉。
     pub changed: Option<crate::turn_changes::Changed>,
@@ -161,6 +163,11 @@ impl ChatPane {
             return Vec::new();
         }
         self.selection.iter().copied().filter(|i| !self.dismissed.contains(i)).collect()
+    }
+
+    /// 状态点是不是刚被点（取走）：点了就去设置页。
+    pub fn take_settings(&mut self) -> bool {
+        std::mem::take(&mut self.settings)
     }
 
     /// 取走拖宽累计的宽度变化（逻辑像素）。
@@ -377,7 +384,7 @@ impl ChatPane {
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
-        let bottom = (chat_canvas.tag.size * chat_canvas.tag.line_height + chat_canvas.padding) * dpr;
+        let bottom = chat_canvas.padding * dpr;
         let mut previews = std::mem::take(&mut self.previews);
         let mut art = |i: usize, size: [f32; 2]| match refs.get(i) {
             Some(Some((true, region, rev))) => previews.art(snap, theme, *region, *rev, latest.contains(&i), size, margin, bottom, dpr as f64),
@@ -450,6 +457,14 @@ impl ChatPane {
                 && let Some(k) = (0..self.shown.len()).find(|&k| c == view::id("chips").child(k).part("x"))
             {
                 self.dismissed.insert(self.shown[k]);
+            } else if is(e, "status") {
+                self.settings = true;
+            } else if is(e, "organize") {
+                todo.push(Intent::Send(Request::OrganizeNow));
+            } else if is(e, "mine") {
+                if let Some(s) = model::system_session(&self.sessions).map(|s| s.id) {
+                    todo.push(Intent::Send(self.open_session(s)));
+                }
             } else if is(e, "pick") {
                 self.set_picking(!self.picking);
             } else if is(e, "keep-board") || is(e, "keep-inbox") {
@@ -471,8 +486,8 @@ impl ChatPane {
                 } else if id == view::id("link-preview").part("title") {
                     todo.extend(self.links.close().map(Intent::Jump));
                 } else if id == view::id("sessions") {
-                    // 列表是新的在上；点一个就打开它，面板收起。
-                    if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {
+                    // 列表是新的在上（不含系统会话）；点一个就打开它，面板收起。
+                    if let Some(s) = model::user_sessions(&self.sessions).get(i).map(|s| s.id) {
                         todo.push(Intent::Send(self.open_session(s)));
                     }
                 } else if id == view::id("list").part("now") {

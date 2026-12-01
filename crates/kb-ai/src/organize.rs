@@ -26,7 +26,7 @@ const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
 /// 固定的会话标题：每次整理都写进同一个会话。
 pub const SESSION_TITLE: &str = kb_domain::ORGANIZE_SESSION;
 /// 第 ① 步开场白的第一行；下面接今天要处理的卡（上次整理之后新建或改过的草稿）。
-const KICKOFF: &str = "开始今天的整理。";
+pub const KICKOFF: &str = "开始今天的整理。";
 const NOTHING: &str = "没有要整理的。";
 
 #[derive(Debug)]

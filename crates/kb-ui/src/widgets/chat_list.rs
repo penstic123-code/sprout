@@ -37,9 +37,8 @@ pub enum ChatItem<'a> {
     Ai(&'a str),
     /// 工具调用、结束状态这类一行淡字。
     Faint(&'a str),
-    /// 嵌入的白板；mark 是角上的标记（例如版本号）；stale = 嵌入的不是最新版（角上多一个"当前"按钮）；
-    /// latest = 现在画的是最新版（按钮亮着）。
-    Canvas { mark: &'a str, stale: bool, latest: bool },
+    /// 嵌入的白板；stale = 嵌入的不是最新版（角上多一个"看最新"按钮，悬停出名）；latest = 现在画的是最新版（按钮亮着）。
+    Canvas { stale: bool, latest: bool },
     /// 嵌入的组件卡（ComponentRef）：画面由 art 给，样子在主题 [component.<kind>]；height 是那里的 size 的高（排版单位）。
     Component { height: f32 },
     /// 待确认的改动：一句话 + 确认按钮；done = 已确认（按钮亮着、不能再点）。
@@ -226,7 +225,7 @@ impl Ui<'_> {
                     }
                     ChatItem::Ai(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.text.body)),
                     ChatItem::Faint(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.tool.body)),
-                    ChatItem::Canvas { mark, stale, latest } => {
+                    ChatItem::Canvas { stale, latest } => {
                         let [x, yy] = at(0.0, y0);
                         let card = [x, yy, right, yy + l.h * d];
                         // 角上的按钮先登记命中：它压在卡片上，按下时该归它，不归卡片。
@@ -251,13 +250,12 @@ impl Ui<'_> {
                                 ui.sink().push(Prim::Fill { rect: drawn, radius: s.radius * d, corner: 1.0, color: fade(s.fill.0, (1.0 - seen) * s.opacity) });
                             }
                         });
-                        let line = s.tag.size * s.tag.line_height * d;
-                        let pad = s.padding * d;
-                        ui.draw_text([drawn[0], drawn[3] - pad - line, drawn[2], drawn[3] - pad], pad, mark, &s.tag, s.opacity, Align::Start);
                         if let Some((r, resp)) = btn {
                             let st = ui.style(now, "chat_canvas_now", &resp, Flags { selected: latest, disabled: false });
                             let b = ui.draw_box(now, r, &st);
                             ui.draw_icon(Icon::Reset, b, fade(st.title.color.0, st.title.opacity * st.opacity));
+                            let tag = ui.size("toolbar_tag")[1];
+                            ui.hover_tag(now.part("tag"), r, [(r[0] + r[2]) / 2.0, r[3] + tag], ui.theme.toolbar.tag("chat_now"), "toolbar_tag", m);
                             if resp.clicked {
                                 ui.emit(Event::Picked(id.part("now"), i));
                             }
@@ -295,9 +293,17 @@ impl Ui<'_> {
                         let font = font_of(&c.tag, &ui.theme.global.font).to_string();
                         let name_w = m.width(region, &font, c.tag.size, c.tag.weight, c.tag.tracking) * d;
                         let name_x = r[2] - pad - name_w;
+                        // 卡和它所在的白板各一枚小图标，一眼分得出哪个是卡、哪个是白板。
+                        let ic = ui.size("icon")[0];
+                        let icon_at = |x: f32| [x, (r[1] + r[3] - ic) / 2.0, x + ic, (r[1] + r[3] + ic) / 2.0];
+                        let (card_x, board_x) = (r[0] + pad + c.lead.width * d, name_x - pad / 2.0 - ic);
+                        ui.draw_icon(Icon::Card, icon_at(card_x), fade(c.title.color.0, c.title.opacity * strip.opacity));
+                        if !region.is_empty() {
+                            ui.draw_icon(Icon::Board, icon_at(board_x), fade(c.tag.color.0, c.tag.opacity * strip.opacity));
+                        }
                         ui.draw_text([name_x, r[1], r[2], r[3]], 0.0, region, &faded(&c.tag), strip.opacity, Align::Start);
                         let (title, fade) = ui.theme.shown_title(title);
-                        ui.draw_text([r[0], r[1], name_x - pad, r[3]], pad + c.lead.width * d, title, &faded(&c.title), strip.opacity * fade, Align::Start);
+                        ui.draw_text([r[0], r[1], board_x - pad, r[3]], pad + c.lead.width * d + ic + pad / 2.0, title, &faded(&c.title), strip.opacity * fade, Align::Start);
                     }
                     ChatItem::Proposal { done, .. } => {
                         ui.lines(id, i, l, at(0.0, y0), &looks, &looks.text.body);
@@ -328,14 +334,14 @@ impl Ui<'_> {
         std::mem::discriminant(item).hash(&mut h);
         match item {
             // 内容整段算进去：同长改写（压缩、替换）也要重排；一帧几十条，哈希可以忽略。
-            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) | ChatItem::Canvas { mark: t, .. } => t.hash(&mut h),
+            ChatItem::User(t) | ChatItem::Ai(t) | ChatItem::Faint(t) => t.hash(&mut h),
             ChatItem::Component { height } => height.to_bits().hash(&mut h),
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
             ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),
             ChatItem::Day(t) => t.hash(&mut h),
             ChatItem::Picks(cs) => cs.iter().for_each(|c| (c.title, c.frame).hash(&mut h)),
             ChatItem::Demo { name, steps } => demo_strip::hash_steps(name, steps, &mut h),
-            ChatItem::Hidden => {}
+            ChatItem::Hidden | ChatItem::Canvas { .. } => {}
         }
         (width.to_bits(), self.theme.version, links.rev).hash(&mut h);
         let key = h.finish();

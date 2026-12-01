@@ -131,6 +131,8 @@ pub enum Request {
     Decline { message: Id, index: usize },
     /// 整理线程跑完送回来的整轮操作 id（内部请求，界面不发）：记成一次动作，回 Sessions。
     Organized(Vec<String>),
+    /// 聊天栏状态行的「现在整理」：不等到点，下一次看钟就起一轮（没有在跑的才起）。
+    OrganizeNow,
     /// 「AI 改了 N 张」那一轮被撤出了撤销栈（`forget_turn` 发给自己），回 `AiChanged(None)`。
     TurnGone,
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
