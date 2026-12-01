@@ -1,7 +1,7 @@
 //! 这一帧画什么（design/recursive-expand.md 第 1 节）：从当前空间出发一次遍历，框里的东西读得出就摊开、一层层往里，
 //! 屏幕上同时画的东西不超过主题 `[frame] budget`。只是规则，不画（board.rs 照结果画）。
 //! 摊不摊只有一条规矩，哪一层的框都一样（主人 2026-11-27："细节实在看不清了才显示为一整块"）：框里多半的卡标题在屏上
-//! 读得出（`Space::title` × 有效缩放 ≥ [lod] read，带回差 band）就摊开，读不出才收起（远看是一叠，cover.rs；近看是目录卡），
+//! 读得出（`Space::title` × 有效缩放 ≥ [lod] read，带回差 band）就摊开，读不出才收起成一张封面（frame.rs `closed`），
 //! 不看框自己多大、在第几层——框自己的大小和里面卡的大小没有关系（大框里可以是一张卡），按框的大小判会让子框比它里面的卡更早收起。
 //! 收起时里面的卡一张都不挑；位置和大小还是框自己的，缩放时不挪。
 //! 一个按"上一帧展开过、屏幕面积"排的优先队列：大的先摊开，已展开的排前面；卡数压到上限时收起的总是最小、最新的那几个，不来回闪。
@@ -13,7 +13,7 @@ use std::{
     collections::{BinaryHeap, HashMap, HashSet},
 };
 
-use kb_domain::{Id, Snapshot};
+use kb_domain::{Id, Snapshot, layer_cmp};
 use kb_motion::Motion;
 use kb_theme::{Lod, Theme};
 
@@ -24,18 +24,15 @@ use crate::{
 };
 
 /// 这一帧要画的一样东西：第几个实例、中心在当前空间的哪（含拖动、展开的散开）、所在那一层的比例、各层展开进度乘出来的透明度、那一层的级别。
-/// `small`：在一个正在收起的框里：收起的框的名字跟着纸缩、小到看不清画成淡墨条，不按最小屏幕字号往外写（小框挤在一起会互相压）。
 pub struct Pick {
     pub item: usize,
     pub at: [f64; 2],
     pub k: f64,
     pub alpha: f32,
     pub lvl: Lod,
-    pub small: bool,
 }
 
 /// 一帧的输入。`level` 是当前空间那一层的级别（白板定的）；`skip` 是聚焦拉走的成员（另画）；`drag` 是拖动预览。
-/// `far`：远看（中间档、地图档，白板定的）——收起的框画成一块，和摊开的托盘是两种东西，换的那一帧不过渡。
 pub struct Input<'a> {
     pub sp: &'a SpaceView,
     pub snap: &'a Snapshot,
@@ -43,7 +40,6 @@ pub struct Input<'a> {
     pub view: &'a Viewport,
     pub theme: &'a Theme,
     pub level: Lod,
-    pub far: bool,
     pub now: f64,
     pub skip: &'a HashSet<usize>,
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
@@ -59,8 +55,8 @@ impl Input<'_> {
 }
 
 /// 跨帧记着的：哪些框摊开（排队时摊开过的排前面）、每个展开的框的级别（换级别要回差）、
-/// 每个框的展开进度（kb-motion [motion] unfold）：0 = 收起的目录卡，1 = 摊开的框底和里面的内容。
-/// `body` 和 `run` 的 `opened` 一一对应：每个框摊开了几成，board.rs 照它在目录卡的纸和框底之间交叉淡入淡出。
+/// 每个框的展开进度（kb-motion [motion] unfold）：0 = 收起的封面，1 = 打开的框底和里面的内容。
+/// `body` 和 `run` 的 `opened` 一一对应：每个框摊开了几成，board.rs 照它在封面的纸和框底之间交叉淡入淡出。
 #[derive(Default)]
 pub struct Walk {
     shown: HashSet<Id>,
@@ -180,7 +176,7 @@ impl Walk {
             }
             let p = self.unfold.drive(inst.id.seed(), f32::from(u8::from(open)), spec, i.now);
             if p < 1.0 {
-                picks.push(Pick { item: c.item, at, k: parent.size, alpha: parent.alpha * (1.0 - p), lvl: plvl, small: !parent.open });
+                picks.push(Pick { item: c.item, at, k: parent.size, alpha: parent.alpha * (1.0 - p), lvl: plvl });
             }
             if p > 0.0 {
                 if !queried {
@@ -198,12 +194,34 @@ impl Walk {
             }
         }
         self.kids = kids;
+        self.order(i, picks, opened);
         std::mem::swap(&mut self.shown, &mut self.shown_next);
         self.shown_next.clear();
         std::mem::swap(&mut self.levels, &mut self.levels_next);
         self.levels_next.clear();
         std::mem::swap(&mut self.blocks, &mut self.blocks_next);
         self.blocks_next.clear();
+    }
+
+    /// 画序（design/map.md R5）：展开的框按（外层先、同层按 (z, id)）排，卡和收起的框按 (z, id) 排。
+    /// 挑出来的先后只管展开预算（大的先），不该决定谁盖谁：同一张图谁在上由 (z, id) 定，和缩放、预算无关。
+    /// 框表重排后，`parent` 下标和 `body` 跟着换（外层始终排在里层前面，下游按下标找父框仍成立）。
+    fn order(&mut self, i: &Input, picks: &mut [Pick], opened: &mut Vec<Open>) {
+        let layer = |item: usize| i.snap.instances[i.sp.items[item].inst].layer();
+        picks.sort_unstable_by(|a, b| layer_cmp(layer(a.item), layer(b.item)));
+        let mut depth = Vec::with_capacity(opened.len());
+        for o in opened.iter() {
+            depth.push(o.parent.map_or(0, |p| depth[p] + 1));
+        }
+        let mut perm: Vec<usize> = (0..opened.len()).collect();
+        perm.sort_unstable_by(|&a, &b| depth[a].cmp(&depth[b]).then_with(|| layer_cmp(layer(opened[a].item), layer(opened[b].item))));
+        let mut at = vec![0; perm.len()];
+        for (n, &k) in perm.iter().enumerate() {
+            at[k] = n;
+        }
+        let (old, body) = (std::mem::take(opened), std::mem::take(&mut self.body));
+        opened.extend(perm.iter().map(|&k| Open { parent: old[k].parent.map(|p| at[p]), ..old[k] }));
+        self.body.extend(perm.iter().map(|&k| body[k]));
     }
 
     /// 一个展开的空间里看得见的子项：卡直接画，框进队列等着定展开还是收起。
@@ -220,7 +238,7 @@ impl Walk {
                 continue;
             }
             let (q, d) = (xf.map(i.shifted(inst)), drag(&inst.id));
-            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl, small: !xf.open });
+            picks.push(Pick { item: k, at: [q[0] + d[0], q[1] + d[1]], k: xf.size, alpha: xf.alpha, lvl });
         }
     }
 }

@@ -8,6 +8,7 @@ mod claude_code;
 mod concurrent;
 mod delete_duplicate;
 mod instant_suggest;
+mod make_room;
 mod nest;
 mod nest_board;
 mod note_clear;

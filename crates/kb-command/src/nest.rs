@@ -13,11 +13,13 @@ use std::collections::{HashMap, HashSet};
 
 use kb_domain::{Change, Id, Instance, Note, Relation, RelationKind, RelationStatus, Snapshot, Stroke};
 use kb_layout::{
-    place::{free_spot, Rect},
+    place::Rect,
+    room::room,
     space::{chain, Item, Spaces},
 };
 
 use crate::{
+    commands::relocate,
     notes::{makes_cycle, note_of, tidy},
     settings::SpaceSettings,
 };
@@ -304,19 +306,45 @@ impl<'a> Work<'a> {
             return;
         };
         let near_nodes = self.adj().get(&inst.node).cloned().unwrap_or_default();
-        let mut rects: Vec<(Id, Rect)> = Vec::new();
-        for k in self.kids_of(Some(f.id)).into_iter().filter(|&k| k != inst.id) {
-            if let Some(k) = self.instance(k) {
-                let s = self.base().size_or(k.id, k.size);
-                rects.push((k.node, Rect { c: k.pos, s }));
+        // 要放进去的空间和往外每一层里摆着的东西（根空间只算在地图上的，R1）；找位置和让地方都交给 `room`。
+        let mut rects: HashMap<Option<Id>, Vec<(Id, Rect)>> = HashMap::new();
+        let spaces: Vec<Option<Id>> = self.chain(f.id).into_iter().map(Some).chain([None]).collect();
+        for space in spaces {
+            let mut here = Vec::new();
+            for k in self.kids_of(space).into_iter().filter(|&k| k != inst.id) {
+                let Some(k) = self.instance(k).filter(|k| space.is_some() || kb_domain::board::on_map(self.snap, k)) else { continue };
+                here.push((k.id, Rect { c: k.pos, s: self.base().size_or(k.id, k.size) }));
+            }
+            rects.insert(space, here);
+        }
+        let levels = self.base().levels(Some(f.id), |p| rects.get(&p).cloned().unwrap_or_default());
+        let mine = &levels[0].sibs;
+        let centre = if mine.is_empty() { [0.0; 2] } else { [0, 1].map(|a| mine.iter().map(|r| r.1.c[a]).sum::<f64>() / mine.len() as f64) };
+        let near = mine.iter().find(|(k, _)| self.instance(*k).is_some_and(|k| near_nodes.contains(&k.node))).map_or(centre, |r| r.1.c);
+        let size = self.base().size_or(inst.id, inst.size);
+        // 只取位置：关系变了把卡收进框不是"AI 加东西"，邻居压着就压着，不自动推（design/space-build.md 第 5 条；要推按"让开"）。
+        let got = room(&levels, size, near, self.cfg.pad, &HashSet::new());
+        self.relocate(Instance { parent: Some(f.id), region: f.region, pos: got.pos, ..inst });
+    }
+
+    /// 实例换进另一块白板的框：和收回架子同一处 `move_::relocate`，一层层往里的子实例、组件、笔迹跟着换区域（框里的东西和框在同一块白板上）。
+    fn relocate(&mut self, new: Instance) {
+        let Some(old) = self.snap_instance(new.id) else { return self.set_instance(new) };
+        let region = new.region;
+        let moved = relocate(self.snap, old, new.clone());
+        self.set_instance(new);
+        for c in moved.into_iter().skip(1) {
+            match c {
+                Change::Instance { after: Some(a), .. } => {
+                    if let Some(now) = self.instance(a.id) {
+                        self.set_instance(Instance { region, ..now });
+                    }
+                }
+                Change::Component { before: Some(b), .. } if self.rehomed.insert(b.id) => self.changes.push(Change::Component { before: Some(b.clone()), after: Some(kb_domain::Component { region, ..b }) }),
+                Change::Stroke { before: Some(b), .. } if self.rehomed.insert(b.id) => self.changes.push(Change::Stroke { before: Some(b.clone()), after: Some(Stroke { region, ..b }) }),
+                _ => {}
             }
         }
-        let centre = if rects.is_empty() { [0.0; 2] } else { [0, 1].map(|a| rects.iter().map(|r| r.1.c[a]).sum::<f64>() / rects.len() as f64) };
-        let near = rects.iter().find(|(n, _)| near_nodes.contains(n)).map_or(centre, |r| r.1.c);
-        let size = self.base().size_or(inst.id, inst.size);
-        let taken: Vec<Rect> = rects.iter().map(|r| r.1).collect();
-        let pos = free_spot(near, size, &taken, self.cfg.pad);
-        self.set_instance(Instance { parent: Some(f.id), region: f.region, pos, ..inst });
     }
 
     /// 第 5 条：白板只扩大不缩小、里面的东西在世界里不动。
@@ -365,8 +393,8 @@ impl<'a> Work<'a> {
             }
             let kids = self.kids_of(Some(id));
             if kids.is_empty() {
-                if it.size != Some(was.size) {
-                    self.set_instance(Instance { size: Some(was.size), ..it });
+                if it.size.is_none_or(|s| (s[0] - was.body[0]).abs() >= 1e-9 || (s[1] - was.body[1]).abs() >= 1e-9) {
+                    self.set_instance(Instance { size: Some(was.body), ..it });
                 }
                 continue;
             }
@@ -381,17 +409,20 @@ impl<'a> Work<'a> {
                 }
             }
             let pad = g.pad_for(it.pad);
-            let old_half = [was.size[0] / (2.0 * scale), was.size[1] / (2.0 * scale)];
-            let old_lo = [was.origin[0] - old_half[0], was.origin[1] - old_half[1]];
-            let old_hi = [was.origin[0] + old_half[0], was.origin[1] + old_half[1]];
+            // 扩大只算框身（`size` 存它）；顶上的名字版面跟着框身重算。
+            let old_centre = was.body_origin(scale);
+            let old_half = [was.body[0] / (2.0 * scale), was.body[1] / (2.0 * scale)];
+            let old_lo = [old_centre[0] - old_half[0], old_centre[1] - old_half[1]];
+            let old_hi = [old_centre[0] + old_half[0], old_centre[1] + old_half[1]];
             let need_lo = [lo[0] - pad / scale, lo[1] - pad / scale];
             let need_hi = [hi[0] + pad / scale, hi[1] + pad / scale];
             let u_lo = [old_lo[0].min(need_lo[0]), old_lo[1].min(need_lo[1])];
             let u_hi = [old_hi[0].max(need_hi[0]), old_hi[1].max(need_hi[1])];
             let new_size = [((u_hi[0] - u_lo[0]) * scale).max(g.slot[0]), ((u_hi[1] - u_lo[1]) * scale).max(g.slot[1])];
             let new_origin = [(u_lo[0] + u_hi[0]) / 2.0, (u_lo[1] + u_hi[1]) / 2.0];
-            let d = [new_origin[0] - was.origin[0], new_origin[1] - was.origin[1]];
-            let new_pos = [it.pos[0] + d[0] * scale, it.pos[1] + d[1] * scale];
+            // 实例的 pos 是整个框的中心：它比框身中心（new_origin）高半条版面，版面高随新框身重算。
+            let d = [(new_origin[0] - was.origin[0]) * scale, (new_origin[1] - was.origin[1]) * scale - g.band(new_size) / 2.0];
+            let new_pos = [it.pos[0] + d[0], it.pos[1] + d[1]];
             let moved = d[0].abs() >= 1e-9 || d[1].abs() >= 1e-9;
             let sized = it.size.is_none_or(|s| (s[0] - new_size[0]).abs() >= 1e-9 || (s[1] - new_size[1]).abs() >= 1e-9);
             if moved || sized {

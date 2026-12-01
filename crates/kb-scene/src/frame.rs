@@ -1,11 +1,9 @@
-//! 枢纽的形态（design/space.md 规则 1、2、7；样子全在主题 [frame]）：展开的框、收起的纸叠（目录卡）；两者交叉淡入淡出时
-//! 目录卡的纸（`peek`）垫在下面。哪一档由 walk.rs 定。
-//! 收起和展开占同一块地（space-build.md「框的几何」）：收起的纸叠画满框的矩形，展开时同一个矩形变成框。
-//! 名字的字号是屏幕像素，不随缩放。展开的框名字写在左上角边线外面（编辑排版里栏目名的位置）。
-//! 收起的纸叠就是这张卡自己的纸（sheet.rs，和卡片同一种纸），纸上是一张索引卡：名字和张数、墨线、封面照（框里有图时）、子项标题一行一个。
-//! 整张跟着纸缩放（真的缩小版），只有名字有最小屏幕字号。只画，不判断。
-//! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），这里不读 `theme.frame`。
-//! 底色透明（无背景）时不出纸：展开、收起、远看都只画同一道边线和名字，字直接写在桌面上。
+//! 框的两个样子（design/map.md「唯一的判断」；样子全在主题 [frame]）：打开（底板 `open` + 名字 `tab`）和收起（封面 `closed`）。
+//! 是哪一个由 walk.rs 定，两者交叉淡入淡出时封面的纸（`peek`）垫在下面。只画，不判断。
+//! 封面和卡是同一套：同一种纸（sheet.rs），纸上的图和标题走 glance.rs `paint`，和远看的卡同一段画。
+//! 打开的框名字写在框顶上的名字版面里（左上角），和封面、卡的标题同一条规矩（glance.rs `Titles::layout`）。
+//! 框的样子是合并好的 `Pivot::look`（[frame] → 框皮肤 → 实例覆盖，design/canvas-objects.md），画法里不读 `theme.frame`。
+//! 底色透明（无背景）时不出纸：打开、收起都只画同一道边线和名字，字直接写在桌面上。
 
 use std::sync::Arc;
 
@@ -33,16 +31,13 @@ pub struct Pivot<'a, 'l> {
     pub tint: Option<&'a str>,
     pub hl_tint: Option<&'a str>,
     pub paper: &'a NodeStyle,
-    /// 收起时索引卡上列的子项标题（框里的顺序）；展开的框不用，给空。
-    pub entries: &'a [usize],
-    /// 框里有几张（区域名后面的张数；0 不写）。
+    /// 框里有几张（打开的框名后面的张数；0 不写）。
     pub count: usize,
-    /// 子项（entries 里的下标）→ 它的标题：只为画得下的那几行去取，不为整个框建表。
-    pub title: &'a dyn Fn(usize) -> &'a str,
-    /// 目录卡名字下的封面照（框里第一张图的 src，board.rs 找好）；没有图、展开的框给 None。
+    /// 封面照（挑好的本地图，或框里第一张图的 src，board/cards.rs 找好）；没有图、打开的框给 None。
     pub cover: Option<&'l Arc<str>>,
-    /// 在没摊开的框里（walk.rs `Pick::small`）：名字跟着纸缩，不按 name_min 放大、不往纸外写，小到看不清就不写。
-    pub small: bool,
+    /// 框顶上的名字版面 [宽, 高]（它那一层的局部单位，高由 kb-layout 的框几何定）和那一层一个单位几个屏幕像素：打开的框名字按它们排（`tab`）。
+    pub band: [f32; 2],
+    pub px: f32,
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
     pub opacity: f32,
@@ -51,7 +46,7 @@ pub struct Pivot<'a, 'l> {
 }
 
 /// 框的底色：走 Frame::resolve_fill（自带色档只认档名；区域色槽在无色板时取 plain）。
-pub(crate) fn fill_of(look: &Frame, tint: Option<&str>, theme: &Theme) -> Rgba {
+pub fn fill_of(look: &Frame, tint: Option<&str>, theme: &Theme) -> Rgba {
     look.resolve_fill(tint, theme)
 }
 
@@ -87,7 +82,7 @@ pub fn open(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     }
     edge(out, p, theme);
     // 粗栏线贴着上边线画在框里（线的上沿就是框的上沿，两头不出框），名字压在它上面。
-    // 收起时不画它：索引卡名字下的那道（stack.rule）就是这道线。
+    // 封面不画它。
     if f.rule.width > 0.0 {
         let half = f.rule.width * p.dpr / 2.0;
         line(out, &f.rule, [p.rect[0] + half, p.rect[2] - half], p.rect[1] + half, p);
@@ -110,79 +105,81 @@ fn edge(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     pen.border(out, [r[0] + h, r[1] + h, r[2] - h, r[3] - h], (f.radius * p.unit - h).max(0.0), p.dpr, false, f.dash);
 }
 
-/// 只测名字签的屏幕矩形（不生成任何图元），供展开白板防叠让位使用，避免每帧画两遍 `tab`。
-pub fn tab_rect(p: &Pivot, theme: &Theme) -> Rect {
-    let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
-    let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
-    let lh = l.line(k);
-    let top = p.rect[1] - t.pad[1] * k - lh;
-    let left = p.rect[0] + t.pad[0] * k;
-    let gap = t.gap * k;
-    let mut x = left + if chip_tint(p, theme).is_some() { t.chip[0] * k + gap } else { 0.0 };
-    if p.look.mark.as_ref().is_some_and(|m| theme.doodle.contains_key(&m.glyph)) {
-        x += t.glyph * k + gap;
-    }
-    let count = (p.count > 0).then(|| p.count.to_string());
-    let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
-    let w = p.rect[2] - x - cw;
-    if w < measure::width("字…", l.size, l.tracking) * k {
-        return [p.rect[0], top, x, top + lh];
-    }
-    let (name, _) = theme.shown_title(p.name);
-    let rows = measure::wrap(name, l.size, l.tracking, w / k, 1);
-    let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
-    [p.rect[0], top, x + nw + cw, top + lh]
+/// 名字签量好的版面：k 是名字样式一个单位几个屏幕像素；其余是屏幕像素。
+struct Name {
+    k: f32,
+    rows: Vec<String>,
+    fade: f32,
+    count: Option<String>,
+    /// 签的左上角（竖向在版面里居中）；字从 x 开始（前面是小签、记号）；每行字宽。
+    left: f32,
+    top: f32,
+    x: f32,
+    widths: Vec<f32>,
+    /// 名字块占的屏幕矩形（小签 + 名字 + 张数），从框的左边起。
+    rect: Rect,
 }
 
-/// 区域名（样张 j）：写在框上边外面，字的底边离上边 tab.pad[1]；前面一枚区域实色的小签，后面淡墨的张数，同一条中线。
-/// 跟着白板缩放（世界单位），但名字不小于 stack.name_min 屏幕像素；不比框宽（压不到旁边的纸），写不下截成"…"。
-/// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色，样张 j）：放大了的名字压到线、旁边的卡上时还读得出；
-/// 平时它落在桌面上，看不出来，所以不分档、一直垫。
-/// 返回名字这一行占的屏幕矩形（小签 + 名字 + 张数；写不下名字时只有小签那一段）：点区域名的命中范围（hit.rs `name_at`）。
-pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) -> Rect {
+/// 名字的版面：和卡、封面的标题同一条规矩（glance.rs `Titles::layout`），写在框顶上的名字版面里（版面多高是框的几何，kb-layout `space.rs`）。
+/// 版面里上下各留 tab.pad[1]（跟着字号缩）：能写字的高按"一行字加上下的空"里字占的份额算，几行都出不了版面。
+/// 小签、记号、张数、两边的空都跟着字号缩，算进字号以后的宽（`side`）。按框的局部单位排一次，缩放时整块跟着框缩放。
+fn name(p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Option<Name> {
     let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
-    let k = p.unit.max(p.look.stack.name_min * p.dpr / l.size);
-    let lh = l.line(k);
-    let top = p.rect[1] - t.pad[1] * k - lh;
-    let left = p.rect[0] + t.pad[0] * k;
-    let gap = t.gap * k;
-    let chip = chip_tint(p, theme).map(|tint| {
+    let chip = if chip_tint(p, theme).is_some() { t.chip[0] + t.gap } else { 0.0 };
+    let mark = if p.look.mark.as_ref().is_some_and(|m| theme.doodle.contains_key(&m.glyph)) { t.glyph + t.gap } else { 0.0 };
+    let count = (p.count > 0).then(|| p.count.to_string());
+    let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) + t.gap);
+    let side = (t.pad[0] * 2.0 + chip + mark + cw) / l.size;
+    let (text, fade) = theme.shown_title(p.name);
+    let line = l.size * l.line_height;
+    let room = [p.band[0], p.band[1] * line / (line + 2.0 * t.pad[1])];
+    let (size, rows) = names.layout(p.id, text, l, room, side, f32::INFINITY)?;
+    let k = size / l.size * p.px;
+    let rows = rows.to_vec();
+    let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, l.size, l.tracking) * k).collect();
+    let (left, top) = (p.rect[0] + t.pad[0] * k, p.rect[1] + (p.band[1] * p.px - l.line(k) * rows.len() as f32) / 2.0);
+    let x = left + (chip + mark) * k;
+    let last = widths.last().copied().unwrap_or(0.0) + cw * k;
+    let right = x + widths.iter().copied().fold(last, f32::max);
+    let rect = [p.rect[0], top, right, top + l.line(k) * rows.len() as f32];
+    Some(Name { k, rows, fade, count, left, top, x, widths, rect })
+}
+
+/// 区域名（样张 j）：写在框顶上的名字版面里，靠左；前面一枚区域实色的小签，末行后面淡墨的张数。
+/// 没有区域色的框不出小签。底下垫一块 tab.back（桌面色）：名字压到连线或深色板面上时还读得出。
+/// 返回名字块占的屏幕矩形：点区域名的命中范围（hit.rs `name_at`）。
+pub fn tab(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, names: &mut glance::Titles) -> Rect {
+    let Some(n) = name(p, theme, names) else { return [0.0; 4] };
+    let (l, t, c) = (&p.look.label, &p.look.tab, &p.look.count);
+    let (k, lh) = (n.k, l.line(n.k));
+    let [bx, by] = t.back_pad.map(|v| v * k);
+    out.push(Prim::Fill { rect: [n.left - bx, n.top - by, n.rect[2] + bx, n.rect[3] + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
+    let mut x = n.left;
+    if let Some(tint) = chip_tint(p, theme) {
         let color = theme.color(&ColorRef::Slot(kb_theme::Slot("solid")), Some(tint));
         let [w, h] = t.chip.map(|v| v * k);
-        let y = top + (lh - h) / 2.0;
-        Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
-    });
-    // 皮肤自带记号（演示板的星芒）画在名字前；不再画旧的封面小图标。
-    let glyph = p.look.mark.as_ref().and_then(|m| theme.doodle.get(&m.glyph).map(|g| (g, m.color)));
-    let mut x = left + chip.as_ref().map_or(0.0, |_| t.chip[0] * k + gap);
-    let gx = x;
-    if glyph.is_some() {
-        x += t.glyph * k + gap;
+        let y = n.top + (lh - h) / 2.0;
+        let left = x;
+        out.push(
+            Prim::Fill { rect: [left, y, left + w, y + h], radius: h / 3.0, corner: 1.0, color: color.alpha(p.opacity) }
+        );
+        x += w + t.gap * k;
     }
-    let count = (p.count > 0).then(|| p.count.to_string());
-    let cw = count.as_deref().map_or(0.0, |n| measure::width(n, c.size, c.tracking) * k + gap);
-    let w = p.rect[2] - x - cw;
-    if w < measure::width("字…", l.size, l.tracking) * k {
-        return [p.rect[0], top, x, top + lh];
-    }
-    let (name, fade) = theme.shown_title(p.name);
-    let rows = measure::wrap(name, l.size, l.tracking, w / k, 1);
-    let nw = rows.first().map_or(0.0, |r| measure::width(r, l.size, l.tracking)) * k;
-    let [bx, by] = t.back_pad.map(|v| v * k);
-    out.push(Prim::Fill { rect: [left - bx, top - by, x + nw + cw + bx, top + lh + by], radius: t.back_radius * k, corner: 1.0, color: t.back.alpha(p.opacity) });
-    out.extend(chip);
-    if let Some((g, ink)) = glyph {
+    // 皮肤自带记号（演示板的星芒）画在名字前。
+    if let Some((g, ink)) = p.look.mark.as_ref().and_then(|m| theme.doodle.get(&m.glyph).map(|g| (g, m.color))) {
         let size = t.glyph * k;
         let ink = ink.alpha(p.opacity);
-        doodle::paint(out, g, [gx, top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph * p.dpr });
+        doodle::paint(out, g, [x, n.top + (lh - size) / 2.0], size, &doodle::Ink { ink, paper: [0.0; 4], tint: None, width: p.look.cover.glyph * p.dpr });
     }
-    text(out, rows, l, p.opacity * fade, [x, top], k);
-    if let Some(n) = count {
-        // 张数和名字同一条底线：两种字的字身底边对齐。
-        let cy = top + (l.size * (l.line_height + 1.0) - c.size * (c.line_height + 1.0)) * k / 2.0;
-        text(out, vec![n], c, p.opacity, [x + nw + gap, cy], k);
+    let rows = n.rows.len();
+    let last = n.widths.last().copied().unwrap_or(0.0);
+    text(out, n.rows, l, p.opacity * n.fade, [n.x, n.top], k);
+    if let Some(count) = n.count {
+        // 张数和名字末行同一条底线：两种字的字身底边对齐。
+        let cy = n.top + lh * rows.saturating_sub(1) as f32 + (l.size * (l.line_height + 1.0) - c.size * (c.line_height + 1.0)) * k / 2.0;
+        text(out, vec![count], c, p.opacity, [n.x + last + t.gap * k, cy], k);
     }
-    [p.rect[0], top, x + nw + cw, top + lh]
+    n.rect
 }
 
 /// 画纸、纸纹用的画笔：尺寸单位是纸的单位，锚在框中心。
@@ -190,22 +187,32 @@ fn painter<'a>(out: &'a mut Vec<Prim>, p: &Pivot, theme: &'a Theme) -> Painter<'
     Painter::new(out, theme, p.unit, p.dpr, p.seed, p.opacity, centre(p.rect))
 }
 
-/// 收起的白板略缩图：复刻卡片纸面（`peek`）+ 复用卡片 `glance::paint`（卡片字体、字重、标题装饰与封面图排版，无数字角标）。
+/// 收起的框：封面（纸 `peek` + 纸上的图和标题 `index_card`）。短边屏上小到 [lod] flat 只剩一块平涂的纸，和卡一样（board/cards.rs `far`）。
 pub fn closed(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut glance::Titles) {
-    peek(out, p, theme);
-    index_card(out, p, theme, titles);
+    if !tiny(p, theme) {
+        peek(out, p, theme);
+        index_card(out, p, theme, titles);
+    } else if bare(p, theme) {
+        edge(out, p, theme);
+    } else {
+        out.push(Prim::Fill { rect: p.rect, radius: 0.0, corner: 1.0, color: fill(p, theme).alpha(p.opacity) });
+    }
 }
 
-/// 只画封面图和大标题，不画底纸（供展开/收起过渡时纸面已由 `peek` 绘制的场景复用）。
+fn tiny(p: &Pivot, theme: &Theme) -> bool {
+    (p.rect[2] - p.rect[0]).min(p.rect[3] - p.rect[1]) < theme.lod.flat * p.dpr
+}
+
+/// 只画封面图和大标题，不画底纸（供打开 / 收起过渡时纸面已由 `peek` 绘制的场景复用）。
 /// 完全复用卡片 `glance::paint`：有封面图时上图（cover.top）+ 下方居中大字标题；
-/// 标题装饰完全由白板的 `cover_mode` 决定（`"mark"` 荧光笔 / `"line"` 下划线 / 默认无装饰），不再受旧 `node.kind` 影响。
+/// 标题装饰完全由白板的 `cover_mode` 决定（`"mark"` 荧光笔 / `"line"` 下划线 / 默认无装饰），不受旧 `node.kind` 影响。
 pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut glance::Titles) {
     let r = p.rect;
     let (w, h) = (r[2] - r[0], r[3] - r[1]);
-    if w <= 0.0 || h <= 0.0 {
+    if w <= 0.0 || h <= 0.0 || tiny(p, theme) {
         return;
     }
-    let k = (w / p.paper.size[0]).min(h / p.paper.size[1]);
+    let k = glance::cover_unit([w, h], p.paper.size);
     if k <= 0.0 {
         return;
     }
@@ -224,12 +231,11 @@ pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut gl
         style.title.color = chalk;
     }
     let mut pen = Painter::new(out, theme, k, p.dpr, p.seed, p.opacity, centre(r));
-    let name = p.name.split('·').next().unwrap_or(p.name).trim();
-    let face = glance::Face { title: Some((p.id, name)), image: p.cover, todo: None };
+    let face = glance::Face { title: Some((p.id, p.name)), image: p.cover, todo: None };
     glance::paint(&mut pen, (r, [radius, corner]), r, &style, &face, &theme.lod, titles);
 }
 
-/// 统一的单张封面卡底纸：跟随白板原本的背景色与材质（黑板、软木、方格纸、区域淡色等），去掉旧文件夹左上角凸起页签。
+/// 统一的单张封面卡底纸：跟随白板自己选的颜色与材质（黑板、软木、方格纸、区域淡色等）。
 /// 无背景（线框 / 无框）时仅画边线。
 pub fn peek(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme) {
     let r = p.rect;

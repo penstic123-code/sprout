@@ -298,7 +298,7 @@ mod tests {
         let (main, other) = (region(1, "main"), region(2, "中国近代史"));
         let mut snap = Snapshot::default();
         snap.nodes.insert(Id(3), board_node(3, "中国近代史"));
-        snap.instances.push(Instance { id: Id(4), node: Id(3), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None });
+        snap.instances.push(Instance { id: Id(4), node: Id(3), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
         for r in [main, other] {
             snap.regions.insert(r.id, r);
         }

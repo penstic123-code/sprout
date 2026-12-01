@@ -12,7 +12,6 @@ use kb_theme::Theme;
 use crate::shots::{SIZES, Shooter, plain, Env};
 
 /// 框的短边在屏幕上多少逻辑像素：从收起扫到摊开。
-/// 再大外面的框就盖满视口、舞台自己进框换了坐标系，这里按根空间取景就对不上了，所以停在 240。
 const SIDES: [f64; 6] = [40.0, 64.0, 96.0, 140.0, 200.0, 240.0];
 /// 换成照片的卡数。
 const PHOTOS: usize = 3;

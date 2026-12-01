@@ -117,7 +117,7 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
     let b = brief.unwrap_or_default();
     let node = b.parse::<Id>().ok().and_then(|id| snap.nodes.get(&id)).or_else(|| snap.nodes.values().find(|n| n.title == b));
     let title = node.map_or_else(|| b.to_string(), |n| n.title.clone());
-    let region = node.and_then(|n| snap.instances.iter().find(|i| i.node == n.id)).map(|i| i.region);
+    let region = node.and_then(|n| kb_domain::board::placed(snap, n.id).next()).map(|i| i.region);
     (title, region)
 }
 

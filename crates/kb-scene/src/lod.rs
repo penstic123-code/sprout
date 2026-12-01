@@ -34,11 +34,16 @@ pub fn title_room(size: [f32; 2], rule: &LodRule) -> [f32; 2] {
     [size[0] * rule.title_room[0], size[1] * rule.title_room[1]]
 }
 
-/// 远看标题按纸的单位多大：整句写进 room（纸的单位）的最大字号（measure.rs `fit`），封顶 title_max × 正文字号 / middle。
-/// 封顶这样取：中间档从正文屏上 middle 像素开始，那一刻标题屏上正好不超过 title_max，再往小缩跟着纸一起变小，不用每帧夹。
-/// 和缩放无关，所以卡上的标题按它排一次、缩放时整组跟着纸缩放、断行不变（glance.rs）；框收不收（space.rs `titles`）也按它，同一个数。
-pub fn title_size(text: &str, t: &TextStyle, body: f32, room: [f32; 2], rule: &LodRule) -> f32 {
-    (measure::fit(text, t.tracking, t.line_height, room[1] / room[0]) * room[0]).min(rule.title_max * body / rule.middle)
+/// 标题的字号（单位同 room）：整句写进 room 的最大字号（measure.rs `fit`，side 见那里），封顶 cap。和缩放无关，所以标题
+/// 按它排一次、缩放时整组跟着物件缩放、断行不变（glance.rs）；框收不收（space.rs `titles`）也按它，同一个数。
+pub fn title_size(text: &str, t: &TextStyle, room: [f32; 2], side: f32, cap: f32) -> f32 {
+    (measure::fit(text, t.tracking, t.line_height, room[1] / room[0], side) * room[0]).min(cap)
+}
+
+/// 卡和封面标题的封顶（纸的单位）：title_max × 正文字号 / middle——中间档从正文屏上 middle 像素开始，那一刻标题屏上正好不超过
+/// title_max，再往小缩跟着纸一起变小，不用每帧夹。
+pub fn title_cap(body: f32, rule: &LodRule) -> f32 {
+    rule.title_max * body / rule.middle
 }
 
 pub fn level(zoom: f64, rule: &LodRule, prev: Lod) -> Lod {
@@ -56,7 +61,7 @@ pub fn step(zoom: f64, bounds: &[f64], hysteresis: f64, prev: usize) -> usize {
 mod tests {
     use super::*;
 
-    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, title_min: 7.0, plain: 40.0, check: [0.72, 1.15], mark: 0.55, read: 9.0, flat: 12.0, corner: 4.0 };
+    const RULE: LodRule = LodRule { label_to_card: 0.6, hysteresis: 0.05, middle: 7.0, map: 4.2, band: 0.2, title_room: [0.84, 0.8], title_max: 22.0, title_weight: 600.0, title_min: 7.0, badge_min: 7.0, plain: 40.0, check: [0.72, 1.15], mark: 0.55, read: 9.0, flat: 12.0, corner: 4.0 };
 
     #[test]
     fn two_levels_with_hysteresis() {

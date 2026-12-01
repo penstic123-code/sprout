@@ -1,7 +1,7 @@
 //! 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）；
 //! 各层的 z 序（下面的 `Layer` 常量，数大的在上；谁拿到指针由 kb-ui 的命中表定，只有 `Layer::BASE` 的地方归白板）；
 //! 外壳的摆放：每层一个函数（`nav_strip` 顶部导航那一条、`chat_panel` 聊天面板、`chat_fab` 收起后的圆钮、`toolbar` 白板底部的工具条），输入窗口大小和主题段，输出矩形；
-//! 白板露出来的那块（`board_area`：聊天面板右边、导航条下面）由它们推出来。聊天栏、右上角工具条、顶部面包屑三层按 z 序摆（窗口和整窗截图共用）。
+//! 白板露出来的那块（`board_area`：聊天面板右边、导航条下面）由它们推出来。聊天栏、右上角工具条、左上位置栏三层按 z 序摆（窗口和整窗截图共用）。
 
 use std::sync::Arc;
 
@@ -176,8 +176,8 @@ pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")
 }
 
-/// 面包屑、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：进了哪些框。
-/// zen：编辑页开着或别的页盖住白板，面包屑和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+/// 位置栏、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：眼前在哪几层框里。
+/// zen：编辑页开着或别的页盖住白板，位置栏和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
 #[allow(clippy::too_many_arguments)]
 pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Fields {
     let dpr = view.dpr as f32;

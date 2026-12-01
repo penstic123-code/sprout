@@ -80,7 +80,7 @@ impl Run<'_> {
         self.stage.take_built();
         let none = HashSet::new();
         let ui = Ui { selected: drag.map_or(&none, |d| d.0), drag, ..Default::default() };
-        let list = self.stage.draw(&self.snap, self.theme, &ui, None, self.frame_no as f64 / 60.0).list;
+        let list = self.stage.draw(&self.snap, self.theme, &ui, self.frame_no as f64 / 60.0).list;
         let tb = Instant::now();
         self.renderer.render(self.device, self.queue, &list, &self.target, self.size);
         let t1 = Instant::now();
@@ -129,7 +129,10 @@ impl Run<'_> {
 
     fn shot(&mut self, dir: Option<&Path>, name: &str) {
         let Some(dir) = dir else { return };
-        self.frame(None);
+        // 图要看换档走完之后的样子：按每帧 1/60 秒走过一秒，淡入淡出都停下。
+        for _ in 0..60 {
+            self.frame(None);
+        }
         let px = readback::read(self.device, self.queue, &self.tex);
         let path = dir.join(format!("{name}.png"));
         if let Err(e) = image::save_buffer(&path, &px, self.size[0], self.size[1], image::ExtendedColorType::Rgba8) {

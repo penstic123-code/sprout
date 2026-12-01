@@ -264,8 +264,10 @@ title_room    = [0.84, 0.8]
 # 远看的卡还是它自己（主人 2026-11-27）：纸、卡面、装饰照近看，正文不画，标题放大加粗 title_weight；待办标题前一个方框，边长 check[0] × 标题字号，连后面的空占 check[1] × 字号。
 title_max     = 22
 title_weight  = 600
-# 远看标题屏上最小写到 title_min（宁可小也写全，主人 2026-11-27）；纸短边小于 plain 只画纸面和影，不画装饰、边框、页签、纸棱。
+# 卡和封面的远看标题屏上最小写到 title_min（宁可小也写全，主人 2026-11-27），再小就停住、省略号收尾。
 title_min     = 7
+# 远看待办卡的勾选图标屏上小于 badge_min 不画；纸短边小于 plain 只画纸面和影，不画装饰、边框、页签、纸棱。
+badge_min     = 7
 plain         = 40
 check         = [0.72, 1.15]
 # 远看标题底下的标题装饰（荧光笔 / 下划线，同近看）淡到 mark 成：一屏几十张卡时整片色条太闹。
@@ -387,10 +389,8 @@ ai_move = { ms = "$dur_slow", ease = "std" }
 unfold  = { ms = "$dur_mid", ease = "out_cubic" }
 # 聊天里嵌入的白板预览取到后淡入。
 reveal  = { ms = "$dur_mid", ease = "out_cubic" }
-# 子白板（ui-redesign.md「白板编辑规矩」子白板）：进 = 镜头飞到框铺满（subboard_fly）再交叉淡化（subboard_fade）；
-# 退 = 交叉淡化，镜头同时飞回（两段时长相加）。双击框、Esc、点面包屑都走它（kb-app camera.rs、subboard.rs）。
-subboard_fly  = { ms = "$dur_slow", ease = "std" }
-subboard_fade = { ms = "$dur_mid", ease = "std" }
+# 镜头飞：飞到框、飞到全部、飞到一张卡（kb-app camera.rs）。
+camera_fly    = { ms = "$dur_slow", ease = "std" }
 # 聚焦看：卡从板上飞到中间放大 / 飞回原位，墨色罩同时淡入淡出（kb-app focus_view.rs）。
 focus_view    = { ms = "$dur_mid", ease = "std" }
 # 聚焦看里通过连接切换到另一张卡：旧卡向左淡出、新卡从右侧滑入（kb-app focus_view.rs）。
@@ -426,10 +426,13 @@ read_turn     = { ms = "$dur_slow", ease = "out_cubic" }
 read_half     = { ms = "$dur_mid", ease = "std" }
 excerpt_flash = { ms = 650, ease = "out_cubic" }
 
-# 进子白板：镜头先飞到框铺满露出来的白板，留白 fill = [上（路径）, 下（工具条）, 两边]；交叉淡化时旧白板放大 push 倍淡出（退回反过来）。
+# 镜头飞到框时装进露出来的白板，留白 fill = [上（位置栏）, 下（工具条）, 两边]。
 [camera]
 fill = [92, 84, 48]
-push = 1.14
+
+# 一张大地图（design/map.md）。here：位置栏认"在哪块区域里"的门槛（区域包含视口中心、屏上短边不小于视口短边的 here 倍）。
+[map]
+here = 0.5
 
 # 悬停：纸被拿起来一点——上浮 1、环境影加深，不变色、不加框。
 [state.hover]
@@ -4017,7 +4020,7 @@ opacity = "$o_dim"
 # 收起是这张卡自己的纸（卡片级的纸色、厚度、影子、纸纹、纸外缘，kb-scene sheet.rs）盖满框的位置，后面压着几张同样的纸（B），
 # 或只有一张纸（A：collapsed = "name"）。纸上是一张索引卡：手写大名字（name），右边同一底线上宋体 600 的张数（count_text）、
 # 名字下一道墨线（rule）、子项标题一行一个（宋体墨色，每行下一条 sep 细线），
-# 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字不小于 name_min 屏幕像素，
+# 放不下的最后一行是右对齐的宋体 600 朱红小字"还有 N 张"。字、pad、rule_gap 是世界单位，跟着纸缩放；名字按 name 分级分档，
 # 其余的字小到 stack.tiny 就不写。后面的纸一张一项：歪 turns 度、往 [右, 下] 错开 offsets（纸的尺寸单位；样张 (−3,5)、(5,4) × 0.775），
 # 不铺纸纹（露出的窄条是干净的纸边）。
 # 框里的比例是 1（设置 [space] scale），框里的卡和散卡一样看得清，所以区域一直摊开成托盘，直到整块白板进地图档（[lod] map）收成一叠；
@@ -4026,7 +4029,6 @@ opacity = "$o_dim"
 # （纸还是这张纸，子项照框里的位置摆成小纸、带线，字看得清才写）；open 以上摊开，一层层往里递归。hysteresis 是每道门槛的回差。
 # 目录卡上的封面照：框里有图时，名字下放框里第一张图（photo × 文字栏宽那么高，居中裁满；photo_fill 是图没解好时的占位）。
 # budget：屏幕上同时画的卡、目录卡、纸形最多几样，再展开就超的框收起（大的、已展开的先占）。
-# enter / exit：框盖满视口且短边是视口的 enter 倍 → 进入；当前框缩到视口的 exit 倍以下 → 退出（相机换算归界面）。
 [frame]
 radius     = "$r_region"
 dash       = [0, 0]
@@ -4038,16 +4040,15 @@ plain      = "$plate"
 elev       = "tray"
 corner     = "$corner"
 rule       = { color = "$ink", width = 0 }
-# 区域名（世界单位，跟着白板缩放，最小 stack.name_min 屏幕像素）：21 / 500，前面一枚区域实色小签 18 × 9，后面淡墨张数；字底离槽顶 6。
-# 名字底下垫一块桌面色（back，四周多 back_pad）：放大到最小字号、压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
+# 打开的框名字（框顶上的名字版面里，靠左、上下居中；版面高在设置 [space] title_band，字号按版面定，label.size 只是比例基准）：500 字重，前面一枚区域实色小签，后面淡墨张数；
+# tab.pad = [离左边, 版面里上下至少各留]，跟着字号缩。
+# 名字底下垫一块桌面色（back，四周多 back_pad）：压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
 count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
-tab        = { pad = ["$s2", "$s6"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
+tab        = { pad = ["$s10", "$s4"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
 # 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
-enter      = 1.15
-exit       = 0.35
-stack      = { name_min = 13, photo_fill = "$desk" }
+stack      = { photo_fill = "$desk" }
 
 # 远看与收起封面参数：top = 照片占纸高比例，glyphs = 可选线图名，glyph = 线宽。
 [frame.cover]
@@ -4064,7 +4065,7 @@ stroke = { color = "@line", width = "$w_line" }
 [frame.look.none]
 fill   = "$clear"
 # 材质五种（主人 2026-11-27 定的样张）：框底换成一种真实的面，卡照常放在上面，风格仍是干净的平纸。纹样全在 surface（kb-scene surface.rs），
-# 长度是样式单位、跟着白板缩放；线宽是屏上像素。名字签写在框外的桌面上，黑板上名字也照常读得清；
+# 长度是样式单位、跟着白板缩放；线宽是屏上像素。名字签自带一块桌面色的垫底，黑板上名字也照常读得清；
 # chalk 是这块面上"墨"的颜色（框里没挑颜色的笔迹、连线、自由文字），只有黑板写。
 # 白板：干净的白，一圈浅铝边，底边一条浅灰笔槽。
 [frame.look.whiteboard]
@@ -4260,6 +4261,9 @@ ink   = ["M6.5 5.5H17.5A1.5 1.5 0 0 1 19 7V17A1.5 1.5 0 0 1 17.5 18.5H6.5A1.5 1.
 tint  = ["M6.5 5.5H17.5A1.5 1.5 0 0 1 19 7V17A1.5 1.5 0 0 1 17.5 18.5H6.5A1.5 1.5 0 0 1 5 17V7A1.5 1.5 0 0 1 6.5 5.5Z"]
 [doodle.frame]
 ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 18.5 20H15", "M9 20H5.5Q4 20 4 18.5V15"]
+# "让开"钮：两张卡中间留缝、各朝外一个箭头。
+[doodle.apart]
+ink   = ["M9 6.5H4.5V17.5H9", "M15 6.5H19.5V17.5H15", "M10.5 9.5L8 12L10.5 14.5", "M13.5 9.5L16 12L13.5 14.5"]
 [doodle.rows]
 ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
 [doodle.undo]

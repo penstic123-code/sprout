@@ -1,6 +1,6 @@
 //! 命令 move：移动白板上的一个实例或组件（拖动松手、整理布局、四角缩放、页面上改组件大小、收集盒白板里拖出单张卡都走它）。
 
-use std::collections::HashSet;
+use std::{cmp::Ordering, collections::HashSet};
 
 use kb_domain::{Change, Component, Id, Instance, Snapshot, Stroke};
 use serde::Deserialize;
@@ -23,6 +23,33 @@ struct Args {
     /// 新的尺寸 [宽, 高]（世界单位，所在空间的局部坐标）；不写 = 不改。四角缩放（design/canvas-objects.md「交互」）、
     /// 页面上改组件大小（design/views.md「页面」）共用这一个参数：拖位置、改大小只有 move 一个入口。
     size: Option<[f64; 2]>,
+    /// 层次：`top` = 放到最上面（拿起一张卡），`bottom` = 放到最底下（右键、浮条"⋯"）；不写 = 不改。只动 z 时 pos 给原位置。
+    z: Option<Layer>,
+}
+
+#[derive(Deserialize, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Layer {
+    Top,
+    Bottom,
+}
+
+/// 把 `me` 放到全部实例和组件的最上面 / 最底下（盖不盖得到取决于位置，所以全图一起比；地图上区域会压在一起，R5）。
+/// 本来就在那一头（按 (z, id) 序）就不改，免得 z 只增不减。
+fn layered(snap: &Snapshot, me: (f64, Id), to: Layer) -> Option<f64> {
+    let others = snap.instances.iter().map(|i| i.layer()).chain(snap.components.values().map(|c| c.layer())).filter(|k| k.1 != me.1);
+    let (fold, beyond): (fn(f64, f64) -> f64, f64) = match to {
+        Layer::Top => (f64::max, 1.0),
+        Layer::Bottom => (f64::min, -1.0),
+    };
+    let want = if matches!(to, Layer::Top) { Ordering::Greater } else { Ordering::Less };
+    let mut edge = None;
+    let mut already = true;
+    for k in others {
+        already &= kb_domain::layer_cmp(me, k) == want;
+        edge = Some(edge.map_or(k.0, |e| fold(e, k.0)));
+    }
+    edge.filter(|_| !already).map(|e| e + beyond)
 }
 
 impl Command for Move {
@@ -39,6 +66,7 @@ impl Command for Move {
                 ("parent", id("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
                 ("region", id("挪到哪块白板的根空间（区域 id 或名字）；不写不换")),
                 ("size", pair("新的尺寸 [宽, 高]；不写不改")),
+                ("z", one_of("层次：top 放到最上面，bottom 放到最底下；不写不改", &["top", "bottom"])),
             ],
             &["instance", "pos"],
         )
@@ -51,7 +79,8 @@ impl Command for Move {
         let me = cx.snap.instance(a.instance).map(|i| i.id);
         let to = target(cx.snap, a.parent.as_deref(), a.region.as_deref(), me)?;
         if let Some(before) = cx.snap.components.get(&a.instance) {
-            let mut after = Component { pos, size: size.or(before.size), ..before.clone() };
+            let z = a.z.and_then(|l| layered(cx.snap, before.layer(), l)).unwrap_or(before.z);
+            let mut after = Component { pos, size: size.or(before.size), z, ..before.clone() };
             if let Some((parent, region)) = to {
                 after.parent = parent;
                 after.region = region.unwrap_or(after.region);
@@ -64,7 +93,8 @@ impl Command for Move {
         if cx.snap.regions.get(&region).is_some_and(|r| r.page.is_some()) {
             return Err("页面上不放卡（用视图把卡显示在页面上）".into());
         }
-        let after = Instance { pos, size: size.or(before.size), parent, region, ..before.clone() };
+        let z = a.z.and_then(|l| layered(cx.snap, before.layer(), l)).or(before.z);
+        let after = Instance { pos, size: size.or(before.size), parent, region, z, ..before.clone() };
         Ok(Plan::write(relocate(cx.snap, before, after), json!({ "instance": a.instance })))
     }
 }

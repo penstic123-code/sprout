@@ -156,7 +156,7 @@ struct Placed {
 
 impl Nest {
     fn instance(&mut self, p: &Placed, pos: [f64; 2], parent: Option<Id>) {
-        let i = Instance { id: p.inst, node: p.node, region: self.region, parent, pos, size: None, style: None, pad: None };
+        let i = Instance { id: p.inst, node: p.node, region: self.region, parent, pos, size: None, style: None, pad: None, z: None };
         self.changes.push(Change::Instance { before: None, after: Some(i) });
     }
 
@@ -184,7 +184,8 @@ impl Nest {
                 }
                 let note = Note { node: Node { id: node, kind: "group".into(), status: Status::Confirmed, title: name, body: String::new(), aliases: vec![] }, relations, props: vec![] };
                 self.changes.push(Change::Note { before: None, after: Some(note) });
-                Placed { node, inst, size }
+                // 整个框 = 框身 + 顶上的名字版面（kb-layout 的几何），上一层按整个框排，邻居才不会压到名字。
+                Placed { node, inst, size: [size[0], size[1] + self.geometry.band(size)] }
             }
         }
     }

@@ -1,7 +1,7 @@
-//! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、顶部面包屑画在同一张图里。
-//! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、按白板报的进出换坐标系、面包屑 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
+//! 整窗截图（chat_shots.rs 调用，进 `--shots` 那一组，放 full/）：聊天栏、白板、右上角工具条、左上位置栏画在同一张图里。
+//! 每一帧的步骤和窗口共用一份（白板这一块 stage.rs、三层 kb-ui layers.rs）：收预览、相机飞一步、白板画、位置栏 / 工具条 / 聊天栏摆进同一个 kb-ui Ui，合成一张。
 //! 窗口里"要预览的历史版本"是发给命令线程的，这里当场向命令层取。
-//! 场景：根空间、进一层框（带面包屑）、树状图、聚焦，聊天面板的过去的对话、选取模式（选了最后一轮）、收起（角上黄点），
+//! 场景：根空间、飞到一个框（带位置栏）、树状图、聚焦，聊天面板的过去的对话、选取模式（选了最后一轮）、收起（角上黄点），
 //! 指针停在导航右上的搜索上（悬停垫底）、搜索浮层；每个两种窗口。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
@@ -37,6 +37,7 @@ pub(crate) struct Win<'a> {
     pub(crate) ai: crate::ai_board::AiBoard,
     pub(crate) motion: crate::ai_motion::AiMotion,
     measure: crate::measure::Measure,
+    pub(crate) room: crate::room_button::RoomButton,
     ui: UiState,
     nav: crate::page::Nav,
     selected: HashSet<Id>,
@@ -48,7 +49,7 @@ pub(crate) struct Win<'a> {
 /// pane：一轮之后的聊天栏（含嵌入的白板）；snap 是聊天那一轮之后的最新快照。
 pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>, pane: &dyn Fn() -> ChatPane) {
     let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
-    // 进框：根空间里第一个有子项的框；聚焦：这个框里关系最多的那个子项（起始视口对着这个框，聚焦的一圈排在它周围看得见的地方）。
+    // 飞到框：根空间里第一个有子项的框；聚焦：这个框里关系最多的那个子项（起始视口对着这个框，聚焦的一圈排在它周围看得见的地方）。
     let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
     let frame = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).expect("演示库里有框").id;
     let degree = |n: Id| snap.relations.iter().filter(|r| r.from == n || r.to == n).count();
@@ -61,7 +62,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         w.shoot(s, &format!("full/{tag}-root"));
 
         let mut w = new();
-        w.fly_in(frame);
+        w.fit(frame);
         w.shoot(s, &format!("full/{tag}-in1"));
 
         let mut w = new();
@@ -131,7 +132,7 @@ impl<'a> Win<'a> {
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
         nav.mark(crate::page::Opens::Page(crate::page::BOARD));
-        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
+        Win { theme, engine, cull, stage, bar: Bar::default(), search: Search::default(), spot: Spotlight::default(), crumbs: Crumbs::default(), pane, ai: Default::default(), motion: Default::default(), measure: Default::default(), room: Default::default(), ui: UiState::default(), nav, selected: HashSet::new(), pointer: None, now: 0.0 }
     }
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
@@ -153,7 +154,7 @@ impl<'a> Win<'a> {
         let theme = self.theme;
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
-        self.stage.begin(None, self.now, false);
+        self.stage.begin(self.now, false);
         // AI 演示：同 board_page.rs 那一帧（开讲切镜头、跟新卡；落卡挪卡按白板正在画的那份快照比）。
         let area = self.area();
         self.ai.tick(&self.pane, snap, &mut self.stage, area, config.geometry, self.now, theme);
@@ -164,20 +165,23 @@ impl<'a> Win<'a> {
         let here = self.stage.camera.here();
         self.spot.poll(here);
         let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: self.spot.view(), ..plain(None) };
-        let frame = self.stage.draw(snap, theme, &ui, None, self.now);
+        let frame = self.stage.draw(snap, theme, &ui, self.now);
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
+        self.room.update(snap, self.engine.settings(), 0);
         let (area32, measure) = (area.map(|v| v as f32), &mut self.measure);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false };
         let tools = Tools { spot: &self.spot };
-        let (pane, bar, crumbs, view, path) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, self.stage.camera.path());
+        let path = crate::crumbs::located(self.stage.board.index(), snap, area32, here, theme.map.here);
+        let (pane, bar, crumbs, view, room, board) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, &self.room, &self.stage.board);
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             ui.layer(layers::LINES, |ui| ui.prims(marks));
             ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, row, theme, area32, dpr, measure));
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, path, false, |_| {})
+            ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
+            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &path, false, |_| {})
         });
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
@@ -216,10 +220,10 @@ impl<'a> Win<'a> {
         self.settle();
     }
 
-    /// 双击框：飞进去（飞完才返回）。
-    fn fly_in(&mut self, frame: Id) {
+    /// 点区域名：飞到这块区域（飞完才返回）。
+    fn fit(&mut self, frame: Id) {
         let area = self.area();
-        self.stage.fly_in(frame, area, None, self.now, self.theme);
+        self.stage.fit(frame, area, self.now, self.theme);
         self.settle();
     }
 

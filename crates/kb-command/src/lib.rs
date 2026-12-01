@@ -34,7 +34,7 @@ pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
 pub use schema::id as id_param;
 pub use settings::{PageSettings, Settings, UsageSettings};
-pub use spot::free_in;
+pub use spot::{crowded, room_in};
 pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
 pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
@@ -100,17 +100,24 @@ pub struct Engine {
     replay: replay_cache::Replay,
     settings: Settings,
     grants: grant::Grants,
+    /// 界面此刻正拖着、正编辑的实例：`room` 不挪它们（界面经 `set_busy` 写，规划时读一次）。
+    busy: std::sync::Mutex<std::collections::HashSet<kb_domain::Id>>,
 }
 
 impl Engine {
     /// settings：`Settings::load(Some(知识库文件夹))`；测试用 `Settings::load(None)`。
     pub fn new(store: Arc<dyn Store>, settings: Settings) -> Engine {
-        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings, grants: Default::default() }
+        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings, grants: Default::default(), busy: Default::default() }
     }
 
     /// 命令层设置（打开知识库时读的那一份；白板的 `[space]` 也从这里取，不另读文件）。
     pub fn settings(&self) -> &Settings {
         &self.settings
+    }
+
+    /// 界面报来的"正在动"的实例（拖开始写、松手清）；会话线程上的 AI 放东西时 `room` 绕开它们。
+    pub fn set_busy(&self, ids: std::collections::HashSet<kb_domain::Id>) {
+        *self.busy.lock().expect("busy 锁坏了") = ids;
     }
 
     pub fn store(&self) -> &dyn Store {
@@ -174,7 +181,7 @@ impl Engine {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         admit(cmd, ctx).map_err(Error::Plan)?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
-        let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx }, args).map_err(Error::Plan)?;
+        let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx, busy: &self.busy }, args).map_err(Error::Plan)?;
         // raw 的命令（撤销 / 重做原样倒回别的操作，settle 本身就是收拾的结果）不再按规则修；其余每次规划完保持空间父级和包含关系一致。
         if !cmd.traits().raw && !plan.changes.is_empty() {
             nest::follow(snap, &mut plan.changes, &self.settings.space).map_err(Error::Plan)?;

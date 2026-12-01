@@ -109,7 +109,7 @@ impl Search {
             .filter(|n| !n.status.retired() && kb_domain::deck::mark(snap, n).is_some())
             .filter_map(|n| {
                 let score = fuzzy_score(&n.title, &n.body, &query)?;
-                let inst = snap.instances.iter().find(|i| i.node == n.id);
+                let inst = kb_domain::board::placed(snap, n.id).next();
                 let region_id = inst.map(|i| i.region);
                 let region = region_id.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone());
                 let tag_color = region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);

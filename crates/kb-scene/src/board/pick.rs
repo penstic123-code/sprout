@@ -98,7 +98,7 @@ impl Pull {
         for &(k, t) in &self.pulled.items {
             if busy || inside(t) {
                 let size = if focus.is_some() { 1.0 } else { natural(k) };
-                picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: size, alpha: 1.0, lvl: cx.level, small: false });
+                picks.push(Pick { item: k, at: sp.pos_in(snap, k, cur), k: size, alpha: 1.0, lvl: cx.level });
             }
         }
         // 走完且不聚焦时不逐个问 kb-motion。这一帧刚换的，没有轨道的成员从原来的位置、大小出发（kb-motion 的新轨道否则直接到目标）。

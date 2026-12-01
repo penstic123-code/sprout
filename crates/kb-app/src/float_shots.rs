@@ -101,8 +101,8 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     let win = [size.0 as f32, size.1 as f32];
     let mut stage = Shooter::stage(v);
     let ui = Ui { selected: &case.selected, ..plain(None) };
-    stage.draw(snap, theme, &ui, None, 0.0);
-    stage.draw(snap, theme, &ui, None, 0.0);
+    stage.draw(snap, theme, &ui, 0.0);
+    stage.draw(snap, theme, &ui, 0.0);
     let mut bar = FloatBar::default();
     let mut menu = BoardMenu::default();
     let input = Input::default();
@@ -140,9 +140,9 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
     let preview = bar.preview().cloned();
     let ui = Ui { selected: &case.selected, preview: preview.as_ref(), ..plain(None) };
     for now in [1.0, 2.0] {
-        stage.draw(snap, theme, &ui, None, now);
+        stage.draw(snap, theme, &ui, now);
     }
-    let mut list = stage.draw(snap, theme, &ui, None, 3.0).list;
+    let mut list = stage.draw(snap, theme, &ui, 3.0).list;
     let items = place(&mut bar, &mut menu, &stage);
     list.items.extend(items);
     s.save(name, &list, [size.0, size.1]);

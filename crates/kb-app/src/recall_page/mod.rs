@@ -939,13 +939,13 @@ impl Overlay for Recall {
         for e in events {
             match *e {
                 Event::Clicked(i) if i == id("plus") => self.open_plus(vec![
-                    Row { act: PlusAct::Card(None), icon: Some(Icon::Cards), label: "新建闪卡（进未分类）".into(), selected: false },
+                    Row { act: PlusAct::Card(None), icon: Some(Icon::Cards), label: "新建卡片".into(), selected: false },
                     Row { act: PlusAct::Deck, icon: Some(Icon::Book), label: "新建卡包".into(), selected: false },
                 ]),
                 Event::Clicked(i) if i == id("deck_add") => {
                     if let Some(k) = self.inside {
                         let mut rows = vec![
-                            Row { act: PlusAct::Card(k), icon: Some(Icon::Cards), label: "新建闪卡".into(), selected: false },
+                            Row { act: PlusAct::Card(k), icon: Some(Icon::Cards), label: "新建卡片".into(), selected: false },
                             Row { act: PlusAct::Pick(k), icon: Some(Icon::Pick), label: "从笔记选卡".into(), selected: false },
                         ];
                         // 「未分类」不是卡包，下面建不了子卡包。

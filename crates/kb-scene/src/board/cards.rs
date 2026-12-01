@@ -45,15 +45,25 @@ pub struct Cards {
     missing: usize,
     /// 每个空间收起时的默认封面照（板内第一张有效图，没有是 None）：画到这张卡时才找一次。
     covers: HashMap<usize, Option<Arc<str>>>,
-    /// 中间档标题折好的行（glance.rs）。
+    /// 排好的标题（glance.rs `Titles`）：卡和封面一处，打开的框名一处。
     titles: glance::Titles,
+    names: glance::Titles,
 }
 
 /// 这一遍报给白板的：命中框（实例、展开的区域的名字那一行）、正在编辑的卡的位置。
 pub struct Laid {
     pub rects: Vec<(Id, Rect)>,
+    /// 和 `rects` 末尾的卡一一对应（前面是展开的框身）：画那张卡之前 `layers.items` 有多长。组件按 (z, id) 插进卡中间时（comps.rs）从这里找位置。
+    pub start: Vec<usize>,
     pub names: Vec<(Id, Rect)>,
     pub edit: Option<EditBox>,
+}
+
+impl Laid {
+    /// `rects` 里画出来的卡（按 (z, id) 从下到上），不含展开的框身。
+    pub fn cards(&self) -> &[(Id, Rect)] {
+        &self.rects[self.rects.len() - self.start.len()..]
+    }
 }
 
 impl Cards {
@@ -100,6 +110,7 @@ impl Cards {
             self.covers.clear();
             if key_changed {
                 self.titles.clear();
+                self.names.clear();
             }
             self.key = Some((cx.theme.version, cull));
             self.preview = preview;
@@ -110,7 +121,7 @@ impl Cards {
             self.looks.invalidate_preview(dirty);
             self.preview = preview;
         }
-        let mut laid = Laid { rects: Vec::new(), names: Vec::new(), edit: None };
+        let mut laid = Laid { rects: Vec::new(), start: Vec::new(), names: Vec::new(), edit: None };
         self.opened(cx, shown, body, drawn, layers, &mut laid);
         foots.clear();
         let far_t = self.far_mix.drive(0, if cx.far == Far::Near { 0.0 } else { 1.0 }, cx.theme.transition("lod"), cx.now);
@@ -124,6 +135,7 @@ impl Cards {
                 continue;
             }
             let fade = 1.0;
+            let first = layers.items.len();
             let at = if item.frame.is_some() {
                 self.closed(cx, p, fade, drawn, layers)
             } else if far_t >= 1.0 {
@@ -134,13 +146,14 @@ impl Cards {
             let Some((rect, end)) = at else { continue };
             if !faded {
                 laid.rects.push((inst.id, rect));
+                laid.start.push(first);
             }
             drawn.mark(p.item, end);
         }
         laid
     }
 
-    /// 展开的框：框身、名字（缩放放大不再自动进入子空间，仅通过进入按钮进入）。
+    /// 展开的框：框身、名字（缩放只管远近，不进出）。
     fn opened(&mut self, cx: &Cx, shown: &Shown, body: &[f32], drawn: &mut Drawn, layers: &mut Layers, laid: &mut Laid) {
         // 聚焦态下隐去母白板与所有展开的子白板框身/底色，只保留聚焦圈里的卡片与缩略白板。
         if cx.ui.focus.is_some() {
@@ -170,8 +183,6 @@ impl Cards {
             self.frame_cur = Some(cur_id);
         }
         let opened = shown.opened();
-        // 名字签先量后画：每个框的（框在屏上的矩形、尺寸单位、名字那一行的矩形），量完再按里外挪开（见下）。
-        let mut names: Vec<(Rect, f32, Rect)> = Vec::with_capacity(opened.len());
         for (o, &q) in opened.iter().zip(body) {
             let (c, xf) = (o.item, &o.xf);
             let item = &sp.items[c];
@@ -213,8 +224,8 @@ impl Cards {
                 None => sp.spaces[space].tint.as_deref(),
             };
             let count = sp.spaces[space].children.len();
-            let no_title = |_: usize| "";
-            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, entries: &[], count, title: &no_title, cover: None, small: false, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
+            let px = (cx.zoom * k) as f32 * cx.dpr;
+            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身过渡：展开与收起共享同一份白板颜色与材质；过渡途中先用满不透明度垫好底纸（无半透明发虚），再平滑叠入展开态。
             let parent_alpha = o.parent.map_or(1.0, |i| opened[i].xf.alpha);
             if q < 1.0 {
@@ -227,41 +238,14 @@ impl Cards {
             }
             layers.trays.push((space, layers.bodies.len()));
             pv.opacity = p;
-            names.push((rect, pv.unit, frame::tab_rect(&pv, theme)));
+            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme, &mut self.names)));
             laid.rects.push((inst.id, rect));
             drawn.mark(c, End { at: centre(rect), rect, opacity: p });
         }
-        // 子框贴着外框的左上角放时，两个名字签落在同一处、互相压住：外框的名字往上挪到子框名字签的上面（只是画法，位置数据不动）。
-        // 从里往外（opened 是从外往里排的）：子框先定好，外框再躲开它挪完的位置；一层层往上让。
-        let mut lift = vec![0.0f32; opened.len()];
-        for i in (0..opened.len()).rev() {
-            for j in (i + 1..opened.len()).filter(|&j| opened[j].parent == Some(i)) {
-                let (mine, kid) = (names[i].2, names[j].2);
-                let up = mine[3] - lift[i] - (kid[1] - lift[j]);
-                if up > 0.0 && overlaps([mine[0], mine[1] - lift[i], mine[2], mine[3] - lift[i]], [kid[0], kid[1] - lift[j], kid[2], kid[3] - lift[j]], 0.0) {
-                    lift[i] += up;
-                }
-            }
-        }
-        for (i, o) in opened.iter().enumerate() {
-            let item = &sp.items[o.item];
-            let inst = &snap.instances[item.inst];
-            let space = item.frame.expect("展开的是框");
-            let (look, preview_tint, hl_tint) = self.looks.frame_info(theme, cx.basis, inst);
-            let tint = match preview_tint {
-                Some(t) => t,
-                None => sp.spaces[space].tint.as_deref(),
-            };
-            let (r, unit, _) = names[i];
-            // 名字签的位置只看框的上边：上边往上挪 lift，签就跟着上去，左右、宽度不变。
-            let no_title = |_: usize| "";
-            let pv = Pivot { id: inst.id, rect: [r[0], r[1] - lift[i], r[2], r[3]], look, name: &snap.nodes[&item.node].title, tint, hl_tint, paper: &sp.papers[item.paper as usize], entries: &[], count: sp.spaces[space].children.len(), title: &no_title, cover: None, small: false, unit, opacity: o.xf.alpha, dpr: cx.dpr, seed: inst.id.seed() };
-            laid.names.push((inst.id, frame::tab(&mut layers.tabs, &pv, theme)));
-        }
     }
 
-    /// 收起的框：盖满框的位置。远看（中间档、地图档）画成一块（cover.rs）：框里的卡读不出了才收起，目录卡上的字也一样读不出。
-    /// 近看是叠纸；正在目录卡和摊开之间过渡的框，纸已经由展开的那一段画了（drawn 里有它）：这里只写目录，不再叠一张半透明的纸。
+    /// 收起的框：只画封面（frame.rs `closed`），里面什么都不画；聚焦拉进圈里的框缩成标准卡片大小的封面。
+    /// 正在打开 / 收起途中的框，封面的纸已经由打开的那一段画了（drawn 里有它）：这里只写图和标题，不再叠一张半透明的纸。
     fn closed(&mut self, cx: &Cx, p: &Pick, fade: f32, drawn: &Drawn, layers: &mut Layers) -> Option<(Rect, End)> {
         let (sp, snap, basis, theme) = (cx.sp, cx.snap, cx.basis, cx.theme);
         let item = &sp.items[p.item];
@@ -297,17 +281,15 @@ impl Cards {
             None
         };
         let cover = custom_cover.as_ref().or(auto_cover);
-        // 索引卡上的子项标题：frame.rs 只为写得下的那几行来取。
-        let title_of = |c: usize| snap.nodes[&sp.items[c].node].title.as_str();
         let tint = match preview_tint {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, entries: children, count: children.len(), title: &title_of, cover, small: if in_focus { false } else { p.small }, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count: children.len(), cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = if dragging {
             &mut layers.drag
-        } else if hover {
+        } else if hover || selected {
             &mut layers.top
         } else {
             &mut layers.items
@@ -482,7 +464,8 @@ impl Cards {
                 out.push(Prim::Unclip);
                 let mut near_pen = Painter::new(out, theme, qnv.k(), cx.dpr, inst.id.seed(), full.opacity * (1.0 - far_t), qnv.center);
                 let hits = slots::paint_foot(&mut near_pen, &full, skin, content, card.0, card.1[0]);
-                let area = [card.0[0], photo_b, card.0[2], card.0[3]];
+                // 标题按远看最后那一截排一次，不跟着照片下沿逐帧重排。
+                let area = [card.0[0], far_b, card.0[2], card.0[3]];
                 let mut pen = Painter::new(out, theme, qnv.k(), cx.dpr, inst.id.seed(), full.opacity * far_t, qnv.center);
                 let face = glance::Face { title: Some((inst.id, content.far_title())), image: None, todo: None };
                 glance::paint(&mut pen, (card.0, card.1), area, &full, &face, &theme.lod, &mut self.titles);
@@ -504,6 +487,12 @@ impl Cards {
         }
         Some((rect, End { at: nv.center, rect, opacity: full.opacity }))
     }
+}
+
+/// 大小为 size（父级单位，整个框）的框顶上的名字版面 [宽, 高]：几何只问 kb-layout（改大小的预览尺寸也走它）。
+fn band(cx: &Cx, size: [f64; 2]) -> [f32; 2] {
+    let body = cx.sp.config.geometry.body(size);
+    [size[0] as f32, (size[1] - body[1]) as f32]
 }
 
 /// 递归查找白板 `space` 内第一张可解码的图片（先看直接子卡，再看子白板），保证父白板也能拿到板内首图。

@@ -2,9 +2,17 @@
 //! 版面只有一个函数 `layout`：卡高和卡里每一块的矩形一起算，摆放（place.rs 排列要卡高）和画（`draw`）都用它，量的和画的不会对不上。
 //! 画法小件（样式、面、字、量宽）在 paint.rs，各页共用。
 
-use kb_domain::Id;
-use kb_scene::draw::{Align, Prim, Rect};
-use kb_theme::{TextStyle, Theme};
+use kb_domain::{Id, Snapshot};
+use kb_scene::{
+    content::Content,
+    decor,
+    draw::{Align, Prim, Rect},
+    frame,
+    node::NodeView,
+    skins::Sound,
+    surface,
+};
+use kb_theme::{Lod, NodePatch, NodeStyle, Skin, TextStyle, Theme};
 use kb_ui::Icon;
 
 use super::data::{Board, Item};
@@ -249,8 +257,9 @@ fn bar(id: Id, k: usize) -> f32 {
     ((x ^ (x >> 31)) % 1000) as f32 / 1000.0
 }
 
-/// 每帧画一张卡要的：版面（已挪到位）、悬停没有、去处的区域色板名、现在（Unix 秒）。
+/// 每帧画一张卡要的：快照（用来取卡片在架子/白板上的实例样式覆盖）、版面（已挪到位）、悬停没有、去处的区域色板名、现在（Unix 秒）。
 pub struct Paint<'a> {
+    pub snap: &'a Snapshot,
     pub l: &'a Layout,
     pub hover: bool,
     pub tint: Option<&'a str>,
@@ -262,32 +271,106 @@ pub struct Paint<'a> {
     pub chip: Option<kb_scene::draw::Color>,
 }
 
-/// 画一张卡。
+/// 取出卡片在白板上的样式和皮肤（有架子实例或白板实例就带上它的 `style_override`，颜色、卡面材质、边框、装饰和白板一致）。
+fn card_look<'a>(snap: &Snapshot, theme: &'a Theme, it: &Item, card: &NodeStyle, rect: Rect, d: f32) -> (NodeStyle, &'a Skin) {
+    let node = snap.nodes.get(&it.id);
+    let inst = snap
+        .instances
+        .iter()
+        .find(|i| i.node == it.id && kb_domain::shelf::holds(i))
+        .or_else(|| snap.instances.iter().find(|i| i.node == it.id));
+    let own: Option<NodePatch> = inst
+        .and_then(|i| i.style.as_deref())
+        .and_then(|raw| theme.parse_patch(raw).ok());
+    let look = theme.look(Lod::Card, &it.kind, &[], own.as_ref(), node.map(|n| n.status.word()), &[]);
+    let mut ns = look.style;
+    if ns.fill.0[3] <= 0.0 {
+        ns.fill = card.fill;
+    }
+    ns.size = [(rect[2] - rect[0]) / d, (rect[3] - rect[1]) / d];
+    ns.scale = 1.0;
+    ns.fixed = 1.0;
+    ns.lift = 0.0;
+    ns.opacity = 1.0;
+    ns.shadow = card.shadow;
+    ns.shadow2 = card.shadow2;
+    (ns, look.skin)
+}
+
+/// 画一张卡（T10：单卡与白板共用白板卡的纸面、卡面纹理、边框、装饰与标题荧光笔）。
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let l = p.l;
     let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(p.hover.then_some("inbox_card_hover")).collect();
     let card = style(theme, &parts, None);
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。
     let l = &l.at(raised(l.rect, &card, d));
-    sheet(out, l.rect, &card, d);
     let meta = style(theme, &["inbox_meta"], None);
-    icon_prims(out, theme, icon(w), l.icon, meta.title.color.0, d);
-    text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now, p.dated), &meta.title, d, Align::Start);
+    let (mut title_st, mut body_st, mut meta_title, mut meta_minor) = (card.title.clone(), card.body.clone(), meta.title.clone(), meta.minor.clone());
+    let mut hl = card.hl;
+    match w {
+        What::Card(it) => {
+            let (ns, skin) = card_look(p.snap, theme, it, &card, l.rect, d);
+            let content = Content::parse(&it.title, "", 0);
+            let view = NodeView {
+                style: &ns,
+                skin,
+                center: [(l.rect[0] + l.rect[2]) / 2.0, (l.rect[1] + l.rect[3]) / 2.0],
+                zoom: 1.0,
+                dpr: d,
+                content: &content,
+                kind_name: "",
+                sound: Sound::default(),
+                theme,
+                seed: it.id.seed(),
+                editing: false,
+                missing: false,
+            };
+            view.paint_shell(out);
+            title_st.color = ns.title.color;
+            body_st.color = ns.body.color;
+            if ns.tag.color.0[3] > 0.0 {
+                meta_title.color = ns.tag.color;
+                meta_minor.color = ns.tag.color;
+            }
+            hl = ns.hl;
+        }
+        What::Board(_) => {
+            sheet(out, l.rect, &card, d);
+        }
+    }
+    icon_prims(out, theme, icon(w), l.icon, meta_title.color.0, d);
+    text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now, p.dated), &meta_title, d, Align::Start);
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let chip = style(theme, &["inbox_dest"], p.tint);
         if let Some(color) = p.chip.filter(|c| c[3] > 0.0) {
             out.push(Prim::Fill { rect: l.dest, radius: chip.radius * d, corner: 1.0, color });
         }
         outline(out, theme, l.chip, &chip, d);
-        text(out, theme, l.dest_name, l.rect[2] - l.dest_name[0], &to.name, &meta.minor, d, Align::Start);
+        text(out, theme, l.dest_name, l.rect[2] - l.dest_name[0], &to.name, &meta_minor, d, Align::Start);
     }
     let radius = card.radius * d;
     if l.bleed != [0.0; 4] {
-        let part = if matches!(w, What::Board(_)) { "inbox_board" } else { "inbox_photo" };
-        let fill = style(theme, &[part], None).fill.0;
-        // 出血：两边贴到卡边，裁进卡的圆角里。
+        // 出血：两边贴到卡边，裁进卡的圆角里；有框实例的白板沿用它原本的白板底色和材质。
         out.push(Prim::Clip { rect: l.rect, radius, corner: card.corner });
-        out.push(Prim::Fill { rect: l.bleed, radius: 0.0, corner: 1.0, color: fill });
+        match w {
+            What::Board(b) => {
+                let own: Option<NodePatch> = b
+                    .frame
+                    .and_then(|fid| p.snap.instances.iter().find(|i| i.id == fid))
+                    .and_then(|i| i.style.as_deref())
+                    .and_then(|raw| theme.parse_patch(raw).ok());
+                let look = theme.frame_for(own.as_ref());
+                let bg = frame::fill_of(&look, own.as_ref().and_then(|o| o.tint.as_deref()), theme);
+                let fill = if bg.0[3] > 0.0 { bg.0 } else { style(theme, &["inbox_board"], None).fill.0 };
+                out.push(Prim::Fill { rect: l.bleed, radius: 0.0, corner: 1.0, color: fill });
+                let ruler = surface::Ruler { unit: card.body.line(d), origin: [l.bleed[0], l.bleed[1]] };
+                surface::paint(out, l.bleed, [0.0, 1.0], &look.surface, ruler, d, 1.0);
+            }
+            What::Card(_) => {
+                let fill = style(theme, &["inbox_photo"], None).fill.0;
+                out.push(Prim::Fill { rect: l.bleed, radius: 0.0, corner: 1.0, color: fill });
+            }
+        }
         out.push(Prim::Unclip);
     }
     if l.thumb != [0.0; 4] {
@@ -320,7 +403,17 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
             What::Card(i) => i.title.as_str(),
             What::Board(b) => b.name.as_str(),
         };
-        title(out, theme, [l.title[0], l.title[1]], l.title[2], name, &card.title, d, Align::Start);
+        if hl.mark.0[3] > 0.0 || hl.line > 0.0 {
+            let shown = theme.shown_title(name).0;
+            let max_lines = (title_st.max_lines as usize).max(1);
+            let wrapped = kb_scene::measure::wrap(shown, title_st.size, title_st.tracking, l.title[2] / d, max_lines);
+            let lh = title_st.line(d);
+            for (i, line) in wrapped.iter().enumerate() {
+                let lw = (kb_scene::measure::width(line, title_st.size, title_st.tracking) * d).min(l.title[2]);
+                decor::line_marks(out, &hl, [l.title[0], lw], [l.title[1] + i as f32 * lh, lh], d, 1.0);
+            }
+        }
+        title(out, theme, [l.title[0], l.title[1]], l.title[2], name, &title_st, d, Align::Start);
         // 白板：名字后面跟"n 张"。
         if let What::Board(b) = w {
             let board = style(theme, &["inbox_board"], None);
@@ -331,7 +424,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
         && let What::Card(i) = w
     {
         let s = if l.thumb != [0.0; 4] { i.file.as_deref().unwrap_or_default() } else { i.text.as_str() };
-        let mut t = card.body;
+        let mut t = body_st;
         if l.thumb != [0.0; 4] {
             t.max_lines = 1.0;
         }

@@ -65,12 +65,14 @@ pub fn tokens(para: &str) -> Vec<&str> {
 }
 
 /// 整句（不截字）写得进宽 1、高 aspect 的框的最大字号（字号 / 框宽），行数不限、高放得下几行就几行，行高 lh 倍。
+/// side：每行另外要留出的宽（字号的几倍，跟着字号缩：框名前后的小签和张数）。
 /// 折行只看 宽 / 字号，所以这个比和框多大无关：乘框宽就是字号。在宽 1000 的框里按整数字号二分。
-pub fn fit(text: &str, tr: f32, lh: f32, aspect: f32) -> f32 {
+pub fn fit(text: &str, tr: f32, lh: f32, aspect: f32, side: f32) -> f32 {
     const REF: u32 = 1000;
     let ok = |px: u32| {
         let lines = rows_in(REF as f32 * aspect, px as f32, lh);
-        lines > 0 && wrap(text, px as f32, tr, REF as f32, lines + 1).len() <= lines
+        let w = REF as f32 - side * px as f32;
+        lines > 0 && w > 0.0 && wrap(text, px as f32, tr, w, lines + 1).len() <= lines
     };
     let (mut lo, mut hi) = (0, REF);
     while lo < hi {

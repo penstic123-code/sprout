@@ -38,12 +38,12 @@ fn snapshot(looks: &[Option<&str>]) -> Snapshot {
             node(&mut snap, frame, "group", &format!("写作 {}", col + 1));
             let style = look.map_or(back.to_string(), |l| format!("{back}\nframe = \"{l}\""));
             let pos = [col as f64 * STEP[0], row as f64 * STEP[1]];
-            snap.instances.push(Instance { id: frame, node: frame, region: Id(0), parent: None, pos, size: None, style: Some(style), pad: None });
+            snap.instances.push(Instance { id: frame, node: frame, region: Id(0), parent: None, pos, size: None, style: Some(style), pad: None, z: None });
             for (i, title) in TITLES.iter().enumerate() {
                 let id = Id(n);
                 n += 1;
                 node(&mut snap, id, "note", title);
-                snap.instances.push(Instance { id, node: id, region: Id(0), parent: Some(frame), pos: [i as f64 * 280.0, 0.0], size: None, style: None, pad: None });
+                snap.instances.push(Instance { id, node: id, region: Id(0), parent: Some(frame), pos: [i as f64 * 280.0, 0.0], size: None, style: None, pad: None, z: None });
             }
         }
     }

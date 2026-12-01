@@ -27,7 +27,7 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
         let mut stage = Shooter::stage(s.view(size, 0.8));
-        let base = stage.draw(&c.snap, &theme, &plain(None), None, 0.0).list;
+        let base = stage.draw(&c.snap, &theme, &plain(None), 0.0).list;
         let mut sh = Shot::new(&theme, size, &tints);
         sh.settle();
         sh.save(&mut s, &format!("{tag}-open"), &base);

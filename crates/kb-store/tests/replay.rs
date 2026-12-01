@@ -19,7 +19,7 @@ fn region(r: u128, name: &str) -> Region {
 }
 
 fn inst(r: u128, i: u128, node: u128) -> Instance {
-    Instance { id: Id(5000 + i), node: Id(node), region: Id(r), parent: None, pos: [i as f64, 2.0 * i as f64], size: None, style: None, pad: None }
+    Instance { id: Id(5000 + i), node: Id(node), region: Id(r), parent: None, pos: [i as f64, 2.0 * i as f64], size: None, style: None, pad: None, z: None }
 }
 
 /// 白板 R 在快照里的样子，规范化（关系排序）后可以直接比较。

@@ -202,3 +202,53 @@ fn args(mut v: Value) -> Value {
     }
     v
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{Instance, Node, Region, Snapshot, Status};
+    use kb_scene::{Board, Ui, space::Config};
+
+    use super::*;
+
+    /// 地图上落笔：笔迹归起点下面最里层的区域（同新建卡的命中），不在任何区域里归根空间。区域挪动时笔迹跟着走靠的就是这个归属。
+    #[test]
+    fn stroke_belongs_to_the_innermost_region_under_its_start() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let region = Id(1);
+        let node = |id, kind: &str| (Id(id), Node { id: Id(id), kind: kind.into(), status: Status::Confirmed, title: "区域".into(), body: String::new(), aliases: Vec::new() });
+        let inst = |id, n, parent: Option<u128>, pos, size| Instance { id: Id(id), node: Id(n), region, parent: parent.map(Id), pos, size: Some(size), style: None, pad: None, z: None };
+        let snap = Arc::new(Snapshot {
+            regions: [(region, Region { id: region, name: "main".into(), bounds: [0.0; 4], style: None, page: None })].into(),
+            nodes: [node(10, "group"), node(20, "group"), node(30, "note")].into(),
+            instances: vec![inst(100, 10, None, [0.0, 0.0], [6000.0, 4400.0]), inst(200, 20, Some(100), [0.0, 0.0], [2000.0, 1500.0]), inst(300, 30, Some(200), [0.0, 0.0], [260.0, 200.0])],
+            ..Snapshot::default()
+        });
+        let cfg = Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let empty = HashSet::new();
+        let view = Viewport { pan: [500.0, 400.0], zoom: 0.12, dpr: 1.0, size: [1000.0, 800.0] };
+        let _ = board.frame(&snap, &view, None, &theme, &Ui { selected: &empty, ..Ui::default() }, 1.0);
+        // 里层区域的身子、外层区域的身子、两个都够不着的地方。
+        for (start, want) in [([560.0, 430.0], Some(Id(200))), ([760.0, 400.0], Some(Id(100))), ([990.0, 790.0], None)] {
+            let mut pen = Sketcher { tool: InkTool::Brush, ..Sketcher::default() };
+            pen.press(start, 1.0, &view, &board, &theme);
+            pen.moved([start[0] + 30.0, start[1] + 10.0], 1.0, &view, &board, &theme);
+            let Some(Done::Draw(a)) = pen.release(&snap, None, &board, &view, &theme) else { panic!("该画出一笔") };
+            assert_eq!(a["parent"].as_str().map(str::to_string), want.map(|f: Id| f.to_string()), "起点 {start:?}：{a}");
+        }
+        // 区域里的笔迹（点是区域的局部坐标）打开时画在区域里，橡皮在屏上它画出来的地方擦得到。
+        let mut inked = (*snap).clone();
+        let c = board.drawn().unwrap().spaces.convert(None, Some(Id(200)), [0.0, 0.0]);
+        let mut s = kb_domain::Stroke::new(Id(400), region, "pen", vec![[c[0] - 50.0, c[1], 1.0], [c[0] + 50.0, c[1], 1.0]]);
+        s.parent = Some(Id(200));
+        inked.strokes.insert(s.id, s);
+        inked.rev += 1;
+        let inked = Arc::new(inked);
+        let view = Viewport { zoom: 1.0, ..view };
+        let mut board = Board::new(cfg);
+        let _ = board.frame(&inked, &view, None, &theme, &Ui { selected: &empty, ..Ui::default() }, 9.0);
+        assert_eq!(board.strokes_near([0.0, 0.0], 10.0), [Id(400)]);
+    }
+}

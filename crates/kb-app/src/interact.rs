@@ -49,6 +49,8 @@ pub enum Action {
     Tap([f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
+    /// 点区域名、双击区域空地：飞过去装下这块区域。
+    Fit(Id),
     /// 双击一条线：写它的批注。
     Note(EdgeLine),
     /// 从某张卡的连接点拖线，在这个屏幕位置松手：连到那里的卡（谁能连由窗口判断）。
@@ -69,8 +71,8 @@ enum Gesture {
     /// pager：按在日历、时间线的画面空处（视图组件 id）：拖动不平移白板，松手交给翻页。
     Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id>, pick_edge: Option<EdgeKey>, pager: Option<Id> },
     /// 按在已选中的卡、框上：拖就带着整个选中移动；没拖动就松手，选中收窄到它（Shift 则取消它）。
-    /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动。
-    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool },
+    /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动；named：按在区域名上，没拖动就松手还要飞过去。
+    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool, named: bool },
     /// Shift 按在空白处或没选中的卡、框上（pick）：拖就框选；没拖就松手 = 把 pick 加进选中（Shift 单击）。
     Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id>, pick: Option<Id> },
     /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
@@ -210,14 +212,15 @@ impl Interact {
                     self.selected = HashSet::from([id]);
                     Some(Action::Edit(id))
                 }
-                // 建议线只走确认 / 拒绝，不写批注；其余可见语义线双击直接写批注 / 命名。
-                None => edge_hit
-                    .filter(|l| board.hits().edges.relation(l).status != RelationStatus::Suggested)
-                    .map(|line| {
+                // 建议线只走确认 / 拒绝，不写批注；其余可见语义线双击直接写批注 / 命名。线之外是区域的空地：飞过去。
+                None => match edge_hit {
+                    Some(line) => (board.hits().edges.relation(line).status != RelationStatus::Suggested).then(|| {
                         self.selected.clear();
                         self.selected_edge = Some(EdgeKey::of(board.hits().edges.relation(line)));
                         Action::Note(line.clone())
                     }),
+                    None => board.index().region_at(pf).map(Action::Fit),
+                },
             };
         }
         self.last_click = Some((at, p));
@@ -228,7 +231,7 @@ impl Interact {
         let card_hit = hit;
         let hit = hit.or_else(|| board.index().region_at(pf).filter(|_| handle.is_none() && pick_edge.is_none()));
         // 日历、时间线的画面空处（上面没有卡、名字和线的把手）：这一下拖是翻页，比拖整框、平移优先；没拖照旧是单击。
-        let pager = (card_hit.is_none() && handle.is_none() && !mods.shift).then(|| kb_scene::components::pager_at(&board.hits().pills, pf)).flatten();
+        let pager = (card_hit.is_none() && handle.is_none() && !mods.shift).then(|| board.hits().pager_at(pf)).flatten();
         // 按在任意卡或区域名上可直接拖动（未选中时拖起即单选该卡，避免"先选再拖"导致拖不动或误触发双击）；
         // 按在展开框的空白处仍是平移 / 框选（已选中该框时才整框拖动）。
         self.gesture = match hit {
@@ -246,7 +249,7 @@ impl Interact {
                 let from = board.index().bounds(&self.selected).map(|r| world(view, r));
                 let still = self.selected.iter().any(|&i| locked(i));
                 self.lift = None;
-                Gesture::Drag { start: p, now: p, id, moved: false, from, still }
+                Gesture::Drag { start: p, now: p, id, moved: false, from, still, named: name == Some(id) }
             }
             None if handle.is_some() => {
                 let line = handle.expect("刚判断过");
@@ -360,16 +363,22 @@ impl Interact {
             }
             Gesture::Drag { moved: true, still: false, .. } => offset.map(|d| Action::Move(self.selected.clone(), d)),
             Gesture::Row { node, grab, now, moved, .. } => Some(Action::Row(node, moved.then_some([now[0] + grab[0], now[1] + grab[1]]))),
-            Gesture::Drag { id, moved: false, .. } => {
+            Gesture::Drag { id, moved: false, named, .. } => {
                 if mods.shift {
                     self.selected.remove(&id);
-                } else {
-                    self.selected = HashSet::from([id]);
+                    return None;
                 }
-                None
+                self.selected = HashSet::from([id]);
+                named.then(|| self.fly_to(id))
             }
             _ => None,
         }
+    }
+
+    /// 点区域名：飞过去。镜头一动，紧接着的第二下落在别处，不能再凑成一次双击。
+    fn fly_to(&mut self, region: Id) -> Action {
+        self.last_click = None;
+        Action::Fit(region)
     }
 
     /// 拖动预览要用的 `lifted`：第一帧算（drawn：白板此刻画的那份快照），之后读缓存。

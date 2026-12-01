@@ -141,6 +141,7 @@ pub fn flat(count: usize) -> Snapshot {
                 size: None,
                 style: alt_skin(kind, &mut rng),
                 pad: None,
+                z: None,
             });
             grid.insert((x, y), node);
             n += 1;
@@ -240,7 +241,7 @@ pub fn snapshot(count: usize) -> Snapshot {
     let mut leaves: Vec<(usize, Id)> = Vec::new();
     fn walk(t: &Tree, parent: Option<&Tree>, r: usize, pos: &HashMap<Id, [f64; 2]>, snap: &mut Snapshot, leaves: &mut Vec<(usize, Id)>, rng: &mut Rng, group: usize) {
         let kind = snap.nodes[&t.node].kind.clone();
-        snap.instances.push(Instance { id: t.inst, node: t.node, region: id(1, r), parent: parent.map(|p| p.inst), pos: pos[&t.inst], size: None, style: alt_skin(&kind, rng), pad: None });
+        snap.instances.push(Instance { id: t.inst, node: t.node, region: id(1, r), parent: parent.map(|p| p.inst), pos: pos[&t.inst], size: None, style: alt_skin(&kind, rng), pad: None, z: None });
         if let Some(p) = parent {
             snap.relations.push(Relation::new(p.node, t.node, RelationKind::Contains));
         }
@@ -295,7 +296,7 @@ pub fn with_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDate) -
     let table = r#"{"title":"工作","query":{"filter":[{"key":"area","op":"eq","value":"工作"}],"sort":[{"key":"due"}]},"show":"table","columns":["due","est","done"]}"#;
     let out = [id(9, 0), id(9, 1)];
     for (k, (data, dx)) in [(list, -200.0), (table, 260.0)].into_iter().enumerate() {
-        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + dx, at[1]], size: None, data: data.into() });
+        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + dx, at[1]], size: None, z: 0.0, data: data.into() });
     }
     out
 }
@@ -323,7 +324,7 @@ pub fn with_plan_views(snap: &mut Snapshot, at: [f64; 2]) -> [Id; 3] {
     let matrix = r#"{"title":"四象限","query":{"filter":[{"key":"done","op":"ne","value":"true"}]},"show":"matrix"}"#;
     let out = [id(9, 2), id(9, 3), id(9, 4)];
     for (k, (data, dx)) in [(board, -820.0), (gallery, 0.0), (matrix, 760.0)].into_iter().enumerate() {
-        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + dx, at[1]], size: None, data: data.into() });
+        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + dx, at[1]], size: None, z: 0.0, data: data.into() });
     }
     out
 }
@@ -365,7 +366,7 @@ pub fn with_goal_tree(snap: &mut Snapshot, at: [f64; 2]) -> Id {
     let region = first_region(snap);
     let view = id(9, 5);
     let data = r#"{"title":"目标","query":{"view":"goals"},"show":"tree"}"#;
-    snap.components.insert(view, kb_domain::Component { id: view, kind: kb_domain::view::KIND.into(), region, parent: None, pos: at, size: None, data: data.into() });
+    snap.components.insert(view, kb_domain::Component { id: view, kind: kb_domain::view::KIND.into(), region, parent: None, pos: at, size: None, z: 0.0, data: data.into() });
     view
 }
 
@@ -389,7 +390,7 @@ pub fn with_home(snap: &mut Snapshot, today: chrono::NaiveDate) {
     for (i, (title, done, total)) in bars.into_iter().enumerate() {
         let data = format!(r#"{{"title":"{title}","track":"learning","state":"practicing","done":{done},"total":{total}}}"#);
         let cid = id(9, 10 + i);
-        snap.components.insert(cid, kb_domain::Component { id: cid, kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [0.0, 0.0], size: None, data });
+        snap.components.insert(cid, kb_domain::Component { id: cid, kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [0.0, 0.0], size: None, z: 0.0, data });
     }
 }
 
@@ -419,7 +420,7 @@ pub fn with_time_views(snap: &mut Snapshot, at: [f64; 2], today: chrono::NaiveDa
         format!(r#"{{"title":"时间线",{q},"show":"timeline","span":"month"}}"#),
     ];
     for (k, data) in views.into_iter().enumerate() {
-        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + (k as f64 - 1.0) * 1400.0, at[1]], size: None, data });
+        snap.components.insert(out[k], kb_domain::Component { id: out[k], kind: kb_domain::view::KIND.into(), region, parent: None, pos: [at[0] + (k as f64 - 1.0) * 1400.0, at[1]], size: None, z: 0.0, data });
     }
     out
 }

@@ -72,7 +72,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Arc<Engine>, settings: &Sett
 fn main_turn(engine: &Arc<Engine>, settings: &Settings, snap: &Snapshot) -> (Arc<Snapshot>, Option<crate::turn_changes::Changed>) {
     let draft = act(engine, "create", serde_json::json!({ "title": "AI 放到主白板的一张" }))["id"].as_str().and_then(|s| s.parse::<Id>().ok());
     let main = snap.region_named(&engine.settings().space.default_board).map(|r| r.id);
-    let moved = snap.instances.iter().find(|i| Some(i.region) == main && i.parent.is_none() && !kb_domain::demo::hidden(snap, i));
+    let moved = snap.instances.iter().find(|i| Some(i.region) == main && i.parent.is_none() && kb_domain::board::on_map(snap, i));
     let (Some(draft), Some(moved)) = (draft, moved) else { return (engine.store().snapshot(), None) };
     let script = providers::Fake::new(vec![
         vec![

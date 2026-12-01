@@ -29,6 +29,7 @@ mod excerpt;
 mod flashcard;
 mod keep;
 mod list;
+mod make_room;
 mod merge;
 mod move_;
 mod nest_board;
@@ -123,6 +124,7 @@ pub const ALL: &[&dyn Command] = &[
     &decline::Decline,
     &settle::Settle,
     &batch::Batch,
+    &make_room::MakeRoom,
     &undo::Undo,
     &redo::Redo,
     &chat_session::ChatSession,
@@ -130,6 +132,7 @@ pub const ALL: &[&dyn Command] = &[
 ];
 
 pub use connect::reaches;
+pub(crate) use move_::relocate;
 use move_::frame;
 
 pub(crate) fn check_pos(p: [f64; 2]) -> Result<[f64; 2], String> {

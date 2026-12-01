@@ -55,8 +55,6 @@ pub struct ChatPane {
     /// 白板页这一帧交来的（`set_board`）：在白板页上 = Some（里面是眼前这块白板）。外壳每帧 `pump` 先清掉，
     /// 别的页不交，小片和菜单里的"这块白板"就不出（选中归白板，不留到别的页上）。
     pub board: Option<BoardNow>,
-    /// 用户眼睛看着的那块（白板页每帧写）：放大到展开的子白板上就是它，和左上角层级路径的最后一级一致。
-    pub looking: Option<Id>,
     /// 上次告诉命令线程的现状（looking.rs）。
     pub(crate) viewed: kb_bridge::View,
     /// 输入框上方这一帧真画出来的小片对应的 id（按屏上顺序，view.rs 每帧写）：× 和发送都按它认。已不在快照里的 id 不在其中。

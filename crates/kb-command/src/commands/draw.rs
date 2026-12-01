@@ -323,7 +323,7 @@ fn instance<'s>(snap: &'s Snapshot, s: &str, region: Option<&str>) -> Result<&'s
     }
     let node = node_id(snap, s)?;
     let in_region = |i: &&Instance| region.is_none_or(|r| snap.region_named(r).is_some_and(|x| x.id == i.region));
-    snap.instances.iter().filter(|i| i.node == node).find(in_region).ok_or_else(|| format!("这张卡不在白板上：{s}"))
+    kb_domain::board::placed(snap, node).find(in_region).ok_or_else(|| format!("这张卡不在白板上：{s}"))
 }
 
 fn rect(i: &Instance) -> [f64; 4] {

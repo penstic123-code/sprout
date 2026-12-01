@@ -93,7 +93,7 @@ pub fn component(b: &Block, at: [f64; 2], region: Id, page: &PageSettings) -> Re
     let y = at[1].round().max(0.0);
     let size = [w * g, cells[1] * g];
     let pos = [x * g + size[0] / 2.0, y * g + size[1] / 2.0];
-    Ok(Component { id: new_id(), kind: b.kind.clone(), region, parent: None, pos, size: Some(size), data })
+    Ok(Component { id: new_id(), kind: b.kind.clone(), region, parent: None, pos, size: Some(size), z: 0.0, data })
 }
 
 /// 页面上已有组件的最下沿（格子数，向上取整）：不写 at 的块放在这里。

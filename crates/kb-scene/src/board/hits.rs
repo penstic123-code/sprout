@@ -1,6 +1,8 @@
 //! 上一帧画出来、点得到的东西：卡的命中表、卡页脚的功能名和"⋯"、悬停那张卡的连接点、组件里的落点、连线、提议框。
 //! 白板画一帧时一起换上，界面按屏幕点来问；这里只有要把两张表合起来答、或要挑一种落点的问法，单张表直接读字段。
 
+use std::borrow::Cow;
+
 use kb_domain::Id;
 
 use crate::{
@@ -25,6 +27,8 @@ pub struct Hits {
     pub pills: Vec<(Rect, Hit)>,
     /// 画了页脚的卡和页脚里点得到的命中框（功能名、"⋯"；node.rs `paint` 画的时候给）。
     pub(super) foots: Vec<(Id, FootHits)>,
+    /// 每个组件在 `pills` 里的段和它前面有几张卡（只用 `spans`，`covers` 已交给 `index`）：被更晚画的卡盖住的落点不算。
+    pub(super) over: super::comps::Over,
 }
 
 impl Hits {
@@ -70,9 +74,30 @@ impl Hits {
         Some((a.inst, side, pt))
     }
 
+    /// 组件里点得到的地方，去掉在 p 处被更晚画的卡盖住的（R5：点中的顺序同画的顺序）。多数时候一个组件也没被盖，直接借 `pills`。
+    fn pills_at(&self, p: Point) -> Cow<'_, [(Rect, Hit)]> {
+        let mut from = 0;
+        let mut kept = Vec::new();
+        let mut cut = false;
+        for &(end, rank) in &self.over.spans {
+            if self.index.above(rank, p) {
+                cut = true;
+            } else {
+                kept.extend_from_slice(&self.pills[from..end]);
+            }
+            from = end;
+        }
+        if cut { Cow::Owned(kept) } else { Cow::Borrowed(&self.pills) }
+    }
+
     /// 屏幕点下组件里最上面那处（后画的在上面）。
-    pub fn hit_at(&self, p: Point) -> Option<&Hit> {
-        components::hits_at(&self.pills, p).next().map(|(_, h)| h)
+    pub fn hit_at(&self, p: Point) -> Option<Hit> {
+        components::hits_at(&self.pills_at(p), p).next().map(|(_, h)| h.clone())
+    }
+
+    /// 按在 p 能不能拖着翻页、翻哪个视图（规则在 `components::pager_at`）。
+    pub fn pager_at(&self, p: Point) -> Option<Id> {
+        components::pager_at(&self.pills_at(p), p)
     }
 
     /// 屏幕点下组件里引用的那张卡的节点 id（最上面那处是卡时）。
@@ -82,7 +107,7 @@ impl Hits {
 
     /// 屏幕点下组件里引用的那张卡和它画出来的矩形（拖视图里的行要知道按在卡的哪里）。
     pub fn pill_rect_at(&self, p: Point) -> Option<(Rect, Id)> {
-        match components::hits_at(&self.pills, p).next() {
+        match components::hits_at(&self.pills_at(p), p).next() {
             Some((r, Hit::Card(id))) => Some((*r, *id)),
             _ => None,
         }
@@ -90,11 +115,11 @@ impl Hits {
 
     /// 拖着卡在屏幕点松手要写的属性（规则在 `components::drop_in`）。
     pub fn drop_at(&self, p: Point) -> Option<Vec<(String, String)>> {
-        components::drop_in(&self.pills, p)
+        components::drop_in(&self.pills_at(p), p)
     }
 
     /// 拖着卡在屏幕点松手要挂到哪张卡下面（规则在 `components::parent_in`）。
     pub fn parent_at(&self, p: Point) -> Option<Id> {
-        components::parent_in(&self.pills, p)
+        components::parent_in(&self.pills_at(p), p)
     }
 }

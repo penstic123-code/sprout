@@ -149,7 +149,7 @@ pub fn gather_steps(snap: &Snapshot, settings: &kb_command::Settings, ids: &std:
         .iter()
         .filter(|i| moving(i))
         .map(|i| {
-            let pos = kb_command::free_in(&work, &settings.space, region, parent, None, sizes.size(i.id));
+            let pos = kb_command::room_in(&work, &settings.space, region, parent, None, sizes.size(i.id), &Default::default()).pos;
             work.instances.push(Instance { region, parent, pos, ..i.clone() });
             let args = match parent {
                 Some(f) => json!({ "instance": i.id, "pos": pos, "parent": f }),
@@ -180,13 +180,15 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
     let ids: std::collections::HashSet<&Id> = ids.iter().collect();
     // 严格落在使用者松手的世界位置（换算进目标空间 into）：不做反向避让弹射，避免拖到白板边缘时被弹飞到另一头；
     // 若超出框边，由命令层 hold_still 只向该侧平滑扩大白板。
-    snap.instances
-        .iter()
-        .filter(|i| ids.contains(&i.id))
+    // 拿起来的一律放到最上面（"z": "top"，和移动同一步、同一次撤销）；一起拿的按原来的上下顺序放，彼此叠的次序不变。
+    let mut picked: Vec<&Instance> = snap.instances.iter().filter(|i| ids.contains(&i.id)).collect();
+    picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(a.layer(), b.layer()));
+    picked
+        .into_iter()
         .map(|i| {
             let p = spaces.convert(i.parent, here, i.pos);
             let pos = spaces.convert(here, into, [p[0] + delta[0], p[1] + delta[1]]);
-            let mut args = json!({ "instance": i.id, "pos": pos });
+            let mut args = json!({ "instance": i.id, "pos": pos, "z": "top" });
             if i.parent != into {
                 args["parent"] = into.map_or_else(|| json!("root"), |f| json!(f));
             }

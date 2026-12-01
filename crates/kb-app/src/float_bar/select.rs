@@ -44,7 +44,7 @@ pub struct Sel {
     /// 选中的卡都锁着 / 都是闪卡。
     pub locked: bool,
     pub flash: bool,
-    /// 只选了一个时它是谁（连线、聚焦、进入要）。
+    /// 只选了一个时它是谁（连线、聚焦要）。
     pub single: Option<Id>,
 }
 

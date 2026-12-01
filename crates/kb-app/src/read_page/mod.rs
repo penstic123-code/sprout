@@ -147,7 +147,7 @@ impl ReadPage {
     /// 刚摘的卡已经在这份快照里有位置：交给白板页面对过去（白板画的那份快照可能晚一帧，白板页面找不到就下帧再找）。
     pub fn take_placed(&mut self, snap: &Snapshot) -> Option<Id> {
         let node = self.placed?;
-        snap.instances.iter().any(|i| i.node == node).then(|| self.placed.take()).flatten()
+        kb_domain::board::placed(snap, node).next().is_some().then(|| self.placed.take()).flatten()
     }
 
     /// 提交一笔框选截图任务给文档线程裁出高清 PNG。

@@ -150,6 +150,8 @@ pub enum Request {
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
     /// 用户正在看什么变了（chat/looking.rs）：记着，回答转发来的 `board_summary`、`here` 用。没有回复。
     Viewing(kb_bridge::View),
+    /// 界面此刻正拖着、正编辑的实例（room_button.rs，变了才发）：命令层 AI 排版时不挪它们。没有回复。
+    Busy(std::collections::HashSet<Id>),
     /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
     /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
     Import(Vec<PathBuf>),
@@ -254,6 +256,7 @@ impl Ops {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                     Ok(Request::Remote(call, back)) => w.remote(&call, back),
                     Ok(Request::Viewing(view)) => w.view = view,
+                    Ok(Request::Busy(ids)) => w.engine.set_busy(ids),
                     Ok(req) => reply(w.handle(req)),
                     Err(RecvTimeoutError::Timeout) => {}
                 }
@@ -589,7 +592,7 @@ impl Worker {
                 self.record(ops);
                 return Reply::Transfer(kind, phase);
             }
-            Request::Quit | Request::Remote(..) | Request::Viewing(_) => {}
+            Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) => {}
         }
         Reply::Done
     }
@@ -1007,6 +1010,34 @@ mod tests {
         assert_eq!(inst(&s, ci).parent, Some(gi), "卡仍在框里");
         assert_eq!(inst(&s, ci).pos, child.pos, "框里的局部坐标不变");
         assert_eq!(inst(&s, gi).pos, [frame.pos[0] + 500.0, frame.pos[1]], "框挪到了落点");
+        drop(e);
+        drop(vault);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// 拖起一张卡就放到最上面：z 和位置同一步写，一次撤销一起回去（design/map.md R5）。
+    #[test]
+    fn drag_puts_card_on_top_in_one_undo() {
+        let dir = std::env::temp_dir().join(format!("kb-app-test-drag-top-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+        let settings = kb_command::Settings::load(None).unwrap();
+        let geometry = settings.space.geometry();
+        let e = Engine::new(vault.clone(), settings);
+        let u = Ctx::new(Actor::User);
+        let mut card = |title: &str, at: [f64; 2]| {
+            let n = id(&e.exec("create", json!({ "title": title, "body": title, "status": "confirmed" }), &u).unwrap(), "id");
+            id(&e.exec("place", json!({ "node": n.to_string(), "pos": at }), &u).unwrap(), "instance")
+        };
+        let (under, _over) = (card("下", [0.0, 0.0]), card("上", [40.0, 0.0]));
+        let before = vault.snapshot();
+        let moves = crate::board_steps::drop_moves(&before, geometry, &[under], [10.0, 0.0], None, None);
+        let done = e.exec("batch", json!({ "commands": moves }), &u).unwrap();
+        let after = vault.snapshot();
+        assert_eq!(inst(&after, under).z, Some(1.0), "松手后盖在另一张上面");
+        e.exec("undo", json!({ "op": done["op"].as_str().unwrap() }), &u).unwrap();
+        let back = inst(&vault.snapshot(), under);
+        assert_eq!((back.z, back.pos), (None, inst(&before, under).pos), "一次撤销，位置和层次一起回去");
         drop(e);
         drop(vault);
         std::fs::remove_dir_all(&dir).unwrap();

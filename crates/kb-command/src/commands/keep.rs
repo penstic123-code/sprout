@@ -78,7 +78,7 @@ impl Command for Keep {
             let region = cx.settings.space.new_board(&free_name(cx, &base));
             for (i, n) in notes.iter().enumerate() {
                 let pos = [k.origin[0] + (i % k.columns) as f64 * k.step[0], k.origin[1] + (i / k.columns) as f64 * k.step[1]];
-                changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: region.id, parent: None, pos, size: None, style: None, pad: None }) });
+                changes.push(Change::Instance { before: None, after: Some(Instance { id: new_id(), node: n.id, region: region.id, parent: None, pos, size: None, style: None, pad: None, z: None }) });
             }
             out["region"] = json!(region.id);
             changes.insert(0, Change::Region { before: None, after: Some(region) });

@@ -23,7 +23,7 @@ pub fn run(c: &Env) {
     };
     let region = snap.regions.keys().min().copied().unwrap_or(Id(0));
     let id = Id(0x5ee7);
-    snap.components.insert(id, Component { id, kind: kb_domain::sheet::KIND.into(), region, parent: None, pos: at, size: None, data: serde_json::to_string(&sheet).expect("表格能转 JSON") });
+    snap.components.insert(id, Component { id, kind: kb_domain::sheet::KIND.into(), region, parent: None, pos: at, size: None, z: 0.0, data: serde_json::to_string(&sheet).expect("表格能转 JSON") });
     let card = snap.nodes.keys().next().copied();
     let others = [
         (Id(0x5ee8), kb_domain::progress::KIND, [at[0], at[1] + 300.0], serde_json::json!({ "title": "读完《纸与墨》", "track": "task", "state": "doing", "done": 3, "total": 8 })),
@@ -34,7 +34,7 @@ pub fn run(c: &Env) {
         })),
     ];
     for (id, kind, pos, data) in others {
-        snap.components.insert(id, Component { id, kind: kind.into(), region, parent: None, pos, size: None, data: data.to_string() });
+        snap.components.insert(id, Component { id, kind: kind.into(), region, parent: None, pos, size: None, z: 0.0, data: data.to_string() });
     }
     snap.rev = 1;
     let snap = Arc::new(snap);

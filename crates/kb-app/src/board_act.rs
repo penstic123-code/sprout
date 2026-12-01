@@ -1,4 +1,4 @@
-//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、删除，卡多"打开"，区域和文件夹多"进入"；留白档（`Act::Pad`）只有浮条"⋯"里有。
+//! 白板上对选中物的操作（浮条"⋯"和右键菜单共用这一份清单和这一处执行）：连线、类型（点开列主题 `[float_bar] kinds`，选一个写 `patch kind`，选中的几张一次撤销；卡页脚的功能名也开同一张）、复制、锁定、闪卡、聚焦、树状图、播放、放到最底下、删除，卡多"打开"；留白档（`Act::Pad`）只有浮条"⋯"里有。
 //! 清单只看选区（`Sel`）：区域没有连线和闪卡，连线和聚焦只给单张卡。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -15,7 +15,6 @@ use crate::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
     Open,
-    Enter,
     Connect,
     Duplicate,
     Lock(bool),
@@ -23,6 +22,8 @@ pub enum Act {
     Focus,
     /// 播放（play_view.rs）：框就播它里面的，卡播它所在的那块、从它开始。
     Play,
+    /// 放到最底下（只改层次，位置不动；design/map.md R5）。
+    ToBottom,
     Delete,
     /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
     Pad(Option<u8>),
@@ -49,18 +50,15 @@ pub fn more(sel: &Sel) -> Vec<Item> {
         (cards, if sel.flash { item(Act::Flashcard(false), Icon::Cards, "取消闪卡") } else { item(Act::Flashcard(true), Icon::Cards, "闪卡") }),
         (one_card, item(Act::Focus, Icon::Focus, "聚焦")),
         (sel.single.is_some(), item(Act::Play, Icon::Play, "播放")),
+        (true, item(Act::ToBottom, Icon::ChevronDown, "放到最底下")),
         (true, item(Act::Delete, Icon::Trash, "删除")),
     ];
     all.into_iter().filter(|(on, _)| *on).map(|(_, i)| i).collect()
 }
 
-/// 右键菜单：只放操作，卡多"打开"，区域和文件夹多"进入"（排在最前）。frame：指着的是框（区域 / 文件夹）。
+/// 右键菜单：只放操作，卡多"打开"（排在最前）。frame：指着的是框（区域 / 文件夹），去看它是点名字、双击空地。
 pub fn menu(sel: &Sel, frame: bool) -> Vec<Item> {
-    let head = match (sel.single, frame) {
-        (Some(_), true) => Some(item(Act::Enter, Icon::Enter, "进入")),
-        (Some(_), false) => Some(item(Act::Open, Icon::Pointer, "打开")),
-        (None, _) => None,
-    };
+    let head = (sel.single.is_some() && !frame).then(|| item(Act::Open, Icon::Pointer, "打开"));
     head.into_iter().chain(more(sel)).collect()
 }
 
@@ -72,9 +70,9 @@ impl BoardPage {
     }
 
     /// 开始播放：inst 是里面放着东西的框就播它里面的、从第一张开始；是卡就播它所在的那块、从它开始；None 播当前空间。
-    /// 顺序只看位置（play_order.rs），根空间也一样。
+    /// 都没指就播眼前这块（位置栏最里面那个框，不在框里是根空间）。顺序只看位置（play_order.rs），根空间也一样。
     pub fn start_play(&mut self, cx: &mut Cx, inst: Option<Id>) {
-        let here = cx.live.as_ref().and_then(|l| l.stage.camera.here());
+        let here = self.place.last().copied();
         let (frame, start) = match inst.and_then(|i| cx.snap.instance(i)) {
             Some(i) if cx.snap.instances.iter().any(|c| c.parent == Some(i.id)) => (Some(i.id), None),
             Some(i) => (i.parent, Some(i.id)),
@@ -89,7 +87,6 @@ impl BoardPage {
         let nodes: Vec<Id> = targets.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).collect();
         match (act, single) {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
-            (Act::Enter, Some(inst)) => self.fly_in(cx, inst),
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),
@@ -109,6 +106,13 @@ impl BoardPage {
                 if !steps.is_empty() {
                     _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
                 }
+            }
+            (Act::ToBottom, _) => {
+                // 从上往下一张张放到最底下：一起选的几张彼此的上下顺序不变；位置原样，只写 z。
+                let mut picked: Vec<&kb_domain::Instance> = targets.iter().filter_map(|&i| cx.snap.instance(i)).collect();
+                picked.sort_unstable_by(|a, b| kb_domain::layer_cmp(b.layer(), a.layer()));
+                let steps: Vec<_> = picked.iter().map(|i| json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "z": "bottom" } })).collect();
+                _ = cx.out.send(Request::Act("batch", json!({ "commands": steps })));
             }
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {

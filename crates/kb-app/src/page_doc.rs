@@ -53,7 +53,7 @@ impl DocFetch {
             };
             self.asked = Some(want);
             self.docs.submit(want, move || {
-                // 路径小字：从这张卡往上找它的各层框，名字和嵌套空间的面包屑同一份（crumbs::names）。
+                // 路径小字：从这张卡往上找它的各层框，名字和白板位置栏同一份（crumbs::names）。
                 let mut path: Vec<Id> = std::iter::successors(inst.and_then(|i| snap.instance(i)), |i| i.parent.and_then(|p| snap.instance(p))).map(|i| i.id).collect();
                 path.reverse();
                 let crumbs = if origin == Origin::Inbox { vec![crate::page::INBOX.to_string()] } else { crumbs::names(&snap, &path) };

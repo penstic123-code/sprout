@@ -1,8 +1,8 @@
 //! 离屏基准（`kb-app --fake --bench --nodes 10000`）：不开窗口，按一段写好的使用过程一帧一帧量界面线程。
 //! 过程：打开 → 卡片级平移 → 从卡片一路缩到全景再放回来（三级、地图各层都过）→ 点级平移 → 选中 500 张卡拖动、
-//! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 进一个框放大、再退回根空间放大
-//! （进出框的相机归界面，这里直接换当前空间）→ 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
-//! （进出框按白板报的走）、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独一行，也算进门槛
+//! 松手（发布一份新快照）→ 聚焦一张卡、再退出 → 跳到搜索结果（远处的一张卡）→ 对着一个框放大、再退回
+//! → 一下一下按键缩到全景再放回来 → 深层摊开：从最里层的卡片级按键一路缩到根空间全景
+//! 、再放回来，然后在挑出来画的最多的那一级平移（design/recursive-expand.md「性能」）。另量一段没整理过的平铺一万张（`fake::flat`）的全景平移，单独一行，也算进门槛
 //! （restyle-v3.md 2.10：远看小到几像素的卡只画一块平涂的面，开销只看屏上几千个矩形）。再量一段视图（`views_pan`：列表 + 表格，行在后台出），也单独一行、算进门槛。再量盖页（bench_pages.rs：主页、日程、收集盒一千张、卡片流两千张、闪卡包两千张来回滚），每页一行、算进门槛。
 //! 和真窗口一样走后台重建（background.rs）。
 //! 一帧 = 白板出绘制清单 + 渲染提交（界面线程的活）；报整段的 P50 / P99 / 最大毫秒，两种窗口尺寸。另报提交后 GPU 还要画多久（不算门槛；每帧等 GPU 画完再下一帧，CPU 和 GPU 串行，真窗口里两者是重叠的）。
@@ -62,7 +62,7 @@ impl Step {
             Step::Drag(_) => "拖动松手",
             Step::Focus(_) => "聚焦进出",
             Step::Jump(_) => "跳到结果",
-            Step::Enter(_) => "进框出框",
+            Step::Enter(_) => "对着框放大",
             Step::Keys(_) => "按键缩放",
             Step::Deep(_) => "深层摊开",
         }
@@ -116,7 +116,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
             let drag = ui_drag.map(|d| (&picked, d));
             let selected = if ui_drag.is_some() { &picked } else { &none };
             let ui = Ui { selected, drag, focus: spot.view(), ..Default::default() };
-            let list = stage.draw(cur, &theme, &ui, None, frame_no as f64 / 60.0).list;
+            let list = stage.draw(cur, &theme, &ui, frame_no as f64 / 60.0).list;
             let tb = Instant::now();
             renderer.render(&device, &queue, &list, &target, [w, h]);
             let t1 = Instant::now();
@@ -186,20 +186,17 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
                 Step::Enter(n) => {
                     let Some(frame) = cur.instances.iter().find(|i| i.parent.is_none() && cur.instances.iter().any(|k| k.parent == Some(i.id))) else { continue };
                     let back = stage.view;
-                    let kids: Vec<[f64; 2]> = cur.instances.iter().filter(|i| i.parent == Some(frame.id)).map(|i| i.pos).collect();
-                    let c = kids.iter().fold([0.0, 0.0], |a, p| [a[0] + p[0] / kids.len() as f64, a[1] + p[1] / kids.len() as f64]);
-                    // 进框走相机（和窗口一样记下路径）：当前空间只有相机路径一份，白板每帧从它取。
-                    let kid = cur.instances.iter().find(|i| i.parent == Some(frame.id)).expect("框里有子项").id;
-                    let s = &mut stage;
-                    s.camera.show(kid, 0.2, &mut s.view, &cur);
-                    stage.view.center_on(c);
+                    let Some(c) = stage.board.drawn() else { continue };
+                    let at = c.spaces.pos_in(&cur, c.spaces.at[&frame.id], 0);
+                    // 对着框放大：主地图只有一个空间，框里的东西用根空间坐标。
+                    stage.view.zoom = 0.2;
+                    stage.view.center_on(at);
                     for _ in 0..n {
                         let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
                         stage.view.zoom *= 1.01;
                         stage.view.center_on(c);
                         frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
-                    stage.camera.home();
                     stage.view = back;
                     for _ in 0..n {
                         let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
@@ -240,8 +237,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
                     }
                     let Some(leaf) = cur.instances.iter().find(|i| i.parent == here && !has_kids(i.id)).map(|i| i.id) else { continue };
                     let (back, min) = (stage.view.zoom, theme.view.zoom_min);
-                    let s = &mut stage;
-                    s.camera.show(leaf, back, &mut s.view, &cur);
+                    let Some(c) = stage.board.drawn() else { continue };
+                    let at = c.spaces.pos_in(&cur, c.spaces.at[&leaf], 0);
+                    stage.view.center_on(at);
                     let mut press = |stage: &mut Stage, spot: &mut Spotlight, k: f64| {
                         let c = stage.view.to_world([stage.view.size[0] / 2.0, stage.view.size[1] / 2.0]);
                         stage.view.zoom = (stage.view.zoom * k).max(min);
@@ -251,9 +249,9 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
                         }
                         stage.board.counts().0
                     };
-                    // 缩到根空间全景：进出框由白板报、相机换系（stage.draw），这里只管按键。记下挑出来最多的是第几下。
+                    // 缩到全景，记下挑出来最多的是第几下。
                     let (mut presses, mut most) = (0, (0, 0));
-                    while stage.camera.here().is_some() || stage.view.zoom > min {
+                    while stage.view.zoom > min {
                         let picks = press(&mut stage, &mut spot, 1.0 / KEY_STEP);
                         presses += 1;
                         if picks > most.0 {
@@ -264,8 +262,8 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
                         press(&mut stage, &mut spot, KEY_STEP);
                     }
                     // 回到最满的那一级：从同一张卡重按同样几下（展开带回差，要走同一条路才是同一个状态）。
-                    let s = &mut stage;
-                    s.camera.show(leaf, back, &mut s.view, &cur);
+                    stage.view.zoom = back;
+                    stage.view.center_on(at);
                     for _ in 0..most.1 {
                         press(&mut stage, &mut spot, 1.0 / KEY_STEP);
                     }
@@ -276,8 +274,7 @@ pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
                         frame_fn(&mut stage, &mut spot, &cur, None, Some(Duration::ZERO));
                     }
                     let (picks, opened) = stage.board.counts();
-                    println!("  深层摊开：{presses} 下到全景，最满在第 {} 下 {} 样，平移完 {picks} 样、{opened} 个展开的框（缩放 {:.3}，第 {} 层）", most.1, most.0, stage.view.zoom, stage.camera.path().len());
-                    stage.camera.home();
+                    println!("  深层摊开：{presses} 下到全景，最满在第 {} 下 {} 样，平移完 {picks} 样、{opened} 个展开的框（缩放 {:.3}）", most.1, most.0, stage.view.zoom);
                 }
                 Step::Jump(n) => {
                     stage.view.center_on(far);
@@ -323,7 +320,7 @@ fn flat_pan(theme: &kb_theme::Theme, device: &wgpu::Device, queue: &wgpu::Queue,
         stage.view.pan = [stage.view.pan[0] - 4.0, stage.view.pan[1] - 3.0];
         let t0 = Instant::now();
         let ui = Ui::default();
-        let list = stage.draw(&snap, theme, &ui, None, f as f64 / 60.0).list;
+        let list = stage.draw(&snap, theme, &ui, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
         let t1 = Instant::now();
@@ -363,7 +360,7 @@ fn views_pan(snap: &Snapshot, theme: &kb_theme::Theme, device: &wgpu::Device, qu
         stage.take_built();
         views.tick(cur, &settings, theme, &Default::default(), &Default::default(), || {});
         let ui = Ui { views: Some(views.feeds()), ..Default::default() };
-        let list = stage.draw(cur, theme, &ui, None, f as f64 / 60.0).list;
+        let list = stage.draw(cur, theme, &ui, f as f64 / 60.0).list;
         let tb = Instant::now();
         renderer.render(device, queue, &list, &target, [w, h]);
         let t1 = Instant::now();

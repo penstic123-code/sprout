@@ -409,7 +409,7 @@ impl PageView {
         }
         let gliding = o.scroll != shown || seeking;
         if let Some(node) = hit {
-            let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
+            let origin = kb_domain::board::placed(f.snap, node).next().map_or(Origin::Note, |i| Origin::Card(i.id));
             let turn = cited_turn(f.snap, o.node, node);
             self.show(node, origin);
             if let Some(o) = self.open.as_mut() {

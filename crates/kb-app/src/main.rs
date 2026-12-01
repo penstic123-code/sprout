@@ -2,12 +2,13 @@
 //!
 //!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
 //!                             空的知识库第一次打开时写进演示笔记）
+//!   kb-app <库> --empty       空库保持空的，不写演示笔记
 //!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用；--nodes 10000 改数量）
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出）
 //!   kb-app <库> --bench --map [--map-shots <目录>]  不开窗口，量"一张大地图"（嵌套库用 kb-cli synth layout=nested 造，bench_map.rs）
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
-//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / pile / edit / float / space / line / ink / chat / page / cards / inbox / list / tray / import / me / settings / home / plan / toolbar / focus / play / read）
+//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / pile / edit / float / space / line / ink / chat / page / cards / inbox / list / tray / import / me / settings / home / plan / toolbar / focus / play / read / room / layer）
 
 mod board_act;
 mod board_menu;
@@ -35,7 +36,6 @@ mod focus_shots;
 mod play_order;
 mod play_shots;
 mod play_view;
-mod subboard;
 mod page_shots;
 mod page_text;
 mod page_typing;
@@ -61,7 +61,6 @@ mod bench_map;
 mod bench_pages;
 mod board_bar;
 mod camera;
-mod camera_shots;
 mod aidemo_board_shots;
 mod aidemo_shots;
 mod chat_shots;
@@ -104,6 +103,9 @@ mod demo_steps;
 mod ai_board;
 mod ai_board_view;
 mod ai_motion;
+mod layer_shots;
+mod room_button;
+mod room_shots;
 mod comps;
 mod ops;
 mod turn_changes;
@@ -192,7 +194,7 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         crash::set_vault(folder.clone());
-        let (v, engine) = vault::open(&folder);
+        let (v, engine) = vault::open(&folder, !args.iter().any(|a| a == "--empty"));
         // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
         if let Some(reader) = reader.as_mut() {
             vault::attach_retrieval(&v, &folder);

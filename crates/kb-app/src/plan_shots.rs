@@ -87,7 +87,7 @@ fn world() -> World {
         snap.nodes.insert(id, Node { id, kind: "note".into(), status: Status::Draft, title: (*title).into(), body: String::new(), aliases: vec![] });
         let date = format!("2026-11-{}", 23 + d);
         snap.props.insert(id, vec![("due".into(), format!("{date} {from}")), ("end".into(), format!("{date} {to}"))]);
-        snap.instances.push(kb_domain::Instance { id: Id(0x9a9e_3000 + i as u128), node: id, region: regions[r % regions.len()], parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None });
+        snap.instances.push(kb_domain::Instance { id: Id(0x9a9e_3000 + i as u128), node: id, region: regions[r % regions.len()], parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
     }
     crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
     snap.rev = 1;

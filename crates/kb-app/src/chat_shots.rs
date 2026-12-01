@@ -27,7 +27,7 @@ pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
     let dir = crate::shots::scratch("chat");
-    let (vault, engine) = crate::vault::open(&dir);
+    let (vault, engine) = crate::vault::open(&dir, true);
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
@@ -148,7 +148,7 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
     let view = s.view_of(snap, size, 0.8);
     let dpr = size.2 as f32;
     let win = [size.0 as f32, size.1 as f32];
-    let base = Shooter::stage(view).draw(snap, theme, &plain(None), None, 0.0).list;
+    let base = Shooter::stage(view).draw(snap, theme, &plain(None), 0.0).list;
     let mut items = Vec::new();
     let idle = Input::default();
     let frames = (2 + steps.len()).max(inputs.len());

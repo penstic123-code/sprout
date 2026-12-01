@@ -7,6 +7,7 @@ use kb_domain::Id;
 mod force;
 pub mod place;
 mod radial;
+pub mod room;
 pub mod space;
 pub mod tree;
 

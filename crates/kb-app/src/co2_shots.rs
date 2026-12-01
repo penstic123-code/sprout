@@ -28,7 +28,7 @@ impl Build {
         let id = Id(self.next);
         self.next += 1;
         self.snap.nodes.insert(id, Node { id, kind: kind.to_string(), status: Status::Confirmed, title: title.to_string(), body: body.to_string(), aliases: vec![] });
-        self.snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size, style: None, pad: None });
+        self.snap.instances.push(Instance { id, node: id, region: Id(0), parent, pos, size, style: None, pad: None, z: None });
         id
     }
 
