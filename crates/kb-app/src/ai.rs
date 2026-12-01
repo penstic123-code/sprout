@@ -153,6 +153,14 @@ impl Ai {
         (session, messages)
     }
 
+    /// 这些消息里整理结果小卡（`Block::Organized`）已经整轮撤掉的：它的操作在操作日志里都不再是 Done（撤销记在库里，重开也在）。
+    pub fn undone(&self, messages: &[Message]) -> Vec<Id> {
+        let store = self.engine.store();
+        let live = |op: &String| store.op(op).ok().flatten().is_some_and(|r| r.status == kb_domain::OpStatus::Done);
+        let round = |m: &&Message| m.blocks.iter().any(|b| matches!(b, kb_domain::Block::Organized { ops, .. } if !ops.iter().any(live)));
+        messages.iter().filter(round).map(|m| m.id).collect()
+    }
+
     /// 整理会话里还没点的提议（读法在 kb_ai::waiting，状态以库为准）：白板和聊天栏共用这一份。
     pub fn proposals(&self) -> Vec<Proposed> {
         kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle, label: w.label, tool: w.tool }).collect()

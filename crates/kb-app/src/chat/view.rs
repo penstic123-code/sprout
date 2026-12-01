@@ -156,15 +156,15 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 _ => Default::default(),
             })
             .collect();
-        // 整理结果小卡展开后的行：动过的每张卡（标题、所在区域、区域色），已删的卡也占一行（点的行号要和 `Entry::Result::cards` 对得上）。
-        let result_rows: Vec<Vec<(String, String, Option<[f32; 4]>)>> = entries
+        // 整理结果小卡展开后的行：动过的卡里还在的（标题、所在区域、区域色）；已删的卡不列（数字仍是那一轮的记录），行带着它在 `cards` 里的序号。
+        let result_rows: Vec<Vec<(usize, String, String, Option<[f32; 4]>)>> = entries
             .iter()
             .map(|e| match e {
-                Entry::Result { cards, message, .. } if pane.result_open.contains(message) => cards.iter().map(|c| card_row(Some(&c.to_string()), snap, theme)).collect(),
+                Entry::Result { cards, message, .. } if pane.result_open.contains(message) => cards.iter().enumerate().filter(|(_, c)| snap.nodes.contains_key(c)).map(|(k, c)| { let (t, r, col) = card_row(Some(&c.to_string()), snap, theme); (k, t, r, col) }).collect(),
                 _ => Vec::new(),
             })
             .collect();
-        let result_cards: Vec<Vec<kb_ui::CardRow>> = result_rows.iter().map(|v| v.iter().map(|(title, region, color)| kb_ui::CardRow { title, region, color: *color }).collect()).collect();
+        let result_cards: Vec<Vec<kb_ui::CardRow>> = result_rows.iter().map(|v| v.iter().map(|(at, title, region, color)| kb_ui::CardRow { at: *at, title, region, color: *color }).collect()).collect();
         let result_text: Vec<String> = entries.iter().map(|e| if let Entry::Result { added, linked, .. } = e { format!("新增 {added} · 关联 {linked}") } else { String::new() }).collect();
         // 用户那句话附着的选中：每条 Picks 条目的小片（标题从快照取）。
         let picked_data: Vec<Vec<(String, bool, Option<[f32; 4]>)>> = entries

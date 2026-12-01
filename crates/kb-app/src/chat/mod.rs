@@ -94,7 +94,7 @@ pub struct ChatPane {
     /// 最近一轮 AI 在用户白板上改的（「AI 改了 N 张」，turn_changes.rs）：收在聊天栏（外壳的），回复到的时候开着哪一页都不丢；
     /// 白板页在被改的那块板上出那条（ai_board_view.rs），保留或撤回时清掉。
     pub changed: Option<crate::turn_changes::Changed>,
-    /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的、已经点过整体撤销的。展开是这一次打开期间的，撤销过的以操作日志为准，重开不记。
+    /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的（这一次打开期间的）、整轮已撤掉的（每次打开会话从操作日志读回）。
     pub result_open: HashSet<Id>,
     pub reverted: HashSet<Id>,
     /// 整理刚跑完而正开着"整理"会话：下一次 `pump` 重新打开它，新的结果小卡才会出现。
@@ -237,7 +237,8 @@ impl ChatPane {
     /// 不是聊天的原样还回去给当前页面；`Opened` 两边都要（设置给白板），聊天只取自己的几样。
     pub fn reply(&mut self, mut r: Reply) -> Option<Reply> {
         match &mut r {
-            Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
+            Reply::Opened { session, messages, sessions, ai, proposals, settings, undone } => {
+                self.reverted = undone.drain(..).collect();
                 self.links.set(&settings.link);
                 self.opened(session.take(), messages, std::mem::take(sessions), ai.clone());
                 self.set_proposals(std::mem::take(proposals));
@@ -505,8 +506,9 @@ impl ChatPane {
                         self.latest.insert(i);
                     }
                 } else if id == view::id("list").part("undo") {
-                    if let Some(Entry::Result { message, ops, .. }) = self.entries.get(i) {
-                        self.reverted.insert(*message);
+                    if let Some(Entry::Result { ops, .. }) = self.entries.get(i) {
+                        // 撤没撤以操作日志为准：撤完重开会话读回来（`Reply::Opened::undone`）。
+                        self.reload = true;
                         todo.push(Intent::Send(Request::Revert(ops.clone())));
                     }
                 } else if let Some(Entry::Result { cards, .. }) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("row")).and_then(|n| self.entries.get(n)) {

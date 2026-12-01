@@ -61,6 +61,8 @@ pub enum ChatItem<'a> {
 /// 结果小卡展开后的一行：卡名、所在区域名、区域色（同 `ChatItem::Card`）。
 #[derive(Clone, Copy, Debug)]
 pub struct CardRow<'a> {
+    /// 它是结果小卡的第几张卡（跳过已不在的卡之后行号和卡号对不上，点行发这个）。
+    pub at: usize,
     pub title: &'a str,
     pub region: &'a str,
     pub color: Option<[f32; 4]>,
@@ -328,7 +330,7 @@ impl Ui<'_> {
                                 let r = [x, top, right, top + c.size[1] * d];
                                 let rid = id.child(i).part("row").child(k);
                                 if ui.interact(rid, r, true).clicked {
-                                    ui.emit(Event::Picked(id.child(i).part("row"), k));
+                                    ui.emit(Event::Picked(id.child(i).part("row"), row.at));
                                 }
                                 ui.card_strip(rid, r, row.title, row.region, row.color, fade_by, m);
                             }

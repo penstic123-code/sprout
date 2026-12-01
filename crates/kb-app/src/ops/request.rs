@@ -189,7 +189,7 @@ pub enum Reply {
     Rewrote { node: Id, ok: bool },
     /// 浮条改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
-    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: Arc<AiInfo>, proposals: Vec<Proposed>, settings: Arc<Settings> },
+    Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: Arc<AiInfo>, proposals: Vec<Proposed>, settings: Arc<Settings>, undone: Vec<Id> },
     /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
     Sessions(Vec<Session>, Vec<Proposed>),
     /// 确认、拒绝、撤销、重做之后从库里重读的待确认提议（整理会话里还没点的）。
