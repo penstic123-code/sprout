@@ -5,6 +5,7 @@ use kb_scene::{
     draw::{Align, Prim, Rect, Text},
     sheet,
 };
+use kb_text::Measure as _;
 use kb_theme::{NodePatch, NodeStyle, TextStyle, Theme};
 
 use crate::measure::Measure;

@@ -1,7 +1,7 @@
 //! 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊，
 //! 胶囊本身就是那个样子——底色、边线、标题装饰（荧光笔 / 下划线 / 页签）、字的颜色和大小都取 `look`（调用方按这个选项合好的一张卡的样式）。
 //! 外观取部件 `[ui.float_cap]`（悬停、选中照旧），look 只改底色、边、装饰、字色；宽高由调用方给。
-//! 样字只有一两个字符，不为它接排版库：字宽按字数估，估算倍数 em 和页签缩小倍数 band 都在 `[ui.float_cap]`；标题装饰的几何同白板上的卡（kb-scene decor.rs）。
+//! 样字宽按排版量（和画字同一套），页签缩小倍数 band 在 `[ui.float_cap]`；标题装饰的几何同白板上的卡（kb-scene decor.rs）。
 
 use kb_scene::{
     decor,
@@ -10,7 +10,7 @@ use kb_scene::{
 };
 use kb_theme::{Decor, NodeStyle, SurfaceStyle};
 
-use crate::{Event, Flags, Id, geom, ui::Ui};
+use crate::{Event, Flags, Id, Measure as _, geom, paint::font_of, ui::Ui};
 
 /// 胶囊里画什么：卡面、边框、装饰画一张缩小的真卡（和白板上同一个画法，不写样字），字号、标题装饰和区域样式写样字（标题装饰压在真字上，几何同卡）。
 #[derive(Clone, Copy)]
@@ -57,7 +57,7 @@ impl Ui<'_> {
     /// 胶囊本体：底、边、样子，画在 drawn 里（外观取 `[ui.float_cap]`）。
     fn capsule_body(&mut self, drawn: Rect, sample: Sample, look: &NodeStyle, text_scale: f32) {
         let s = self.look("float_cap", 0);
-        let (em, tab_k) = (s.em, s.band);
+        let tab_k = s.band;
         let d = self.dpr;
         let op = s.opacity;
         let radius = (s.radius * d).min(geom::width(drawn).min(geom::height(drawn)) / 2.0);
@@ -102,7 +102,7 @@ impl Ui<'_> {
         // 标题装饰按字的位置画（行框 = 字号 × 行高，band 是行框里的上下位置）。
         let line = t.line(d);
         let mid = geom::centre(inner);
-        let (w, top) = (label.chars().count() as f32 * t.size * em * d, mid[1] - line / 2.0);
+        let (w, top) = (self.st.text.width(label, font_of(&t, &self.theme.global.font), t.size, t.weight, t.tracking) * d, mid[1] - line / 2.0);
         decor::line_marks(self.sink(), &look.hl, [mid[0] - w / 2.0, w], [top, line], d, op);
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);
     }

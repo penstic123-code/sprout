@@ -4,7 +4,7 @@
 
 use kb_scene::draw::Rect;
 
-use crate::{Id, Layer, measure::Measure, paint::font_of, ui::Ui};
+use crate::{Id, Layer, Measure, fit, ui::Ui};
 
 /// 正在悬停的那颗钮：哪一颗、从什么时候起、这次悬停里按过没有（按过就不再出，移开再回来才重新计时）。
 #[derive(Clone, Copy, Debug)]
@@ -42,7 +42,7 @@ impl Ui<'_> {
         }
         let s = self.look(part, 0);
         let d = self.dpr;
-        let w = (m.width(text, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil() + s.padding * d * 2.0;
+        let w = fit(m, &self.theme.global.font, &s.title, text, d) + s.padding * d * 2.0;
         let rect = [at[0] - w / 2.0, at[1] - s.size[1] * d, at[0] + w / 2.0, at[1]];
         self.layer(Layer::POPUP, |ui| {
             ui.surface(id.part("tag"), rect, part);
@@ -55,7 +55,7 @@ impl Ui<'_> {
         let s = self.look(part, 0);
         let d = self.dpr;
         let pad = s.padding * d;
-        let tw = (m.width(text, font_of(&s.title, &self.theme.global.font), s.title.size, s.title.weight, s.title.tracking) * d).ceil();
+        let tw = fit(m, &self.theme.global.font, &s.title, text, d);
         let (w, h) = ((tw + pad * 2.0).max(s.size[0] * d), s.size[1] * d);
         let [cx, cy] = [corner[0] - pad, corner[1] + pad];
         let rect = [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0];

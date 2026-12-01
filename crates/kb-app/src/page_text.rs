@@ -6,7 +6,7 @@ use std::{sync::Arc, thread::{self, JoinHandle}};
 
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::Wrap};
-use kb_text::{Measurer, Typesetter};
+use kb_text::{Measure, Measurer, Typesetter};
 
 pub struct PageText {
     ready: Option<Measurer>,

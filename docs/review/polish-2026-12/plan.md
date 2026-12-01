@@ -363,6 +363,7 @@
 
 **W7-C 截图工具出正式程序 + 零碎死代码**
 - 目标：
+  - （W4-B 留下）kb-ui 去掉自带 Measurer（`Ui::new` 接窗口测量器，拿掉 17 处 `m` 参数）；board_page 字表估宽与 card_face 标题折行改真排版；悬停抬起三处（recall/user_page/inbox card）合成一个 `Lift` 状态。tray 筛选不换 segmented（视觉变化，不做）。
   - *_shots、bench、fake 放到 `--features shots` 后面，正式程序不编进去。
   - main.rs 改成一张参数表，修 `--style` 被当成知识库文件夹的问题。
   - 删 books.rs 的 dead_code、recall 的 `let _ = nid`、themes.rs 的 Vec+unreachable、organize_timer 先标记后跑的顺序问题。

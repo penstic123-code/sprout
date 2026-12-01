@@ -1,7 +1,14 @@
-//! 量字宽的接口。kb-ui 不碰字体和排版库（只有 kb-text 碰 parley），要自己断行的控件（聊天消息）
-//! 由调用方传一个实现进来；kb-app 用 kb-render 的 Measurer 实现它，所以量的和画的是同一套排版。
+//! 量字的取整规则（唯一一份）：控件按字宽定自己的宽，字宽 × dpr 向上取整再多 1 个像素。
+//! 多 1 个像素是因为字宽正好等于留的宽时，排版的舍入会把最后一个字折到第二行、被单行截掉。
+//! 量字的接口 `Measure` 在 kb-text（实现只有 `Measurer`），kb-ui 不碰字体和排版库，要量字的控件由调用方传一个实现进来，
+//! 图标 + 字的钮由 `Ui` 自带的那一个量（`labelled_width`）。
 
-pub trait Measure {
-    /// 一行不断行时的宽度，排版单位（逻辑像素，未乘 dpr），含末尾空格和字距（tracking，em）。
-    fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32;
+use kb_text::Measure;
+use kb_theme::TextStyle;
+
+use crate::paint::font_of;
+
+/// 一行字 t 的整像素宽，单位随 d：逻辑单位的布局（chips、星芒片）传 1.0，物理像素的传 dpr。
+pub fn fit(m: &mut dyn Measure, global_font: &str, t: &TextStyle, text: &str, d: f32) -> f32 {
+    (m.width(text, font_of(t, global_font), t.size, t.weight, t.tracking) * d).ceil() + 1.0
 }

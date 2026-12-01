@@ -4,6 +4,7 @@
 
 use kb_scene::{
     draw::{Color, Prim, Rect},
+    ink::paint,
     pencil,
 };
 use kb_theme::Theme;
@@ -173,9 +174,9 @@ fn stroke(theme: &Theme, brush: &str, color: &str, r: Rect, d: f32, seed: u64) -
     out
 }
 
-/// 色板名的线色；墨色（不在色板里）用画笔自己的颜色。
+/// 笔迹同一条取色规则（paint::ink）：色板名取线色；墨色（不在色板里）用画笔自己的颜色。
 fn ink_color(theme: &Theme, name: &str, brush: &str) -> Color {
-    theme.palette.get(name).and_then(|p| p.get("line")).or_else(|| theme.brush.get(brush).map(|b| b.color)).unwrap_or_default().0
+    paint::ink(theme, Some(name), theme.brush.get(brush).map(|b| b.color).unwrap_or_default()).0
 }
 
 fn centered(cell: Rect, size: [f32; 2]) -> Rect {

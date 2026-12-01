@@ -2050,12 +2050,11 @@ opacity = 1
 [ui.board_list_go]
 size    = [128, 30]
 padding = "$s8"
-# 拖卡时跟着指针的小签：padding = 离指针多远，band = 按下后挪过多远才算拖。
+# 拖卡时跟着指针的小签：padding = 离指针多远。
 [ui.board_list_drag]
 size    = [72, 32]
 radius  = "$r_ctl"
 padding = "$s12"
-band    = 6
 fill    = "$face"
 elev    = "float"
 stroke  = { color = "$clear", width = 0 }
@@ -2397,7 +2396,6 @@ padding = "$s2"
 fill    = "$inset"
 elev    = "flat"
 band    = 0.6     # 样字上页签装饰相对卡上的缩小倍数
-em      = 0.62    # 样字字宽 ÷ 字号的估算（不接排版库）
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
@@ -3508,11 +3506,10 @@ radius  = "$r_pill"
 fill    = "$ink4"
 [ui.tray_handle_hover]
 fill    = "$ink2"
-# 拖起：lift = 幽灵歪几度（负 = 逆时针），opacity = 原卡留下的淡影，padding = 按住移动几像素起算拖。
+# 拖起：lift = 幽灵歪几度（负 = 逆时针），opacity = 原卡留下的淡影。
 [ui.tray_ghost]
 lift    = -2
 opacity = "$o_dim"
-padding = "$s4"
 # 托盘里的小卡：size = [卡宽, 卡最高]；正文 2 行；照片、白板缩略矮一截（样张照片 84，带标题的卡放不进 150，照片取 64）。
 [ui.inbox_card_tray]
 size    = [228, 150]
