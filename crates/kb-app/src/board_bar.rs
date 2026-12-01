@@ -51,7 +51,7 @@ impl Bar {
             ui.segmented(id("depth"), tabs, &["1", "2"], t.spot.depth.saturating_sub(1));
             let menu = [tabs[2] + gap, row[1], row[2], row[3]];
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
-            ui.menu(id("filter"), menu, &names, Some(t.spot.filter), false);
+            ui.menu(id("filter"), menu, area, &names, Some(t.spot.filter), false);
             ui.claim(row);
         }
     }

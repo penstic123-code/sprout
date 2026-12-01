@@ -290,6 +290,14 @@ impl FloatWindows {
         self.picker.is_open()
     }
 
+    /// 收起选白板弹层（弹层栈用），收了返回 true。
+    pub fn close_picker(&mut self) -> bool {
+        let was = self.picker.is_open();
+        self.picker.close();
+        self.picker_owner = None;
+        was
+    }
+
     fn alloc_id(&mut self) -> u64 {
         let id = self.next_id;
         self.next_id += 1;
@@ -425,9 +433,7 @@ impl FloatWindows {
 
     /// Esc：先收起选白板弹层，再关闭最顶层未最小化的小窗。
     pub fn esc(&mut self) -> bool {
-        if self.picker.is_open() {
-            self.picker.close();
-            self.picker_owner = None;
+        if self.close_picker() {
             return true;
         }
         if let Some(idx) = self.windows.iter().rposition(|w| !w.minimized) {
@@ -868,7 +874,7 @@ impl FloatWindows {
                 // 标题栏分隔线
                 ui.prims([Prim::Fill { rect: [x0, canvas[1] - d, x1, canvas[1]], radius: 0.0, corner: 1.0, color: sep_c }]);
                 if let Some(sw_r) = switch_r {
-                    ui.drop_button(win_id(wid, "switch"), sw_r, &title_text, picker_on_me);
+                    ui.drop_trigger(win_id(wid, "switch"), sw_r, &title_text, picker_on_me, false);
                 } else {
                     let title_r: Rect = [x0 + pad * 0.5, y0, right_edge.max(x0 + pad), y0 + head_h];
                     ui.label(title_r, &title_text, "button");

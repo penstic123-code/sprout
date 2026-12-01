@@ -44,6 +44,7 @@ mod page_text;
 mod page_typing;
 mod paint;
 mod panel_rows;
+mod modal;
 mod pop_menu;
 mod inbox_page;
 mod inbox_shots;

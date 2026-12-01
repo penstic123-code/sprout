@@ -89,10 +89,10 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
     let h = ui.size("button")[1];
     let y = (r[1] + r[3] - h) / 2.0;
     let ctl_rect = [r[2] - w, y, r[2], y + h];
-    let ai = p.ai;
+    let (ai, area) = (p.ai, p.area);
     let menu = |ui: &mut Ui, shown: Vec<String>, current: Option<usize>| {
         let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-        ui.menu(id(ctl.name()), ctl_rect, &names, current, names.is_empty());
+        ui.menu(id(ctl.name()), ctl_rect, area, &names, current, names.is_empty());
     };
     match ctl {
         Ctl::Size => {

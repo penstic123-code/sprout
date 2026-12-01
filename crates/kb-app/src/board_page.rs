@@ -419,11 +419,6 @@ impl BoardPage {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if *button == MouseButton::Left && *state == ElementState::Pressed && self.crumbs.menu_open() {
-                    if let Some(p) = l.cursor {
-                        self.crumbs.eat([p[0] as f32, p[1] as f32]);
-                    }
-                }
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {
@@ -720,8 +715,7 @@ impl Page for BoardPage {
             }
             self.search.close();
             self.page.close();
-            self.menu.close();
-            self.toolbar.dismiss();
+            self.close_popups();
             self.drop_targets();
             self.focus.close();
             self.play_view.close();
@@ -1073,7 +1067,7 @@ impl Page for BoardPage {
                         crate::read_page::BoardTarget::Main => crate::board_picker::Choice::Main,
                         crate::read_page::BoardTarget::Board { id, name } => crate::board_picker::Choice::Board { id: *id, name: name.clone() },
                     };
-                    ui.layer(layers::PAGE, |ui| ui.drop_button(kb_ui::id::Id::new("read_side_switch"), sw_r, &label, read_board_picker.is_open()));
+                    ui.layer(layers::PAGE, |ui| ui.drop_trigger(kb_ui::id::Id::new("read_side_switch"), sw_r, &label, read_board_picker.is_open(), false));
                     read_board_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Read, &cur_choice, Some(book_title));
                     demo_busy |= read_board_picker.busy();
                 }
