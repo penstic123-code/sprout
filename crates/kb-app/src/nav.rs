@@ -156,18 +156,8 @@ impl BoardPage {
         let Some(route) = teleport_route(cx.snap, to) else { return };
         match route {
             TeleportRoute::Frame(frame) => self.jump_area(cx, frame),
-            TeleportRoute::Instance(inst) => {
-                self.push_back(cx);
-                let target_map = cx.snap.instance(inst).and_then(|i| kb_domain::board::map_of(cx.snap, i));
-                if target_map != cx.live.as_deref().and_then(|l| l.stage.camera.here()) {
-                    self.save_map_view(cx);
-                }
-                self.jump_instance(cx, inst);
-            }
-            TeleportRoute::Node(node) => {
-                self.push_back(cx);
-                self.jump(cx, node);
-            }
+            TeleportRoute::Instance(inst) => self.jump_to_inst(cx, inst),
+            TeleportRoute::Node(node) => self.jump(cx, node),
             TeleportRoute::Region(region) => {
                 self.push_back(cx);
                 if cx.live.as_deref().and_then(|l| l.stage.camera.here()).is_some() {
@@ -236,18 +226,14 @@ impl BoardPage {
         }
     }
 
-    /// 飞向目标节点（卡面链接、搜索或去处签）：先压返回栈，目标为区域走 `fit`，为卡片走 `jump`。
-    pub fn jump_node_with_back(&mut self, cx: &mut Cx, node: Id) {
+    /// 飞向目标节点的唯一入口（卡面链接、搜索、聊天链接、去处签、目录"在白板上看"）：目标为区域走 `jump_area`；
+    /// 为卡片时优先取当前地图上的实例，跨地图时先保存当前地图镜头再切过去并放大到能看清卡片。
+    /// 返回栈只在真的飞了才压（`jump_instance` / `jump_area` 里）；卡只在收集盒里、白板上没有实例时打开卡本身，不压栈。
+    pub fn jump(&mut self, cx: &mut Cx, node: Id) {
         if let Some(frame) = crate::search::area_frame(cx.snap, node) {
             self.jump_area(cx, frame);
-        } else {
-            self.push_back(cx);
-            self.jump(cx, node);
+            return;
         }
-    }
-
-    /// 搜索 / 卡片关联跳转：优先取当前地图上的实例，跨地图时先保存当前地图镜头再切过去并放大到能看清卡片。
-    pub fn jump(&mut self, cx: &mut Cx, node: Id) {
         // 按白板正在画的那份快照找（路径要和画出来的空间一致；包含独立地图里的实例，排除收集盒架子单卡）。
         let (cur_map, target) = {
             let Some(l) = cx.live.as_deref() else { return };
@@ -256,7 +242,10 @@ impl BoardPage {
             let picked = kb_domain::board::placed(&c.snap, node)
                 .find(|i| kb_domain::board::map_of(&c.snap, i) == cur)
                 .or_else(|| kb_domain::board::placed(&c.snap, node).next());
-            let Some(i) = picked else { return };
+            let Some(i) = picked else {
+                self.page.open(node, crate::page_view::Origin::Inbox);
+                return;
+            };
             (cur, (i.id, kb_domain::board::map_of(&c.snap, i)))
         };
         if target.1 != cur_map {
@@ -277,8 +266,9 @@ impl BoardPage {
         self.jump_instance(cx, inst);
     }
 
-    /// 同 `jump`，指定跳到哪一个实例（拖进来的笔记本来就在这块白板上时用）。
+    /// 同 `jump`，指定跳到哪一个实例（拖进来的笔记本来就在这块白板上时用）。压返回栈在这里（所有飞到卡的路都经过）。
     pub fn jump_instance(&mut self, cx: &mut Cx, inst: Id) {
+        self.push_back(cx);
         let reading = cx.theme.view.reading;
         let area = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
@@ -514,6 +504,7 @@ impl BoardPage {
 
     /// 白板聚焦到一块区域：先回根空间（区域按世界坐标取景），再整块放进聊天栏右边露出来的地方。
     pub fn focus_region(&mut self, cx: &mut Cx, region: Id) {
+        self.push_back(cx);
         let side = self.board_area(cx)[0];
         let Some(l) = cx.live.as_deref_mut() else { return };
         fit_region(&mut l.stage, cx.snap, cx.theme, cx.space.geometry, region, side);

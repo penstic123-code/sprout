@@ -17,9 +17,9 @@ use kb_theme::{Lod, Theme};
 use crate::{board_page::BoardPage, ops::Request, page::{Cx, Opens}};
 
 /// 这批文件松手后是导入收集盒（真）还是直接放到当前白板上（假）。
-/// 有别的页盖着白板、或里面包含文件夹时整批导入收集盒；否则（单个或多个具体文件对着白板）直接放上当前白板。
+/// 有别的页盖着白板、里面包含文件夹、或有 `.json`（可能是 ChatGPT / Claude 导出的对话，认内容是导入扫描的事）时整批导入收集盒；否则（单个或多个具体文件对着白板）直接放上当前白板。
 pub fn imports(files: &[PathBuf], covered: bool) -> bool {
-    covered || files.iter().any(|f| f.is_dir())
+    covered || files.iter().any(|f| f.is_dir() || f.extension().is_some_and(|e| e.eq_ignore_ascii_case("json")))
 }
 
 /// 一个媒体文件放上白板时的实例尺寸（世界单位）。

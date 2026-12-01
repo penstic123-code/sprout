@@ -610,6 +610,11 @@ impl Overlay for InboxPage {
             _ => {}
         }
     }
+
+    /// 收集盒里的改动（改名、挪、删）能撤；导入菜单开着时键盘归菜单。
+    fn undo(&self) -> bool {
+        self.import_menu.is_none()
+    }
 }
 
 

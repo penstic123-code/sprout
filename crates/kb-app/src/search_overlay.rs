@@ -124,7 +124,7 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
         let at = [g.input[0] + pad, g.input[1], g.input[0] + pad + icon, g.input[3]];
         ui.icon(at, Icon::Search, "search_group");
         if let Some(r) = g.area_group {
-            ui.label(r, &format!("区域  {}", s.areas.len()), "search_group");
+            ui.label(r, &format!("白板  {}", s.areas.len()), "search_group");
         }
         if let Some(r) = g.card_group {
             let label = if s.connect_from.is_some() {

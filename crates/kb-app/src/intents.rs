@@ -114,7 +114,7 @@ impl BoardPage {
                 edge_bar::Intent::Reject(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: false }),
                 edge_bar::Intent::Jump(node) => {
                     self.gesture.selected_edge = None;
-                    self.jump_node_with_back(cx, node);
+                    self.jump(cx, node);
                 }
                 edge_bar::Intent::Note(key) => {
                     let was = cx.snap.relations.iter().find(|r| key.is(r)).and_then(|r| r.note.clone());
@@ -132,14 +132,8 @@ impl BoardPage {
             {
                 self.jump_area(cx, frame);
             } else if let Some(inst) = dest.inst {
-                self.push_back(cx);
-                let target_map = cx.snap.instance(inst).and_then(|i| kb_domain::board::map_of(cx.snap, i));
-                if target_map != cx.live.as_deref().and_then(|l| l.stage.camera.here()) {
-                    self.save_map_view(cx);
-                }
-                self.jump_instance(cx, inst);
+                self.jump_to_inst(cx, inst);
             } else {
-                self.push_back(cx);
                 self.jump(cx, dest.node);
             }
         }
@@ -173,7 +167,7 @@ impl BoardPage {
         }
         search_overlay::handle(&out.events, &mut self.search);
         if let Some(node) = self.search.picked_area.take() {
-            self.jump_node_with_back(cx, node);
+            self.jump(cx, node);
             self.search.close();
         }
         if let Some(node) = self.search.picked.take() {
@@ -186,7 +180,6 @@ impl BoardPage {
                     self.page.open(node, crate::page_view::Origin::Inbox);
                 }
             } else {
-                self.push_back(cx);
                 self.jump(cx, node);
             }
             self.search.close();

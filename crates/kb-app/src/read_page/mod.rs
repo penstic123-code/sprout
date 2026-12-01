@@ -143,16 +143,15 @@ impl ReadPage {
         self.out.push(Request::Reading(None));
     }
 
-    /// 回跳（reading.md 第 4 节）：读着书时打开这本书的一张摘录卡 = 书滚到原文、那一笔重写一遍。不是这本书的摘录返回 false（照常打开）。
+    /// 回跳（reading.md 第 4 节）：打开一张摘录卡 = 书滚到原文、那一笔重写一遍；这本书没开着就先打开它。不是摘录返回 false（照常打开）。
     pub fn goto(&mut self, snap: &Snapshot, node: Id) -> bool {
-        let Some(r) = self.reading.as_mut().filter(|_| self.open) else { return false };
-        match data::source(snap, node) {
-            Some((book, page, rects)) if book == r.book.id => {
-                r.goto(node, page, rects);
-                true
-            }
-            _ => false,
+        let Some((book, page, rects)) = data::source(snap, node) else { return false };
+        if !self.reading.as_ref().is_some_and(|r| self.open && r.book.id == book) {
+            self.open_book(snap, book);
         }
+        let Some(r) = self.reading.as_mut().filter(|r| r.book.id == book) else { return false };
+        r.goto(node, page, rects);
+        true
     }
 
     /// 刚摘的卡已经在这份快照里有位置：交给白板页面对过去（白板画的那份快照可能晚一帧，白板页面找不到就下帧再找）。

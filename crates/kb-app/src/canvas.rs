@@ -203,7 +203,7 @@ impl BoardPage {
             Some(Action::Edit(inst)) if frame(inst) && l.stage.board.index().name_at(p.map(|v| v as f32)) == Some(inst) => self.start_rename(cx, inst),
             Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
             Some(Action::Fit(inst)) => self.fit(cx, inst),
-            Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
+            Some(Action::JumpLink(node)) => self.jump(cx, node),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
             Some(Action::Edit(inst)) => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
@@ -320,7 +320,7 @@ impl BoardPage {
                 }
             }
             Some(Action::Fit(inst)) => self.fit(cx, inst),
-            Some(Action::JumpLink(node)) => self.jump_node_with_back(cx, node),
+            Some(Action::JumpLink(node)) => self.jump(cx, node),
             Some(Action::Resize { id, shift, size, fit }) => {
                 Self::resize(cx, id, shift, size, fit);
                 self.room.arm(cx.snap, [id]);
