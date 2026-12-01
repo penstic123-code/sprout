@@ -169,7 +169,7 @@ impl Calendar {
         let gap = vx.cx.theme.week.gap * k * 2.0;
         for (i, d) in c.days.iter().enumerate() {
             let x = g.x(i as f32) + gap;
-            let (num, now) = (d.date[8..].trim_start_matches('0'), d.date == today);
+            let (num, now) = (d.date.get(8..).unwrap_or_default().trim_start_matches('0'), d.date == today);
             let on = kb_theme::TextStyle { color: st.fill, ..st.body };
             let ts = if now { &on } else { &st.body };
             if now {

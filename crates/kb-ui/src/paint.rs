@@ -2,7 +2,7 @@
 //! 影和面和白板的纸同一个函数（kb-scene sheet.rs），控件和卡片是同一种材质。
 
 use kb_scene::{
-    draw::{Align, Color, Point, Prim, Rect, Text},
+    draw::{Align, Color, Prim, Rect, Text},
     painter::Painter,
     pencil::Pen,
     sheet,
@@ -73,7 +73,7 @@ impl Ui<'_> {
 
     /// 样式 s 下这一块实际占的矩形：缩放围着中心、上浮往上。
     pub(crate) fn placed(&self, rect: Rect, s: &NodeStyle) -> Rect {
-        let [cx, cy] = geom::center(rect);
+        let [cx, cy] = geom::centre(rect);
         let (w, h) = (geom::width(rect) * s.scale, geom::height(rect) * s.scale);
         let cy = cy - s.lift * self.dpr;
         [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
@@ -101,7 +101,7 @@ impl Ui<'_> {
         }
         let d = self.dpr;
         let max_lines = t.max_lines.max(1.0) as u32;
-        let y = if max_lines <= 1 { geom::center(rect)[1] - t.line(d) / 2.0 } else { rect[1] };
+        let y = if max_lines <= 1 { geom::centre(rect)[1] - t.line(d) / 2.0 } else { rect[1] };
         let font = font_of(t, &self.theme.global.font).to_string();
         self.sink().push(Prim::Text(Text {
             text: text.to_string(),
@@ -138,23 +138,11 @@ impl Ui<'_> {
         let Some(doodle) = self.theme.doodle.get(name) else { return };
         let spec = self.look(part, 0);
         let d = self.dpr;
-        let [cx, cy] = geom::center(rect);
+        let [cx, cy] = geom::centre(rect);
         let size = spec.size[0] * d;
         // 线宽是屏上逻辑像素（[ui.icon] stroke = $w_ico），只乘 dpr、不随图标大小变。
         let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint, width: spec.stroke.width * d };
         kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink);
     }
 
-    /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。
-    pub(crate) fn draw_lines(&mut self, lines: &[Vec<Point>], rect: Rect, color: Color) {
-        let spec = self.look("icon", 0);
-        let d = self.dpr;
-        let [cx, cy] = geom::center(rect);
-        let [w, h] = spec.size.map(|v| v * d);
-        let at = |p: &Point| [cx - w / 2.0 + p[0] * w, cy - h / 2.0 + p[1] * h];
-        let width = spec.stroke.width * d;
-        for line in lines {
-            self.sink().push(Prim::Line { points: line.iter().map(at).collect(), color, width });
-        }
-    }
 }

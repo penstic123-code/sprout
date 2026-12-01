@@ -43,7 +43,7 @@ pub use search::SearchAt;
 pub use type_rule::TypeRule;
 pub use untitled::Untitled;
 pub use patch_text::PatchEdit;
-pub use style::{BevelStyle, Elev, WellStyle, Dash, FillMode, Font, FootStyle, LabelPatch, LabelStyle, MarkStyle, OutlineStyle, HeadingStyle, NodePatch, NodeStyle, ShadowStyle, Sides, SurfaceStyle, StrokeStyle, Name, Sym, TextStyle};
+pub use style::{BevelStyle, Elev, WellStyle, Dash, FillMode, Font, FootStyle, LabelPatch, LabelStyle, MarkStyle, GlowStyle, HeadingStyle, NodePatch, NodeStyle, ShadowStyle, Sides, SurfaceStyle, StrokeStyle, Name, Sym, TextStyle};
 pub use theme::{Align, Brushwork, Bundle, Decor, Ease, EdgeStyle, Edges, Frame, FrameColor, FrameLine, FrameShade, FrameStroke, FrameTab, FootPart, Global, Kind, LayoutRule, Levels, FrameStack, Look, Lod, FloatBar, Mark, Part, Pencil, Skin, Spring, MotionSet, Texture, TextureKind, Theme, ToolbarNames, Transition, TreeRole, WaveRule};
 pub use watch::watch;
 pub use window::WindowRule;

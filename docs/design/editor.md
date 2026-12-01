@@ -138,7 +138,7 @@
 - `[ui.page_text]`：大标题、小节标题、引文、正文、小字、代码六级字号和颜色（编辑页比白板卡片大，单独一组）。
 - `[ui.page_print]`：照片白边、微歪范围、宽度占比；`[ui.page_ink_orphan]` 沿用。
 - `[ui.search]`（已替换 `[ui.search_results]`，S4）、`[ui.settings]`、`[motion.page]`（打开 / 关上、一半切换、停顿多久写回）。
-- `[ui.page_print]` 的宽占比字段叫 `share`（check-look V6 不许 `width` 写小数）；开关过渡是 `[motion.page]`，一半 / 铺满切换是 `[motion] page_half`；`[ui.page]` 另含 `relation`（关系类别词表：contains / semantic / reference）。
+- `[ui.page_print]` 的宽占比字段叫 `share`（check-look V6 不许 `width` 写小数）；开关过渡是 `[motion.page]`；`[ui.page]` 另含 `relation`（关系类别词表：contains / semantic / reference）。
 
 ## 拆包建议
 

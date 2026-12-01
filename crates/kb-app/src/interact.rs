@@ -447,8 +447,8 @@ impl Interact {
         Some((&self.one, [c1[0] - c0[0], c1[1] - c0[1]], (g.id, [(to[2] - to[0]) * g.k, (to[3] - to[1]) * g.k])))
     }
 
-    /// 这一帧的编辑记号：框选框、手柄（只选中一张能改大小的卡、没在拖时）、对齐线、改大小的小签。
-    pub fn marks(&self, view: &Viewport, grab: Option<Grab>, cursor: Option<[f64; 2]>) -> Marks {
+    /// 这一帧的编辑记号：框选框、手柄（只选中一张能改大小的卡、没在拖时；指针不在那张卡上就收起，改大小中一直在）、对齐线、改大小的小签。
+    pub fn marks(&self, view: &Viewport, grab: Option<Grab>, cursor: Option<[f64; 2]>, rule: &EditRule, dpr: f32) -> Marks {
         let mut m = Marks { marquee: self.marquee(), ..Marks::default() };
         if let Some((g, _, to)) = self.sized(view) {
             m.handles = Some((screen(view, to), g.set));
@@ -465,7 +465,8 @@ impl Interact {
                     });
                 }
             }
-            Gesture::Idle | Gesture::Resize { .. } => m.handles = grab.map(|g| (g.rect, g.set)),
+            Gesture::Resize { .. } => m.handles = grab.map(|g| (g.rect, g.set)),
+            Gesture::Idle => m.handles = grab.filter(|g| cursor.is_some_and(|p| marks::hovering(g.rect, p.map(|v| v as f32), rule, dpr))).map(|g| (g.rect, g.set)),
             _ => {}
         }
         m

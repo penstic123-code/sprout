@@ -188,7 +188,7 @@ impl Camera {
 
     /// 每帧画之前：推进平滑缩放或飞一步。
     pub fn tick(&mut self, view: &mut Viewport, now: f64) {
-        let dt = self.last_now.map_or(1.0 / 60.0, |p| (now - p).clamp(1.0 / 240.0, 0.05)) as f32;
+        let dt = self.last_now.map_or(1.0 / 60.0, |p| (now - p).max(1.0 / 240.0)) as f32;
         self.last_now = Some(now);
         if let Some(g) = &mut self.zoom_goal {
             let step = if g.started { dt } else { g.started = true; 1.0 / 60.0 };

@@ -22,16 +22,7 @@ pub enum Sample<'a> {
 }
 
 impl Ui<'_> {
-    /// text_scale：字号相对部件字号的倍数（"字号"那组选项用，其余传 1）。
-    pub fn capsule(&mut self, id: Id, rect: Rect, sample: Sample, look: &NodeStyle, text_scale: f32, flags: Flags) {
-        let (r, drawn, _) = self.pressable(id, rect, "float_cap", flags);
-        self.capsule_body(drawn, sample, look, text_scale);
-        if r.clicked {
-            self.emit(Event::Clicked(id));
-        }
-    }
-
-    /// 一级钮：整块是一颗钮（`float_btn`），上面是当前值的小胶囊（样子同 `capsule`），底下一行短名字。
+    /// 一级钮：整块是一颗钮（`float_btn`），上面是当前值的小胶囊（样子同 `capsule_body`），底下一行短名字。
     /// 名字行高取 `[ui.float_btn].band`；小胶囊占名字行以上的部分。
     pub fn captioned_capsule(&mut self, id: Id, rect: Rect, name: &str, sample: Sample, look: &NodeStyle, text_scale: f32, flags: Flags) {
         let (r, drawn, _) = self.pressable(id, rect, "float_btn", flags);
@@ -110,7 +101,7 @@ impl Ui<'_> {
         t.color = look.title.color;
         // 标题装饰按字的位置画（行框 = 字号 × 行高，band 是行框里的上下位置）。
         let line = t.line(d);
-        let mid = geom::center(inner);
+        let mid = geom::centre(inner);
         let (w, top) = (label.chars().count() as f32 * t.size * em * d, mid[1] - line / 2.0);
         decor::line_marks(self.sink(), &look.hl, [mid[0] - w / 2.0, w], [top, line], d, op);
         self.draw_text(inner, 0.0, label, &t, op, Align::Center);

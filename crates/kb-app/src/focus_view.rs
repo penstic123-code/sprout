@@ -392,7 +392,7 @@ impl FocusView {
             o.launched = true;
             1.0 / 60.0
         } else {
-            self.last_now.map_or(1.0 / 60.0, |p| (f.now - p).clamp(1.0 / 240.0, 0.05)) as f32
+            self.last_now.map_or(1.0 / 60.0, |p| (f.now - p).max(1.0 / 240.0)) as f32
         };
         self.last_now = Some(f.now);
         let t = self.open_spring.drive(0, if o.closing { 0.0 } else { 1.0 }, f.theme.spring("open"), dt);

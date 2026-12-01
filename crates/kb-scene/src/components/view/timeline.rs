@@ -102,7 +102,7 @@ impl Drawing for Timeline {
         let due = vx.feed.field("due");
         hits.extend(c.days.iter().enumerate().map(|(i, d)| ([g.x(i as f32), g.area[1], g.x(i as f32 + 1.0), g.area[3]], Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
         nav::paint(vx, c, p, hits);
-        let today = c.days.iter().position(|d| d.date == c.now[..10]);
+        let today = c.days.iter().position(|d| Some(d.date.as_str()) == c.now.get(..10));
         if let Some(i) = today {
             card::pill(p, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k, st.fill2);
         }

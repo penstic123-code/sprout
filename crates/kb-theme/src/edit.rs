@@ -1,6 +1,6 @@
 //! [edit]：白板编辑手势的数（ui-redesign.md「白板编辑规矩」；样张 v3-edit.js 的 ED）。
 //! 屏上大小（手柄、抓取范围、阈值、对齐吸附、小签）是逻辑像素，用时乘 dpr；网格、最小尺寸是世界单位（卡的尺寸单位）。
-//! 选中框本身是节点样式（[state.selected] outline），因为它跟着状态过渡、跟着卡的圆角和角形。
+//! 选中框本身是节点样式（[state.selected] glow），因为它跟着状态过渡、跟着卡的圆角和角形。
 
 use serde::Deserialize;
 
@@ -15,11 +15,10 @@ pub struct EditRule {
     pub grid: f64,
     /// 只拖一张卡时，离别的卡的边 / 中线这么近（逻辑像素）就先吸过去、画对齐线。
     pub snap: f64,
-    /// 手柄：角是 corner 见方的小方块，边是 side = [长, 宽] 的短条；边在屏上短于 side_min 就只留四角；
+    /// 手柄：角是 corner 见方的小方块，边是 side = [长, 宽] 的短条（现在只出四角）；
     /// 抓取范围是 grab 见方（手柄的两倍）。白底 fill、墨圈 ring（ring_width 宽）。
     pub corner: f32,
     pub side: [f32; 2],
-    pub side_min: f32,
     pub grab: f32,
     pub fill: Rgba,
     pub ring: Rgba,

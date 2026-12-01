@@ -855,7 +855,7 @@ impl Page for BoardPage {
         // 改大小：那张卡按预览尺寸画、中心按偏移挪（松手后等快照时也是）；手柄、对齐线、小签、框选框是编辑记号。
         let grab = crate::canvas::grab(theme, snap, &l.stage.board, &l.stage.view, &self.gesture.selected).filter(|_| self.editing.is_none() && !self.sketch.active());
         let (board_held, board_hover) = self.board_cursor(l, grab, theme);
-        let marks = self.gesture.marks(&l.stage.view, grab, l.cursor);
+        let marks = self.gesture.marks(&l.stage.view, grab, l.cursor, &theme.edit, l.stage.view.dpr as f32);
         let sizing = self.gesture.sizing(&l.stage.view);
         let lifting = drag.map(|d| (self.gesture.lifted(), d));
         let ui = Ui {

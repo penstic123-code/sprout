@@ -16,8 +16,8 @@ pub fn height(theme: &Theme, kind: &str, title: &str, body: &str, w: f64, aspect
     let c = Content::parse(title, body, 0);
     let text = slots::natural(&mut p, s, skin, &c, w as f32) as f64;
     match aspect {
-        Some(a) => text + slots::gap(s.padding) as f64 + (w - s.padding as f64 * 2.0) / a,
-        None => text,
+        Some(a) if a > 0.0 => text + slots::gap(s.padding) as f64 + (w - s.padding as f64 * 2.0) / a,
+        _ => text,
     }
 }
 

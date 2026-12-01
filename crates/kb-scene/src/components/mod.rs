@@ -8,7 +8,7 @@ use kb_theme::Theme;
 
 use kb_domain::{view::Feed, Id};
 
-use crate::draw::{Prim, Rect};
+use crate::draw::{Prim, Rect, contains};
 
 pub mod portal;
 pub mod progress;
@@ -99,7 +99,7 @@ impl Hit {
 
 /// 屏幕点 p 下的那几处（后报的压在上面，所以从后往前）：白板、页面都按它找落点，规则只有这一份。
 pub fn hits_at(hits: &[(Rect, Hit)], p: [f32; 2]) -> impl Iterator<Item = &(Rect, Hit)> {
-    hits.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+    hits.iter().rev().filter(move |(r, _)| contains(*r, p))
 }
 
 /// 按在 p 能不能拖着翻页、翻哪个视图：从上往下看，只隔着收卡的底（拖卡才用它们）就碰到画面 = 空处；

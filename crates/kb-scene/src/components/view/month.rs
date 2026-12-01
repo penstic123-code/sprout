@@ -100,9 +100,9 @@ impl Drawing for Month {
         let due = vx.feed.field("due");
         hits.extend(c.days.iter().enumerate().map(|(i, d)| (g.cell(i), Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
         nav::paint(vx, c, p, hits);
-        let (today, month) = (&c.now[..10], &c.anchor[..7]);
+        let (today, month) = (c.now.get(..10).unwrap_or_default(), c.anchor.get(..7).unwrap_or_default());
         // 星期行：七个周几，取窗口第一周的名字。
-        for (i, d) in c.days[..WEEK].iter().enumerate() {
+        for (i, d) in c.days.iter().take(WEEK).enumerate() {
             p.text(d.name, &st.tag, g.area[0] + i as f32 * g.col + gap * 2.0, vx.body[1], g.col, Align::Start, 1.0);
         }
         // 周与周之间一道细线。

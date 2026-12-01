@@ -5,7 +5,7 @@
 use kb_domain::media::Media;
 
 use super::{Col, doc::Photo, fill, frame, line, text};
-use crate::{draw::{Prim, Rect}, painter::Painter, sheet};
+use crate::{draw::{Prim, Rect, contains}, painter::Painter, sheet};
 
 /// 悬停在图片/音视频块上时右上角画圆形删除钮（×），并把热区记进 c.photo_del。
 fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
@@ -18,7 +18,7 @@ fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
     let gap = (c.r.todo_gap * d).min((h - sz) / 2.0).max(0.0);
     let btn = [rect[2] - gap - sz, rect[1] + gap, rect[2] - gap, rect[1] + gap + sz];
     c.photo_del.set(Some(btn));
-    let hovered = c.pointer.is_some_and(|pt| pt[0] >= rect[0] && pt[0] <= rect[2] && pt[1] >= rect[1] && pt[1] <= rect[3]);
+    let hovered = c.pointer.is_some_and(|pt| contains(rect, pt));
     if !hovered {
         return;
     }

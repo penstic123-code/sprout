@@ -150,12 +150,15 @@ s84 = 84
 w_ico      = 1.4
 w_ico_tick = 1.8
 w_sel      = 1.5
-sel_off    = 3     # 选中框离纸边（ui-redesign.md「白板编辑规矩」选中框）
+sel_blur   = 18    # 选中光晕的模糊、外扩（ui-redesign.md「白板编辑规矩」选中）
+sel_spread = 3
+sel_glow   = "mix($ink, $clear, 0.6)"   # 墨 40%
+sel_faint  = "mix($ink, $clear, 0.82)"   # 锁住的卡：墨 18%
 w_line     = 1.5
 w_link     = 1.3
 w_edge     = 1
 w_ring     = 2   # 键盘焦点圈
-w_dash     = 2   # 拖文件进窗的虚线
+w_dash     = 2   # 空书位的虚线
 w_lead     = 3   # 聊天卡片条左边的区域色条
 w_border       = 1     # 卡的边框：细线、粗线（世界单位，往卡里收）
 w_border_thick = 2.5
@@ -398,8 +401,6 @@ focus_view    = { ms = "$dur_mid", ease = "std" }
 card_slide    = { ms = "$dur_slow", ease = "out_cubic" }
 # 播放：进出时墨色罩和卡一起淡入淡出（kb-app play_view.rs；左右切换走 [motion.spring.play]）。
 play_view     = { ms = "$dur_mid", ease = "std" }
-# 编辑页在铺满和一半之间切换（长成整页、缩回卡片是下面的 [motion.page]）。
-page_half = { ms = "$dur_mid", ease = "out_cubic" }
 # 编辑页打字时跟着光标往下滑（滚轮不走它，直接到）。
 page_scroll = { ms = "$dur_fast", ease = "out_cubic" }
 # 闪卡复习（ui-redesign.md「闪卡规矩」）：翻面一整圈、撕开的封纸落下、评完飞一段、缩进已做堆、下一张从后面升起、弹回（拖不够远）、结束页落堆。
@@ -442,12 +443,12 @@ here = 0.5
 lift    = 1
 shadow2 = "$sh_lift"
 
-# 选中：同悬停的影子，外面一圈墨色细线（ui-redesign.md「白板编辑规矩」选中框）：屏上 1.5 px、离纸边 3 px，圆角和角形跟着卡；
-# 锁住的卡换淡墨 faint，右上角外一枚 lock 大的小锁。手柄、框选框、对齐线、尺寸小签见 [edit]。
+# 选中：同悬停的影子，外面一圈柔和的墨色光晕（ui-redesign.md「白板编辑规矩」选中）：模糊 18 px、外扩 3 px，没有线，圆角和角形跟着卡；
+# 锁住的卡换更淡的 faint，右上角外一枚 lock 大的小锁。手柄（悬停才出）、框选框、对齐线、尺寸小签见 [edit]。
 [state.selected]
 lift    = 1
 shadow2 = "$sh_lift"
-outline = { width = "$w_sel", off = "$sel_off", color = "$ink", faint = "$ink4", lock = 12 }
+glow    = { blur = "$sel_blur", spread = "$sel_spread", color = "$sel_glow", faint = "$sel_faint", lock = 12, lock_width = "$w_sel" }
 
 # 聚焦时圈外的卡：淡出，不能点。
 [state.faded]
@@ -1258,7 +1259,6 @@ grid         = 8
 snap         = 6
 corner       = 8
 side         = [14, 5]
-side_min     = 56
 grab         = 16
 fill         = "$paper"
 ring         = "$ink"
@@ -1910,51 +1910,6 @@ grip      = 8
 fold      = 60
 double_secs = 0.35
 slop      = 4
-# 拖宽的记号（kb-ui widgets/grip_marks.rs）：指着或拖着抓手时，面板右边出一根墨线（size[0] 粗）+ 中间一枚小把手；
-# size[1] 是把手长，padding 是墨线离面板上下的空。
-[ui.chat_edge]
-size    = [2, 34]
-radius  = "$r_ui"
-padding = "$s24"
-fill    = "$ink"
-opacity = 1
-scale   = 1
-[ui.chat_edge_handle]
-size    = [8, 34]
-radius  = "$r_pill"
-fill    = "$face"
-elev    = "ctl"
-stroke  = { color = "$ink", width = "$w_sel" }
-opacity = 1
-scale   = 1
-# 拖宽时面板顶上的细轨：size[1] 是轨粗，padding 是轨离面板顶的空；最窄、最宽各一颗刻度（chat_rail_tick，到头时变墨 = selected）。
-[ui.chat_rail]
-size    = [0, 2]
-radius  = "$r_ui"
-padding = "$s8"
-fill    = "$ink4"
-opacity = 1
-scale   = 1
-[ui.chat_rail_tick]
-size    = [2, 8]
-radius  = "$r_ui"
-fill    = "$ink3"
-opacity = 1
-scale   = 1
-[ui.chat_rail_tick_selected]
-fill    = "$ink"
-# 拖宽时指针旁的宽度签：墨底纸字；size[1] 是签高，padding 是字离签边的空，band 是签离指针的距离。
-[ui.chat_width_tag]
-size    = [0, 26]
-radius  = "$r_ui"
-padding = "$s8"
-band    = 22
-fill    = "$ink"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$t_meta", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-scale   = 1
-# 选中的卡 / 框的小片排（输入框上方一行；发出去后在那句话下面也是它）：size[0] 是最多几行（数，多的收成"+N"），
 # size[1] 是这一排和上下邻居（气泡、输入框）的距离，padding 是片和片的空，band 是行和行的空。
 [ui.chat_chips]
 size    = [2, "$s6"]
@@ -2826,41 +2781,26 @@ title   = { size = "$u_body", weight = 400, color = "$ink3", opacity = 1, line_h
 opacity = 1
 
 # ---- 侧边导航和编辑页（P11，design/editor.md；实验室样张 lab/editor.html）----
-# 编辑页打开 / 关上：纸浮上来、桌面淡入（一半 / 铺满切换是 [motion] page_half，只留给阅读页）。
+# 编辑页打开 / 关上：纸浮上来、桌面淡入。
 [motion.page]
 ms   = "$dur_mid"
 ease = "std"
 
 # 带速度的弹簧（kb-motion spring.rs，纸桌面 paper-desk.md 第 5 节）：stiffness 劲度，damping 阻尼比（<1 回弹），
-# rest 到终点的容差（和这根弹簧的量同单位：drag 是逻辑像素，其余是 0–1 的比例或倍数）。数是起手值，接上调用方后按手感调。
-[motion.spring.drag]
-stiffness = 700
-damping   = 0.9
-rest      = 0.05
-[motion.spring.lift]
-stiffness = 320
-damping   = 0.55
-rest      = 0.002
-[motion.spring.tilt]
-stiffness = 150
-damping   = 0.5
+# rest 到终点的容差（和这根弹簧的量同单位：0–1 的比例、倍数或第几张）。数是起手值，接上调用方后按手感调。
+# default：写错或缺的弹簧名退回它（theme.rs spring）。
+[motion.spring.default]
+stiffness = 170
+damping   = 0.82
 rest      = 0.002
 [motion.spring.open]
 stiffness = 170
 damping   = 0.82
 rest      = 0.002
-[motion.spring.float]
-stiffness = 240
-damping   = 0.7
-rest      = 0.002
 [motion.spring.zoom]
 stiffness = 170
 damping   = 0.82
 rest      = 0.0005
-[motion.spring.far]
-stiffness = 200
-damping   = 0.9
-rest      = 0.002
 # 播放左右切换：量是"第几张"（小数 = 滑到一半），不回弹。
 [motion.spring.play]
 stiffness = 210
@@ -4480,7 +4420,6 @@ select   = "$ink12"
 mark     = "$mark_red"
 line     = [2.2, 3]
 crop     = [14, 2]
-take_gap = "$s10"
 title    = "阅读"
 count    = "{} 本"
 start    = "开始读"
@@ -4577,7 +4516,7 @@ scale   = 1
 opacity = 1
 
 # 导入导出（design/ui-redesign.md「导入导出规矩」；kb-app drop_overlay.rs、inbox_page 的进度行、settings_page/export.rs）。逻辑像素。
-# 拖文件进窗：整窗盖桌面色 88%（import_veil），正中一块托盘（import_tray：size = 宽高，padding = 虚线内缩，radius），里面一圈虚线（import_dash：size = [实, 空]，stroke = 色和粗）；
+# 拖文件进窗：整窗盖桌面色 88%（import_veil），正中一块托盘（import_tray：size = 宽高，padding = 浅槽内缩，radius），里面内缩 padding 一块柔和下沉的浅槽（import_well：不描线）；
 # 托盘里竖排：圆钮（import_orb，size = 直径）+ 图标（import_orb_icon）、标题 import_title、几个文件 import_hint；padding = 各块之间的距离。
 [ui.import_veil]
 fill    = "$veil_drop"
@@ -4592,9 +4531,11 @@ elev    = "tray"
 stroke  = { color = "$clear", width = 0 }
 scale   = 1
 opacity = 1
-[ui.import_dash]
-size    = [12, 8]
-stroke  = { color = "$ink4", width = "$w_dash" }
+[ui.import_well]
+radius  = "$r_m"
+fill    = "$sink"
+elev    = "sink"
+stroke  = { color = "$clear", width = 0 }
 [ui.import_orb]
 size    = [64, 64]
 radius  = "$r_pill"

@@ -252,10 +252,10 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 ### 1.19 B4a 落地（2026-11-26）
 
-- **手势**（kb-app `interact.rs`）：左键拖空白 = 平移（没拖就松手 = 清选中），Shift 拖空白 = 框选（kb-scene `hit.rs` `Index::pick`：卡碰到就选、展开的区域整块进来才选）；右键拖平移去掉，中键拖保留。展开的区域单击名字或框身空处都选中它（框身排在卡、线的把手后面：`Index::region_at`），双击照旧（框身空处建卡、名字进入）；选中的展开区域命中顺序不抬。选中的卡画在最上层、命中也排最后（`Index::new` 的 raised）——是"选中时在最上"，不存层次，取消选中回原来的先后。
+- **手势**（kb-app `interact.rs`）：左键拖空白 = 平移（没拖就松手 = 清选中），Shift 拖空白 = 框选（kb-scene `hit.rs` `Index::pick`：卡碰到就选、展开的区域整块进来才选）；右键拖平移去掉，中键拖保留。展开的区域单击名字或框身空处都选中它（框身排在卡、线的把手后面：`Index::region_at`），双击照旧（框身空处建卡、名字进入）；选中的展开区域命中顺序不抬。悬停的、选中的卡画在最上层、命中也排在最上（`order.rs` 的 `order(hovered, selected, dragging)` 一处定层，cards.rs 选画到哪层和 `Index::new` 抬序都读它）——是"悬停 / 选中时在最上"，不存层次，取消选中回原来的先后。
 - **吸附**（新 kb-scene `snap.rs`，纯函数）：移动吸 `[edit] grid` 8；只拖一张时先吸别的卡（屏上画出来的）的边 / 中线（屏上 `snap` 6 px 内），每轴一条对齐细线。别的卡的外框按下时抄进复用缓冲，拖动中每次移动不分配。改大小时动的那条边吸 8 格；Shift 锁比例（角按宽），Alt 从中心往两边长；最小尺寸 `min_card` 120 × 72、照片宽 `min_photo` 100（高跟比例）。
 - **手柄**（kb-scene 新 `marks.rs`，画和按同一份位置）：卡八个、照片视频四角、自由文字左右两边加四角（只改宽，高松手时按字重算、上边不动）；角压边、边短于 56 px 只留四角、抓取 16 px；指针按手柄方向换双箭头。改大小时卡按预览尺寸边拉边画（`Ui.size` + 走 drag 的中心偏移，松手等快照时也按它），指针旁墨色"宽 × 高"小签。
-- **选中框**：`NodeStyle.outline`（`[state.selected] outline`：1.5 px、离边 3 px、墨；锁住 `faint` + 右上一枚 `lock` 12 px 的小锁 `[doodle.lock]`），圆角 = 卡的屏上圆角 + 离边、角形同卡；`Prim::Stroke` 加了 `corner`（kb-render 走 `corner_path`）。卡的选中框画在 node.rs（随状态淡入）；区域和文件夹不走 node.rs，在 `marks::paint` 里补。四角裁切线不画了（`NodeStyle.mark` 还在，kb-ui 的色片、图标钮用它）。框选框 1 px 墨 40% + 墨 3.5% 底，不再借 `[stroke.lasso]`。界面线经 `pencil::ring`（check-deps 规则八的同一个文件）。
+- **选中光晕**（2026-12-01 取代原来的墨色选中框，那条违反"不描边"）：`NodeStyle.glow`（`[state.selected] glow`：模糊 18 px、外扩 3 px、墨 40%；锁住 `faint` + 右上一枚 `lock` 12 px 的小锁 `[doodle.lock]`），一个 `Prim::Shadow`，圆角 = 卡的屏上圆角 + 外扩；`Prim::Stroke` 的 `corner` 仍在（别处的线框用）。卡的光晕画在 node.rs（随状态淡入）；区域和文件夹不走 node.rs，在 `marks::paint` 里补。四角裁切线不画了（`NodeStyle.mark` 还在，kb-ui 的色片、图标钮用它）。框选框 1 px 墨 40% + 墨 3.5% 底，不再借 `[stroke.lasso]`。界面线经 `pencil::ring`（check-deps 规则八的同一个文件）。
 - **锁定**：读笔记属性 `locked: true`（`kb_domain::prop::LOCKED` / `flag`）：不跟着拖、不出手柄、选中框淡墨 + 小锁。写它是 B4b 浮条"⋯ › 锁定"的事。
 - **碰了 B2 的文件**（几行，合并时对一下）：`board.rs`（名字表进命中表、选中卡进上层、预览尺寸、`marks::paint` 替掉原框选框、`Board::index`）、`frame.rs`（`tab` 返回矩形）。
 - **没做 / 和表里不同**：区域、文件夹不能改大小（大小由 kb-layout 按里面的卡算，`Instance.size` 对框不起作用，要改几何）；"按住再抬 3 px""小签跳到下一格轻轻一跳""窄卡标题降一档"没做（前两个是动效，后一个 B1 已按宽自动换）；"按过的卡到最上层"是选中时在上、不写层次（存层次要数据和命令）。截图：`--shots edit`（选中、框选、改大小、锁住 × 两种窗口）。

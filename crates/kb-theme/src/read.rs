@@ -47,8 +47,6 @@ pub struct ReadRule {
     pub mark: Rgba,
     pub line: [f32; 2],
     pub crop: [f32; 2],
-    /// "摘"钮离纸右边多远（和选区最后一行齐）。
-    pub take_gap: f32,
     /// 几句字：顶行名字和本数（{} 换数字）、封面下的钮和页数、"摘"、顶栏页码（两个 {}：当前页、总页数）。
     pub title: String,
     pub count: String,

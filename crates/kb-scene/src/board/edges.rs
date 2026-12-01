@@ -18,7 +18,7 @@ use super::{
 };
 use crate::{
     budget::{self, Candidate},
-    draw::{Point, Prim, Rect, overlaps},
+    draw::{Point, Prim, Rect, contains, overlaps},
     edge::{self, End},
     edge_hit::{self, EdgeLine},
     lift::{Kind, Lift, Lifted},
@@ -346,7 +346,7 @@ fn other_map_name(snap: &Snapshot, inst: &kb_domain::Instance, cur: usize) -> St
 
 /// 射线 `from -> to` 与矩形 `r` 边缘的交点及所在边（0=左, 1=右, 2=上, 3=下）；`to` 在 `r` 内时返回 None。
 fn clip_ray(from: Point, to: Point, r: Rect) -> Option<(Point, u8)> {
-    if to[0] >= r[0] && to[0] <= r[2] && to[1] >= r[1] && to[1] <= r[3] {
+    if contains(r, to) {
         return None;
     }
     let start = [from[0].clamp(r[0], r[2]), from[1].clamp(r[1], r[3])];

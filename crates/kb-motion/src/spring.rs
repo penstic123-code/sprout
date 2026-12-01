@@ -8,6 +8,8 @@ use kb_theme::Spring;
 
 /// 积分步长上限（秒）：一帧超过它就切成几小步，掉帧时弹簧也不发散。是数值稳定性的界，不是外观，所以不进主题。
 const SUBSTEP: f32 = 1.0 / 240.0;
+/// 一次 `drive` 最多走多少秒：窗口卡住、最小化后回来时 dt 可能是几秒，弹簧不该一下跳完。各调用方不再自己封顶。
+const MAX_DT: f32 = 0.05;
 
 struct Track {
     x: f32,
@@ -35,6 +37,7 @@ impl Springs {
             (t.x, t.v) = (target, 0.0);
             return t.x;
         }
+        let dt = dt.min(MAX_DT);
         let c = 2.0 * spec.damping * spec.stiffness.sqrt();
         let n = (dt / SUBSTEP).ceil().max(1.0);
         let h = dt / n;
