@@ -688,7 +688,7 @@ impl Overlay for Recall {
             let (spots, _) = floats::layout(theme, &deck, &filtered_cards, p.side, extra_top, d);
 
             let mut head_out = Vec::new();
-            floats::draw_head(&mut head_out, theme, &mut self.measure, &deck, p.side, d);
+            floats::draw_head(&mut head_out, theme, &deck, p.side, d);
 
             let back_btn_w = if deck.key.is_some() { 82.0 * d } else { 0.0 };
             let head_hit = [spots.head[0], spots.head[1], (spots.head[2] - back_btn_w).max(spots.head[0]), spots.head[3]];

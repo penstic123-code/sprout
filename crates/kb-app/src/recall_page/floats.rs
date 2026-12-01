@@ -1,11 +1,11 @@
-//! 首页右栏：当前那一包（悬停的，没悬停就是到期最多的）的名字和数，下面它的卡散开浮着、各歪一点。
+//! 首页右栏：当前那一包（默认「未分类」，悬停左侧卡包时切过去）的标题，下面它的卡散开浮着、各歪一点。
 //! 格子两列三行，每格一张：位置在格子里错开、歪的角度都按卡键算（同一张卡每次画在同一处，不随帧跳）。
 
 use kb_domain::{Id, recall::State};
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
 
-use crate::{measure::Measure, paint::{self, sheet, text, width}};
+use crate::paint::{self, sheet, text};
 
 use super::{
     data::{Card, Deck},
@@ -47,8 +47,8 @@ pub fn layout(theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top:
     (Spots { head, cards: hits }, rects)
 }
 
-/// 画右栏顶部标题行（卡包色块 + 名称 + 一行小字：卡包是待学 / 总张数，「未分类」是拖放说明）。
-pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, side: Rect, d: f32) {
+/// 画右栏顶部标题行（卡包色块 + 名称）。
+pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, side: Rect, d: f32) {
     let s = theme.ui_style("recall_side", &[]);
     let key = paint::style(theme, &["recall_key"], Some(&deck.color));
     let band = s.band * d;
@@ -58,13 +58,6 @@ pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Dec
     out.push(Prim::Fill { rect: [side[0], y + name_h / 2.0 - kh / 2.0, side[0] + kw, y + name_h / 2.0 + kh / 2.0], radius: key.radius * d, corner: 1.0, color: key.fill.0 });
     let x = side[0] + kw * 2.0;
     text(out, theme, [x, y], side[2] - x, &deck.title, &s.title, d, Align::Start);
-    let minor = if deck.key.is_none() {
-        "可拖入左侧卡包".to_string()
-    } else {
-        format!("{} 张待学 · 共 {} 张", deck.ready(), deck.total)
-    };
-    let mx = x + width(m, theme, &deck.title, &s.title) * d + kw;
-    text(out, theme, [mx, y + name_h - s.minor.line(d)], (side[2] - mx).max(0.0), &minor, &s.minor, d, Align::Start);
 }
 
 /// 画右栏的浮卡（仅输出卡片与空提示图元，供切换卡包时做"旧卡原地淡出 + 新卡右侧滑入"过渡动画）。
