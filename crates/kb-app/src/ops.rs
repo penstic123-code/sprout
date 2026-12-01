@@ -415,13 +415,13 @@ impl Worker {
             Request::Reparent { nodes, to } => {
                 self.batch(steps::reparent(&nodes, to));
             }
-            Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(&snap, pos, here, into, kind, style)),
+            Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(pos, here, into, kind, style)),
             Request::Frame { ids, here, into, at } => {
                 // 新框的实例 id 在 place 那一步（results[1]）：界面凭它让新白板直接进改名。
-                let made = self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, into, at));
+                let made = self.act("new_frame", json!({ "ids": ids, "here": here, "into": into, "at": at }));
                 return Reply::Framed(made.and_then(|o| o["results"][1]["instance"].as_str()?.parse().ok()));
             }
-            Request::Discard(node) => self.discard(&snap, node),
+            Request::Discard(node) => self.discard(node),
             Request::KeepDemo { board, centre } => {
                 let s = &self.engine.settings().space;
                 self.batch(crate::demo_steps::keep(&snap, s.geometry(), s.pad, board, centre));
@@ -445,9 +445,9 @@ impl Worker {
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
                 let spot = attach_files::Spot { at, here, into };
-                let plan = attach_files::plan(&*self.engine.shared_store(), &snap, self.engine.settings().space.geometry(), files, &spot, &theme);
-                if !plan.steps.is_empty() {
-                    self.batch(plan.steps);
+                let plan = attach_files::plan(&*self.engine.shared_store(), &snap, &self.engine.settings().space, files, &spot, &theme);
+                if let Some(args) = plan.place {
+                    self.act("place_items", args);
                 }
                 return Reply::Dropped { found: plan.found, unread: plan.unread };
             }
@@ -532,7 +532,7 @@ impl Worker {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };
             }
-            Request::Arrange { space, region, pinned, spacing } => self.arrange(&snap, space, region, &pinned, spacing),
+            Request::Arrange { space, region, pinned, spacing } => self.arrange(space, region, &pinned, spacing),
             Request::Canvas { region, rev } => return Reply::Canvas { region, rev, snap: canvas_at(&self.engine, region, rev) },
             Request::Component { id, rev } => return Reply::Component { id, rev, comp: component_at(&self.engine, id, rev) },
             Request::Keep(args) => _ = self.act("keep", args),
@@ -740,20 +740,16 @@ impl Worker {
         Some(out)
     }
 
-    /// 新卡结束编辑时还是空的：删掉，并进建它的那组（`History::fold`）。"建它的那次"= 那条操作里这张笔记从无到有。
-    fn discard(&mut self, snap: &Snapshot, node: Id) {
-        if !empty(snap, node) {
-            return;
-        }
-        let Some(op) = self.run("delete", json!({ "nodes": [node] })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
+    /// 新卡结束编辑时还是空的：删掉（命令 discard_empty 判断），并进建它的那组（`History::fold`）。"建它的那次"= 那条操作里这张笔记从无到有。
+    fn discard(&mut self, node: Id) {
+        let Some(op) = self.run("discard_empty", json!({ "node": node })).and_then(|o| o["op"].as_str().map(String::from)) else { return };
         let store = self.engine.store();
         self.history.fold(op, |c| creates(store, c, node));
     }
 
-    /// 建卡 + 放到白板是一次操作（batch 里第二步用 "$0" 指第一步新建的节点）。
-    /// 放进框 into 就跟框（区域跟框）；在根空间放进 pos 落在的区域（`Snapshot::region_at`；库里一块区域都没有就放 main）。返回新实例。
-    fn create(&mut self, snap: &Snapshot, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
-        let out = self.batch(steps::create(snap, self.engine.settings().space.geometry(), pos, here, into, kind, style))?;
+    /// 建卡 + 放到白板是一次操作（命令 new_card，规则在命令层）。返回新实例。
+    fn create(&mut self, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
+        let out = self.act("new_card", json!({ "pos": pos, "here": here, "into": into, "kind": kind, "style": style }))?;
         out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
@@ -771,31 +767,9 @@ impl Worker {
             .collect()
     }
 
-    /// 力导向排当前空间里的一块区域（坐标都是这个空间的局部坐标）。边：两头都在这里的关系，权重 1（主题的权重只管画哪条线，不管排法）。
-    fn arrange(&mut self, snap: &Snapshot, space: Option<Id>, region: Id, pinned: &[Id], spacing: f64) {
-        let here: Vec<_> = snap.instances.iter().filter(|i| i.parent == space && i.region == region).collect();
-        let inst_of: std::collections::HashMap<Id, Id> = here.iter().map(|i| (i.node, i.id)).collect();
-        let edges = snap
-            .relations
-            .iter()
-            .filter(|r| r.live())
-            .filter_map(|r| Some(kb_layout::Edge { a: *inst_of.get(&r.from)?, b: *inst_of.get(&r.to)?, weight: 1.0, lane: 0 }))
-            .collect();
-        let nodes = here.iter().map(|i| kb_layout::Node { id: i.id, pos: i.pos, pinned: pinned.contains(&i.id) }).collect();
-        let force = kb_layout::get("force").expect("force 布局已注册");
-        let moves = steps::moves(force.run(&kb_layout::Input { nodes, edges, spacing }));
-        if moves.is_empty() {
-            return;
-        }
-        let ctx = Ctx { expected_rev: Some(snap.rev), ..Ctx::new(Actor::User) };
-        match self.engine.exec("batch", json!({ "commands": moves }), &ctx) {
-            Ok(out) => {
-                if let Some(op) = out["op"].as_str() {
-                    self.record(vec![op.to_string()]);
-                }
-            }
-            Err(e) => self.fail(format!("整理布局作废（库在算的时候被改过，或者别的原因）：{e}")),
-        }
+    /// 力导向排当前空间里的一块区域（命令 arrange）。
+    fn arrange(&mut self, space: Option<Id>, region: Id, pinned: &[Id], spacing: f64) {
+        self.act("arrange", json!({ "space": space, "region": region, "pinned": pinned, "spacing": spacing }));
     }
 
     /// 自由文字保存的第二步：同步标题、按文字重算高度（move 到原位、带 size），合成一个 batch。
@@ -888,14 +862,6 @@ fn creates(store: &dyn kb_domain::Store, op: &str, node: Id) -> bool {
     rec.is_some_and(|r| r.op.changes.iter().any(|c| matches!(c, kb_domain::Change::Note { before: None, after: Some(n) } if n.node.id == node)))
 }
 
-/// 新卡还是空的：标题、正文都空（附件是正文里的一行，正文空就没有），编辑页上、白板上它的卡上都没有笔迹。笔记不在了不算。
-fn empty(snap: &Snapshot, node: Id) -> bool {
-    let Some(n) = snap.nodes.get(&node) else { return false };
-    let mine: Vec<Id> = snap.instances.iter().filter(|i| i.node == node).map(|i| i.id).collect();
-    let inked = |s: &kb_domain::Stroke| s.page.as_ref().is_some_and(|p| p.note == node) || s.members.iter().any(|m| mine.contains(m));
-    n.title.trim().is_empty() && n.body.trim().is_empty() && !snap.strokes.values().any(inked)
-}
-
 /// 区域在版本 rev 时的样子（命令层的 read_canvas，走回放缓存）。取不到（那时没有这块白板）就是空白板：
 /// 预览画一块空的，不反复重取。截图也用它，和窗口里取预览是同一条路。
 pub fn canvas_at(engine: &Engine, region: Id, rev: u64) -> Snapshot {
@@ -947,20 +913,19 @@ mod tests {
         let e = Engine::new(vault.clone(), settings.clone());
         let u = Ctx::new(Actor::User);
         let card = |pos: [f64; 2]| {
-            let out = e.exec("batch", json!({ "commands": crate::board_steps::create(&vault.snapshot(), settings.space.geometry(), pos, None, None, None, None) }), &u).unwrap();
+            let out = e.exec("new_card", json!({ "pos": pos }), &u).unwrap();
             id(&out["results"][1], "instance")
         };
         let cards = [card([0.0, 0.0]), card([600.0, 0.0])];
-        let steps = crate::board_steps::frame_steps(&vault.snapshot(), settings.space.geometry(), &[], None, None, [0.0, 900.0]);
-        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let out = e.exec("new_frame", json!({ "at": [0.0, 900.0] }), &u).unwrap();
         let frame = id(&out["results"][1], "instance");
         let before = vault.snapshot().instances.clone();
         let to = kb_domain::board::Space::Frame { region: inst(&vault.snapshot(), frame).region, frame };
         // 一张还没上板的卡（"导入的资料"里勾的）：摆上去，和挪过来的互不压着。
         let loose = id(&e.exec("create", json!({ "title": "还没上板" }), &u).unwrap(), "id");
-        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), &[loose], to);
-        assert_eq!(steps.len(), 3, "目标框自己不挪");
-        let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
+        let ids: Vec<Id> = cards.into_iter().chain([frame]).collect();
+        let out = e.exec("gather", json!({ "ids": ids, "bring": [loose], "region": to.region(), "parent": to.parent() }), &u).unwrap();
+        assert_eq!(out["results"].as_array().unwrap().len(), 3, "目标框自己不挪");
         let moved = vault.snapshot();
         assert!(cards.iter().all(|c| inst(&moved, *c).parent == Some(frame)));
         assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
@@ -980,23 +945,21 @@ mod tests {
         }
         let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
         let settings = kb_command::Settings::load(None).unwrap();
-        let geometry = settings.space.geometry();
         let e = Engine::new(vault.clone(), settings);
         let u = Ctx::new(Actor::User);
         let mut h = super::History::default();
         let make = |h: &mut super::History| {
-            let out = e.exec("batch", json!({ "commands": crate::board_steps::create(&vault.snapshot(), geometry, [0.0, 0.0], None, None, None, None) }), &u).unwrap();
+            let out = e.exec("new_card", json!({ "pos": [0.0, 0.0] }), &u).unwrap();
             h.record(vec![out["op"].as_str().unwrap().to_string()]);
             id(&out["results"][1], "instance")
         };
         let discard = |h: &mut super::History, i: Id| {
             let node = inst(&vault.snapshot(), i).node;
-            let op = e.exec("delete", json!({ "nodes": [node] }), &u).unwrap()["op"].as_str().unwrap().to_string();
+            let op = e.exec("discard_empty", json!({ "node": node }), &u).unwrap()["op"].as_str().unwrap().to_string();
             h.fold(op, |c| super::creates(e.store(), c, node));
         };
         let a = make(&mut h);
         assert_eq!(vault.snapshot().nodes[&inst(&vault.snapshot(), a).node].title, "", "新卡标题是空的");
-        assert!(super::empty(&vault.snapshot(), inst(&vault.snapshot(), a).node), "新卡是空的");
         discard(&mut h, a);
         assert!(vault.snapshot().instances.is_empty(), "空卡删掉了");
         assert!(h.undo.is_empty(), "建了又删不留撤销项");
@@ -1008,8 +971,7 @@ mod tests {
         let out = e.exec("create", json!({}), &u).unwrap();
         let (draft, op) = (id(&out, "id"), out["op"].as_str().unwrap().to_string());
         h.record(vec![op]);
-        assert!(super::empty(&vault.snapshot(), draft));
-        let gone = e.exec("delete", json!({ "nodes": [draft] }), &u).unwrap()["op"].as_str().unwrap().to_string();
+        let gone = e.exec("discard_empty", json!({ "node": draft }), &u).unwrap()["op"].as_str().unwrap().to_string();
         h.fold(gone, |c| super::creates(e.store(), c, draft));
         assert!(!vault.snapshot().nodes.contains_key(&draft) && h.undo.len() == 3, "空白纸删掉了、不留撤销项");
         // 清标题：用户写空串清掉，AI 写空串不改。
@@ -1092,7 +1054,7 @@ mod tests {
         assert_eq!(child.parent, Some(gi));
 
         let picked: std::collections::HashSet<Id> = [gi, ci].into();
-        let ids: Vec<Id> = crate::board_steps::lifted(&before, &picked).into_iter().collect();
+        let ids: Vec<Id> = kb_layout::space::lifted(&before, &picked).into_iter().collect();
         assert_eq!(ids, vec![gi], "只拖框");
         let moves = crate::board_steps::drop_moves(&before, geometry, &ids, [500.0, 0.0], None, None);
         e.exec("batch", json!({ "commands": moves }), &u).unwrap();
@@ -1174,7 +1136,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
         let settings = kb_command::Settings::load(None).unwrap();
-        let geometry = settings.space.geometry();
         let e = Engine::new(vault.clone(), settings);
         crate::demo::seed(&e);
         let u = Ctx::new(Actor::User);
@@ -1182,9 +1143,7 @@ mod tests {
         let frame = s.instances.iter().find(|i| s.instances.iter().any(|c| c.parent == Some(i.id))).map(|i| i.id).unwrap();
         let sticky = Some("face = \"sticky\"".to_string());
         for (kind, into, style) in [(None, None, None), (Some("text"), None, None), (None, None, sticky), (None, Some(frame), None)] {
-            let s = vault.snapshot();
-            let steps = crate::board_steps::create(&s, geometry, [100.0, 100.0], None, into, kind, style);
-            let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap_or_else(|err| panic!("{kind:?} {into:?}：{err}"));
+            let out = e.exec("new_card", json!({ "pos": [100.0, 100.0], "into": into, "kind": kind, "style": style }), &u).unwrap_or_else(|err| panic!("{kind:?} {into:?}：{err}"));
             let made = id(&out["results"][1], "instance");
             assert_eq!(inst(&vault.snapshot(), made).parent, into, "放进了落点下的框");
         }

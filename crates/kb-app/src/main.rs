@@ -206,7 +206,12 @@ fn main() {
     } else {
         let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
         crash::set_vault(folder.clone());
-        let (v, engine) = vault::open(&folder, !args.iter().any(|a| a == "--empty"));
+        let (v, engine) = vault::open(&folder, !args.iter().any(|a| a == "--empty")).unwrap_or_else(|msg| {
+            // 常见原因是同一个库已经在另一个窗口里开着：说一句话就退出。
+            eprintln!("{msg}");
+            _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
+            std::process::exit(1)
+        });
         // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
         if let Some(reader) = reader.as_mut() {
             vault::attach_retrieval(&v, &folder);

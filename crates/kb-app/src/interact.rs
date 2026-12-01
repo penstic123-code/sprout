@@ -116,7 +116,7 @@ pub struct Interact {
     snapped: Snapped,
     /// 改大小的那张自己（预览走 drag 的偏移，要一个集合）。
     one: HashSet<Id>,
-    /// 这一下拖动里真正被拖的卡（`board_steps::lifted`）：拖动中选中集合不变，算一次，每帧读这一份。按下时作废。
+    /// 这一下拖动里真正被拖的卡（`kb_layout::space::lifted`）：拖动中选中集合不变，算一次，每帧读这一份。按下时作废。
     lift: Option<HashSet<Id>>,
 }
 
@@ -398,7 +398,7 @@ impl Interact {
         if self.lift.is_none()
             && let Some(snap) = drawn
         {
-            self.lift = Some(crate::board_steps::lifted(snap, &self.selected));
+            self.lift = Some(kb_layout::space::lifted(snap, &self.selected));
         }
     }
 

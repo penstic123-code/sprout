@@ -120,7 +120,7 @@ impl Search {
                 if target_map != current_map {
                     h.region = Some(crate::crumbs::map_title(snap, target_map));
                     h.tag_color = None;
-                } else if h.region.as_deref() == Some("收集盒") {
+                } else if h.region_id == Some(kb_domain::shelf::ID) {
                     h.region = None;
                     h.tag_color = None;
                 }
@@ -196,11 +196,7 @@ impl Search {
 
 /// 节点对应的区域框实例（枢纽卡 `is_board` 或有子项的实例），用于搜索「区域」组和点击链接飞到区域。
 pub fn area_frame(snap: &Snapshot, node: Id) -> Option<Id> {
-    let n = snap.nodes.get(&node)?;
-    let board = kb_domain::board::is_board(n);
-    kb_domain::board::placed(snap, node)
-        .find(|i| board || snap.instances.iter().any(|c| c.parent == Some(i.id)))
-        .map(|i| i.id)
+    kb_domain::board::placed(snap, node).find(|i| kb_domain::board::is_frame(snap, i)).map(|i| i.id)
 }
 
 /// 子序列模糊匹配（不分大小写）：`needle` 的每个字符按顺序出现在 `hay` 中即命中。

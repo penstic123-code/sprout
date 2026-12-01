@@ -305,7 +305,7 @@ impl Overlay for InboxPage {
         self.refresh(f);
         self.drawer = self.drawer.min(self.drawers.len().saturating_sub(1));
         let page = paint::style(theme, &["inbox"], None);
-        let name_w = paint::width(&mut self.measure, theme, "收集盒", &page.title) * d;
+        let name_w = paint::width(&mut self.measure, theme, crate::page::INBOX, &page.title) * d;
         let count = self.waiting.to_string();
         let count_w = paint::width(&mut self.measure, theme, &count, &page.minor) * d;
         let (open, group, last_open) = (self.drawer, self.group, self.last_open);
@@ -380,7 +380,7 @@ impl Overlay for InboxPage {
             // 顶行。
             crate::page_head::back(ui, theme, id("back"), p.back, measure);
             let mid = |r: Rect, t: &kb_theme::TextStyle| [r[0], (r[1] + r[3] - t.line(d)) / 2.0];
-            paint::text(&mut out, theme, mid(p.name, &page.title), p.name[2] - p.name[0] + d, "收集盒", &page.title, d, Align::Start);
+            paint::text(&mut out, theme, mid(p.name, &page.title), p.name[2] - p.name[0] + d, crate::page::INBOX, &page.title, d, Align::Start);
             paint::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
             ui.prims(std::mem::take(&mut out));
             ui.segmented(id("group"), p.switch, &["时间", "主题"], if group == Group::Topics { 1 } else { 0 });

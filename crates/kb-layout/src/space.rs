@@ -148,6 +148,13 @@ pub fn ancestors(snap: &Snapshot, id: Id) -> impl Iterator<Item = &Instance> {
     chain(snap.instance(id), |i| i.parent.and_then(|p| snap.instance(p)))
 }
 
+/// 选中的实例里真正被拖 / 被挪的那些：祖先（沿 `parent` 往上）也被选中的不算，它跟着框走。
+/// 界面画拖动预览、松手发 `Shift`、命令层 `gather` 都用这一份，否则框里的卡会被拽出框、预览里也位移两次。
+pub fn lifted(snap: &Snapshot, ids: &std::collections::HashSet<Id>) -> std::collections::HashSet<Id> {
+    let held = |id: &Id| ancestors(snap, *id).skip(1).any(|a| ids.contains(&a.id));
+    ids.iter().filter(|id| !held(id)).copied().collect()
+}
+
 impl Spaces {
     /// 整个快照的几何：运行时"从快照建"都走这里。只算一棵子树的（命令层判断框长没长大）用 `new`。
     pub fn of(snap: &Snapshot, g: Geometry) -> Spaces {

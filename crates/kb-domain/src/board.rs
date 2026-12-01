@@ -28,6 +28,11 @@ pub fn map_of(snap: &Snapshot, inst: &Instance) -> Option<Id> {
     (crate::shelf::holds(root) && snap.nodes.get(&root.node).is_some_and(|n| n.kind == MAP)).then_some(root.id)
 }
 
+/// 这个实例是独立地图的根框（架子上、枢纽卡是 `map`）：地图本身不当普通卡、也不当"区域"列在白板树里。
+pub fn is_map(snap: &Snapshot, inst: &Instance) -> bool {
+    map_of(snap, inst) == Some(inst.id)
+}
+
 /// 一本书的读书白板框（design/map.md 第 9 节）：架子根上 `kind == group`、装着这本书 `excerpt_of` 摘录的框；
 /// 还没有摘录时回退按书名匹配架子根 `group` 框。
 pub fn book_frame(snap: &Snapshot, book: Id) -> Option<Id> {

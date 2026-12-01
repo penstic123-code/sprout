@@ -27,7 +27,7 @@ pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
     let dir = crate::shots::scratch("chat");
-    let (vault, engine) = crate::vault::open(&dir, true);
+    let (vault, engine) = crate::vault::open(&dir, true).expect("打开临时库");
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
