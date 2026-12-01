@@ -57,7 +57,7 @@ impl Command for Query {
         let shown = &rows.cards[..rows.cards.len().min(a.limit)];
         let mut columns: Vec<(String, &str)> = Vec::new();
         for (k, raw) in shown.iter().filter_map(|id| cx.snap.props.get(id)).flatten() {
-            if !columns.iter().any(|(c, _)| c == k) {
+            if !kb_domain::prop::internal(k) && !columns.iter().any(|(c, _)| c == k) {
                 columns.push((k.clone(), kb_domain::prop::value(raw).kind()));
             }
         }

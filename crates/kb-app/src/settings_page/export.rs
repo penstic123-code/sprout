@@ -57,7 +57,7 @@ impl Export {
         let d = p.dpr;
         let cy = (r[1] + r[3]) / 2.0;
         match &self.phase {
-            Phase::Running { .. } => progress_row::frame(ui, r, &progress_row::In { theme: p.theme, d, phase: &self.phase, verb: "导出", stop: id("export_stop"), right: true }),
+            Phase::Running { .. } => progress_row::frame(ui, r, &progress_row::In { theme: p.theme, d, phase: &self.phase, verb: "导出", go: id("export_go"), stop: id("export_stop"), right: true }),
             Phase::Exported(_) => {
                 let (open, dot) = (p.theme.ui_style("export_open", &[]), p.theme.ui_style("export_dot", &[]));
                 let [ow, oh] = open.size.map(|v| v * d);
@@ -68,7 +68,8 @@ impl Export {
                 ui.prims([Prim::Fill { rect: [dx, cy - side / 2.0, dx + side, cy + side / 2.0], radius: side / 2.0, corner: 1.0, color: dot.fill.0 }]);
                 ui.label([r[0], r[1], dx - gap, r[3]], "已导出 · 刚才", "settings_value");
             }
-            Phase::Idle | Phase::Failed(_) => {
+            // 清点、确认、导入结果是导入那边的态，导出不会到。
+            Phase::Idle | Phase::Failed(_) | Phase::Scanning | Phase::Confirm(_) | Phase::Imported(_) => {
                 let [bw, bh] = ui.size("ink_button");
                 let b = [r[2] - bw, cy - bh / 2.0, r[2], cy + bh / 2.0];
                 if let Phase::Failed(why) = &self.phase {

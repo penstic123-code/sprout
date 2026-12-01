@@ -70,4 +70,11 @@ mod tests {
         assert_eq!(Excerpt::of(&vec![(KEY.into(), " 坏的".into())]), None);
         assert_eq!(turn_of(&turn_head(12, "我")), Some(12));
     }
+
+    #[test]
+    fn 卡面摘要不带标题记号() {
+        let body = format!("## {}\n\n你好\n\n```\n# 代码里的井号\n```\n## {}\n", turn_head(1, "我"), turn_head(2, "Claude"));
+        let lines = crate::markdown::lead_lines(&body, 120, |_| true);
+        assert_eq!(lines, ["1 · 我", "你好", "```", "# 代码里的井号", "```", "2 · Claude"]);
+    }
 }

@@ -6,7 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use kb_domain::{excerpt, prop, Id, RelationKind, Snapshot, Status};
+use kb_domain::{excerpt, markdown, media, prop, Id, RelationKind, Snapshot, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -30,7 +30,7 @@ impl Command for Inbox {
 
     fn schema(&self) -> Value {
         obj(
-            "收集盒：没摆上白板的卡按天（created）或按主题（topics）分组，每张带种类、记录时间、正文头几行、附件名、建议去处；另列还在收集盒里的白板（区域上全是草稿）。",
+            "收集盒：没摆上白板的卡按天（created）或按主题（topics）分组，每张带种类、记录时间、正文头几行、附件名（只有附件卡给）、建议去处；另列还在收集盒里的白板（区域上全是草稿）。",
             &[("group", one_of("分组：created 按天（默认），topics 按主题", &["created", "topics"]))],
             &[],
         )
@@ -65,7 +65,7 @@ impl Command for Inbox {
     }
 }
 
-/// 一张卡：id、标题、种类、记录时间（Unix 秒，ULID 里的）、正文头几行（去掉附件那一行）、附件名、建议去处。
+/// 一张卡：id、标题、种类、记录时间（Unix 秒，ULID 里的）、卡面摘要和附件名（card_face）、建议去处。
 fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     let n = &cx.snap.nodes[&id];
     let (text, file) = card_face(&n.body, chars);
@@ -73,11 +73,33 @@ fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
 }
 
-/// 一张卡面上的正文头几行（去掉附件那一行，最多 chars 个字）和附件名；目录视图的卡（kb-app board_list/）也用它。
-pub fn card_face(body: &str, chars: usize) -> (String, Option<&str>) {
-    let text = body.lines().map(str::trim).filter(|l| !l.is_empty() && !l.contains("../files/")).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
-    let file = body.split("../files/").nth(1).and_then(|s| s.split([')', ' ', '\n']).next()).filter(|s| !s.is_empty());
+/// 一张卡面上的正文摘要（最多 chars 个字）和附件名；收集盒（`inbox` 命令）、目录视图、白板托盘（kb-app）都用它。
+/// 什么样的卡算附件卡只在这里定：正文除了指向 `files/` 的链接和图片再没有自己的字，才给附件名（第一个），按附件画；
+/// 有自己的字（对话、引着附件的笔记）就只给摘要、不给附件名。附件行不进摘要，夹在话里的链接只留显示文字，标题只留字。
+pub fn card_face(body: &str, chars: usize) -> (String, Option<String>) {
+    let lines = markdown::lead_lines(body, chars, |l| media::own_words(l).is_some());
+    let text: String = lines.iter().filter_map(|l| media::own_words(l)).collect::<Vec<_>>().join(" ").chars().take(chars).collect();
+    let file = if text.is_empty() { media::links(body).into_iter().next().map(|(_, name)| name) } else { None };
     (text, file)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::card_face;
+
+    #[test]
+    fn only_a_card_without_its_own_words_is_an_attachment_card() {
+        // 导入的对话卡：末尾链着原导出文件，卡面是对话摘要。
+        let chat = "## 1 · 我\n\n种什么花好？\n\n[conversations.json](<../files/conversations.json>)\n";
+        assert_eq!(card_face(chat, 120), ("1 · 我 种什么花好？".into(), None));
+        // 话里夹着附件链接：只留显示文字。
+        let note = "数据见 [表](<../files/土壤 记录 (三月).pdf>) 第二页。\n";
+        assert_eq!(card_face(note, 120), ("数据见 表 第二页。".into(), None));
+        // 只有附件：文件名带空格、括号也是整个。
+        let only = "[土壤](<../files/土壤 记录 (三月).pdf>)\n";
+        assert_eq!(card_face(only, 120), (String::new(), Some("土壤 记录 (三月).pdf".into())));
+        assert_eq!(card_face("![](<../files/阳台 照片 (1).png>)\n", 120), (String::new(), Some("阳台 照片 (1).png".into())));
+    }
 }
 
 /// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（spot.rs，`[space] slot` 当卡的大小）。

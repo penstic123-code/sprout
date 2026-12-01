@@ -6,7 +6,7 @@
 //! kb-cli、kb-mcp 经本机管道转发来的命令调用（kb-bridge）也排进这个线程：和界面的动作一个队列、进同一份撤销历史，
 //! 写完快照照常发布，界面马上看到。
 
-use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
+use std::{path::PathBuf, sync::{Arc, atomic::{AtomicBool, AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
 
 /// 为异步 Read / Act 请求生成单调递增代际标签，供接收端丢弃过期回包。
 pub fn next_tag() -> u64 {
@@ -16,12 +16,12 @@ pub fn next_tag() -> u64 {
 
 use kb_ai::TurnHandle;
 use kb_command::{Ctx, Engine};
-use kb_domain::{Actor, Id, Import, Message, Session, Snapshot, media::{self, Media}};
+use kb_domain::{Actor, Id, Import, Message, Session, Snapshot, media};
 use kb_scene::ui::Proposed;
 use kb_theme::Theme;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, AiInfo}, board_steps as steps, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
+use crate::{ai::{Ai, AiInfo}, attach_files, board_steps as steps, organize_timer, settings::Settings, transfer::{self, Kind, Phase}};
 
 
 pub enum Request {
@@ -152,12 +152,15 @@ pub enum Request {
     Viewing(kb_bridge::View),
     /// 界面此刻正拖着、正编辑的实例（room_button.rs，变了才发）：命令层 AI 排版时不挪它们。没有回复。
     Busy(std::collections::HashSet<Id>),
+    /// 导入之前先清点来源里有什么（kb-import `scan`，在自己的线程上；新的清点顶掉旧的，已经在导就不理）。
+    /// 回 Done；先推一个"清点中"，数完推"等确认"（都是 `Reply::Transfer`）。
+    Scan(Vec<PathBuf>),
     /// 导入：这些文件、文件夹（Obsidian 库）导进收集盒（kb-import，一次一个；已经在导就不再起）。批次由导入线程直接交给命令层（和整理线程同一种），
     /// 跑完它们的操作 id 经 `Transfer` 回来记成一次动作。回 Done，进度回 `Reply::Transfer`。
     Import(Vec<PathBuf>),
     /// 导出到库外的文件夹（design/export.md）：notes = Markdown + 附件，boards = JSON Canvas。只读库，不进撤销。回 Done。
     Export { dir: PathBuf, notes: bool, boards: bool },
-    /// 停下导入或导出（停在当前批 / 当前单元之后）。回 Done。
+    /// 停下导入（连同清点）或导出（停在当前批 / 当前单元之后）。回 Done。
     Stop(Kind),
     /// 导入、导出线程送回来的进度和结果（内部请求，界面不发）：导入做完时 ops 记成一次动作。回 Transfer。
     Transfer { kind: Kind, phase: Phase, ops: Vec<String> },
@@ -175,6 +178,8 @@ impl Request {
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
+    /// 文件放上白板的结果：found = 一张也没新摆、因为拖来的那篇本来就在这块白板上（它的实例）；unread = 读不了、放不进的个数。
+    Dropped { found: Option<Id>, unread: usize },
     /// 收集盒新纸的笔记 id（失败为 None）。
     Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
@@ -301,9 +306,17 @@ struct Worker {
 struct Jobs {
     import: Option<kb_import::Handle>,
     export: Option<kb_import::Handle>,
+    /// 正在清点的那一次：置上就是不要结果了。
+    scan: Option<Arc<AtomicBool>>,
 }
 
 impl Jobs {
+    fn drop_scan(&mut self) {
+        if let Some(stop) = self.scan.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
+    }
+
     fn slot(&mut self, kind: Kind) -> &mut Option<kb_import::Handle> {
         match kind {
             Kind::Import => &mut self.import,
@@ -395,60 +408,12 @@ impl Worker {
             Request::Retitle { node, title, join } => return Reply::Rewrote { node, ok: self.typed("patch", json!({ "node": node, "title": title }), join) },
             Request::Resize { inst, pos, size } => _ = self.act("move", json!({ "instance": inst, "pos": pos, "size": size })),
             Request::Attach { files, at, here, into, theme } => {
-                let card_w = f64::from(theme.look(kb_theme::Lod::Card, "note", &[], None, None, &[]).style.size[0]);
-                let sheet_w = card_w * 2.0;
-                let mut items = Vec::with_capacity(files.len());
-                for f in files {
-                    let Some(name) = f.file_name().map(|n| n.to_string_lossy().into_owned()) else { continue };
-                    let stem = f.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.clone());
-                    let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
-                    if let Some(m) = Media::of(&name) {
-                        let s = crate::drop_in::size(&theme, &f, m);
-                        items.push(steps::AttachItem::Media { file: f, size: s });
-                    } else if ext == "csv" || ext == "tsv" {
-                        let sep = if ext == "tsv" { '\t' } else { ',' };
-                        match std::fs::read(&f) {
-                            Ok(bytes) => {
-                                let text = String::from_utf8_lossy(&bytes);
-                                let csv = crate::drop_in::parse_csv_info(&text, sep);
-                                if csv.truncated {
-                                    match self.engine.store().import_file(Import::Path(&f)) {
-                                        Ok(imported) => {
-                                            let body = crate::drop_in::csv_overflow_note(&name, &imported, &csv);
-                                            items.push(steps::AttachItem::Note { title: stem, body, kind: Some("source"), width: card_w });
-                                        }
-                                        Err(e) => eprintln!("导入超大表格 {name} 失败：{e}"),
-                                    }
-                                } else {
-                                    items.push(steps::AttachItem::Sheet { title: stem, headers: csv.headers, rows: csv.rows, width: sheet_w });
-                                }
-                            }
-                            Err(e) => eprintln!("读不了表格文件 {name}：{e}"),
-                        }
-                    } else if matches!(ext.as_str(), "md" | "markdown" | "txt") {
-                        match std::fs::read(&f) {
-                            Ok(bytes) => {
-                                let text = String::from_utf8_lossy(&bytes);
-                                let (title, body) = if ext == "txt" { (stem, text.into_owned()) } else { crate::drop_in::split_md(&text, &stem) };
-                                items.push(steps::AttachItem::Note { title, body, kind: None, width: card_w });
-                            }
-                            Err(e) => eprintln!("读不了文档 {name}：{e}"),
-                        }
-                    } else {
-                        match self.engine.store().import_file(Import::Path(&f)) {
-                            Ok(imported) => {
-                                let kind = (ext == "pdf").then_some("source");
-                                let label = name.replace(['[', ']'], " ");
-                                let body = format!("[{}](<../{}/{imported}>)\n", label.trim(), media::FILES_DIR);
-                                items.push(steps::AttachItem::Note { title: stem, body, kind, width: card_w });
-                            }
-                            Err(e) => eprintln!("导入附件 {name} 失败：{e}"),
-                        }
-                    }
+                let spot = attach_files::Spot { at, here, into };
+                let plan = attach_files::plan(&*self.engine.shared_store(), &snap, self.engine.settings().space.geometry(), files, &spot, &theme);
+                if !plan.steps.is_empty() {
+                    self.batch(plan.steps);
                 }
-                if !items.is_empty() {
-                    self.batch(steps::attach_steps(&snap, self.engine.settings().space.geometry(), &items, at, here, into));
-                }
+                return Reply::Dropped { found: plan.found, unread: plan.unread };
             }
             Request::Insert { node, files, after } => {
                 self.batch(steps::insert(node, &files, after));
@@ -581,9 +546,18 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::Import(sources) => self.import(sources),
+            Request::Scan(sources) => self.scan(sources),
+            Request::Import(sources) => {
+                self.jobs.drop_scan();
+                self.import(sources)
+            }
             Request::Export { dir, notes, boards } => self.export(dir, notes, boards),
-            Request::Stop(kind) => self.jobs.slot(kind).iter().for_each(kb_import::Handle::cancel),
+            Request::Stop(kind) => {
+                if kind == Kind::Import {
+                    self.jobs.drop_scan();
+                }
+                self.jobs.slot(kind).iter().for_each(kb_import::Handle::cancel)
+            }
             Request::Transfer { kind, phase, ops } => {
                 if !phase.running() {
                     // 线程发完最后一个事件就退出：这里放手，不等它。
@@ -599,6 +573,26 @@ impl Worker {
 
     fn record(&mut self, ops: Vec<String>) {
         self.history.record(ops);
+    }
+
+    /// 清点来源（只读库外文件）：数完把"等确认"推给界面。
+    fn scan(&mut self, sources: Vec<PathBuf>) {
+        if self.jobs.import.is_some() || sources.is_empty() {
+            return;
+        }
+        self.jobs.drop_scan();
+        let stop = Arc::new(AtomicBool::new(false));
+        self.jobs.scan = Some(stop.clone());
+        self.push(Kind::Import, Phase::Scanning);
+        let back = self.back.clone();
+        std::thread::spawn(move || {
+            let stopped = || stop.load(Ordering::Relaxed);
+            let counts = kb_import::scan(&sources, &stopped);
+            if !stopped() {
+                let phase = Phase::Confirm(Arc::new(transfer::Asked { sources, counts }));
+                let _ = back.send(Request::Transfer { kind: Kind::Import, phase, ops: Vec::new() });
+            }
+        });
     }
 
     /// 起一次导入：库外的东西是用户已有的，直接 confirmed（不让每日整理逐张过）。批次在导入线程上由命令层执行，
@@ -696,12 +690,7 @@ impl Worker {
     }
 
     fn search(&self, query: &str) -> Vec<crate::search::Hit> {
-        let out = self.run("search", json!({ "query": query })).unwrap_or_default();
-        let hits = out["hits"].as_array().cloned().unwrap_or_default();
-        let one_line = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
-        hits.iter()
-            .filter_map(|h| Some(crate::search::Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from), region_id: h["region_id"].as_str().and_then(|s| s.parse().ok()), tag_color: None }))
-            .collect()
+        crate::search::hits(&self.run("search", json!({ "query": query })).unwrap_or_default())
     }
 
     /// 搜对话（search_chat 命令），摘要折成一行。
@@ -870,12 +859,16 @@ mod tests {
         let frame = id(&out["results"][1], "instance");
         let before = vault.snapshot().instances.clone();
         let to = kb_domain::board::Space::Frame { region: inst(&vault.snapshot(), frame).region, frame };
-        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), to);
-        assert_eq!(steps.len(), 2, "目标框自己不挪");
+        // 一张还没上板的卡（"导入的资料"里勾的）：摆上去，和挪过来的互不压着。
+        let loose = id(&e.exec("create", json!({ "title": "还没上板" }), &u).unwrap(), "id");
+        let steps = crate::board_steps::gather_steps(&vault.snapshot(), &settings, &cards.into_iter().chain([frame]).collect(), &[loose], to);
+        assert_eq!(steps.len(), 3, "目标框自己不挪");
         let out = e.exec("batch", json!({ "commands": steps }), &u).unwrap();
         let moved = vault.snapshot();
         assert!(cards.iter().all(|c| inst(&moved, *c).parent == Some(frame)));
         assert_ne!(inst(&moved, cards[0]).pos, inst(&moved, cards[1]).pos);
+        let placed = moved.instances.iter().find(|i| i.node == loose).expect("摆上去了");
+        assert!(placed.parent == Some(frame) && cards.iter().all(|c| inst(&moved, *c).pos != placed.pos));
         e.exec("undo", json!({ "op": out["op"] }), &u).unwrap();
         assert_eq!(vault.snapshot().instances, before);
     }

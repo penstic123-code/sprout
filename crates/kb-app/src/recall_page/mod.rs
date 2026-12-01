@@ -31,7 +31,8 @@ use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::contains};
 use serde_json::{Value, json};
 
 pub use data::{Card, Deck, DeckKey, Decks};
-use dialogs::{Picker, Prompt, PromptKind};
+pub use dialogs::Picker;
+use dialogs::{Prompt, PromptKind};
 use grid::{FILTERS, Filter, SORTS};
 use mover::Mover;
 pub use mover::Moving;

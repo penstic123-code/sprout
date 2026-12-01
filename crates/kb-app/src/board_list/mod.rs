@@ -1,13 +1,17 @@
-//! 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树，右边所选白板的卡按子白板分节。
-//! 盖层页表里的一页（overlays.rs），开着时白板不画、快捷键归它；和白板是同一份快照，不另存数据。
-//! 这里管状态和这一帧的点击；列什么在 data.rs，摆哪在 place.rs，怎么画在 view.rs。
+//! 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝），
+//! 右边选中那一格的卡按子层分节。盖层页表里的一页（overlays.rs），开着时白板不画、快捷键归它；和白板是同一份快照，不另存数据。
+//! 这里管状态和这一帧的点击；列什么在 data.rs（导入那一枝在 imports.rs），摆哪在 place.rs，怎么画在 view.rs。
 //! 要外壳做的事都走现成的 `Effect`：打开卡、"在白板上看"（`Opens::Jump`）、回白板档、做闪卡（`flashcard`）、搬卡（`Gather`）。
 
 mod data;
+mod imports;
 mod place;
 mod view;
 
-use std::collections::{HashMap, HashSet};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Arc,
+};
 
 use kb_domain::{Id, Snapshot};
 use kb_scene::draw::Rect;
@@ -16,6 +20,7 @@ use kb_ui::{Event, Ui, id::Id as UiId};
 use serde_json::json;
 
 pub use place::switch_rect;
+use data::Spot;
 
 use crate::{
     board_picker::{self, BoardPicker, Choice, Key},
@@ -44,12 +49,24 @@ pub fn to_list(events: &[Event]) -> bool {
     events.contains(&Event::Picked(id("switch"), 1))
 }
 
-/// 树和分节：快照换了版本或换了一块白板才重算。
+/// 树和分节：快照换了版本才重建树，换了选中的一格才重分节。
 struct Built {
     rev: u64,
-    board: Key,
-    roots: Vec<TreeNode<Key>>,
+    board: Spot,
+    /// 白板树（分节用）和接上导入那一枝的整棵树（画用）。
+    boards: Vec<TreeNode<Key>>,
+    roots: Vec<TreeNode<Spot>>,
+    imported: Option<imports::Folder>,
     sections: Vec<data::Section>,
+}
+
+/// 卡流摆好的版面按这几样认：没变就沿用，几千张时不每帧重摆。
+#[derive(Clone, Copy, PartialEq)]
+struct FlowKey {
+    serial: u64,
+    width: u32,
+    dpr: u32,
+    theme: u64,
 }
 
 /// 在选中的卡上按下之后：挪过 `[ui.board_list_drag]` band 就算拖。
@@ -62,23 +79,30 @@ struct Drag {
 
 pub struct BoardList {
     open: bool,
-    board: Key,
+    board: Spot,
+    /// "查看"带来的卡：下一次建好树就选中装得下它们的那一层。
+    reveal: Option<Arc<[Id]>>,
     /// 刚进来：树滚到当前白板、卡流回到顶。
     fresh: bool,
     /// 树里收起的、卡流里折起的节。
-    closed: HashSet<Key>,
-    folded: HashSet<Key>,
-    /// 勾上的卡（实例）。
+    closed: HashSet<Spot>,
+    folded: HashSet<Spot>,
+    /// 勾上的卡（`data::Card::key`）。
     picked: HashSet<Id>,
     /// "移到…"：切换白板那个弹层。
     picker: BoardPicker,
     built: Option<Built>,
+    /// 分节每换一次、节每折开一次加一（卡流版面按它认旧没旧）。
+    serial: u64,
+    flow: Option<(FlowKey, place::Flow)>,
+    records: imports::Cache,
     /// 画过的卡面（按节点记着，滚动时不每帧重新截正文）；快照一换整份丢掉。
     faces: HashMap<Id, Item>,
     measure: Measure,
-    /// 这一帧树的行、摆出来的卡（实例, 节点），事件按下标认。
-    tree: Vec<Row<Key>>,
-    shown: Vec<(Id, Id)>,
+    /// 树里展开着的行（树换了、开合了才重列）、这一帧摆出来的卡，事件按下标认。
+    tree: Vec<Row<Spot>>,
+    tree_stale: bool,
+    shown: Vec<data::Card>,
     drag: Option<Drag>,
     /// 这一帧刚拖完松手：同一下的点击不算点卡。
     dragged: bool,
@@ -89,16 +113,21 @@ impl Default for BoardList {
     fn default() -> Self {
         BoardList {
             open: false,
-            board: Key::Main,
+            board: Spot::Board(Key::Main),
+            reveal: None,
             fresh: false,
             closed: HashSet::new(),
             folded: HashSet::new(),
             picked: HashSet::new(),
             picker: BoardPicker::new("board_list_move"),
             built: None,
+            serial: 0,
+            flow: None,
+            records: imports::Cache::default(),
             faces: HashMap::new(),
             measure: Measure::default(),
             tree: Vec::new(),
+            tree_stale: true,
             shown: Vec::new(),
             drag: None,
             dragged: false,
@@ -113,7 +142,13 @@ impl BoardList {
         self.open = true;
         self.fresh = true;
         self.built = None;
-        self.board = at.map_or(Key::Main, |id| board_picker::key_of(snap, &Choice::Board { id, name: String::new() }));
+        self.board = Spot::Board(at.map_or(Key::Main, |id| board_picker::key_of(snap, &Choice::Board { id, name: String::new() })));
+    }
+
+    /// 进目录后停在"导入的资料"里装得下这些卡的那一层（导入结果行的"查看"）。
+    pub fn reveal(&mut self, cards: Arc<[Id]>) {
+        self.reveal = Some(cards);
+        self.built = None;
     }
 
     /// "移到…"弹层开着：打字只归它的搜索框。
@@ -121,7 +156,7 @@ impl BoardList {
         self.picker.is_open()
     }
 
-    fn select(&mut self, key: Key) {
+    fn select(&mut self, key: Spot) {
         if key != self.board {
             self.board = key;
             self.picked.clear();
@@ -129,22 +164,31 @@ impl BoardList {
         }
     }
 
-    /// 勾上的卡搬到树里的这块白板。
+    /// 勾上的卡，按列出来的顺序（取走勾选）。
+    fn take_picked(&mut self) -> Vec<data::Card> {
+        let picked = std::mem::take(&mut self.picked);
+        self.built.iter().flat_map(|b| &b.sections).flat_map(|s| &s.cards).filter(|c| picked.contains(&c.key)).copied().collect()
+    }
+
+    /// 勾上的卡搬到树里的这块白板：已经在白板上的挪过去，还没上板的摆上去。
     fn gather(&mut self, snap: &Snapshot, to: Key) {
         if let Some(to) = board_picker::space_of(snap, to) {
-            self.out.push(Effect::Gather(std::mem::take(&mut self.picked), to));
+            let cards = self.take_picked();
+            let moving = cards.iter().filter_map(|c| c.inst).collect();
+            let bringing = cards.iter().filter(|c| c.inst.is_none()).map(|c| c.node).collect();
+            self.out.push(Effect::Gather(moving, bringing, to));
         }
     }
 
-    fn flashcards(&mut self, snap: &Snapshot) {
-        let nodes: Vec<Id> = std::mem::take(&mut self.picked).into_iter().filter_map(|i| snap.instance(i)).map(|i| i.node).collect();
+    fn flashcards(&mut self) {
+        let nodes: Vec<Id> = self.take_picked().into_iter().map(|c| c.node).collect();
         self.out.push(Effect::Send(Request::Act("flashcard", json!({ "nodes": nodes, "on": true }))));
     }
 
     /// 截图、基准用：勾上摆出来的前 n 张。
     pub fn pick_first(&mut self, n: usize) {
         let cards = self.built.iter().flat_map(|b| &b.sections).flat_map(|s| &s.cards);
-        self.picked = cards.take(n).map(|c| c.0).collect();
+        self.picked = cards.take(n).map(|c| c.key).collect();
     }
 
     /// 截图用：开"移到…"弹层。
@@ -164,6 +208,7 @@ impl Overlay for BoardList {
         self.picker.close();
         self.drag = None;
         self.built = None;
+        self.flow = None;
         self.faces.clear();
     }
 
@@ -182,7 +227,7 @@ impl Overlay for BoardList {
             match *e {
                 Event::Picked(i, 0) if i == id("switch") => self.out.push(Effect::Go(Opens::Page(crate::page::BOARD))),
                 Event::Clicked(i) if i == id("move") => self.picker.toggle(),
-                Event::Clicked(i) if i == id("flash") => self.flashcards(f.snap),
+                Event::Clicked(i) if i == id("flash") => self.flashcards(),
                 Event::Clicked(i) if i == id("none") => self.picked.clear(),
                 Event::Clicked(i) => self.clicked(i, dragged),
                 _ => {}
@@ -225,6 +270,7 @@ impl BoardList {
                 if !self.closed.remove(&key) {
                     self.closed.insert(key);
                 }
+                self.tree_stale = true;
                 return;
             }
             if i == row {
@@ -239,18 +285,19 @@ impl BoardList {
                 if !self.folded.remove(&s.key) {
                     self.folded.insert(s.key);
                 }
+                self.serial += 1;
                 return;
             }
         }
-        for (k, &(inst, node)) in self.shown.iter().enumerate() {
+        for (k, c) in self.shown.iter().enumerate() {
             if i == id("check").child(k) {
-                if !self.picked.remove(&inst) {
-                    self.picked.insert(inst);
+                if !self.picked.remove(&c.key) {
+                    self.picked.insert(c.key);
                 }
             } else if i == id("go").child(k) {
-                self.out.push(Effect::Go(Opens::Jump(node)));
+                self.out.push(Effect::Go(Opens::Jump(c.node)));
             } else if i == id("card").child(k) && !dragged {
-                self.out.push(Effect::Open(node, Origin::Note));
+                self.out.push(Effect::Open(c.node, Origin::Note));
             } else {
                 continue;
             }

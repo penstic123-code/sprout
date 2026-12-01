@@ -12,20 +12,11 @@ use kb_scene::{
     skins::Sound,
     surface,
 };
-use kb_theme::{Lod, NodePatch, NodeStyle, Skin, TextStyle, Theme};
+use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
 use kb_ui::Icon;
 
 use super::data::{Board, Item};
-use crate::{measure::Measure, paint::{outline, raised, sheet, style, text, title, width}};
-
-/// 一段字在宽 w 里大约占几行（不超过 max_lines，空串 0 行）：整段宽除以行宽向上取整。
-/// 中文按字断行，这样估和真排出来的行数几乎一致；差一行只是卡底多一点或少一点留白。
-fn lines(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: f32) -> f32 {
-    if s.is_empty() || w <= 0.0 {
-        return 0.0;
-    }
-    (width(m, theme, s, t) * d / w).ceil().clamp(1.0, t.max_lines.max(1.0))
-}
+use crate::{measure::Measure, paint::{lines, outline, raised, sheet, style, text, title, width}};
 
 /// 一张卡画什么：收集盒里的卡，或一块白板。
 #[derive(Clone, Copy)]
@@ -439,4 +430,32 @@ pub fn icon_prims(out: &mut Vec<Prim>, theme: &Theme, icon: Icon, rect: Rect, co
     let size = rect[2] - rect[0];
     let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint: None, width: theme.ui_style("icon", &[]).stroke.width * d };
     kb_scene::doodle::paint(out, doodle, [rect[0], (rect[1] + rect[3] - size) / 2.0], size, &ink);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mixed_cjk_english_lines_uses_real_wrapping() {
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let card = style(&theme, &["inbox_card"], None);
+        let mut m = Measure::default();
+        let d = 1.0;
+        let word = "configuration";
+        let ww = width(&mut m, &theme, word, &card.body);
+        // 选行宽为 1.45 个长词宽：前缀 + 两个长词总宽约 2.6w (< 2 * 1.45w)，宽度估算只算 2 行，
+        // 但英文按词折行会让前缀和两个词各占一行（共 3 行）。
+        let inner = ww * 1.45;
+        let cw = inner + 2.0 * card.padding * d;
+        let text = format!("中文前缀 {word} {word}");
+        let est = (width(&mut m, &theme, &text, &card.body) * d / inner).ceil().clamp(1.0, card.body.max_lines.max(1.0));
+        let real = lines(&mut m, &theme, &text, &card.body, inner, d);
+        assert!(real > est, "真实折行数 {real} 应大于宽度估算 {est}，避免中英混排少算行");
+        // 同理，卡版面高度应随真实行数增长（至少包含 real 行正文）。
+        let item = Item { id: Id(1), title: String::new(), kind: "note".into(), ts: 0, text, file: None, dest: None, tint: None };
+        let l = layout(&theme, &mut m, &What::Card(&item), cw, d, false);
+        let body_bottom = l.body[1] + real * card.body.line(d);
+        assert!(l.height() >= body_bottom, "卡高 {} 应容纳真实 {} 行正文底沿 {}", l.height(), real, body_bottom);
+    }
 }

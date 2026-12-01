@@ -68,7 +68,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 24] = [
     ("inbox", &[("inbox", crate::inbox_shots::run)]),
     ("list", &[("list", crate::list_shots::run)]),
     ("tray", &[("tray", crate::tray_shots::run)]),
-    ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run)]),
+    ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run), ("faces", crate::import_face_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
     ("home", &[("home", crate::user_page_shots::run)]),

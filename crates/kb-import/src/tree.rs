@@ -23,7 +23,7 @@ impl Kind {
     pub fn of(name: &str) -> Option<Kind> {
         let ext = name.rsplit_once('.')?.1.to_ascii_lowercase();
         match ext.as_str() {
-            "md" => Some(Kind::Markdown),
+            "md" | "markdown" => Some(Kind::Markdown),
             "txt" => Some(Kind::Text),
             "pdf" => Some(Kind::Pdf),
             "json" => Some(Kind::Json),
@@ -63,6 +63,8 @@ impl Entry {
 pub struct Tree {
     pub root: PathBuf,
     pub entries: Vec<Entry>,
+    /// 认不出、不导入的文件数（点开头的不算：那是别的软件自己的东西）。
+    pub unknown: usize,
 }
 
 /// 走文件夹时跳过的：点开头的（`.obsidian/`、`.trash/`、`.git/`），别的不认识的文件按扩展名自然落掉。
@@ -77,14 +79,15 @@ impl Tree {
         if meta.is_file() {
             let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let root = source.parent().map(Path::to_path_buf).unwrap_or_default();
-            let entries = Kind::of(&name).map(|kind| Entry { rel: name, kind }).into_iter().collect();
-            return Ok(Tree { root, entries });
+            let entries: Vec<Entry> = Kind::of(&name).map(|kind| Entry { rel: name, kind }).into_iter().collect();
+            let unknown = usize::from(entries.is_empty());
+            return Ok(Tree { root, entries, unknown });
         }
-        let mut entries = Vec::new();
-        walk(source, "", &mut entries).map_err(|e| format!("读不了 {}：{e}", source.display()))?;
+        let (mut entries, mut unknown) = (Vec::new(), 0);
+        walk(source, "", &mut entries, &mut unknown).map_err(|e| format!("读不了 {}：{e}", source.display()))?;
         // 按路径排：每次导入同一个文件夹，卡的先后（也就是重名加后缀的先后）都一样。
         entries.sort_by(|a, b| a.rel.cmp(&b.rel));
-        Ok(Tree { root: source.to_path_buf(), entries })
+        Ok(Tree { root: source.to_path_buf(), entries, unknown })
     }
 
     pub fn path(&self, i: usize) -> PathBuf {
@@ -148,7 +151,7 @@ fn join(here: &str, rel: &str) -> Option<String> {
     Some(parts.join("/"))
 }
 
-fn walk(dir: &Path, rel: &str, out: &mut Vec<Entry>) -> std::io::Result<()> {
+fn walk(dir: &Path, rel: &str, out: &mut Vec<Entry>, unknown: &mut usize) -> std::io::Result<()> {
     for item in fs::read_dir(dir)? {
         let item = item?;
         let name = item.file_name().to_string_lossy().into_owned();
@@ -158,9 +161,12 @@ fn walk(dir: &Path, rel: &str, out: &mut Vec<Entry>) -> std::io::Result<()> {
         let sub = if rel.is_empty() { name.clone() } else { format!("{rel}/{name}") };
         let ty = item.file_type()?;
         if ty.is_dir() {
-            walk(&item.path(), &sub, out)?;
-        } else if let Some(kind) = ty.is_file().then(|| Kind::of(&name)).flatten() {
-            out.push(Entry { rel: sub, kind });
+            walk(&item.path(), &sub, out, unknown)?;
+        } else if ty.is_file() {
+            match Kind::of(&name) {
+                Some(kind) => out.push(Entry { rel: sub, kind }),
+                None => *unknown += 1,
+            }
         }
     }
     Ok(())

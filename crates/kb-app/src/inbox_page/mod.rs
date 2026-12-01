@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 pub use data::{Board, Dest, Entry, Group, Inbox, Item, Last, Placed};
 use data::{Drawer, Folds, Section};
 
-use crate::{image_pick::Pick, layers::COVER, measure::Measure, paint, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, progress_row, transfer::{Kind, Phase}};
+use crate::{image_pick::Pick, layers::COVER, measure::Measure, paint, ops::Request, overlays::{Effect, Overlay, PageIn}, page::Opens, page_view::Origin, pop_menu::{PopMenu, Row, column}, progress_row, transfer::Phase};
 
 /// 收集盒页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
@@ -77,8 +77,17 @@ pub struct InboxPage {
     measure: Measure,
     asks: Vec<Request>,
     rev: Option<u64>,
-    /// "导入"钮开着的选文件框（选完发 `Request::Import`）。
+    /// "导入"钮点开的小菜单（选文件 / 选文件夹；系统的选框一次只能选一种）和它开着的选框（选完发 `Request::Scan` 清点）。
+    import_menu: Option<PopMenu<Choose, ()>>,
+    /// "导入"钮这一帧摆在哪（菜单贴着它出）。
+    import_at: Rect,
     pick: Pick<Vec<PathBuf>>,
+}
+
+#[derive(Clone, Copy)]
+enum Choose {
+    Files,
+    Folders,
 }
 
 /// 抽屉和区域色依赖的东西：同一份戳，派生数据就不重算。
@@ -121,6 +130,14 @@ pub(crate) fn what(data: &Inbox, e: Entry) -> Option<card::What<'_>> {
 }
 
 impl InboxPage {
+    /// 点"导入"：钮下面出两项。截图也用。
+    pub fn open_import_menu(&mut self) {
+        let row = |act, icon, label: &str| Row { act, icon: Some(icon), label: label.into(), selected: false };
+        let rows = vec![row(Choose::Files, Icon::Doc, "选文件…"), row(Choose::Folders, Icon::Tree, "选文件夹…")];
+        let [_, _, x1, y1] = self.import_at;
+        self.import_menu.get_or_insert_with(|| PopMenu::new("inbox_import_menu")).open([x1, y1, x1, y1], column(rows), None, ());
+    }
+
     pub fn show(&mut self) {
         self.open = true;
         // 下一帧重取整份（页没开时只数过张数）。
@@ -258,6 +275,12 @@ impl Overlay for InboxPage {
     fn close(&mut self) {
         self.open = false;
         self.folds.leave();
+        self.import_menu = None;
+    }
+
+    /// Esc：收起导入菜单。
+    fn back(&mut self) {
+        self.import_menu = None;
     }
 
     /// 画一帧；返回还有没有过渡在跑。
@@ -343,9 +366,9 @@ impl Overlay for InboxPage {
             paint::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
             ui.prims(std::mem::take(&mut out));
             ui.segmented(id("group"), p.switch, &["时间", "主题"], if group == Group::Topics { 1 } else { 0 });
-            ui.button_as(id("import"), p.import, Some(Icon::Plus), "导入", "button", Flags { selected: false, disabled: import.running() });
+            ui.button_as(id("import"), p.import, Some(Icon::Plus), "导入", "button", Flags { selected: false, disabled: import.busy() });
             if p.progress != [0.0; 4] {
-                progress_row::frame(ui, p.progress, &progress_row::In { theme, d, phase: import, verb: "导入", stop: id("import-stop"), right: false });
+                progress_row::frame(ui, p.progress, &progress_row::In { theme, d, phase: import, verb: "导入", go: id("import-go"), stop: id("import-stop"), right: false });
             }
             // 昨晚整理。
             if p.last != [0.0; 4] {
@@ -470,6 +493,14 @@ impl Overlay for InboxPage {
                 p.faces = boxes_at;
             }
         });
+        // 菜单：在纸外面按下就收起。
+        self.import_at = p.import;
+        if let Some(menu) = &mut self.import_menu {
+            if let Some(q) = f.input.pointer.filter(|_| f.input.pressed) {
+                menu.eat(q);
+            }
+            menu.frame(ui, theme, d, f.area);
+        }
         // 两张过渡表都要 sweep（不能短路）。
         self.faces = std::mem::take(&mut p.faces);
         self.titles = p.nodes.iter().map(|n| n.title).collect();
@@ -482,6 +513,14 @@ impl Overlay for InboxPage {
         let hit = |e: &Event, name: &str, n: usize| (0..n).find(|k| matches!(e, Event::Clicked(i) if *i == id(name).child(*k)));
         // 色签、撤回压在卡上：同一下点到它们就不算点卡。
         let mut taken = false;
+        // 选框在自己的线程上开（image_pick.rs），都能多选。
+        if let Some((choose, ())) = self.import_menu.as_mut().and_then(|m| m.handle(events)) {
+            match choose {
+                Choose::Files => self.pick.start(|d| d.pick_files().unwrap_or_default()),
+                Choose::Folders => self.pick.start(|d| d.pick_folders().unwrap_or_default()),
+            }
+        }
+        self.out.extend(progress_row::clicks(events, f.import, id("import-go"), id("import-stop")));
         for e in events {
             match *e {
                 Event::Clicked(i) if i == id("back") => {
@@ -497,16 +536,7 @@ impl Overlay for InboxPage {
                 }
                 Event::Clicked(i) if i == id("last") => self.last_open = !self.last_open,
                 Event::Clicked(i) if i == id("fold") => self.toggle_node(self.drawer),
-                // 选文件框在自己的线程上开（image_pick.rs）；多选，文件夹和 Obsidian 库走拖进来。
-                Event::Clicked(i) if i == id("import") => self.pick.start(|d| d.pick_files().unwrap_or_default()),
-                // × ：跑着就停（停在当前批之后，已建的卡留下）；出错那一行就点掉（收集盒与书架共用一份状态）。
-                Event::Clicked(i) if i == id("import-stop") => {
-                    if f.import.running() {
-                        self.asks.push(Request::Stop(Kind::Import));
-                    } else {
-                        self.out.push(Effect::ClearImport);
-                    }
-                }
+                Event::Clicked(i) if i == id("import") => self.open_import_menu(),
                 _ => {}
             }
             for g in 0..self.drawers.len() {
@@ -553,7 +583,7 @@ impl Overlay for InboxPage {
     /// 这一帧要发给命令线程的请求（关着页也数待整理几张）和点了要去的地方。
     fn take(&mut self) -> Vec<Effect> {
         if let Some(files) = self.pick.take().filter(|f| !f.is_empty()) {
-            self.asks.push(Request::Import(files));
+            self.asks.push(Request::Scan(files));
         }
         let mut out: Vec<Effect> = self.asks.drain(..).map(Effect::Send).collect();
         out.append(&mut self.out);

@@ -3,6 +3,13 @@
 #[derive(Default)]
 pub struct Measure(kb_text::Measurer);
 
+impl Measure {
+    /// 一段字按 s 折行后的排版结果（与画字共用 kb-text 排版和缓存）。
+    pub fn lines(&mut self, s: &kb_text::Style) -> kb_text::Lines {
+        self.0.lines(s)
+    }
+}
+
 impl kb_ui::Measure for Measure {
     fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
         self.0.width(text, font, size, weight, tracking)

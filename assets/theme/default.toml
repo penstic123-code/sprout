@@ -4481,6 +4481,9 @@ radius  = "$r_pill"
 fill    = "$track"
 [ui.import_bar]
 fill    = "$ink2"
+# 确认那一行的"开始导入"钮（比 button 宽，放得下图标加四个字；样子同 button）。
+[ui.import_go]
+size    = [124, 34]
 # 导出做完的绿点（size = 直径）和"打开文件夹"钮（比 button 宽，放得下五个字）。
 [ui.export_dot]
 size    = [8, 8]

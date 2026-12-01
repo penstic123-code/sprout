@@ -35,10 +35,10 @@ enum Tab {
 
 /// 托盘内展开的某块白板（查看并拖拽里面的单张卡）。
 #[derive(Clone, PartialEq, Eq)]
-struct Expanded {
-    name: String,
-    region: Id,
-    frame: Option<Id>,
+pub struct Expanded {
+    pub name: String,
+    pub region: Id,
+    pub frame: Option<Id>,
 }
 
 /// 整块白板被拖放到主白板上时的载荷。
@@ -71,7 +71,8 @@ pub struct Tray {
     pub to_page: bool,
     tab: Tab,
     by_date: bool,
-    expanded: Option<Expanded>,
+    /// 在托盘里原地展开着的收集盒白板（点它时设；离屏截图直接设）。
+    pub expanded: Option<Expanded>,
     /// 一行卡往左滚了多少（物理像素）。
     scroll: f32,
     press: Option<Press>,
@@ -139,7 +140,7 @@ fn in_board(snap: &Snapshot, region: Id, frame: Option<Id>) -> impl Iterator<Ite
 }
 
 /// 从快照里取出某块收集盒白板里的所有子卡，转成托盘可展示、可单张拖出的 `Item` 列表。
-fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>) -> Vec<Item> {
+fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>, chars: usize) -> Vec<Item> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for inst in in_board(snap, region, frame) {
@@ -147,15 +148,8 @@ fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashS
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
-        let text: String = node
-            .body
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !l.starts_with("!["))
-            .take(3)
-            .collect::<Vec<_>>()
-            .join("\n");
-        let file = kb_domain::media::first(&node.body).map(|(p, _)| p);
+        // 卡面取法和收集盒、目录视图同一份。
+        let (text, file) = kb_command::card_face(&node.body, chars);
         let ts = (node.id.millis() / 1000) as i64;
         out.push(Item {
             id: node.id,
@@ -311,7 +305,7 @@ impl Tray {
         let (whats, layouts_owned): (Vec<What<'_>>, Vec<card::Layout>) = if let Some(exp) = &self.expanded {
             let bkey = BoardRowKey { rev: f.snap.rev, theme: theme.version, dpr: d.to_bits(), region: exp.region, frame: exp.frame, placed: self.placed.len() };
             if self.board_cards.as_ref().is_none_or(|(k, ..)| *k != bkey) {
-                let items = items_in_board(f.snap, exp.region, exp.frame, &self.placed);
+                let items = items_in_board(f.snap, exp.region, exp.frame, &self.placed, f.settings.inbox.text_chars);
                 let layouts = items.iter().map(|it| card::layout(theme, &mut self.measure, &What::Card(it), cw, d, true)).collect();
                 self.board_cards = Some((bkey, items, layouts));
             }
