@@ -703,7 +703,7 @@ impl Overlay for UserPages {
 
     fn reply(&mut self, name: &str, v: &serde_json::Value, tag: u64) {
         match name {
-            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::Decks::read(v)),
+            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::DeckList::read(v)),
             "readings" => self.material.set_reading(panel_rows::read_marks(v)),
             _ => {}
         }

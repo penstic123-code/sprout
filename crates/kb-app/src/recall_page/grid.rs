@@ -67,7 +67,7 @@ pub struct Drawn {
 }
 
 /// 带图标的钮多宽：字 + 图标位 + 左右内边距，不窄于部件最小宽（物理像素）。
-fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str, d: f32) -> f32 {
+pub(super) fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str, d: f32) -> f32 {
     let s = theme.ui_style(part, &[]);
     (width(m, theme, label, &s.title).ceil() * d + ui.size("icon")[0] * 2.0 + s.padding * 2.0 * d).max(s.size[0] * d)
 }
@@ -168,7 +168,7 @@ fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Ca
     let row_h = s.minor.line(d);
     let row_y = r[3] - pad - row_h;
     let dot_size = theme.ui_style("recall_dot", &[]).size[0] * d;
-    dot(out, theme, &deck.color, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
+    dot(out, theme, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
     let nx = r[0] + pad + dot_size * 2.0;
     text(out, theme, [nx, row_y], r[2] - nx - pad, &next(c, now), &s.minor, d, Align::Start);
     // 问题在页签和底行之间居中。

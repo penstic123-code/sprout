@@ -16,7 +16,7 @@ use crate::{
     page::{Nav, Opens},
     shots::{Rig, DAY, Env, SIZES, Shooter},
     panel_rows::Material,
-    recall_page::Decks,
+    recall_page::DeckList,
     user_page::UserPages,
 };
 
@@ -74,7 +74,7 @@ fn panels_world(base: &World, filled: bool) -> (Arc<Snapshot>, Material, Feeds) 
         }
         material.set_reading(books.into_iter().zip([42, 7, 183]).collect());
         let deck = |n: u128, title: &str, color: &str, due: u64| serde_json::json!({ "id": Id(n).to_string(), "title": title, "color": color, "due": due, "total": 30 });
-        material.set_decks(Decks::read(&serde_json::json!({
+        material.set_decks(DeckList::read(&serde_json::json!({
             "decks": [deck(0xdec1, "认知心理学", "sun", 12), deck(0xdec2, "日语单词", "sage", 5), deck(0xdec3, "经济学原理", "sky", 3), deck(0xdec4, "今天没有到期", "coral", 0)],
             "inbox": { "color": "coral", "due": 2, "total": 4 },
             "due_total": 22,

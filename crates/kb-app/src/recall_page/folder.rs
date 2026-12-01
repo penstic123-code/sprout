@@ -1,5 +1,5 @@
 //! 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出一两张白纸，
-//! 前片上半是封面，下半名字 + 记住比例条（不写数）。只画，不管点击（点击在 mod.rs）。
+//! 前片上半是封面，下半名字（右边写还要学几张）+ 记住比例条。只画，不管点击（点击在 mod.rs）。
 //! 层次靠三样分开：后片是浅一档的卡包色，每张白纸带一道很淡的软影，前片上叠一道往上晕的软影（封面和后片同是浅色，靠它分前后；没有渐变、不描边）。
 
 use std::sync::Arc;
@@ -76,7 +76,14 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
     let pad = fr.padding * d;
     let (x0, x1) = (fr_rect[0] + pad, fr_rect[2] - pad);
     let name_y = cover[3] + pad * 0.75;
-    text(out, theme, [x0, name_y], x1 - x0, &deck.title, &f.title, d, Align::Start);
+    // 还要学的张数写在名字右边（0 张不写）；名字让出这一栏（数字靠这一栏左边起写）。
+    let due = theme.ui_style("recall_due", &[]);
+    let ready = deck.ready();
+    let room = if ready > 0 { due.size[0] * d } else { 0.0 };
+    text(out, theme, [x0, name_y], x1 - x0 - room, &deck.title, &f.title, d, Align::Start);
+    if ready > 0 {
+        text(out, theme, [x1 - room, name_y + (f.title.line(d) - due.title.line(d)) / 2.0], room, &ready.to_string(), &due.title, d, Align::Start);
+    }
     let meter = paint::style(theme, &["recall_meter"], Some(c));
     let [mw, mh] = meter.size.map(|v| v * d);
     let my = name_y + f.title.line(d) + pad / 2.0;

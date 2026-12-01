@@ -21,14 +21,6 @@ pub fn weekday(d: NaiveDate) -> &'static str {
     WEEK[d.weekday().num_days_from_monday() as usize]
 }
 
-/// now 所在那天的本机零点（Unix 秒）；读不出来就退回一天前。
-pub fn local_midnight(now: i64) -> i64 {
-    local(now)
-        .and_then(|t| t.date_naive().and_hms_opt(0, 0, 0))
-        .and_then(|n| Local.from_local_datetime(&n).earliest())
-        .map_or(now - 86_400, |t| t.timestamp())
-}
-
 /// ts 比 now 早几天（按本机日历日）；读不出时间就没有。
 fn days_ago(ts: i64, now: i64) -> Option<i64> {
     Some((local(now)?.date_naive() - local(ts)?.date_naive()).num_days())

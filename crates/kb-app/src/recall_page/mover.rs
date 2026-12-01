@@ -16,7 +16,7 @@ use crate::{
 };
 
 use super::{
-    DeckKey, Decks,
+    DeckKey, DeckList,
     mover_tiles::{self, Face, Tile},
 };
 
@@ -90,7 +90,7 @@ impl Mover {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, win: [f32; 2], snap: &Snapshot, shown: &Decks, pointer: Option<[f32; 2]>) {
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, win: [f32; 2], snap: &Snapshot, shown: &DeckList, pointer: Option<[f32; 2]>) {
         let rules = deck::Decks::read(snap);
         // moving：在搬的卡包；home：现在待着的地方。
         let (moving, home) = match self.what {

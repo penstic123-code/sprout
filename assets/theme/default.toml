@@ -410,6 +410,7 @@ pile    = { ms = "$dur_mid", ease = "std" }
 rise    = { ms = 340, ease = "spring" }
 bounce  = { ms = 300, ease = "spring" }
 settle  = { ms = 420, ease = "spring" }
+switch  = { ms = 360, ease = "out_cubic" }   # 闪卡首页右栏换卡包：旧卡淡出、新卡滑入
 # 收集盒：照建议放过去时卡朝右上飞走淡出（inbox_page/；闪卡的 fly 是另一种飞法）。
 inbox_fly = { ms = "$dur_slow", ease = "out_cubic" }
 # 收集盒拉开那格的卡折起 / 展开（kb-app inbox_page）：卡区高度 1 ↔ 0。
@@ -3018,13 +3019,17 @@ elev    = "float"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_title", weight = "$w_regular", color = "$ink", opacity = 1, line_height = 1.4, max_lines = 2 }
 minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 状态点：新 = 空圈（stroke），学习中 = 半满，记住了 = 实心（fill = 墨），到期 = 卡包色（fill2）。
+# 状态点（统一的墨色，颜色只属于卡包）：新 = 空圈（stroke），学习中 = 半满，记住了 = 浅墨实心（fill），到期 = 深墨实心（fill2）。
 [ui.recall_dot]
 size    = [8, 8]
 radius  = "$r_pill"
 fill    = "$ink3"
-fill2   = "@solid"
+fill2   = "$ink"
 stroke  = { color = "$ink3", width = "$w_line" }
+# 文件夹名字右边还要学几张（到期 + 新卡）：size[0] = 数字占的宽；title = 数字。
+[ui.recall_due]
+size    = [44, 0]
+title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 卡包里的网格：size = 卡的最小宽和宽高比的高（3:2），padding = 卡的内边距，band = 卡间距；title = 短问题（≤ 6 字），body = 长问题，minor = 下次。
 [ui.recall_card]
 size    = [216, 144]
@@ -3055,6 +3060,23 @@ lift    = 2
 # 闪卡页的小片（首页「未分类」的时间筛选、返回「未分类」）；size[0] 也是页里钮之间的间距。
 [ui.recall_filter]
 size    = [8, 32]
+radius  = "$r_pill"
+padding = "$s16"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+body    = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+scale   = 1
+opacity = 1
+# 选中的那一档：墨色底、纸色字。
+[ui.recall_filter_selected]
+fill    = "$ink"
+elev    = "ink"
+title   = { size = "$t_btn", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 卡包菜单里的颜色点：fill = 选中点里的小点（跟纸色一样）。
+[ui.menu_swatch]
+fill    = "$face"
 # 「移到…」弹层（kb-app recall_page/mover*.rs，外壳同 [ui.tree_pop]）。纸的大小随内容走：recall_mover 的 size 是最大宽高；
 # recall_mover_side 的 size[0] = 左边树那一栏的宽；recall_mover_body 的 size = 右边最小宽高。
 [ui.recall_mover]
@@ -3175,11 +3197,9 @@ stroke  = { color = "$ink", width = "$w_line" }
 # 拖卡时卡顶浮出的字（被拖向的那一档）。
 [ui.study_hint]
 title   = { size = "$t_sub", weight = "$w_medium", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 进度点：做过的 fill，当前的 fill2，没到的 accent。
-[ui.study_dot]
-fill    = "$ink3"
-fill2   = "$ink"
-accent  = "$ink12"
+# 右上进度字（“3 / 6”）。
+[ui.study_progress]
+minor   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 已做堆、结束页的堆：卡面 + 两层影；minor = 堆旁的张数；title = 结束页堆下的大数字；body = 下面那行统计。
 [ui.study_pile]
 radius  = "$r_m"
@@ -3203,6 +3223,18 @@ deck_colors = [
     { id = "teal",   name = "青绿" },
 ]
 
+# 首页和卡包页自己的摆放数（kb-theme recall.rs HomeRule）。
+[recall.home]
+chip_h      = 26
+chip_gap    = 6
+chip_top    = 2
+chip_room   = 34
+back        = [82, 24, 6]
+slide       = 44
+clip        = [24, 48]
+leave_grace = 0.16
+swatch      = [18, 10, 0.4]
+
 [recall.study]
 card_w     = 640
 card_h     = [420, 540]
@@ -3217,9 +3249,6 @@ short      = 6
 peek       = [6, 20]
 side       = 40
 dot        = 6
-dot_on     = 18
-dot_gap    = 6
-dots_max   = 30
 pile       = [78, 50]
 pile_gap   = 48
 pile_scale = 0.12
