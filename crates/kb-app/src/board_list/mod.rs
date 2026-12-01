@@ -1,7 +1,7 @@
 //! 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝），
 //! 右边选中那一格的卡按子层分节。盖层页表里的一页（overlays.rs），开着时白板不画、快捷键归它；和白板是同一份快照，不另存数据。
 //! 这里管状态和这一帧的点击；列什么在 data.rs（导入那一枝在 imports.rs），摆哪在 place.rs，怎么画在 view.rs。
-//! 要外壳做的事都走现成的 `Effect`：打开卡、"在白板上看"（`Opens::Jump`）、回白板档、做闪卡（`flashcard`）、搬卡（`Gather`）。
+//! 要外壳做的事都走现成的 `Effect`：打开卡、"在白板上看"（`Opens::JumpInst`）、回白板档、做闪卡（`flashcard`）、搬卡（`Gather`）。
 
 mod data;
 mod imports;
@@ -295,7 +295,9 @@ impl BoardList {
                     self.picked.insert(c.key);
                 }
             } else if i == id("go").child(k) {
-                self.out.push(Effect::Go(Opens::Jump(c.node)));
+                if let Some(inst) = c.inst {
+                    self.out.push(Effect::Go(Opens::JumpInst(inst)));
+                }
             } else if i == id("card").child(k) && !dragged {
                 self.out.push(Effect::Open(c.node, Origin::Note));
             } else {
@@ -303,5 +305,35 @@ impl BoardList {
             }
             return;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kb_domain::{Instance, Node, Region, Status, board};
+
+    #[test]
+    fn clicking_go_on_card_in_second_board_jumps_to_that_boards_instance() {
+        let mut snap = Snapshot::default();
+        snap.regions.insert(Id(1), Region { id: Id(1), name: "main".into(), bounds: [0.0; 4], style: None, page: None });
+        for (n, kind, title) in [(10, board::KIND, "甲板"), (11, board::KIND, "乙板"), (20, "note", "双处卡")] {
+            snap.nodes.insert(Id(n), Node { id: Id(n), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] });
+        }
+        snap.instances = vec![
+            Instance { id: Id(100), node: Id(10), region: Id(1), parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(101), node: Id(11), region: Id(1), parent: None, pos: [400.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(200), node: Id(20), region: Id(1), parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(201), node: Id(20), region: Id(1), parent: Some(Id(101)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+        ];
+        let mut list = BoardList::default();
+        list.show(&snap, Some(Id(101)));
+        let roots = board_picker::forest(&snap, None);
+        let secs = data::sections(&snap, &roots, Key::Board(Id(101)), 40.0);
+        list.shown = secs[0].cards.clone();
+        list.clicked(id("go").child(0), false);
+        let effects = list.take();
+        assert_eq!(effects.len(), 1);
+        assert!(matches!(effects[0], Effect::Go(Opens::JumpInst(Id(201)))));
     }
 }

@@ -286,6 +286,8 @@ fn fake() -> Snapshot {
         }
     };
     many(&mut put, 5, None, main);
+    snap.props.insert(id(102), vec![(kb_domain::deck::MARK.into(), kb_domain::deck::Mark::Card.raw())]);
+    snap.props.insert(id(105), vec![(kb_domain::deck::MARK.into(), kb_domain::deck::Mark::Card.raw())]);
     put(HISTORY_FRAME, board::KIND, "历史", "", None, main, 8);
     many(&mut put, 4, Some(HISTORY_FRAME), main);
     put(41, board::KIND, "中国近代史", "", Some(HISTORY_FRAME), main, 8);

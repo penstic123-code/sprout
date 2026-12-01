@@ -729,7 +729,7 @@ impl Page for BoardPage {
             Opens::Search => self.search.show(self.overlays.recall.open),
             Opens::New => self.new_paper = true,
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
+            Opens::Jump(_) | Opens::JumpInst(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
         }
         true
     }
@@ -753,8 +753,9 @@ impl Page for BoardPage {
             // 盖层页开着时白板不画、也不重建缓存：刚在目录里搬过卡就"在白板上看"，缓存还是旧位置。等它追上快照再跳。
             let stale = cx.live.as_deref().is_some_and(|l| l.stage.board.rev().is_some_and(|r| r < cx.snap.rev));
             match goto {
-                Opens::Jump(_) if stale => self.goto = Some(goto),
+                Opens::Jump(_) | Opens::JumpInst(_) if stale => self.goto = Some(goto),
                 Opens::Jump(node) => self.jump(cx, node),
+                Opens::JumpInst(inst) => self.jump_to_inst(cx, inst),
                 Opens::Focus(region) => self.focus_region(cx, region),
                 Opens::Book(book) => self.overlays.read.open_book(cx.snap, book),
                 Opens::Demo(frame) => {

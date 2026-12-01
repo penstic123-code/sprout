@@ -301,7 +301,8 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     match w {
         What::Card(it) => {
             let (ns, skin) = card_look(p.snap, theme, it, &card, l.rect, d);
-            let content = Content::parse(&it.title, "", 0);
+            let mut content = Content::parse(&it.title, "", 0);
+            content.flash = p.snap.nodes.get(&it.id).is_some_and(|n| kb_domain::deck::mark(p.snap, n) == Some(kb_domain::deck::Mark::Card));
             let view = NodeView {
                 style: &ns,
                 skin,

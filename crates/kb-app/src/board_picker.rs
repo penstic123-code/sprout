@@ -1,10 +1,10 @@
 //! 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
-//! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板、演示板）挂在它所在的区域或父框下；
-//! 每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
+//! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板）挂在它所在的区域或父框下；
+//! 还没保留的 AI 演示板（`demo::is_demo`）不在地图上，不进这棵树。每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Instance, Snapshot, board};
+use kb_domain::{Id, Instance, Snapshot, board, demo};
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Icon, Ui};
@@ -58,8 +58,16 @@ struct Frames<'a> {
 
 impl<'a> Frames<'a> {
     fn of(snap: &'a Snapshot) -> Self {
-        let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
-        let mut frames: Vec<&Instance> = snap.instances.iter().filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)).collect();
+        let in_demo = |i: &Instance| {
+            std::iter::successors(Some(i), |x| x.parent.and_then(|p| snap.instance(p)))
+                .any(|x| snap.nodes.get(&x.node).is_some_and(demo::is_demo))
+        };
+        let parents: HashSet<Id> = snap.instances.iter().filter(|i| !in_demo(i)).filter_map(|i| i.parent).collect();
+        let mut frames: Vec<&Instance> = snap
+            .instances
+            .iter()
+            .filter(|i| !in_demo(i) && (parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)))
+            .collect();
         // 同一块子白板摆了几处：只列一处，装着东西的优先。
         frames.sort_by_key(|i| !parents.contains(&i.id));
         let mut seen = HashSet::new();
@@ -305,5 +313,26 @@ mod tests {
         let rows = tree_rows::visible(&tree(&snap, Mode::Demo, None, &[]), &HashSet::new());
         let got: Vec<(Key, &str)> = rows.iter().filter(|r| r.name == "中国近代史").map(|r| (r.key, r.path.as_str())).collect();
         assert_eq!(got, [(Key::Board(Id(4)), "主白板"), (Key::Board(Id(2)), "")]);
+    }
+
+    #[test]
+    fn unkept_ai_demo_frame_and_its_children_are_excluded_until_kept() {
+        let main = region(1, "main");
+        let mut snap = Snapshot::default();
+        snap.regions.insert(main.id, main.clone());
+        // 未保留的 AI 演示板（含子卡与子白板）
+        snap.nodes.insert(Id(10), Node { id: Id(10), kind: demo::KIND.into(), status: Status::Confirmed, title: "演示草稿".into(), body: String::new(), aliases: vec![] });
+        snap.nodes.insert(Id(11), Node { id: Id(11), kind: "note".into(), status: Status::Confirmed, title: "演示卡".into(), body: String::new(), aliases: vec![] });
+        snap.nodes.insert(Id(12), board_node(12, "演示内子框"));
+        snap.instances.push(Instance { id: Id(100), node: Id(10), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        snap.instances.push(Instance { id: Id(101), node: Id(11), region: main.id, parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        snap.instances.push(Instance { id: Id(102), node: Id(12), region: main.id, parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        // 已保留的普通子白板
+        snap.nodes.insert(Id(20), board_node(20, "已保留白板"));
+        snap.instances.push(Instance { id: Id(200), node: Id(20), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+
+        let rows = tree_rows::visible(&forest(&snap, None), &HashSet::new());
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["主白板", "已保留白板"]);
     }
 }

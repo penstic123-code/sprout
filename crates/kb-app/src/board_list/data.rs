@@ -48,17 +48,13 @@ pub fn tree(boards: &[TreeNode<Key>], imported: Option<&imports::Folder>) -> Vec
     boards.iter().map(board).chain(imported.map(folder)).collect()
 }
 
-/// 导入那一枝里选中的一层和它下面的各节。同一张卡摆了几处认最早摆的那处。
+/// 导入那一枝里选中的一层和它下面的各节。同一张卡摆了几处认最早摆在白板上的那处（架子上的收回单卡不算）。
 pub fn imported(snap: &Snapshot, root: &imports::Folder, at: u64) -> Vec<Section> {
     let Some(at) = imports::find(root, at) else { return Vec::new() };
-    let mut first: HashMap<Id, Id> = HashMap::new();
-    for i in &snap.instances {
-        first.entry(i.node).or_insert(i.id);
-    }
     imports::sections(at)
         .into_iter()
         .map(|(key, title, nodes)| {
-            let cards = nodes.iter().map(|&node| Card { node, inst: first.get(&node).copied(), key: node }).collect();
+            let cards = nodes.iter().map(|&node| Card { node, inst: board::placed(snap, node).next().map(|i| i.id), key: node }).collect();
             Section { key: Spot::Import(key), title, cards }
         })
         .collect()
@@ -88,8 +84,9 @@ pub fn sections(snap: &Snapshot, roots: &[TreeNode<Key>], at: Key, row: f64) -> 
     let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
     let mut cards: Vec<Vec<([f64; 2], (Id, Id))>> = out.iter().map(|_| Vec::new()).collect();
     for i in snap.instances.iter().filter(|i| i.region == space.region()) {
-        // 框是白板，不是卡。
-        if parents.contains(&i.id) || snap.nodes.get(&i.node).is_none_or(board::is_board) {
+        // 框是白板，不是卡；还没保留的 AI 演示板（及其里面的卡）不在地图上，不归进主白板。
+        let in_demo = kb_layout::space::ancestors(snap, i.id).any(|a| snap.nodes.get(&a.node).is_some_and(kb_domain::demo::is_demo));
+        if in_demo || parents.contains(&i.id) || snap.nodes.get(&i.node).is_none_or(board::is_board) {
             continue;
         }
         let under = kb_layout::space::ancestors(snap, i.id).skip(1).find_map(|a| frames.get(&a.id).copied());
@@ -133,5 +130,42 @@ mod tests {
         assert_eq!(got(Key::Main), want(&[("主白板", &[3, 2]), ("历史", &[8]), ("历史 / 近代史", &[6])]));
         assert_eq!(got(Key::Board(Id(104))), want(&[("历史", &[8]), ("近代史", &[6])]));
         assert_eq!(got(Key::Board(Id(109))), want(&[]));
+    }
+
+    #[test]
+    fn card_placed_on_two_boards_keeps_each_boards_own_instance_and_shelved_card_is_not_placed() {
+        let mut snap = Snapshot::default();
+        snap.regions.insert(Id(1), Region { id: Id(1), name: "main".into(), bounds: [0.0; 4], style: None, page: None });
+        snap.regions.insert(kb_domain::shelf::ID, kb_domain::shelf::region());
+        for (n, kind, title) in [(10, board::KIND, "甲板"), (11, board::KIND, "乙板"), (20, "note", "双处卡"), (21, "note", "架子单卡"), (30, kb_domain::demo::KIND, "未保留演示"), (31, "note", "演示里的卡")] {
+            snap.nodes.insert(Id(n), Node { id: Id(n), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] });
+        }
+        snap.instances = vec![
+            Instance { id: Id(100), node: Id(10), region: Id(1), parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(101), node: Id(11), region: Id(1), parent: None, pos: [400.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(200), node: Id(20), region: Id(1), parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(201), node: Id(20), region: Id(1), parent: Some(Id(101)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(210), node: Id(21), region: kb_domain::shelf::ID, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(300), node: Id(30), region: Id(1), parent: None, pos: [800.0, 0.0], size: None, style: None, pad: None, z: None },
+            Instance { id: Id(301), node: Id(31), region: Id(1), parent: Some(Id(300)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None },
+        ];
+        let roots = board_picker::forest(&snap, None);
+        let a = sections(&snap, &roots, Key::Board(Id(100)), 40.0);
+        let b = sections(&snap, &roots, Key::Board(Id(101)), 40.0);
+        assert_eq!(a[0].cards, [Card { node: Id(20), inst: Some(Id(200)), key: Id(200) }]);
+        assert_eq!(b[0].cards, [Card { node: Id(20), inst: Some(Id(201)), key: Id(201) }]);
+        // 主白板不收未保留演示板里的卡。
+        let main_all: Vec<Id> = sections(&snap, &roots, Key::Main, 40.0).into_iter().flat_map(|s| s.cards.into_iter().map(|c| c.node)).collect();
+        assert!(!main_all.contains(&Id(31)));
+
+        // 导入节：双处卡取最早白板实例 Id(200)，架子单卡 inst 为 None。
+        for (n, name) in [(20u128, "a.md"), (21, "b.md")] {
+            let o = kb_domain::origin::Origin { batch: "b1".into(), at: "2026-11-20T14:05".into(), from: kb_domain::origin::From::File, root: name.into(), place: String::new(), path: name.into(), date: None };
+            snap.props.insert(Id(n), vec![(kb_domain::origin::KEY.into(), o.raw())]);
+        }
+        let mut cache = imports::Cache::default();
+        let root = imports::build(&snap, &mut cache).expect("有导入");
+        let imp = imported(&snap, &root, root.key);
+        assert_eq!(imp[0].cards, [Card { node: Id(20), inst: Some(Id(200)), key: Id(20) }, Card { node: Id(21), inst: None, key: Id(21) }]);
     }
 }
