@@ -281,16 +281,25 @@ fn focus_face(theme: &Theme, doc: &Doc) -> NodeStyle {
     face
 }
 
+/// 聚焦看里装饰给正文让出的 `(左偏, 顶偏)`（屏幕像素）：色带占顶、行号槽占左、引号占半个带高。画装饰和算笔迹原点（`ink_frame`）都用这一份。
+fn focus_inset(face: &NodeStyle, doc: &Doc, d: f32) -> (f32, f32) {
+    let band = (face.band * d).max(0.0);
+    if band < 1.0 {
+        return (0.0, 0.0);
+    }
+    let has = |x: Decor| doc.skin.decor.contains(&x);
+    let part = |on: bool, v: f32| if on { v } else { 0.0 };
+    (part(has(Decor::Gutter), band), part(has(Decor::Band), band) + part(has(Decor::QuoteMark), band / 2.0))
+}
+
 /// 聚焦看复用卡片的装饰（色带、行号槽、引号、角标贴纸），返回给正文让出的 `(左偏, 顶偏)`（屏幕像素）。
 fn paint_focus_decor(p: &mut Painter, doc: &Doc, rect: Rect, face: &NodeStyle, radius: f32, d: f32) -> (f32, f32) {
     let band = (face.band * d).max(0.0);
     let pad = face.padding * d;
-    let mut extra_left = 0.0;
-    let mut extra_top = 0.0;
+    let (extra_left, extra_top) = focus_inset(face, doc, d);
     if band >= 1.0 {
         if doc.skin.decor.contains(&Decor::Band) {
             p.out.push(Prim::Fill { rect: [rect[0], rect[1], rect[2], rect[1] + band], radius: 0.0, corner: 1.0, color: face.fill2.alpha(p.opacity) });
-            extra_top += band;
         }
         if doc.skin.decor.contains(&Decor::Gutter) {
             let x = rect[0] + band;
@@ -299,12 +308,10 @@ fn paint_focus_decor(p: &mut Painter, doc: &Doc, rect: Rect, face: &NodeStyle, r
             if w > 0.0 {
                 p.out.push(Prim::Line { points: vec![[x, rect[1]], [x, rect[3]]], color: face.stroke.color.alpha(p.opacity), width: w });
             }
-            extra_left += band;
         }
         if doc.skin.decor.contains(&Decor::QuoteMark) {
             let ts = TextStyle { size: band / d, line_height: 1.0, color: face.accent, opacity: 1.0, ..face.body };
-            p.text("\u{201C}", &ts, rect[0] + extra_left + pad, rect[1] + extra_top + pad / 2.0, band, Align::Start, 1.0);
-            extra_top += band / 2.0;
+            p.text("\u{201C}", &ts, rect[0] + extra_left + pad, rect[1] + extra_top - band / 2.0 + pad / 2.0, band, Align::Start, 1.0);
         }
     }
     if let Some(m) = doc.skin.mark.as_ref() {
@@ -312,6 +319,35 @@ fn paint_focus_decor(p: &mut Painter, doc: &Doc, rect: Rect, face: &NodeStyle, r
         skins::mark::paint(p, &geo, m);
     }
     (extra_left, extra_top)
+}
+
+/// 页上笔迹的坐标系（kb-app page_ink.rs 记笔迹和画笔迹用，kb-scene card_ink.rs 在白板卡上画同一批笔迹用）。
+/// 笔迹点相对挂点，挂点 home 是相对 `origin`（版心左边、标题顶，屏幕像素）的页面单位；一个页面单位 = `unit` 屏幕像素。
+/// 页面单位以沉浸页的正文行高为准：聚焦看的字比沉浸页大（卡片级字号放大），unit 按两边正文行高的比缩，
+/// 这样同一笔画在哪个视图里，离字的位置和大小都一样；白板卡再按卡上正文行高换算（card_ink.rs）。
+pub struct InkFrame {
+    /// 版心左边、标题顶（已减去滚动）。
+    pub origin: [f32; 2],
+    /// 版心宽（屏幕像素）。
+    pub col_w: f32,
+    pub unit: f32,
+}
+
+/// 纸 rect（过渡中的位置）、settled_w（纸停下来的宽，版心按它算）、scroll、d。排字（`paint`）用的版心和标题顶就是这一份。
+pub fn ink_frame(theme: &Theme, doc: &Doc, mode: Mode, rect: Rect, settled_w: f32, scroll: f32, d: f32) -> InkFrame {
+    let face = if mode == Mode::Focus { focus_face(theme, doc) } else { theme.ui_style("page_paper", &[]) };
+    let (extra_left, extra_top) = if mode == Mode::Focus { focus_inset(&face, doc, d) } else { (0.0, 0.0) };
+    let (left, w) = layout::column(theme, settled_w, mode, d);
+    let x = rect[0] + left.max(extra_left + face.padding * d);
+    let col_w = (w - (x - (rect[0] + left)).max(0.0)).max(1.0);
+    let r = &theme.ui.page;
+    let pad_top = match mode {
+        Mode::Full => r.pad[1],
+        Mode::Half => r.half_top,
+        Mode::Focus => theme.ui.focus.pad[1],
+    };
+    let scale = if mode == Mode::Focus { theme.ui.page_text.body.line(1.0) / focus_text(theme, &doc.paper).body.line(1.0) } else { 1.0 };
+    InkFrame { origin: [x, rect[1] - scroll + pad_top * d + extra_top], col_w, unit: d * scale }
 }
 
 /// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
@@ -341,21 +377,17 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     p.out.push(Prim::Clip { rect: s.rect, radius, corner: sheet::corner(face.corner, radius, s.rect, p.corner_min) });
     p.opacity = s.alpha;
 
-    let (extra_left, extra_top) = if s.mode == Mode::Focus {
-        paint_focus_decor(&mut p, doc, s.rect, &face, radius, d)
-    } else {
-        (0.0, 0.0)
-    };
+    if s.mode == Mode::Focus {
+        paint_focus_decor(&mut p, doc, s.rect, &face, radius, d);
+    }
 
     let r = &theme.ui.page;
-    let (left, w) = layout::column(theme, s.settled[2] - s.settled[0], s.mode, d);
+    let frame = ink_frame(theme, doc, s.mode, s.rect, s.settled[2] - s.settled[0], s.scroll, d);
     let focus_t = (s.mode == Mode::Focus).then(|| focus_text(theme, &paper));
     let focus_e = (s.mode == Mode::Focus).then(|| focus_edit(theme, &paper));
     let text = focus_t.as_ref().unwrap_or(&theme.ui.page_text);
     let edit_rule = focus_e.as_ref().unwrap_or(&theme.ui.page_edit);
-    let col_x = s.rect[0] + left.max(extra_left + face.padding * d);
-    let col_w = (w - (col_x - (s.rect[0] + left)).max(0.0)).max(1.0);
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: col_x, w: col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -363,7 +395,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         Mode::Half => (r.half_top, r.bottom),
         Mode::Focus => (theme.ui.focus.pad[1], theme.ui.focus.pad[1]),
     };
-    let mut y = top + pad_top * d + extra_top;
+    let mut y = frame.origin[1];
     // 标题：编辑中就画编辑中的字，光标在标题里就画光标；它那段字的排法记进 head（点标题、放光标按它）。
     let title = s.edit.map_or(doc.title.as_str(), |o| o.title.as_str());
     col.field = s.edit.filter(|o| o.at.is_none()).map(|o| &o.caret);
