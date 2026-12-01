@@ -63,7 +63,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 界面只发意图，白板的读写规则在命令层，CLI、MCP、AI 和界面用同一份：
 
 - `new_card`（建卡 + 摆上去）、`new_frame`（收选中的进新子白板，不写标题）、`new_sheet`、`new_portal`：落点按 `here` / `into` 换坐标（`Spaces::convert`），根空间里按落点所在区域放，一块区域都没有就放 `[space] default_board`（`spot::at_args`，默认板只从设置读）。
-- `gather`（移到另一块白板 / 框）、`place_items`（拖文件、粘贴：媒体、笔记、表格、导入的卡，从落点往右排；只归用户）、`arrange`（力导向排一块空间，数据库重建后摆回笔记也走它）、`lock`、`set_pad`、`to_bottom`、`discard_empty`（新卡还是空就删，"空"的定义只在这里）。
+- `gather`（移到另一块白板 / 框）、`place_items`（拖文件、粘贴：媒体、笔记、表格、导入的卡，从落点往右排；只归用户）、`arrange`（力导向排一块空间，数据库重建后摆回笔记也走它）、`lock`、`set_pad`、`to_bottom`、`set_cover`（换封面图：选中里有传送门就只改传送门，否则给实例样式覆盖写 `cover` 键，合并走 `kb_settings::set_key`）、`discard_empty`（新卡还是空就删，"空"的定义只在这里）。
 - 它们都是 `compound`：内部展开成一串普通命令一次规划（`batch::run_steps`），一次操作、一次撤销，结果形状同 `batch`（`results[n]`），不能再放进别的 batch。
 - 选中集合里"祖先也选中的不单独挪"是 `kb_layout::space::lifted`，拖动预览、松手、`gather` 同一份。
 - 谓词在 kb-domain `board`：`is_frame`（有子项或枢纽卡是白板）、`is_map`（独立地图的根框）；收集盒按架子区域 id（`shelf::ID`）认，不看显示名。

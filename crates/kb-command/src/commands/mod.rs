@@ -65,6 +65,7 @@ mod note_stats;
 mod usage_days;
 mod search;
 mod search_chat;
+mod set_cover;
 mod set_property;
 mod settle;
 mod style;
@@ -150,6 +151,7 @@ pub const ALL: &[&dyn Command] = &[
     &place_items::PlaceItems,
     &set_pad::SetPad,
     &to_bottom::ToBottom,
+    &set_cover::SetCover,
     &map::MapCmd,
     &undo::Undo,
     &redo::Redo,

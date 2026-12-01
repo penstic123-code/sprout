@@ -337,7 +337,7 @@ impl Overlay for ReadPage {
                             }
                         }
                         book::BoardTarget::Board { id, name } => {
-                            if crate::float_window::is_demo_board(f.snap, *id) {
+                            if kb_domain::demo::is_board(f.snap, *id) {
                                 self.effects.push(Effect::OpenBookBoard { title: name.clone(), region: Some(*id) });
                             } else {
                                 r.full = false;

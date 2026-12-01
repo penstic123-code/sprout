@@ -330,7 +330,7 @@ impl BoardPage {
             let board = match target {
                 kb_ai::Target::Board(id) => Some(id),
                 kb_ai::Target::NewDemo => None,
-                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| crate::float_window::latest_demo(cx.snap)),
+                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| kb_domain::demo::latest(cx.snap)),
                 kb_ai::Target::Main => None,
             };
             self.float_windows.open_demo(board);
@@ -366,7 +366,7 @@ impl BoardPage {
             }
             crate::board_picker::Choice::Board { id, name } => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Board { id, name: name.clone() });
-                if crate::float_window::is_demo_board(cx.snap, id) {
+                if kb_domain::demo::is_board(cx.snap, id) {
                     self.float_windows.open_book_board(name, Some(id));
                 } else {
                     self.overlays.read.set_full(false);

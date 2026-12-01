@@ -1,8 +1,6 @@
 //! 浮条对样式覆盖文本的改法（区域、实例的 `style`，主题 NodePatch 的 TOML）：只动自己的键，别的键原样留下。
 //! 放在主题这边，因为覆盖的格式归主题管；命令层（style 命令）只存文本、不认识主题。预览也走它：同一个 `apply`，只是结果不写库。
-//! 用的是 toml 的表：改过的文本里键按字母排、注释不保留（工作区没有 toml_edit，为这点不加依赖）。
-
-use toml::{Table, Value};
+//! 合并本身是 `kb_settings::set_key`（命令层 `set_cover` 同用）。
 
 /// 浮条上点（或指着）的一个选项：每个都只写一个键，名字 None = 清掉这个键（回到默认）。
 #[derive(Clone, Debug, PartialEq)]
@@ -38,12 +36,8 @@ impl PatchEdit {
     /// 在覆盖文本 text 上做这一下，返回新文本（一个键都不剩是 None = 没有覆盖）。
     /// 原来的文本解析不了就不改（Err）：那是用户手写的，不能被浮条冲掉。
     pub fn apply(&self, text: Option<&str>) -> Result<Option<String>, String> {
-        let mut t: Table = text.map_or(Ok(Table::new()), str::parse).map_err(|e| e.to_string())?;
-        match self.key() {
-            (k, Some(v)) => t.insert(k.to_string(), Value::String(v.to_string())),
-            (k, None) => t.remove(k),
-        };
-        Ok((!t.is_empty()).then(|| t.to_string()))
+        let (key, value) = self.key();
+        kb_settings::set_key(text, key, value)
     }
 }
 

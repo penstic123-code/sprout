@@ -232,8 +232,8 @@ impl BoardPage {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
                 Intent::Demo(board) => {
-                    if crate::float_window::is_demo_board(cx.snap, board) {
-                        self.float_windows.open_demo(Some(board));
+                    if kb_domain::demo::is_board(cx.snap, board) {
+                        self.float_windows.open_frame(cx.snap, board);
                     } else {
                         self.float_windows.close_demo();
                         _ = self.open_board(cx, board);

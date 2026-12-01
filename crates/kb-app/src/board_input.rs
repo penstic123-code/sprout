@@ -185,7 +185,7 @@ impl BoardPage {
             // 选白板的弹层或地图下拉开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
             WindowEvent::MouseWheel { .. } if self.popup_open() => {}
             WindowEvent::MouseWheel { delta, .. }
-                if self.float_windows.has_visible() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
+                if self.float_windows.has_any() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
             {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,

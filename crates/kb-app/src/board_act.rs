@@ -156,14 +156,8 @@ impl BoardPage {
     /// 在浮动小窗中打开选中的卡片或区域（design/map.md 第 7 节）。
     pub fn open_in_window(&mut self, cx: &mut Cx, inst: Id) {
         let Some(i) = cx.snap.instance(inst) else { return };
-        let node = cx.snap.nodes.get(&i.node);
         if kb_domain::board::is_frame(cx.snap, i) {
-            if crate::float_window::is_demo_board(cx.snap, inst) {
-                self.float_windows.open_demo(Some(inst));
-            } else {
-                let title = cx.theme.shown_title(node.map_or("", |n| &n.title)).0.to_string();
-                self.float_windows.open_board(inst, title);
-            }
+            self.float_windows.open_frame(cx.snap, inst);
         } else {
             self.float_windows.open_card(i.node, Some(inst));
         }
