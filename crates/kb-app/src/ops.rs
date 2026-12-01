@@ -145,6 +145,8 @@ pub enum Request {
     Decline { message: Id, index: usize },
     /// 整理线程跑完送回来的整轮操作 id（内部请求，界面不发）：记成一次动作，回 Sessions。
     Organized(Vec<String>),
+    /// 「AI 改了 N 张」那一轮被撤出了撤销栈（`forget_turn` 发给自己），回 `AiChanged(None)`。
+    TurnGone,
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
     /// 不回 Reply（不是界面的请求，不占 pending）；快照经 feed 照常通知界面。
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
@@ -188,9 +190,10 @@ pub enum Reply {
     Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
-    /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：被改的那几块板（boards：框实例，None = 根空间）上出「AI 改了 N 张」，
+    /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：被改的那几张地图（boards：`map_of`，None = 主地图；空 = 只有收集盒草稿，哪张都出）上出「AI 改了 N 张」，
     /// 撤回时把 ops 原样交回 `Revert`。聊天栏收着它（chat/mod.rs `reply`），开着别的页也不丢。
-    AiChanged(crate::turn_changes::Changed),
+    /// None = 那一轮已不在撤销栈里（用户自己撤了），收起那条。
+    AiChanged(Option<crate::turn_changes::Changed>),
     Done,
     /// 编辑页的一次写回做完了：ok = 写进库了；false 时界面把这次编辑重新记成没写回（草稿留着，停手后再写）。
     Rewrote { node: Id, ok: bool },
@@ -343,6 +346,8 @@ struct History {
     redo: Vec<Vec<String>>,
     /// 最上面那组撤销是编辑页的写回，下一次带 join 的写回并进这组。别的动作、撤销都让它失效。
     typing: bool,
+    /// 板上「AI 改了 N 张」那一轮的操作（`Changed::ops`）；它不在撤销栈里了（用户自己 Ctrl+Z 撤了）就该收起那条。
+    turn: Vec<String>,
 }
 
 impl History {
@@ -435,20 +440,27 @@ impl Worker {
             },
             Request::Undo => {
                 self.undo();
+                self.forget_turn();
                 return Reply::Proposals(self.ai.proposals());
             }
             Request::Redo => {
                 self.redo();
+                self.forget_turn();
                 return Reply::Proposals(self.ai.proposals());
             }
             Request::Record(ops) => {
                 let t = crate::turn_changes::outside_demo(self.engine.store(), &snap, &ops);
                 self.record(ops.clone());
                 if !t.cards.is_empty() {
-                    return Reply::AiChanged(crate::turn_changes::Changed { ops, n: t.cards.len(), boards: t.boards.into_iter().collect() });
+                    self.history.turn = ops.clone();
+                    return Reply::AiChanged(Some(crate::turn_changes::Changed { ops, n: t.cards.len(), boards: t.boards.into_iter().collect() }));
                 }
             }
-            Request::Revert(ops) => self.revert(ops),
+            Request::Revert(ops) => {
+                self.revert(ops);
+                self.forget_turn();
+            }
+            Request::TurnGone => return Reply::AiChanged(None),
             Request::Open(id) => {
                 let (session, messages) = self.ai.open(id);
                 return Reply::Opened { session, messages, sessions: self.ai.sessions(), ai: self.ai.info(), proposals: self.ai.proposals(), settings: self.ai.settings() };
@@ -784,6 +796,14 @@ impl Worker {
         if !undone.is_empty() {
             undone.reverse();
             self.history.redo.push(undone);
+        }
+    }
+
+    /// 「AI 改了 N 张」那一轮不在撤销栈里了：通知界面收起那条（自己发一个请求，回复走同一条路）。
+    fn forget_turn(&mut self) {
+        if !self.history.turn.is_empty() && !self.history.undo.contains(&self.history.turn) {
+            self.history.turn.clear();
+            let _ = self.back.send(Request::TurnGone);
         }
     }
 
@@ -1162,7 +1182,7 @@ mod tests {
         let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
         let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default() };
         match w.handle(record.expect("这一轮改了白板，发了 Action")) {
-            super::Reply::AiChanged(c) => assert_eq!((c.n, c.boards), (2, vec![None]), "挪的甲、删的乙，都在根空间；演示板和板里的实例不算"),
+            super::Reply::AiChanged(Some(c)) => assert_eq!((c.n, c.boards), (2, vec![None]), "挪的甲、删的乙，都在根空间；演示板和板里的实例不算"),
             _ => panic!("碰了用户的卡要回 AiChanged"),
         }
         assert_eq!(w.history.undo.len(), 1, "整轮一组");
