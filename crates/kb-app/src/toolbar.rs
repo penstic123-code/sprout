@@ -1,6 +1,6 @@
 //! 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸，
-//! 选取 · 画笔 · 文字 · 卡片 · 白板 · 图片 ｜ 收集盒 · 撤销 · ⋯。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
-//! "⋯"里是少用的手绘工具（贴纸、橡皮擦、套索），点开在条上方出一张小菜单。
+//! 选取 · 卡片 · 画笔 · 橡皮擦 · 文字 · 白板 · 传送门 · 图片 ｜ 收集盒 · 撤销 · ⋯。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
+//! "⋯"里是少用的工具（贴纸、套索、表格；表格主人 2026-12-01 挪进来），点开在条上方出一张小菜单。
 //! 当前工具：选取的箭头涂黄（`[ui.toolbar_tint]`），画笔钮画的是当前画笔自己的一小段样条（带当前颜色、粗细、透明度），
 //! "⋯"里的工具是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（ink_pop.rs）。
 //! "卡片"、"文字"是"放一个"的工具（和画笔同一套当前工具 `Sketcher.tool`）：点钮拿在手里（钮垫底、指针变十字），在白板上点一下（没拖）才建，
@@ -28,9 +28,9 @@ use crate::{
 /// 已选中时再点一次弹出小纸的工具。
 const POPS: [InkTool; 3] = [InkTool::Brush, InkTool::Deco, InkTool::Eraser];
 /// "⋯"里的工具（顺序就是菜单顺序），带它在 `[toolbar] tags` 里的键；橡皮擦已移出到主条画笔旁。
-const MORE: [(InkTool, Icon, &str); 2] = [(InkTool::Deco, Icon::Deco, "deco"), (InkTool::Lasso, Icon::Lasso, "lasso")];
-/// 竖线前的九颗、后的三颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
-const TOOLS: [&str; 9] = ["select", "card", "brush", "eraser", "text", "board", "sheet", "portal", "image"];
+const MORE: [(InkTool, Icon, &str); 3] = [(InkTool::Deco, Icon::Deco, "deco"), (InkTool::Lasso, Icon::Lasso, "lasso"), (InkTool::Sheet, Icon::Rows, "sheet")];
+/// 竖线前的八颗、后的三颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
+const TOOLS: [&str; 8] = ["select", "card", "brush", "eraser", "text", "board", "portal", "image"];
 const TAIL: [&str; 3] = ["inbox", "undo", "more"];
 /// 便签卡面：新建时还要带上新建便签的颜色（[global] sticky），和以前的便签钮一样黄。
 const STICKY: &str = "sticky";
@@ -213,9 +213,8 @@ impl Toolbar {
         self.card_at = at(1);
         ui.filled_button(id("card"), at(1), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
         ui.icon_button_as(id("board"), at(5), Icon::Board, "toolbar_tool", on(InkTool::Board));
-        ui.icon_button_as(id("sheet"), at(6), Icon::Rows, "toolbar_tool", on(InkTool::Sheet));
-        ui.icon_button_as(id("portal"), at(7), Icon::Portal, "toolbar_tool", on(InkTool::Portal));
-        ui.icon_button_as(id("image"), at(8), Icon::Clip, "toolbar_tool", Flags::default());
+        ui.icon_button_as(id("portal"), at(6), Icon::Portal, "toolbar_tool", on(InkTool::Portal));
+        ui.icon_button_as(id("image"), at(7), Icon::Clip, "toolbar_tool", Flags::default());
         let x = at(tools)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
         self.inbox_at = at(tools);
@@ -307,9 +306,6 @@ impl Toolbar {
                 }
                 if i == id("board") {
                     return Some(self.pick(InkTool::Board, sk));
-                }
-                if i == id("sheet") {
-                    return Some(self.pick(InkTool::Sheet, sk));
                 }
                 if i == id("select") {
                     return Some(self.pick(InkTool::Select, sk));
