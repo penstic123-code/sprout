@@ -66,6 +66,7 @@ impl BoardPage {
             Effect::Page(view, nav) => self.views.step(view, nav),
             Effect::Light(view, goal) => self.views.set_focus(view, goal),
             Effect::Cell(comp, row, col) => self.editing = sheet_edit::SheetEdit::open(cx.snap, comp, row, col).map(Editing::Sheet),
+            Effect::Notice(text) => cx.nav.notice.show(text, true),
             Effect::ClearImport => self.import = crate::transfer::Phase::Idle,
             Effect::ShowImported(cards) => {
                 self.overlays.list.reveal(cards);

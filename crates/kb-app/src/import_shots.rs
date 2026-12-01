@@ -34,7 +34,7 @@ pub fn run(c: &Env) {
         let asked = |notes, chats, attachments, unknown| Phase::Confirm(Arc::new(Asked { sources: Vec::new(), counts: Counts { notes, chats, attachments, unknown } }));
         inbox(&mut s, &theme, size, &snap, asked(1284, 362, 97, 5), None, &format!("{tag}-confirm"));
         inbox(&mut s, &theme, size, &snap, asked(0, 0, 0, 2), None, &format!("{tag}-confirm-nothing"));
-        let outcome = Outcome { added: 1627, skipped: 113, failed: 3, cards: vec![kb_domain::Id(1)].into() };
+        let outcome = Outcome { added: 1627, skipped: 113, failures: ["旧笔记.zip", "扫描件.pdf", "录音.m4a"].map(|n| kb_import::Failure { path: n.into(), why: "文件已损坏，读不出来".into() }).to_vec(), cards: vec![kb_domain::Id(1)].into() };
         inbox(&mut s, &theme, size, &snap, Phase::Imported(Arc::new(outcome)), None, &format!("{tag}-result"));
         let dir = std::path::PathBuf::from("D:/导出/知识库");
         for (name, phase) in [("idle", Phase::Idle), ("exporting", Phase::Running { done: 120, total: 480 }), ("exported", Phase::Exported(dir.clone()))] {

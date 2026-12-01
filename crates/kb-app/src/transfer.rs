@@ -30,7 +30,8 @@ pub struct Asked {
 pub struct Outcome {
     pub added: usize,
     pub skipped: usize,
-    pub failed: usize,
+    /// 读不了、放不进的文件，各带一句原因（结果行悬停看原因、点重试再导它们）。
+    pub failures: Vec<kb_import::Failure>,
     /// 新建的和认到已有的内容卡："查看"按它们找到"导入的资料"里的位置。
     pub cards: Arc<[Id]>,
 }
@@ -75,7 +76,7 @@ pub fn import_phase(e: Event) -> (Phase, Vec<String>) {
         Event::Finished(Ok(r)) => {
             let phase = match r.failed {
                 Some(why) => Phase::Failed(why),
-                None => Phase::Imported(Arc::new(Outcome { added: r.added, skipped: r.skipped, failed: r.unread, cards: r.cards.into() })),
+                None => Phase::Imported(Arc::new(Outcome { added: r.added, skipped: r.skipped, failures: r.failures, cards: r.cards.into() })),
             };
             (phase, r.ops)
         }

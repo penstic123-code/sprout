@@ -18,6 +18,6 @@ pub fn run(vault: &Path, store: Arc<dyn Store>, engine: &Engine, args: &[String]
             eprintln!("导入 {done} / {total}");
         }
     })?;
-    println!("新建 {}，已有跳过 {}，读不了 {}", report.created, report.skipped, report.unread);
+    println!("新建 {}，已有跳过 {}，读不了 {}", report.created, report.skipped, report.failures.len());
     report.failed.map_or(Ok(()), Err)
 }

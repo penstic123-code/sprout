@@ -71,7 +71,7 @@ impl Command for ProposeTopic {
                     if makes_cycle(cx.snap, &changes, id) {
                         return Err("包含关系会成环".into());
                     }
-                    return Ok(Plan::write(changes, json!({ "id": id, "summary": format!("「{title}」收下 {} 张卡", members.len()) })));
+                    return Ok(Plan::write(changes, json!({ "id": id, "summary": format!("归入「{title}」{} 张卡", members.len()) })));
                 }
                 if before.node.status != Status::Draft {
                     return Err("只能改草稿主题；已确认的主题是用户锁定的".into());

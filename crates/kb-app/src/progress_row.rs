@@ -38,7 +38,12 @@ fn contents(c: &Counts) -> String {
 }
 
 fn result(o: &Outcome) -> String {
-    format!("新增 {} · 跳过重复 {} · 失败 {}", o.added, o.skipped, o.failed)
+    let line = format!("新增 {} · 跳过重复 {} · 失败 {}", o.added, o.skipped, o.failures.len());
+    // 失败的写出头一个是哪个、为什么（一句话）；不止一个的后面标"等"。
+    match o.failures.first() {
+        Some(f) => format!("{line}：{} {}{}", f.path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()), f.why, if o.failures.len() > 1 { " 等" } else { "" }),
+        None => line,
+    }
 }
 
 /// 在 r（整行，物理像素）里画；闲着和导出做完的态不画。
@@ -84,7 +89,14 @@ pub fn frame(ui: &mut Ui, r: Rect, p: &In) {
             let close = stop(r[2]);
             let go = word(close[0] - pad);
             let see = !outcome.cards.is_empty();
-            text(ui, if see { go[0] } else { close[0] }, &result(outcome));
+            let mut end = if see { go[0] } else { close[0] };
+            // 有失败的：一颗"重试"，再导一遍那几个（已进库的会按重复跳过）。
+            if !outcome.failures.is_empty() {
+                let retry = word(end - pad);
+                ui.button_as(p.go.part("retry"), retry, Some(Icon::Reset), "重试", "button", Flags::default());
+                end = retry[0];
+            }
+            text(ui, end, &result(outcome));
             if see {
                 ui.button_as(p.go, go, Some(Icon::Enter), "查看", "button", Flags::default());
             }
@@ -110,6 +122,10 @@ pub fn clicks(events: &[Event], phase: &Phase, go: Id, stop: Id) -> Vec<Effect> 
                 // 看过了，结果行收掉。
                 Phase::Imported(o) => out.extend([Effect::ClearImport, Effect::ShowImported(o.cards.clone())]),
                 _ => {}
+            }
+        } else if i == go.part("retry") {
+            if let Phase::Imported(o) = phase {
+                out.push(Effect::Send(Request::Import(o.failures.iter().map(|f| f.path.clone()).collect())));
             }
         } else if i == stop {
             // 在导：停在当前批之后，已建的卡留下，结果行照出。清点中、等确认、结果、出错：这一行收掉。

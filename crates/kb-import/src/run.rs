@@ -38,6 +38,13 @@ pub enum Event {
     Finished(Result<Report, String>),
 }
 
+/// 一个读不了、放不进的文件：路径（重试就是再导它）和一句原因。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    pub path: std::path::PathBuf,
+    pub why: String,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     /// 新建的卡（含主题卡）。
@@ -46,8 +53,8 @@ pub struct Report {
     pub added: usize,
     /// 已在库里、跳过的。
     pub skipped: usize,
-    /// 读不了、放不进的文件。
-    pub unread: usize,
+    /// 读不了、放不进的文件，各带一句原因（失败项点开看、重试）。
+    pub failures: Vec<Failure>,
     /// 这次涉及到的内容卡：新建的，和库里已有而跳过的（"查看"按它们找位置）。
     pub cards: Vec<Id>,
     /// 每批的操作 id，从先到后：调用方记成一次撤销动作（和整理的 `Request::Organized` 同一种）。
@@ -82,8 +89,7 @@ pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnM
         match Tree::read(source) {
             Ok(tree) => pipes.push(Pipeline::new(tree, Provenance::picked(&batch, source), job.status, &snap, &mut shared, &*job.store, None)?),
             Err(e) => {
-                eprintln!("{e}");
-                report.unread += 1;
+                report.failures.push(Failure { path: source.clone(), why: e });
             }
         }
     }
@@ -96,7 +102,8 @@ pub fn run(job: &Job, submit: &mut dyn Submit, cancel: &Cancel, on: &mut dyn FnM
         return Err(format!("认不出 {}：不是 ChatGPT 或 Claude 的对话导出", source.display()));
     }
     write(&mut pipes, job.settings.chunk.max(1), submit, cancel, on, &mut report);
-    report.unread += pipes.iter().map(Pipeline::failures).sum::<usize>();
+    report.failures.extend(pipes.iter().flat_map(Pipeline::failures));
+    report.failures.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(report)
 }
 

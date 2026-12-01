@@ -32,7 +32,7 @@ pub fn run(c: &Env) {
             let nodes: Vec<Id> = seen.into_iter().take(8).collect();
             let half = nodes.len() / 2;
             let message = nodes[0];
-            let proposals = [Proposed { key: (message, 0), members: nodes[..half].to_vec(), label: String::new() }, Proposed { key: (message, 1), members: nodes[half..].to_vec(), label: String::new() }];
+            let proposals = [Proposed { key: (message, 0), members: nodes[..half].to_vec(), label: String::new(), tool: String::new() }, Proposed { key: (message, 1), members: nodes[half..].to_vec(), label: String::new(), tool: String::new() }];
             let ui = Ui { proposals: &proposals, ..plain(None) };
             stage.draw(snap, &theme, &ui, 0.0);
             let mut list = stage.draw(snap, &theme, &ui, 0.0).list;

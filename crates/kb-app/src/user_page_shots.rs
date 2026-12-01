@@ -38,7 +38,7 @@ fn world() -> World {
     snap.rev = 1;
     let snap = Arc::new(snap);
     // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
-    let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
+    let waiting: Vec<_> = [("归入「灵感」2 张卡", "propose_topic"), ("合并「雨后的梧桐」到「梧桐叶的颜色」", "merge"), ("「债务与风险」被「土地财政是发动机」取代", "supersede"), ("主题「课程」：3 张卡", "propose_topic")].into_iter().enumerate().map(|(i, (label, tool))| kb_domain::view::Pending { message: Id(7), index: i, label: label.into(), tool: tool.into() }).collect();
     let given = kb_domain::view::Given { waiting: waiting.into(), ..Default::default() };
     let mut feeds = crate::views::run(&snap, &settings, day, &given, &Default::default());
     crate::shots::pin_clock(feeds.values_mut());
