@@ -94,7 +94,18 @@ impl<A, T> PopMenu<A, T> {
     }
 
     /// 摆菜单（每帧）：宽 = 列数 × `[ui.board_menu]` 的宽，高 = 最高一列 + 小标题行 + 底项行。
+    /// 上一帧画出来的纸外面按了一下（左键或右键）：菜单自己收起，所有菜单同一条，调用方不用各自记得收。
+    /// 收起的这一帧照样占满平面，这一下不点穿到底下。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, area: Rect) {
+        if self.open.is_some() && self.rect.take().is_some_and(|r| ui.pressed_outside(r)) {
+            self.open = None;
+            let all = [f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY];
+            ui.layer(Layer::POPUP, |ui| ui.pop(self.id("pop"), None, |ui| {
+                ui.claim(all);
+                all
+            }));
+            return;
+        }
         self.rect = None;
         let Some(m) = &self.open else { return };
         let (pad, w, ih) = (theme.ui_style("board_menu", &[]).padding * d, ui.size("board_menu")[0], ui.size("board_item")[1]);

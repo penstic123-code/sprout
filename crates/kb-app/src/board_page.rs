@@ -411,12 +411,6 @@ impl BoardPage {
                         self.crumbs.eat([p[0] as f32, p[1] as f32]);
                     }
                 }
-                // 右键菜单开着：左键、右键按在纸外面都收起（菜单这一帧占满平面，这一下不点穿）。
-                if *state == ElementState::Pressed && self.menu.is_open() {
-                    if let Some(p) = l.cursor {
-                        self.menu.eat([p[0] as f32, p[1] as f32]);
-                    }
-                }
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {

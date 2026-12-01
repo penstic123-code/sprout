@@ -161,6 +161,11 @@ impl<'a> Ui<'a> {
         self.layer == Layer::POPUP
     }
 
+    /// 这一帧左键按下、或右键点了一下，而且落在 rect 外面（弹出菜单"点外面就收起"用）。
+    pub fn pressed_outside(&self, rect: Rect) -> bool {
+        (self.input.pressed || self.input.context) && self.input.pointer.is_some_and(|p| !geom::contains(rect, p))
+    }
+
     /// 指针在 rect 里、归当前这一层、也没被裁掉。弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
     pub(crate) fn reaches(&self, rect: Rect) -> bool {
         let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
