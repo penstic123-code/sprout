@@ -11,10 +11,18 @@ use kb_ui::{Event, Flags, Icon, Measure as _, Ui, font_of, id::Id as UiId};
 
 use crate::measure::Measure;
 
+/// 句子后面跟的图标：撤销（点一下等于 Ctrl+Z）或跳过去（页面自己接，`jump_clicked`）。
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tail {
+    Plain,
+    Undo,
+    Jump,
+}
+
 struct Shown {
     text: String,
     since: Instant,
-    undo: bool,
+    tail: Tail,
 }
 
 #[derive(Default)]
@@ -27,7 +35,12 @@ fn id(name: &str) -> UiId {
 impl Notice {
     /// 说一句话（顶掉上一句）。undo 为真：旁边一枚撤销图标，点它 `undo_clicked` 为真，页面发一次撤销（"已…　撤销"）。
     pub fn show(&mut self, text: impl Into<String>, undo: bool) {
-        self.0 = Some(Shown { text: text.into(), since: Instant::now(), undo });
+        self.say(text, if undo { Tail::Undo } else { Tail::Plain });
+    }
+
+    /// 说一句话并指定尾巴（"已加入　跳过去"用 `Tail::Jump`）。
+    pub fn say(&mut self, text: impl Into<String>, tail: Tail) {
+        self.0 = Some(Shown { text: text.into(), since: Instant::now(), tail });
     }
 
     /// 还要多久消失（页面并进下一次重绘的时刻）；没有条就是 None。
@@ -39,6 +52,11 @@ impl Notice {
     /// 这一帧点了撤销图标没有。
     pub fn undo_clicked(&self, events: &[Event]) -> bool {
         events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("undo")))
+    }
+
+    /// 这一帧点了"跳过去"没有（哪页弹的条哪页接）。
+    pub fn jump_clicked(events: &[Event]) -> bool {
+        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("jump")))
     }
 
     /// 摆在窗口右上、导航条下面（跟白板右上那句旧状态句同一处）；到点就收。strip：导航那一条。
@@ -56,12 +74,17 @@ impl Notice {
         let (icon, hint) = (ui.size("icon_button"), theme.ui_style("input_hint", &[]));
         let tw = (m.width(&s.text, font_of(&hint.title, &theme.global.font), hint.title.size, hint.title.weight, hint.title.tracking) * d).ceil();
         let mut right = row[2];
-        if s.undo {
+        let button = match s.tail {
+            Tail::Plain => None,
+            Tail::Undo => Some(("undo", Icon::Undo)),
+            Tail::Jump => Some(("jump", Icon::ChevronRight)),
+        };
+        if let Some((name, glyph)) = button {
             let at = [right - icon[0], row[1], right, row[1] + icon[1]];
-            ui.icon_button(id("undo"), at, Icon::Undo, Flags::default());
+            ui.icon_button(id(name), at, glyph, Flags::default());
             // 名字悬停才出，落在钮下面（小签的锚点在签的下边）。
             let tag = ui.size("toolbar_tag")[1];
-            ui.hover_tag(id("undo"), at, [(at[0] + at[2]) / 2.0, at[3] + gap / 2.0 + tag], theme.toolbar.tag("undo"), "toolbar_tag", m);
+            ui.hover_tag(id(name), at, [(at[0] + at[2]) / 2.0, at[3] + gap / 2.0 + tag], theme.toolbar.tag(name), "toolbar_tag", m);
             right = at[0] - gap / 2.0;
         }
         ui.label([(right - tw).max(row[0]), row[1], right, row[3]], &s.text, "input_hint");

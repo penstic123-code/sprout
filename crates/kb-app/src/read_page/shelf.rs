@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use kb_scene::pencil::Pen;
 use kb_ui::{Cursor, Icon, geom::contains};
 use kb_domain::Id;
 use kb_motion::Motion;
@@ -116,9 +115,7 @@ impl Shelf {
             let floor = f.area[1] + (f.area[3] - f.area[1]) * r.floor;
             let slot = [cx - w / 2.0, floor - h, cx + w / 2.0, floor];
             ui.cursor_over(slot, Cursor::Hand);
-            let (s, mut edge) = (theme.ui_style("read_slot", &[]), Vec::new());
-            Pen { pencil: &theme.pencil, color: s.stroke.color.0, width: s.stroke.width * d, dpr: d, seed: 0 }.border(&mut edge, slot, s.radius * d, d, false, s.size);
-            ui.prims(edge);
+            ui.surface(id("slot"), slot, "read_slot");
             if f.input.released && f.input.pointer.is_some_and(|p| contains(slot, p) && ui.top(p) == crate::layers::COVER) {
                 self.pick_books();
             }

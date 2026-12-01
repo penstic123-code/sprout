@@ -1,6 +1,6 @@
 //! 周历、日历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周（或一天），整点横线，今天那一列垫亮一点的桌面，
 //! 日期行里今天的日子用 body 字重（同月历、时间线），现在线只画在今天；事件 = `due`（开始，带时刻）到 `end`（没写就取默认时长），画成同卡材质的块，
-//! 左边一条区域色细条；矮了并成一行，一天里重叠的错开叠放（后开始的压在上面）。没带时刻的卡不画（不是事件）。
+//! 左边一条区域色细条；矮了并成一行，一天里重叠的并排分列（平分那天的宽度）。没带时刻的卡不画（不是事件）。
 //! 周几、本周七天、现在都来自 feed 的钟（kb-scene 不读本机钟）；时段、吸附、默认时长在主题 `[week]`。
 //!
 //! 拖：拖整块（跨天、吸 15 分钟）和拖底边都用同一个函数 `shifted` 算落在哪，画的预览和松手写的是同一个值（松手发 `Hit::Drop`）；
@@ -148,10 +148,10 @@ fn shifted(ev: &Ev, by: [f32; 2], grip: bool, g: &Grid, w: &WeekRule) -> (usize,
     ((ev.day as f32 + by[0] / g.col).round().clamp(0.0, (g.cols - 1) as f32) as usize, s, s + len)
 }
 
-/// 一个事件块的矩形：同簇的错开叠放，第 k 道左边让出 k / (道数 + 1) 列宽，后开始的压在上面。
+/// 一个事件块的矩形：同簇的并排分列，一天的宽度平分成「道数」份，第 lane 道占第 lane 份（同时间的事件各占一列，字都读得出）。
 fn rect(g: &Grid, w: &WeekRule, k: f32, (day, s, e): (usize, f32, f32), lane: usize, lanes: usize) -> Rect {
     let gap = w.gap * k;
-    [g.x(day as f32 + lane as f32 / (lanes + 1) as f32) + gap, g.y(s) + gap / 2.0, g.x(day as f32 + 1.0) - gap, g.y(e) - gap / 2.0]
+    [g.x(day as f32 + lane as f32 / lanes as f32) + gap, g.y(s) + gap / 2.0, g.x(day as f32 + (lane + 1) as f32 / lanes as f32) - gap, g.y(e) - gap / 2.0]
 }
 
 /// 正拖着的事件：（它、挪了多少）。

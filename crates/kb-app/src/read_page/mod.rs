@@ -20,7 +20,7 @@ use kb_domain::{Id, Snapshot};
 use kb_reader::{Client, Job, OutlineItem, Reply, TextLayer, Tier, Want};
 use kb_ui::{Event, Layer, Ui};
 
-use crate::{books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
+use crate::{notice::Tail, books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
 pub use book::{BoardTarget, Reading, column, pages, to_screen};
 pub use data::Book;
@@ -57,6 +57,8 @@ pub struct ReadPage {
     /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
     open_after: bool,
+    /// 最近摘下的那张卡：状态条的"跳过去"再把镜头带到它。
+    added: Option<Id>,
     /// 等文档线程裁完高清 PNG 的框选摘录任务（token → CropJob）。
     pending_crops: HashMap<u64, book::CropJob>,
     next_token: u64,
@@ -80,6 +82,7 @@ impl ReadPage {
             board: None,
             placed: None,
             open_after: false,
+            added: None,
             pending_crops: HashMap::new(),
             next_token: 1,
             search_token: 0,
@@ -199,20 +202,15 @@ impl ReadPage {
                     doc.asked.remove(&want.page);
                     doc.layers.insert(want.page, layer.inspect_err(|e| eprintln!("文字层取不到：{e}")).unwrap_or_default());
                 }
-                Reply::Cropped { token, image } => {
+                Reply::Cropped { token, png } => {
                     let Some(job) = self.pending_crops.remove(&token) else { continue };
-                    match image {
-                        Ok(bmp) => {
-                            if let Some(img) = image::RgbaImage::from_raw(bmp.width, bmp.height, bmp.rgba) {
-                                let mut png = Vec::new();
-                                if img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_ok() {
-                                    self.open_after = job.open_note;
-                                    let name = format!("excerpt-p{}-{token}.png", job.page + 1);
-                                    self.out.push(Request::ExcerptImage { name, png, args: job.args });
-                                }
-                            }
+                    match png {
+                        Ok(png) => {
+                            self.open_after = job.open_note;
+                            let name = format!("excerpt-p{}-{token}.png", job.page + 1);
+                            self.out.push(Request::ExcerptImage { name, png, args: job.args });
                         }
-                        Err(e) => eprintln!("框选截图失败：{e}"),
+                        Err(e) => self.effects.push(Effect::Say(format!("框选截图失败：{e}"), Tail::Plain)),
                     }
                 }
                 Reply::Searched { token, query, hits } => {
@@ -308,6 +306,9 @@ impl Overlay for ReadPage {
 
     /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"/"注"发命令、换右侧白板。
     fn handle(&mut self, events: &[Event], f: &PageIn) {
+        if crate::notice::Notice::jump_clicked(events) {
+            self.placed = self.added;
+        }
         match self.reading.as_mut() {
             Some(r) => {
                 let bid = r.book.id;
@@ -402,8 +403,12 @@ impl Overlay for ReadPage {
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
         {
             self.placed = Some(id);
+            self.added = Some(id);
             if std::mem::take(&mut self.open_after) {
                 self.effects.push(Effect::Open(id, crate::page_view::Origin::Inbox));
+            } else {
+                // 摘完安静说一声，右边的卡已经被镜头带到；走开了的话点"跳过去"再带一次。
+                self.effects.push(Effect::Say("已加入".into(), Tail::Jump));
             }
         }
     }

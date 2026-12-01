@@ -91,6 +91,8 @@ pub enum Effect {
     Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
     /// 全局状态条说一句"已…"加撤销图标（notice.rs；点撤销等于 Ctrl+Z，所以只跟在刚发出去的那一个动作后面）。
     Notice(String),
+    /// 状态条说一句，尾巴自选（失败 `Plain`、"已加入　跳过去" `Jump`；notice.rs）。
+    Say(String, crate::notice::Tail),
 }
 
 impl Effect {
