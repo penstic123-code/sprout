@@ -154,10 +154,7 @@ pub fn dot(out: &mut Vec<Prim>, theme: &Theme, color: &str, c: &Card, at: [f32; 
 
 /// 按卡键算的三个 -1..1：横、竖的错开和歪的方向（FNV，稳定）。
 fn jitter(c: &Card) -> [f32; 3] {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for b in c.node.to_string().bytes().chain(c.card.bytes()) {
-        h = (h ^ b as u64).wrapping_mul(0x100_0000_01b3);
-    }
+    let h = kb_domain::relation::fnv64_parts(&[c.node.to_string().as_bytes(), c.card.as_bytes()]);
     let unit = |k: u32| ((h >> k) & 0xffff) as f32 / 32767.5 - 1.0;
     [unit(0), unit(16), unit(32)]
 }

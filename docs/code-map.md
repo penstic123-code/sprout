@@ -66,9 +66,9 @@ Knowledge Engine 程序入口。
 | `src/board_bar.rs` | 71 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
 | `src/board_list/data.rs` | 173 | 目录视图右边列什么（纯函数，不画东西）：左边选中的那一格和它下面各层各一节，节和左边那棵树一一对应、同一个顺序。 |
 | `src/board_list/imports.rs` | 225 | "导入的资料"那一枝（纯函数，不画东西；design/space.md「第三种视图」）：带来源记录的卡 → 一棵文件夹树。 |
-| `src/board_list/mod.rs` | 340 | 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝）， |
+| `src/board_list/mod.rs` | 339 | 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝）， |
 | `src/board_list/place.rs` | 100 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
-| `src/board_list/view.rs` | 288 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（inbox_page/card.rs 托盘的小卡），节头也是树行。 |
+| `src/board_list/view.rs` | 283 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（card_face.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
 | `src/board_page.rs` | 1347 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 337 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
@@ -79,11 +79,12 @@ Knowledge Engine 程序入口。
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
 | `src/canvas.rs` | 579 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/card_face.rs` | 459 | 卡面（收集盒页、托盘、白板目录共用）：一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 85 | 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
 | `src/chat/looking.rs` | 20 | 把"用户正在看什么"告诉命令线程：外部工具（`board_summary`、`kb here`）问的时候主人答得出。只在变了时说一次。 |
 | `src/chat/mod.rs` | 524 | 聊天栏的状态和一帧的流程：取流式事件（不阻塞）→ kb-ui 画（view.rs）→ egui 输入框（input.rs）→ 点了什么变成请求。 |
-| `src/chat/model.rs` | 152 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用、嵌入的白板、状态一行、日期分隔）。 |
+| `src/chat/model.rs` | 150 | 聊天栏显示什么：存着的消息和流式事件都变成同一种条目（用户的话、AI 的文字、工具调用、嵌入的白板、状态一行、日期分隔）。 |
 | `src/chat/preview.rs` | 278 | 消息里嵌的白板预览：同一个 kb-scene 换一个视口，把那块区域画进预览卡的大小里。 |
 | `src/chat/target.rs` | 48 | 目标白板（星芒片，design/ai-demo.md「目标白板」）：输入框上方那一排最前面。点它打开演示白板弹窗（或跳到主白板）； |
 | `src/chat/view.rs` | 282 | 聊天面板怎么摆（用 kb-ui 画）：浮在导航条下面、贴窗口左边的一块面板（layers.rs `chat_panel`）。顶上一行：会话名就是标题， |
@@ -94,6 +95,7 @@ Knowledge Engine 程序入口。
 | `src/crash.rs` | 94 | 全局崩溃日志：在程序入口注册 panic hook，崩溃时将时间、版本、线程、panic 信息、源码位置与完整调用栈 |
 | `src/crumbs.rs` | 293 | 位置栏（kb-ui 画，白板露出来那块的左上角：导航条下面、聊天面板右边）：第一格显示当前地图名（"主地图 ▾" 或独立地图名 + " ▾"）， |
 | `src/cursor.rs` | 38 | 窗口指针的唯一出口：kb-ui 这一帧报的样子和 egui 输入框要的样子在这里合成一个，交给 egui_winit 去设（它记着上次设过什么， |
+| `src/dates.rs` | 70 | 日期的说法和算法：页面里写"几月几日、周几、今天/昨天、刚才"都问这一处，用词和写法只有一种。 |
 | `src/demo.rs` | 169 | 第一次打开空知识库时写进一套演示笔记（assets/demo/notes.txt，格式见文件开头）。 |
 | `src/demo_steps.rs` | 50 | 演示板上用户的两颗钮各是哪一批命令（design/ai-demo.md「保留」「撤销」）：只算步骤，执行和记撤销在 ops.rs。 |
 | `src/drop_in.rs` | 63 | 文件放上白板（界面这一半；认文件、拼命令在命令线程上，attach_files.rs）：工具条「附件」钮选来的、从资源管理器拖进来的 |
@@ -121,9 +123,8 @@ Knowledge Engine 程序入口。
 | `src/image_pick.rs` | 117 | 系统的选文件 / 文件夹框（rfd）：对话框会一直等到用户选完，所以在自己的线程上开，界面线程每帧用 `take` 收结果、不等它。 |
 | `src/import_face_shots.rs` | 118 | 真实导入以后卡面摘要在各处长什么样（`kb-app <库> --shots import <目录>`，库先用 `kb <库> import` 导好）： |
 | `src/import_shots.rs` | 75 | 导入导出界面的离屏截图（`kb-app --fake --shots import <目录>`，ui-redesign.md「导入导出规矩」，对照样张 `?s=inbox&v=j&m=drop`、`&m=importing`、`?s=settings&v=j&m=exporting`）： |
-| `src/inbox_page/card.rs` | 461 | 收集盒里一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
-| `src/inbox_page/data.rs` | 423 | 收集盒页的数据：只从命令的回答里读（`inbox`、`last_organize`，kb-command commands/inbox.rs、last_organize.rs），页面不碰存储。 |
-| `src/inbox_page/mod.rs` | 806 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
+| `src/inbox_page/data.rs` | 426 | 收集盒页的数据：只从命令的回答里读（`inbox`、`last_organize`，kb-command commands/inbox.rs、last_organize.rs），页面不碰存储。 |
+| `src/inbox_page/mod.rs` | 798 | 收集盒页（restyle-v3.md 1.14 同法，ui-redesign.md「收集盒规矩」）：盖住白板露出来的那块（和闪卡页一样在白板页面里，聊天面板留着）。 |
 | `src/inbox_page/place.rs` | 279 | 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。 |
 | `src/inbox_shots.rs` | 229 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
 | `src/ink_pop.rs` | 264 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
@@ -133,7 +134,7 @@ Knowledge Engine 程序入口。
 | `src/layers.rs` | 217 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 238 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 242 | Knowledge Engine 程序入口。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 132 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 98 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
@@ -142,7 +143,7 @@ Knowledge Engine 程序入口。
 | `src/measure.rs` | 17 | kb-ui 量字宽的接口接到 kb-text 的 Measurer 上：量的和画的是同一套排版、同一批字体（用户字体由 kb_text::fonts::install |
 | `src/media_probe.rs` | 137 | 录音的波形和时长（design/canvas-objects.md「性能」）：后台线程探测（background.rs `Keyed`，按快照版本和点数），界面每帧只查表，探完叫窗口重画一帧。 |
 | `src/name_edit.rs` | 40 | 区域名就地改名：双击名字签，egui 输入框盖在名字块上（衬一张签纸色挡住底下那份字），写完走 `Request::Retitle`（和卡片改标题同一条命令）。 |
-| `src/nav.rs` | 542 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
+| `src/nav.rs` | 539 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
 | `src/note_edit.rs` | 40 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
 | `src/notice.rs` | 73 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
 | `src/ops.rs` | 1267 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
@@ -176,20 +177,21 @@ Knowledge Engine 程序入口。
 | `src/player.rs` | 213 | 放声音、开视频（design/canvas-objects.md「交互」播放）：全程序唯一的音频输出，自己一条线程（第一次用时才起，architecture.md 第 3 节）。 |
 | `src/pop_menu.rs` | 187 | 浮起的菜单（白板右键 / 页脚 ⋯、块 ⋯、工具条 ⋯ 共用）：状态、放的规则、画行、点了哪一行。 |
 | `src/portal_shots.rs` | 57 | 传送门四枚模切贴纸的离屏截图（`kb-app <临时库> --shots portal <目录>`，design/map.md 第 6 节）： |
+| `src/press.rs` | 28 | 按下之后挪了多远才算拖：卡、文件夹、块、树里的白板都问这一处，阈值只有 `[edit] slop` 一个。 |
 | `src/progress_row.rs` | 137 | 导入、导出的进度行（ui-redesign.md「导入导出规矩」）：顶行下面一行。清点中、跑着（"导入 n / 总数"、细进度条、×）、 |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/read_page/book.rs` | 1337 | 阅读页（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）： |
 | `src/read_page/data.rs` | 110 | 阅读页从快照里读的东西（design/reading.md 第 3、5 节）：库里有哪些书、一本书上的摘录标记、它的读书白板。 |
 | `src/read_page/mod.rs` | 408 | 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），悬停转成封面朝前、 |
-| `src/read_page/shelf.rs` | 233 | 书架（ui-redesign.md「阅读规矩」书架、书脊、转身、打开的那本）：书脊立成一排站在一道软影上，最近读的在最左； |
+| `src/read_page/shelf.rs` | 228 | 书架（ui-redesign.md「阅读规矩」书架、书脊、转身、打开的那本）：书脊立成一排站在一道软影上，最近读的在最左； |
 | `src/read_shots.rs` | 286 | 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）： |
 | `src/recall_page/data.rs` | 129 | 闪卡页的数据：只从命令的回答里读（`decks`、`deck_cards`，design/recall.md「卡包命令」），页面不碰存储。 |
 | `src/recall_page/dialogs.rs` | 265 | 闪卡页的两个原生弹窗： |
-| `src/recall_page/floats.rs` | 163 | 首页右栏：当前那一包（默认「未分类」，悬停左侧卡包时切过去）的标题，下面它的卡散开浮着、各歪一点。 |
+| `src/recall_page/floats.rs` | 160 | 首页右栏：当前那一包（默认「未分类」，悬停左侧卡包时切过去）的标题，下面它的卡散开浮着、各歪一点。 |
 | `src/recall_page/folder.rs` | 108 | 一包画成文件夹（ui-redesign.md「闪卡规矩」文件夹，主人 2026-11-26 选定）：后片卡包色带页签，夹口露出一两张白纸， |
-| `src/recall_page/grid.rs` | 193 | 卡包里：顶上返回钮 + 卡包名（普通包点名字可改名）+ 右侧「⋯」、「＋」、「开始复习」； |
-| `src/recall_page/mod.rs` | 1118 | 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。 |
+| `src/recall_page/grid.rs` | 191 | 卡包里：顶上返回钮 + 卡包名（普通包点名字可改名）+ 右侧「⋯」、「＋」、「开始复习」； |
+| `src/recall_page/mod.rs` | 1090 | 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。 |
 | `src/recall_page/mover.rs` | 170 | 「移到…」弹层（卡包和单张闪卡共用，tree_popup.rs 的浏览式）：左边只列下面还有卡包可看的层级，点它只是打开看； |
 | `src/recall_page/mover_tiles.rs` | 124 | 「移到…」弹层右边那一片：小文件夹一块一块从左到右、从上到下铺开，放不下就滚动。第一块可以不是文件夹（"放在这里"）。 |
 | `src/recall_page/place.rs` | 114 | 闪卡页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、文件夹个数，输出每一块的矩形（物理像素）。 |
@@ -199,6 +201,7 @@ Knowledge Engine 程序入口。
 | `src/recall_page/study_end.rs` | 82 | 复习页的小件和结束页：右上进度点（多了换细条）、右下已做堆、结束页三堆（厚度跟张数走，落下时错开）+ 张数 / 分钟一行。 |
 | `src/recall_page/study_place.rs` | 114 | 复习页的摆放：唯一的函数 `places`，输入整窗、主题、这张卡要几块（选项、空），输出每一块的矩形（物理像素）。 |
 | `src/recall_shots.rs` | 320 | 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）： |
+| `src/region_color.rs` | 13 | 区域色的唯一入口：按区域 id 查样式、再走 `Theme::region_solid` / `region_tint`。页、搜索、聊天、视图色签都问这里，不各自拼 `snap.regions.get(..)?.style`。 |
 | `src/restore.rs` | 33 | 数据库重建之后的白板：笔记回来了，位置没有。 |
 | `src/room_button.rs` | 92 | "让开"钮（design/map.md 第 8 节）：用户改大小、拖动、放卡后，一块区域压着同一空间的兄弟，区域旁出一颗图标钮（指着出名字）； |
 | `src/room_shots.rs` | 60 | "让开"钮的离屏截图（`kb-app <库> --shots room <目录>`，design/map.md 第 8 节）：两块区域，把乙拖到压着甲（松手后区域旁出钮）、 |
@@ -223,7 +226,7 @@ Knowledge Engine 程序入口。
 | `src/toolbar.rs` | 345 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
 | `src/toolbar_shots.rs` | 120 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
 | `src/transfer.rs` | 119 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
-| `src/tray.rs` | 484 | 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸。 |
+| `src/tray.rs` | 456 | 白板托盘（restyle-v3.md 4.3 S2b、ui-redesign.md「白板托盘规矩」）：按 I 或点底部工具条的收集盒钮，从白板露出来那块的底下升起一块纸。 |
 | `src/tray_shots.rs` | 96 | 白板托盘的离屏截图（`kb-app <库> --shots tray <目录>`，ui-redesign.md「白板托盘规矩」，对照样张 `?s=board&v=j&tray=1`）： |
 | `src/tree_popup.rs` | 376 | 居中的树形选择弹层：顶上搜索框，左边缩进的树，右边画什么由调用方给。两种用法： |
 | `src/tree_rows.rs` | 132 | 树形选择弹层的数据（纯函数，不画东西）：一棵通用的树 → 屏上要列的行；搜索时是带路径的平铺命中； |
@@ -231,7 +234,7 @@ Knowledge Engine 程序入口。
 | `src/ui_input.rs` | 67 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/user_page/arrange.rs` | 51 | 页面上拖一块、拉角改大小的规则（design/views.md「排版」）：纯函数，只看页面坐标的矩形。 |
 | `src/user_page/menu.rs` | 60 | 块的 ⋯ 菜单：指着一块时右上的 ⋯ 点开一张小纸：切换内容…（开选面板弹窗，picker.rs）、拿掉。 |
-| `src/user_page/mod.rs` | 740 | 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
+| `src/user_page/mod.rs` | 726 | 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/user_page/picker.rs` | 201 | 选面板的弹窗（design/views.md「主页面板」）：“加一块”和块菜单“切换内容”是同一个。居中一张纸，左边一列面板种类 |
 | `src/user_page/place.rs` | 68 | 自建页面的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、页面的格子设置、内容多高、滚到哪，输出页底、顶行、 |
 | `src/user_page/touch.rs` | 74 | 固定页（日程）里点了什么：UserPages 只认"点在哪"，交给页面自己的规则（日程的就地增删改在 plan_page/）。 |
@@ -632,7 +635,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/sheet.rs` | 63 | 表格组件（design/views.md「表格组件」）：格子是组件自己的数据（kb-domain sheet.rs）。画法不另写：数据转成 `Feed`， |
 | `src/components/view/bars.rs` | 96 | 进度条画法（ui-redesign.md「主页规矩」进度）：一行 = 色签 + 名字，数在右，下面一根细条。配 `progress` 来源（主页的"学习进度"）、 |
 | `src/components/view/board.rs` | 200 | 看板画法（design/views.md）：按查询的 `group` 那个属性分列，列的先后 = 值在结果里第一次出现的先后； |
-| `src/components/view/calendar.rs` | 327 | 周历、日历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周（或一天），整点横线，今天那一列垫亮一点的桌面， |
+| `src/components/view/calendar.rs` | 321 | 周历、日历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周（或一天），整点横线，今天那一列垫亮一点的桌面， |
 | `src/components/view/card.rs` | 201 | 视图里的小卡（看板一列里的卡、四象限的卡、目标树的一个节点；ui-redesign.md「日程规矩」短期卡）：白面 + 目标色细条 + 标题， |
 | `src/components/view/gallery.rs` | 97 | 画廊画法（design/views.md、ui-redesign.md「主页规矩」最近）：按查询的排序一格一张小卡，从左到右、从上到下。 |
 | `src/components/view/heat.rs` | 89 | 热力图（一列一周、周一在上，最后一列排到今天；每月 1 号所在的列顶上标月份）。 |
@@ -641,7 +644,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/view/mod.rs` | 147 | 视图组件（design/views.md）：一条查询 × 一种画法。这里是骨架：一张纸、标题一行、按 `show` 分派给画法。 |
 | `src/components/view/month.rs` | 145 | 月历画法（design/views.md VW5）：整周铺满的日子格（周一到周日七列、5–6 行，前后补邻月的日子，数字淡一点）， |
 | `src/components/view/nav.rs` | 86 | 日历、时间线的翻页（design/views.md VW5「日期窗口」）：按住画面空处左右拖翻一个窗口，标题行右边的窗口名（"2026年11月"、"11月23日 – 29日"）点了回到今天。 |
-| `src/components/view/parts.rs` | 116 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
+| `src/components/view/parts.rs` | 141 | 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。 |
 | `src/components/view/proposals.rs` | 81 | 待确认画法（ui-redesign.md「主页规矩」提议；主页的"待确认"，配 `waiting` 来源）：一行 = 提议那句话 + 右边两颗圆钮（确认、不要）。 |
 | `src/components/view/rows.rs` | 73 | 列表、待办共用的一行：左边一个记号（方框或圆圈，点它写 done）、标题、做完的划线；"还有 N 张"那一行。 |
 | `src/components/view/table.rs` | 133 | 表格画法（design/views.md）：一行一张卡，第一列标题，其余列是属性（视图的 `columns`，不写就是行里出现过的全部）。 |
@@ -805,7 +808,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 |---|---|---|
 | `src/ai_demo.rs` | 20 | [ai_demo]：AI 演示板画面上的数（design/ai-demo.md「镜头跟随」「指点」，样张 lab/ai-demo.html 的 --ai-*）。 |
 | `src/chat.rs` | 20 | [ui.chat_width]：聊天面板能拖到多宽（逻辑像素）和内边缘那条能抓的缝有多粗。 |
-| `src/color.rs` | 170 | 颜色的写法（restyle-v3.md 1.1、1.6）： |
+| `src/color.rs` | 175 | 颜色的写法（restyle-v3.md 1.1、1.6）： |
 | `src/doodle.rs` | 88 | 线描小图标（主题 [doodle.<名>]）：24 网格的 SVG 路径，分五层—— |
 | `src/edit.rs` | 58 | [edit]：白板编辑手势的数（ui-redesign.md「白板编辑规矩」；样张 v3-edit.js 的 ED）。 |
 | `src/field.rs` | 83 | 样式字段的两个通用操作，所有样式结构都靠它们，字段只在 style.rs 里列一次： |
@@ -841,7 +844,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/cursor.rs` | 36 | 鼠标指针该是什么样：控件命中时顺手报一个，整帧只留一个交给调用方（`Output::cursor`），窗口里只在一处设指针（kb-app cursor.rs）。 |
 | `src/event.rs` | 17 | 控件告诉调用方"发生了什么"。控件的值（开关开没开、滑块在哪、选中哪一行）由调用方持有， |
 | `src/flow.rs` | 79 | 自己断行：一串带记号的文字（普通 / 粗体 / 代码）按宽度排成几行，每行几段同记号的文字。 |
-| `src/geom.rs` | 44 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
+| `src/geom.rs` | 49 | 矩形的几个小运算。矩形是 [x0, y0, x1, y1]，屏幕物理像素。 |
 | `src/hits.rs` | 51 | 命中表：一帧里各层登记自己盖住的矩形；指针落在哪里，就归登记了那一点的最上面一层（`top`），只有那一层的控件响应指针。 |
 | `src/icon.rs` | 188 | 图标：每个图标是主题 [doodle.<名>] 里的一枚线描小图标，和卡片同一个画法（kb-scene doodle：干净墨线，圆头圆角）；颜色跟着文字走，大小和线宽取主题 [ui.icon]（线宽是屏上像素，不随图标大小变）。 |
 | `src/id.rs` | 22 | 控件的稳定标识：同时是命中、焦点、过渡状态表的 key（design/visual.md）。 |
@@ -881,7 +884,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/slider.rs` | 30 | 滑杆：一条横着的浅槽（部件 slider，size[1] 是槽高，槽在 rect 里竖着居中），槽里左边一段墨色（slider_fill）， |
 | `src/widgets/star_chip.rs` | 56 | 星芒片（design/ai-demo.md「目标白板」）：输入框上方那一排最前面的一枚，星芒 + 目标白板的短名。没选目标时安静（`[ui.chat_target]`）， |
-| `src/widgets/surface.rs` | 51 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
+| `src/widgets/surface.rs` | 56 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/tag.rs` | 67 | 两种不可点的小签：悬停名字签（指针停在一颗钮上一会儿，钮上方出它的名字；按下就收）和角上的数字签（钮右上角一枚小胶囊）。 |
 | `src/widgets/tile.rs` | 29 | 样张块（设置页的字体、桌面、画笔，ui-redesign.md「设置规矩」）：平放时一块淡底，当前那块拿起来（部件 `<part>_selected`：卡面 + e1 + 上浮）。 |
 | `src/widgets/toggle.rs` | 28 | 拨钮：凹下去的槽（部件 toggle，开时 toggle_selected 换成墨色）里一颗凸起的纸头（toggle_knob）。 |

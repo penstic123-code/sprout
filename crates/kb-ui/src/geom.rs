@@ -4,6 +4,11 @@ use kb_scene::draw::{Paint, Point, Prim};
 
 pub use kb_scene::draw::{Rect, centre, contains, height, inset, intersect, norm, overlaps, width};
 
+/// 宽 width 里放得下几列（每格宽 cell、格间 gap），至少一列。网格几列只在这一处算。
+pub fn grid(width: f32, cell: f32, gap: f32) -> usize {
+    (((width + gap) / (cell + gap)).floor() as usize).max(1)
+}
+
 /// 一份按原点 (0, 0) 画好的图元整体挪到 d（嵌进界面的白板预览用）。
 pub fn offset(p: &Prim, d: Point) -> Prim {
     let r = |r: &Rect| [r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]];

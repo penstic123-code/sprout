@@ -961,7 +961,7 @@ impl Page for BoardPage {
         let Self { edges, edge_tags, props, float, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
-        let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.as_secs() as i64);
+        let unix = kb_command::clock::now();
         let root = l.surface.root.as_deref();
         let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, space: cx.space, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;

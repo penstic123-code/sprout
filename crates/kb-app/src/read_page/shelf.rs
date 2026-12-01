@@ -63,11 +63,6 @@ pub fn layout(r: &ReadRule, area: Rect, sizes: &[[f32; 3]], d: f32) -> Vec<Rect>
         .collect()
 }
 
-/// 底色够亮就配深字（书脊、封面上的字挑 *_dark / *_light 部件）。
-fn light(c: Rgba) -> bool {
-    0.2126 * c.0[0] + 0.7152 * c.0[1] + 0.0722 * c.0[2] > 0.55
-}
-
 impl Shelf {
     /// 摆、画书架；返回还要不要接着画。counts：每本的页数（还没打开是 0，书脊取最窄）。
     pub fn frame(&mut self, ui: &mut Ui, f: &PageIn, books: &[Book], counts: &[usize]) -> bool {
@@ -206,7 +201,7 @@ fn paint(ui: &mut Ui, theme: &Theme, b: &Book, rc: Rect, t: f32, bg: Rgba, d: f3
     let band = |x0: f32, x1: f32, from: [f32; 4], to: [f32; 4]| Prim::Area { rings: vec![vec![[x0, rc[1]], [x1, rc[1]], [x1, rc[3]], [x0, rc[3]]]], paint: Paint::Linear { from: [x0, rc[1]], to: [x1, rc[1]], stops: [(0.0, from), (1.0, to)] } };
     let (white, black) = ([1.0, 1.0, 1.0, r.round[0]], [0.0, 0.0, 0.0, r.round[1]]);
     ui.prims([band(rc[0], half, white, [1.0, 1.0, 1.0, 0.0]), band(half, rc[0] + edge, [0.0, 0.0, 0.0, 0.0], black)]);
-    let tone = if light(bg) { "dark" } else { "light" };
+    let tone = if bg.is_light() { "dark" } else { "light" };
     if t < 0.5 {
         let part = format!("read_spine_{tone}");
         let s = theme.ui_style(&part, &[]);

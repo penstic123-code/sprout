@@ -102,9 +102,9 @@ impl Drawing for Timeline {
         let due = vx.feed.field("due");
         hits.extend(c.days.iter().enumerate().map(|(i, d)| ([g.x(i as f32), g.area[1], g.x(i as f32 + 1.0), g.area[3]], Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
         nav::paint(vx, c, p, hits);
-        let today = c.days.iter().position(|d| Some(d.date.as_str()) == c.now.get(..10));
+        let today = parts::today(c);
         if let Some(i) = today {
-            card::pill(p, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k, st.fill2);
+            parts::paint_today(p, st, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k);
         }
         // 日期行：每隔几天写一个日子（列窄了放不下就隔着写），一周的头上一道竖线。
         let widest = width("30", &st.body, k) + w.gap * k * 2.0;
@@ -114,15 +114,15 @@ impl Drawing for Timeline {
                 p.line(&polyline(&[[g.x(i as f32), vx.body[1]], [g.x(i as f32), vx.body[3]]], false), st.sep.color, st.sep.width * k, [0.0, 0.0], i as u32);
             }
             if i % step == 0 {
-                let ts = if Some(i) == today { st.body } else { st.tag };
+                let ts = parts::day_text(st, Some(i) == today);
                 let num = d.date[8..].trim_start_matches('0');
                 p.text(num, &ts, g.x(i as f32) + w.gap * k, vx.body[1] + (st.band * k - line_h(&ts, k)) / 2.0, g.col * step as f32, Align::Start, 1.0);
             }
         }
         // 现在：只在今天，一条竖的细线（rule，墨 40%），画在条的下面。
         if let (Some(i), Some(m)) = (today, minute(&c.now)) {
-            let (x, t) = (g.x(i as f32 + m / parts::DAY), st.rule.width * k);
-            card::pill(p, [x - t / 2.0, vx.body[1], x + t / 2.0, vx.body[3]], t / 2.0, st.rule.color);
+            let x = g.x(i as f32 + m / parts::DAY);
+            parts::paint_now(p, st, [x, vx.body[1]], [x, vx.body[3]], false);
         }
         let its = items(vx, c, &g);
         let (shown, more) = fit(vx, &g, &its);

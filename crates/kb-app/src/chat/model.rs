@@ -134,9 +134,7 @@ pub fn chip_of(id: Id, snap: &Snapshot, theme: &kb_theme::Theme) -> Option<(Stri
 
 /// 今天的日期分隔文字。
 pub fn day_mark() -> String {
-    use chrono::Datelike;
-    let t = chrono::Local::now();
-    format!("今天 · {}月{}日", t.month(), t.day())
+    format!("今天 · {}", crate::dates::md(chrono::Local::now().date_naive()))
 }
 
 /// 选中的几轮（每轮开头的下标）→ keep 命令的 turns：问 = 那句用户的话，答 = 到下一句用户的话之前所有 AI 文字，空行隔开。

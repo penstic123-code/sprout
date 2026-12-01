@@ -110,7 +110,7 @@ impl Search {
             chats.clear();
         }
         for h in &mut hits {
-            h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+            h.tag_color = h.region_id.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0);
             // 多张地图（design/map.md 第 9 节）：优先取当前地图上的实例，非当前地图时在行尾标明所在地图名。
             let inst = kb_domain::board::placed(snap, h.id)
                 .find(|i| kb_domain::board::map_of(snap, i) == current_map)
@@ -159,7 +159,7 @@ impl Search {
                 let inst = kb_domain::board::placed(snap, n.id).next();
                 let region_id = inst.map(|i| i.region);
                 let region = region_id.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone());
-                let tag_color = region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+                let tag_color = region_id.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0);
                 let path = decks.home(snap, n.id).map(|d| decks.path(d));
                 let snippet = [path.unwrap_or_default(), body_snippet(&n.body, &query)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
                 Some((score, Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region, region_id, tag_color }))

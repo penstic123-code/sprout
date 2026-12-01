@@ -60,7 +60,7 @@ pub fn flow(theme: &Theme, width: f32, d: f32, sections: impl IntoIterator<Item 
     let (page, card) = (theme.ui_style("board_list", &[]), theme.ui_style("inbox_card_tray", &[]));
     let (gap, head) = (page.band * d, page.size[1] * d);
     let inner = (width - 2.0 * gap).max(1.0);
-    let cols = (((inner + gap) / (card.size[0] * d + gap)).floor() as usize).max(1);
+    let cols = kb_ui::geom::grid(inner, card.size[0] * d, gap);
     let col = (inner - gap * (cols - 1) as f32) / cols as f32;
     let (mut heads, mut slots, mut tall) = (Vec::new(), Vec::new(), 0.0f32);
     let mut y = 0.0;

@@ -15,6 +15,11 @@ use crate::oklab;
 pub struct Rgba(pub [f32; 4]);
 
 impl Rgba {
+    /// 底色够亮：上面的字配深色（书脊、封面挑 *_dark / *_light 部件）。亮度按 Rec.709 系数。
+    pub fn is_light(self) -> bool {
+        0.2126 * self.0[0] + 0.7152 * self.0[1] + 0.0722 * self.0[2] > 0.55
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim();
         if let Some(hex) = s.strip_prefix('#') {

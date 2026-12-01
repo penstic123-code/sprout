@@ -1,6 +1,6 @@
 //! 画法共用的小块：一行多高、放得下几行、方框、格子里的字。只有版面和几何，颜色字号都取视图的样式。
 
-use kb_domain::{prop::Value, view::Row};
+use kb_domain::{prop::Value, view::{Clock, Row}};
 use kb_theme::{FillMode, NodeStyle, TextStyle};
 
 use crate::{
@@ -113,4 +113,29 @@ pub fn width(s: &str, ts: &TextStyle, k: f32) -> f32 {
 /// 一行字多高（屏幕像素）。
 pub fn line_h(ts: &TextStyle, k: f32) -> f32 {
     ts.size * ts.line_height * k
+}
+
+/// 今天是窗口里的第几天；窗口里没有今天就没有。三种时间画法（周历、日历、时间线）都问这一个。
+pub fn today(c: &Clock) -> Option<usize> {
+    let day = c.now.get(..10)?;
+    c.days.iter().position(|d| d.date == day)
+}
+
+/// 今天那一列（或那一格）垫的亮一点的桌面。
+pub fn paint_today(p: &mut Painter, st: &NodeStyle, rect: Rect, radius: f32) {
+    super::card::pill(p, rect, radius, st.fill2);
+}
+
+/// 日期行里一个日子的字：今天用 body，别的天用 tag。
+pub fn day_text(st: &NodeStyle, today: bool) -> TextStyle {
+    if today { st.body } else { st.tag }
+}
+
+/// 现在线：从 a 到 b 一条细墨线（rule）；`dot` 在 a 端加一个圆点。只画在今天。
+pub fn paint_now(p: &mut Painter, st: &NodeStyle, a: [f32; 2], b: [f32; 2], dot: bool) {
+    let t = st.rule.width * p.k;
+    super::card::pill(p, [a[0] - t / 2.0, a[1] - t / 2.0, b[0] + t / 2.0, b[1] + t / 2.0], t / 2.0, st.rule.color);
+    if dot {
+        super::card::pill(p, [a[0] - t * 2.0, a[1] - t * 2.0, a[0] + t * 2.0, a[1] + t * 2.0], t * 2.0, st.rule.color);
+    }
 }
