@@ -92,9 +92,9 @@ foreach ($c in 'kb-scene', 'kb-ui') {
     foreach ($m in $files | Select-String -Pattern 'Instant::now|SystemTime::now') { $bad += "$c 自己读时钟：$($m.Filename):$($m.LineNumber)" }
 }
 
-# 规则七（查：kb-app 里调用命令层 exec 的地方；防：界面线程直接写库、等写入。写入只经 ops.rs 的命令线程；
+# 规则七（查：kb-app 里调用命令层 exec 的地方；防：界面线程直接写库、等写入。写入只经 ops/ 的命令线程；
 # demo.rs、restore.rs 是开窗口之前往库里写演示笔记、重建后的白板，shot_seed.rs 是离屏截图造素材，都不在界面线程上）。
-$app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'ops.rs', 'demo.rs', 'restore.rs', 'shot_seed.rs' -notcontains $_.Name }
+$app = Get-ChildItem "$root\crates\kb-app\src" -Recurse -Filter *.rs -ErrorAction SilentlyContinue | Where-Object { 'demo.rs', 'restore.rs', 'shot_seed.rs' -notcontains $_.Name -and (Split-Path $_.DirectoryName -Leaf) -ne 'ops' }
 foreach ($m in $app | Select-String -Pattern '\.exec\(') { $bad += "kb-app 只有 ops.rs 能执行命令：$($m.Filename):$($m.LineNumber)" }
 # 规则八（查：标准描边图元 Prim::Stroke 的出处；防：卡片、控件、框选各写一套边框，铅笔笔触对不齐。边框唯一入口是 Pen::border）。
 # 按完整路径豁免，不按文件名（同名的 commands/draw.rs 不该被放过）：kb-scene 的 pencil.rs 是边框入口，draw.rs 定义图元，
