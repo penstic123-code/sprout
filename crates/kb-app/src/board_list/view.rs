@@ -199,8 +199,20 @@ impl BoardList {
         }
         let key = FlowKey { serial: self.serial, width: (r[2] - r[0]).to_bits(), dpr: d.to_bits(), theme: theme.version };
         if self.flow.as_ref().is_none_or(|(have, _)| *have != key) {
-            let folded = &self.folded;
-            self.flow = Some((key, place::flow(theme, r[2] - r[0], d, b.sections.iter().map(|s| (s.cards.iter().map(|c| aspect(f, c)).collect::<Vec<_>>(), folded.contains(&s.key))))));
+            let (folded, faces, measure) = (&self.folded, &mut self.faces, &mut self.measure);
+            let sections = &b.sections;
+            // 卡高 = min(列宽 × 白板上的高宽比, 内容要的高)：字不放大，下面的空白裁掉。每次重摆只量一遍，和矩形一起缓存。
+            let card_h = |k: usize, i: usize, col: f32| {
+                let c = &sections[k].cards[i];
+                let board = col * aspect(f, c);
+                if !faces.contains_key(&c.node) {
+                    let Some(item) = face(f, c.node) else { return board };
+                    faces.insert(c.node, item);
+                }
+                let l = card::layout(theme, measure, &What::Card(&faces[&c.node]), col, d, true);
+                board.min(l.rect[3] - l.rect[1])
+            };
+            self.flow = Some((key, place::flow(theme, r[2] - r[0], d, sections.iter().map(|s| (s.cards.len(), folded.contains(&s.key))), card_h)));
         }
         let Some((_, flow)) = &self.flow else { return };
         let (check, go) = (ui.size("check"), theme.ui_style("board_list_go", &[]));

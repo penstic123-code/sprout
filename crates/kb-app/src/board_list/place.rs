@@ -54,9 +54,9 @@ pub struct Flow {
     tall: f32,
 }
 
-/// width：卡流宽；sections：每节（每张卡的 高/宽, 折起没有）。列宽不小于托盘卡的宽，一排摆得下几列就几列、撑满；
-/// 各列同宽，卡高 = 列宽 × 它自己的高宽比（和它在白板上一个形），每张放进此刻最矮的那一列；节头横跨整宽、节与节不混。
-pub fn flow<A: AsRef<[f32]>>(theme: &Theme, width: f32, d: f32, sections: impl IntoIterator<Item = (A, bool)>) -> Flow {
+/// width：卡流宽；sections：每节（几张, 折起没有）；card_h：（第几节, 第几张, 列宽）→ 卡高。列宽不小于托盘卡的宽，一排摆得下几列就几列、撑满；
+/// 各列同宽，卡高由调用方按列宽给（view.rs：不超过白板上那个形、也不超过内容要的），每张放进此刻最矮的那一列；节头横跨整宽、节与节不混。
+pub fn flow(theme: &Theme, width: f32, d: f32, sections: impl IntoIterator<Item = (usize, bool)>, mut card_h: impl FnMut(usize, usize, f32) -> f32) -> Flow {
     let (page, card) = (theme.ui_style("board_list", &[]), theme.ui_style("inbox_card_tray", &[]));
     let (gap, head) = (page.band * d, page.size[1] * d);
     let inner = (width - 2.0 * gap).max(1.0);
@@ -64,16 +64,16 @@ pub fn flow<A: AsRef<[f32]>>(theme: &Theme, width: f32, d: f32, sections: impl I
     let col = (inner - gap * (cols - 1) as f32) / cols as f32;
     let (mut heads, mut slots, mut tall) = (Vec::new(), Vec::new(), 0.0f32);
     let mut y = 0.0;
-    for (k, (aspects, folded)) in sections.into_iter().enumerate() {
+    for (k, (n, folded)) in sections.into_iter().enumerate() {
         heads.push((y, k));
         y += head + gap / 2.0;
         if folded {
             continue;
         }
         let mut ends = vec![y; cols];
-        for (index, a) in aspects.as_ref().iter().enumerate() {
+        for index in 0..n {
             let c = (0..cols).min_by(|&a, &b| ends[a].total_cmp(&ends[b])).expect("至少一列");
-            let h = col * a;
+            let h = card_h(k, index, col);
             slots.push(Slot { section: k, index, x: c as f32 * (col + gap), y: ends[c], h });
             ends[c] += h + gap;
             tall = tall.max(h);
