@@ -55,6 +55,8 @@ pub struct ReadRule {
     pub start: String,
     pub total: String,
     pub take: String,
+    /// 选区动作条里 注 钮的悬停名字（和 take 一样只有图标，名字在签上）。
+    pub note: String,
     pub pages: String,
     /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
     pub add: String,

@@ -247,7 +247,7 @@ impl BoardList {
                 // 还没上板的卡没有"在白板上看"。
                 let go_shown = hover && c.inst.is_some();
                 if go_shown {
-                    ui.button(id("go").child(n), go_r, None, "在白板上看", Flags::default());
+                    ui.button(id("go").child(n), go_r, Some(Icon::Locate), "在白板上看", Flags::default());
                 }
                 ui.cursor_over(cell, Cursor::Arrow);
                 ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
@@ -268,7 +268,7 @@ impl BoardList {
         let y = (r[1] + r[3] - h) / 2.0;
         ui.label([r[0], y, r[0] + count_w, y + h], &format!("已选 {} 张", self.picked.len()), "board_list_count");
         let mut x = r[0] + count_w;
-        for (name, icon, text) in [("move", Icon::Enter, "移到…"), ("flash", Icon::Cards, "做成闪卡"), ("none", Icon::Close, "取消选择")] {
+        for (name, icon, text) in [("move", Icon::FolderMove, "移到…"), ("flash", Icon::Cards, "做成闪卡"), ("none", Icon::Close, "取消选择")] {
             ui.button(id(name), [x, y, x + w, y + h], Some(icon), text, Flags::default());
             x += w + gap;
         }

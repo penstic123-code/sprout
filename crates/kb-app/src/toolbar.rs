@@ -171,19 +171,28 @@ impl Toolbar {
 
     /// 卡面菜单：从"卡片"钮左边往右摆、落在条上方，一行一种卡面，当前的那行垫底。
     fn open_cards(&mut self, theme: &Theme) {
+        let faces: Vec<Option<String>> = theme.float_bar.faces.iter().enumerate().map(|(k, n)| (k > 0).then(|| n.clone())).collect();
+        // 每行前面一小块那种卡面的真样子（同白板上新建出来的卡一个画法），不再八行同一个卡图标。
+        let looks = faces
+            .iter()
+            .map(|f| {
+                let patch = style_of(theme, f.as_deref()).and_then(|t| theme.parse_patch(&t).ok());
+                theme.look(Lod::Card, "note", &[], patch.as_ref(), None, &[]).style
+            })
+            .collect();
         let rows = theme
             .float_bar
             .faces
             .iter()
-            .enumerate()
-            .map(|(k, n)| {
-                let face = (k > 0).then(|| n.clone());
+            .zip(faces)
+            .map(|(n, face)| {
                 let selected = face == self.face;
-                Row { act: face, icon: Some(Icon::Card), label: theme.toolbar.faces.get(n).cloned().unwrap_or_default(), selected }
+                Row { act: face, icon: None, label: theme.toolbar.faces.get(n).cloned().unwrap_or_default(), selected }
             })
             .collect();
         let mut m = PopMenu::new("toolbar_cards");
         m.open(self.menu_at, column(rows), None, ());
+        m.faces(looks);
         self.cards = Some(m);
     }
 

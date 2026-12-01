@@ -12,6 +12,8 @@ use crate::{Id, Layer, hits::Hits, widgets::{chat_list::Laid, tag::Hover}};
 
 #[derive(Default)]
 pub struct UiState {
+    /// 量字宽（按钮里图标 + 字整体居中要知道字多宽）：和画字共用 kb-text 的排版和字体，自带缓存。
+    pub(crate) text: kb_text::Measurer,
     pub(crate) active: Option<Id>,
     pub(crate) focus: Option<Id>,
     /// 此刻弹开着的菜单。

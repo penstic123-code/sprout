@@ -142,7 +142,7 @@ impl Picker {
             let words = if target.is_some() { "换成这个" } else { "加上" };
             // 换成现在这种没有意义：钮灰着。
             let same = target.is_some_and(|(_, now)| now == Some(sel));
-            ui.button(id("ok"), ok, Some(if target.is_some() { Icon::Reset } else { Icon::Plus }), words, Flags { selected: false, disabled: same });
+            ui.button(id("ok"), ok, Some(if target.is_some() { Icon::Swap } else { Icon::Plus }), words, Flags { selected: false, disabled: same });
             sheet
         });
         self.paper = Some(sheet);

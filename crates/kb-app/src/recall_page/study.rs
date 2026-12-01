@@ -44,7 +44,7 @@ pub enum Grade {
     Good,
 }
 
-pub const GRADES: [(Grade, &str, &str, Icon); 3] = [(Grade::Again, "again", "忘了", Icon::Reset), (Grade::Hard, "hard", "模糊", Icon::Wave), (Grade::Good, "good", "记得", Icon::Check)];
+pub const GRADES: [(Grade, &str, &str, Icon); 3] = [(Grade::Again, "again", "忘了", Icon::Back), (Grade::Hard, "hard", "模糊", Icon::Wave), (Grade::Good, "good", "记得", Icon::Check)];
 
 impl Grade {
     pub fn index(self) -> usize {

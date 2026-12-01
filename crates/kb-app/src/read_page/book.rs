@@ -770,7 +770,7 @@ impl Reading {
         let search_r = [right_edge - w, b[1], right_edge, b[3]];
         let toc_r = [search_r[0] - gap - w, b[1], search_r[0] - gap, b[3]];
         let board_label = self.target.label();
-        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w).clamp(w * r.board_btn[0], w * r.board_btn[1]);
+        let board_w = (crate::paint::width(&mut self.measure, theme, board_label, &theme.ui_style("read_pages", &[]).title) * d + w + ui.size("icon")[0] + theme.ui_style("round_button", &[]).padding * d / 2.0).clamp(w * r.board_btn[0], w * r.board_btn[1]);
         let board_r = [toc_r[0] - gap - board_w, b[1], toc_r[0] - gap, b[3]];
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
         let pages_r = [board_r[0] - gap - pw, mid - ph / 2.0, board_r[0] - gap, mid + ph / 2.0];
@@ -791,7 +791,7 @@ impl Reading {
             requests.push(Request::Reading(Some((self.book.id, current))));
         }
         ui.label(pages_r, &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
-        ui.button_as(id("board_open"), board_r, None, board_label, "round_button", Flags::default());
+        ui.button_as(id("board_open"), board_r, Some(Icon::Board), board_label, "round_button", Flags::default());
         ui.icon_button_as(id("toc"), toc_r, Icon::Rows, "round_button", Flags { selected: self.toc_open, disabled: false });
         ui.icon_button_as(id("search"), search_r, Icon::Search, "round_button", Flags { selected: self.search.open, disabled: false });
 
@@ -921,8 +921,13 @@ impl Reading {
             x += 4.0 * d;
             let take_r = [x, cy - act_h / 2.0, x + act_w, cy + act_h / 2.0];
             let note_r = [take_r[2] + 6.0 * d, take_r[1], take_r[2] + 6.0 * d + act_w, take_r[3]];
-            ui.button_as(id("take"), take_r, None, &r.take, "square_button", Flags::default());
-            ui.button_as(id("note"), note_r, None, "注", "square_button", Flags::default());
+            ui.icon_button_as(id("take"), take_r, Icon::Quote, "square_button", Flags::default());
+            ui.icon_button_as(id("note"), note_r, Icon::Pencil, "square_button", Flags::default());
+            // 两颗只有图标，停一会儿在钮上方出名字（同工具条的名字签）。
+            let tag_gap = theme.ui_style("toolbar_note", &[]).padding * d;
+            for (k, (rect, name)) in [(take_r, &r.take), (note_r, &r.note)].into_iter().enumerate() {
+                ui.hover_tag(id("act_tag").child(k), rect, [(rect[0] + rect[2]) / 2.0, rect[1] - tag_gap], name, "toolbar_tag", &mut self.measure);
+            }
         }
 
         // 7) 荧光笔 / 画笔二级样式面板（再次点击/双击工具按钮时出现在底栏正上方）

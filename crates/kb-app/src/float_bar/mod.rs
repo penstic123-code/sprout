@@ -496,12 +496,7 @@ impl FloatBar {
                     Group::Border => Icon::PicFrame,
                     Group::Decor => Icon::Ribbon,
                     Group::PortalLook => Icon::Portal,
-                    // 封面的图标跟着当前封面走。
-                    _ => match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
-                        Some("mark") => Icon::Marker,
-                        Some("line" | "text") => Icon::Text,
-                        _ => Icon::Image,
-                    },
+                    _ => Icon::Image,
                 };
                 ui.button_as(fid, r, None, "", "float_btn", flags);
                 let art = ui.caption_rect(r);

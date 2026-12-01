@@ -4,7 +4,7 @@
 //! 点别处收起走 `eat`（调用方在按下时问）；Esc 由调用方的退出顺序调 `close`。
 
 use kb_scene::draw::Rect;
-use kb_theme::Theme;
+use kb_theme::{NodeStyle, Theme};
 use kb_ui::{Event, Flags, Icon, Layer, Ui, id::Id as UiId};
 
 /// 一行：点了发 act。
@@ -33,6 +33,8 @@ struct Open<A, T> {
     /// 各列底下另占一行的项（"拿掉"）。
     foot: Option<Row<A>>,
     tag: T,
+    /// 第一列各行前面画的真卡面（工具条卡面菜单）：第 k 行用第 k 个；空 = 各行画自己的图标。
+    faces: Vec<NodeStyle>,
 }
 
 pub struct PopMenu<A, T> {
@@ -63,7 +65,14 @@ impl<A, T> PopMenu<A, T> {
     }
 
     pub fn open(&mut self, at: Rect, cols: Vec<Col<A>>, foot: Option<Row<A>>, tag: T) {
-        self.open = Some(Open { at, cols, foot, tag });
+        self.open = Some(Open { at, cols, foot, tag, faces: Vec::new() });
+    }
+
+    /// 刚 `open` 完接着给第一列每行配一小块真卡面。
+    pub fn faces(&mut self, faces: Vec<NodeStyle>) {
+        if let Some(o) = &mut self.open {
+            o.faces = faces;
+        }
     }
 
     pub fn is_open(&self) -> bool {
@@ -125,7 +134,11 @@ impl<A, T> PopMenu<A, T> {
                 }
                 for (k, row) in col.rows.iter().enumerate() {
                     let top = rect[1] + pad + (k + head) as f32 * ih;
-                    ui.button_as(self.row_id(c, k), [l, top, r, top + ih], row.icon, &row.label, "board_item", Flags { selected: row.selected, disabled: false });
+                    let (rid, rect, flags) = (self.row_id(c, k), [l, top, r, top + ih], Flags { selected: row.selected, disabled: false });
+                    match m.faces.get(k).filter(|_| c == 0) {
+                        Some(look) => ui.face_button(rid, rect, look, &row.label, "board_item", flags),
+                        None => ui.button_as(rid, rect, row.icon, &row.label, "board_item", flags),
+                    }
                 }
             }
             if let Some(f) = &m.foot {
