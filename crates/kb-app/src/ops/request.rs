@@ -215,6 +215,8 @@ pub enum Reply {
     MapViews(Vec<kb_domain::MapView>),
     /// 请求没做成：一句话，外壳放进全局状态条（window.rs `reply`）。只替换本来回 Done 的请求。
     Failed(String),
+    /// 点了「现在整理」但没有密钥、也没有能用的 Claude Code：外壳在状态条说一句，带"去设置"（window.rs `reply`）。
+    NoModel,
 }
 
 impl Reply {

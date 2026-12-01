@@ -265,7 +265,10 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::OrganizeNow => self.timer.now(),
+            Request::OrganizeNow => match self.ai.organize_settings() {
+                Some(st) if organize_timer::backend(&st.ai).is_none() => return Reply::NoModel,
+                _ => self.timer.now(),
+            },
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {
                 self.jobs.drop_scan();

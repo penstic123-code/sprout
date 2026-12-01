@@ -94,6 +94,11 @@ pub struct ChatPane {
     /// 最近一轮 AI 在用户白板上改的（「AI 改了 N 张」，turn_changes.rs）：收在聊天栏（外壳的），回复到的时候开着哪一页都不丢；
     /// 白板页在被改的那块板上出那条（ai_board_view.rs），保留或撤回时清掉。
     pub changed: Option<crate::turn_changes::Changed>,
+    /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的、已经点过整体撤销的。展开是这一次打开期间的，撤销过的以操作日志为准，重开不记。
+    pub result_open: HashSet<Id>,
+    pub reverted: HashSet<Id>,
+    /// 整理刚跑完而正开着"整理"会话：下一次 `pump` 重新打开它，新的结果小卡才会出现。
+    pub reload: bool,
     /// 同一份提议给视图出数用（`proposals` 每次换都要同步，所以只经 `set_proposals` 改）。
     pub pending: crate::views::Waiting,
 }
@@ -243,6 +248,7 @@ impl ChatPane {
         }
         match r {
             Reply::Sessions(list, proposals) => {
+                self.reload = self.session.as_ref().is_some_and(|s| s.title == kb_domain::ORGANIZE_SESSION);
                 self.sessions = list;
                 self.set_proposals(proposals);
             }
@@ -278,6 +284,9 @@ impl ChatPane {
         self.board = None;
         for r in self.poll() {
             out.send(r);
+        }
+        if std::mem::take(&mut self.reload) && let Some(s) = &self.session {
+            out.send(Request::Open(Some(s.id)));
         }
         self.previews.poll();
         self.previews.set_space(space);
@@ -457,7 +466,7 @@ impl ChatPane {
                 && let Some(k) = (0..self.shown.len()).find(|&k| c == view::id("chips").child(k).part("x"))
             {
                 self.dismissed.insert(self.shown[k]);
-            } else if is(e, "status") {
+            } else if is(e, "status") || crate::notice::Notice::settings_clicked(std::slice::from_ref(e)) {
                 self.settings = true;
             } else if is(e, "organize") {
                 todo.push(Intent::Send(Request::OrganizeNow));
@@ -494,6 +503,17 @@ impl ChatPane {
                     // 预览卡角上的"当前"：切到最新版，再点切回。
                     if !self.latest.remove(&i) {
                         self.latest.insert(i);
+                    }
+                } else if id == view::id("list").part("undo") {
+                    if let Some(Entry::Result { message, ops, .. }) = self.entries.get(i) {
+                        self.reverted.insert(*message);
+                        todo.push(Intent::Send(Request::Revert(ops.clone())));
+                    }
+                } else if let Some(Entry::Result { cards, .. }) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("row")).and_then(|n| self.entries.get(n)) {
+                    todo.extend(cards.get(i).map(|&c| Intent::Jump(c)));
+                } else if let (true, Some(Entry::Result { message, .. })) = (id == view::id("list"), self.entries.get(i)) {
+                    if !self.result_open.remove(message) {
+                        self.result_open.insert(*message);
                     }
                 } else if id == view::id("list").part("accept") {
                     if let Some(Entry::Proposal { message, index, .. }) = self.entries.get(i) {

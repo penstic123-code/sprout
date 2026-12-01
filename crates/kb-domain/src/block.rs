@@ -41,6 +41,9 @@ pub enum Block {
     /// 这一轮是经本机 Claude Code 说的：它那边的会话 id（下一句 `--resume` 用），和那个会话开始前的最后一条消息序号
     /// （它只记得之后的话，白板概要按这个算）。放在回答里；不画，也不发给模型接口。
     ClaudeSession { session: String, since: u64 },
+    /// 每日整理跑完留在"整理"会话里的结果小卡：整轮立即执行的操作 id（从旧到新，撤销整轮就是把它们交给 `Revert`）、
+    /// 新增几张（草稿转正）、关联几条（新提议的关系）、这轮动过的卡（节点 id，点开跳过去）。
+    Organized { ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
     /// 不认识的内容块（新版本或其他端写入）：原样保留 JSON，读写往返不丢数据。
     Other(Value),
 }
@@ -61,6 +64,7 @@ enum KnownBlock {
     DemoStep { board: Id, title: String, cards: Vec<Id>, #[serde(default, skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: Vec<Id>, text: String },
     ClaudeSession { session: String, since: u64 },
+    Organized { ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
 }
 
 #[derive(Serialize)]
@@ -78,6 +82,7 @@ enum KnownBlockRef<'a> {
     DemoStep { board: Id, title: &'a str, cards: &'a [Id], #[serde(skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: &'a [Id], text: &'a str },
     ClaudeSession { session: &'a str, since: u64 },
+    Organized { ops: &'a [String], added: u32, linked: u32, cards: &'a [Id] },
 }
 
 impl Serialize for Block {
@@ -97,6 +102,7 @@ impl Serialize for Block {
             Block::DemoStep { board, title, cards, total } => KnownBlockRef::DemoStep { board: *board, title, cards, total: *total }.serialize(s),
             Block::Picks { ids, text } => KnownBlockRef::Picks { ids, text }.serialize(s),
             Block::ClaudeSession { session, since } => KnownBlockRef::ClaudeSession { session, since: *since }.serialize(s),
+            Block::Organized { ops, added, linked, cards } => KnownBlockRef::Organized { ops, added: *added, linked: *linked, cards }.serialize(s),
             Block::Other(v) => v.serialize(s),
         }
     }
@@ -118,6 +124,7 @@ impl<'de> Deserialize<'de> for Block {
             Ok(KnownBlock::DemoStep { board, title, cards, total }) => Ok(Block::DemoStep { board, title, cards, total }),
             Ok(KnownBlock::Picks { ids, text }) => Ok(Block::Picks { ids, text }),
             Ok(KnownBlock::ClaudeSession { session, since }) => Ok(Block::ClaudeSession { session, since }),
+            Ok(KnownBlock::Organized { ops, added, linked, cards }) => Ok(Block::Organized { ops, added, linked, cards }),
             Err(_) => Ok(Block::Other(raw)),
         }
     }

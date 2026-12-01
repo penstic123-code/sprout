@@ -31,7 +31,7 @@ pub use kb_text::Measure;
 pub use measure::fit;
 pub use paint::font_of;
 pub use markdown::Links;
-pub use widgets::chat_list::ChatItem;
+pub use widgets::chat_list::{CardRow, ChatItem};
 pub use widgets::chips::{Chip, ChipLooks, ChipsLayout, chips_layout};
 pub use widgets::demo_strip::{Step, StepMark};
 pub use widgets::star_chip::star_chip_width;

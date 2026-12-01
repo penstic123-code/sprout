@@ -152,14 +152,20 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                     let name = kb_domain::board::space(snap, *board).map(|(_, n)| crate::board_picker::shown(&n).to_string()).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
                     (name, String::new(), None)
                 }
-                Entry::Tool { name, brief } if name == "create" => {
-                    let (title, region) = model::card_ref(brief.as_deref(), snap);
-                    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| crate::board_picker::shown(&r.name).to_string()).unwrap_or_default();
-                    (title, name, region.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0))
-                }
+                Entry::Tool { name, brief } if name == "create" => card_row(brief.as_deref(), snap, theme),
                 _ => Default::default(),
             })
             .collect();
+        // 整理结果小卡展开后的行：动过的每张卡（标题、所在区域、区域色），已删的卡也占一行（点的行号要和 `Entry::Result::cards` 对得上）。
+        let result_rows: Vec<Vec<(String, String, Option<[f32; 4]>)>> = entries
+            .iter()
+            .map(|e| match e {
+                Entry::Result { cards, message, .. } if pane.result_open.contains(message) => cards.iter().map(|c| card_row(Some(&c.to_string()), snap, theme)).collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        let result_cards: Vec<Vec<kb_ui::CardRow>> = result_rows.iter().map(|v| v.iter().map(|(title, region, color)| kb_ui::CardRow { title, region, color: *color }).collect()).collect();
+        let result_text: Vec<String> = entries.iter().map(|e| if let Entry::Result { added, linked, .. } = e { format!("新增 {added} · 关联 {linked}") } else { String::new() }).collect();
         // 用户那句话附着的选中：每条 Picks 条目的小片（标题从快照取）。
         let picked_data: Vec<Vec<(String, bool, Option<[f32; 4]>)>> = entries
             .iter()
@@ -196,6 +202,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Picks(_) => ChatItem::Picks(&picked_chips[i]),
                 Entry::Canvas { rev, .. } => ChatItem::Canvas { stale: *rev < snap.rev, latest: latest.contains(&i) },
                 Entry::Component { kind, .. } => ChatItem::Component { height: theme.component_style(kind, "").size[1] },
+                Entry::Result { message, .. } => ChatItem::Result { text: &result_text[i], rows: &result_cards[i], open: pane.result_open.contains(message), done: pane.reverted.contains(message) },
                 Entry::Proposal { message, index, label } => ChatItem::Proposal { text: label, done: !pane.proposals.iter().any(|p| p.key == (*message, *index)) },
             })
             .collect();
@@ -226,6 +233,13 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         ui.claim(fab);
     }
     fields
+}
+
+/// 一张卡在聊天里的小条要显示的：（卡名，所在区域名，区域色）。brief 是卡片 id 或标题（`model::card_ref`）。
+fn card_row(brief: Option<&str>, snap: &kb_domain::Snapshot, theme: &Theme) -> (String, String, Option<[f32; 4]>) {
+    let (title, region) = model::card_ref(brief, snap);
+    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| crate::board_picker::shown(&r.name).to_string()).unwrap_or_default();
+    (title, name, region.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0))
 }
 
 /// 选取模式的操作条（贴着 area 底边）：上一行"已选 N 轮"，下一行两颗平分的按钮。没选时按钮不能点。返回条的上边。
