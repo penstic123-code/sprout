@@ -46,7 +46,7 @@ impl ReadPage {
             BoardTarget::Main => Choice::Main,
             BoardTarget::Board { id, name } => Choice::Board { id: *id, name: name.clone() },
         };
-        ui.layer(layers::PAGE, |ui| ui.drop_button(kb_ui::id::Id::new(CLICK), sw_r, &label, picker.is_open()));
+        ui.layer(layers::PAGE, |ui| ui.drop_trigger(kb_ui::id::Id::new(CLICK), sw_r, &label, picker.is_open(), false));
         picker.frame(ui, theme, dpr, win, c.pointer, c.snap, c.space, Mode::Read, &cur_choice, Some(book_title));
         picker.busy()
     }

@@ -110,7 +110,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
-        // 右键菜单、边缘去处签菜单开着时点别处：收起，这一下照常往下走。
+        // 右键菜单、边缘去处签菜单、工具条的弹块开着时点别处：收起，这一下照常往下走（托盘是常驻抽屉，拖卡进去要在白板上按，不收）。
         self.menu.close();
         self.edge_tags.close();
         self.toolbar.dismiss();

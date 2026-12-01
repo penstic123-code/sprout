@@ -230,6 +230,7 @@
 
 **W5-A 白板交互**
 - 目标：
+  - （W3-C 留下）board_picker.rs 116/154/166 硬编码 "main" 改读 `[space] default_board`；crumbs.rs 112/127"未命名"和 float_window.rs:196"无标题/白板"统一走 theme.shown_title（R2#13）。
   - 主人定（2026-12-01）：去掉卡片「边框」选项——浮条一级删 Group::Border，主题 borders 名单、PatchEdit::Border、选区 border 字段、卡面画边框的代码一并删；旧卡上存的 border 值读到就忽略（不描边规矩）。卡浮条变成 卡面·标题·装饰·字号·⋯。
   - 修 Shift+点加选（interact.rs）。先把选择收进一个 `Selection` 类型（D9），31 处写入都改走它。
   - 右键菜单等于 ⋯ 里的常用项加上不常用项，两处都有删除（R2#8）。
@@ -344,6 +345,7 @@
 
 **W7-A 浮窗**
 - 目标：
+  - （W3-C 留下）ops.rs SetCover 非传送门分支下沉命令层（PatchEdit 样式合并要有命令层认识的格式）；`float_window::is_demo_board` 和按标题线性查改用 `Snapshot::by_title()`。
   - 拆 float_window.rs，拆成 mod、win、place、chrome、body_card、body_board。
   - 演示板规则挪到 kb_domain::demo，read_page 改为引用那里。
   - 合并"在浮窗里开白板"的三套决策树（D11）。

@@ -319,8 +319,7 @@ impl Page for BoardPage {
             }
             self.search.close();
             self.page.close();
-            self.menu.close();
-            self.toolbar.dismiss();
+            self.close_popups();
             self.drop_targets();
             self.focus.close();
             self.play_view.close();

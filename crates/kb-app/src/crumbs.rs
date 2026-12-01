@@ -142,11 +142,6 @@ impl Crumbs {
         self.menu.is_open()
     }
 
-    /// 菜单开着时吃掉落在菜单外的点击并收起。
-    pub fn eat(&mut self, q: [f32; 2]) -> bool {
-        self.menu.eat(q)
-    }
-
     /// here：当前所在地图（None = 主地图，Some(id) = 独立地图框）；path：当前地图内眼前在哪几层框里；
     /// has_back：返回栈非空时在最右端画返回图标；area：白板露出来的那块（物理像素）。
     #[allow(clippy::too_many_arguments)]

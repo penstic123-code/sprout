@@ -70,8 +70,9 @@ pub struct Toolbar {
     /// 弹出块开着：画笔、贴纸或橡皮擦的。
     open: Option<InkTool>,
     pop: InkPop,
-    /// "⋯"的菜单开着。
-    more: bool,
+    /// "⋯"的菜单（一行一个工具）；more_asked：这一帧要开它（点了钮 / 截图），下一次摆条时按当时的条位置开。
+    more: Option<PopMenu<InkTool, ()>>,
+    more_asked: bool,
     /// "卡片"钮的卡面菜单：一行一种卡面，点了是它的名字（None = 名单第一格，默认卡，不写样式）。
     cards: Option<PopMenu<Option<String>, ()>>,
     /// 新建的卡用哪种卡面（None = 默认卡）。
@@ -80,6 +81,7 @@ pub struct Toolbar {
     card_at: Rect,
     inbox_at: Rect,
     menu_at: Rect,
+    more_at: Rect,
     /// 钮上卡片图标垫的底色：按（主题版本，卡面）记住，不每帧合样式。
     fill: Option<(u64, Option<String>, Color)>,
     measure: Measure,
@@ -118,7 +120,7 @@ impl Toolbar {
 
     /// 截图用："⋯"的菜单开着。
     pub fn show_more(&mut self) {
-        self.more = true;
+        self.more_asked = true;
     }
 
     /// 截图用：当前卡面是 face，卡面菜单开着（先摆过一帧，才有"卡片"钮的位置）。
@@ -145,12 +147,13 @@ impl Toolbar {
     /// 在白板上按下：卡面菜单、"⋯"菜单及笔刷 / 贴纸 / 橡皮擦浮窗全部收起（点空白处收起）。
     /// 工具条上是否开着弹出层（笔刷/贴纸/橡皮擦调色小纸、"⋯"工具菜单或卡面选择菜单），供 Esc 分层收起。
     pub fn has_popup(&self) -> bool {
-        self.open.is_some() || self.more || self.cards.is_some()
+        self.open.is_some() || self.more.is_some() || self.cards.is_some()
     }
 
     pub fn dismiss(&mut self) {
         self.cards = None;
-        self.more = false;
+        self.more = None;
+        self.more_asked = false;
         self.open = None;
         self.pop.close();
     }
@@ -234,37 +237,40 @@ impl Toolbar {
         }
         ui.icon_button_as(id("undo"), at(tools + 1), Icon::Undo, "toolbar_glyph", Flags::default());
         let in_more = MORE.iter().any(|(t, ..)| *t == sk.tool);
-        ui.icon_button_as(id("more"), at(tools + 2), Icon::More, "toolbar_glyph", Flags { selected: self.more || in_more, disabled: false });
+        ui.icon_button_as(id("more"), at(tools + 2), Icon::More, "toolbar_glyph", Flags { selected: self.more.is_some() || in_more, disabled: false });
         ui.claim(r);
         // 名字签坐在条上方 gap 处；那行字再往上隔一层签高。
         let gap = theme.ui_style("toolbar_note", &[]).padding * d;
         self.menu_at = [self.card_at[0], r[1] - gap, self.card_at[0], r[1] - gap];
+        // "⋯"菜单右边和条对齐、落在条上方（放不下的翻转夹紧由 PopMenu 管）。
+        let x = r[2] - ui.size("board_menu")[0];
+        self.more_at = [x, r[1] - gap, x, r[1] - gap];
         for (k, name) in TOOLS.iter().chain(TAIL.iter()).enumerate() {
             let c = at(k);
             ui.hover_tag(id(name), c, [(c[0] + c[2]) / 2.0, r[1] - gap], theme.toolbar.tag(name), "toolbar_tag", &mut self.measure);
         }
         if let Some(t) = self.open.filter(|t| *t == sk.tool) {
             _ = self.pop.frame(ui, theme, r, d, t, sk);
-        } else if self.more {
-            self.menu(ui, theme, r, d, sk);
-        } else if let Some(m) = &mut self.cards {
+        } else if std::mem::take(&mut self.more_asked) {
+            self.open_more(theme, sk);
+        }
+        // 菜单自己管点外面收起；点外面收掉的那一帧它还占着平面，点不穿。
+        if let Some(m) = &mut self.more {
             m.frame(ui, theme, d, a.area);
         }
+        if let Some(m) = &mut self.cards {
+            m.frame(ui, theme, d, a.area);
+        }
+        self.more = self.more.take().filter(PopMenu::is_open);
+        self.cards = self.cards.take().filter(PopMenu::is_open);
     }
 
-    /// "⋯"的小菜单：条上方、右边和条对齐，一行一个工具（图标 + 名字），当前工具那行垫底。
-    fn menu(&self, ui: &mut Ui, theme: &Theme, bar: Rect, d: f32, sk: &Sketcher) {
-        let pad = theme.ui_style("board_menu", &[]).padding * d;
-        let (w, ih) = (ui.size("board_menu")[0], ui.size("board_item")[1]);
-        let h = MORE.len() as f32 * ih + pad * 2.0;
-        let gap = theme.ui_style("toolbar_note", &[]).padding * d;
-        let rect = [bar[2] - w, bar[1] - gap - h, bar[2], bar[1] - gap];
-        ui.surface(id("menu"), rect, "board_menu");
-        for (k, (t, icon, key)) in MORE.iter().enumerate() {
-            let row = [rect[0] + pad, rect[1] + pad + k as f32 * ih, rect[2] - pad, rect[1] + pad + (k + 1) as f32 * ih];
-            ui.button_as(id("more").child(k), row, Some(*icon), theme.toolbar.tag(key), "board_item", Flags { selected: sk.tool == *t, disabled: false });
-        }
-        ui.claim(rect);
+    /// "⋯"菜单：一行一个工具（图标 + 名字），当前工具那行垫底。
+    fn open_more(&mut self, theme: &Theme, sk: &Sketcher) {
+        let rows = MORE.iter().map(|(t, icon, key)| Row { act: *t, icon: Some(*icon), label: theme.toolbar.tag(key).to_string(), selected: sk.tool == *t }).collect();
+        let mut m = PopMenu::new("toolbar_more");
+        m.open(self.more_at, column(rows), None, ());
+        self.more = Some(m);
     }
 
     /// 换成工具 t：贴纸选中时立刻展开贴纸选单；画笔、橡皮擦已是当前工具时开关小纸，别的收起小纸。
@@ -277,18 +283,18 @@ impl Toolbar {
             None
         };
         self.pop.close();
-        self.more = false;
+        self.more = None;
         Intent::Pen(Pick::Tool(t))
     }
 
     /// 点了"卡片"钮：菜单开着就收起；已拿着卡片工具，开卡面菜单；否则拿起卡片工具。
     fn card(&mut self, theme: &Theme, sk: &Sketcher) -> Option<Intent> {
         if self.cards.take().is_some() {
-            self.more = false;
+            self.more = None;
             return None;
         }
         if sk.tool == InkTool::Card {
-            (self.more, self.open) = (false, None);
+            (self.more, self.open) = (None, None);
             self.open_cards(theme);
             return None;
         }
@@ -301,13 +307,16 @@ impl Toolbar {
             (self.face, self.cards) = (face, None);
             return None;
         }
+        if let Some((tool, ())) = self.more.as_mut().and_then(|m| m.handle(events)) {
+            return Some(self.pick(tool, sk));
+        }
         events.iter().find_map(|e| {
             if let Event::Clicked(i) = *e {
                 if i == id("card") {
                     return self.card(theme, sk);
                 }
                 // 点了条上别的钮：卡面菜单收起。
-                if TOOLS.iter().chain(TAIL.iter()).any(|n| i == id(n)) || (0..MORE.len()).any(|k| i == id("more").child(k)) {
+                if TOOLS.iter().chain(TAIL.iter()).any(|n| i == id(n)) {
                     self.cards = None;
                 }
                 if i == id("text") {
@@ -326,12 +335,9 @@ impl Toolbar {
                     return Some(self.pick(InkTool::Eraser, sk));
                 }
                 if i == id("more") {
-                    self.more = !self.more;
+                    (self.more_asked, self.more) = (self.more.is_none(), None);
                     self.open = None;
                     return None;
-                }
-                if let Some(k) = (0..MORE.len()).find(|&k| i == id("more").child(k)) {
-                    return Some(self.pick(MORE[k].0, sk));
                 }
                 let act = [("portal", Act::Portal), ("image", Act::Attach), ("inbox", Act::Tray), ("undo", Act::Undo)];
                 if let Some((_, it)) = act.into_iter().find(|(n, _)| i == id(n)) {

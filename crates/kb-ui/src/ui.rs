@@ -165,10 +165,10 @@ impl<'a> Ui<'a> {
     }
 
     pub(crate) fn sink(&mut self) -> &mut Vec<Prim> {
-        if self.popup() { &mut self.overlay } else { &mut self.items }
+        if self.in_popup() { &mut self.overlay } else { &mut self.items }
     }
 
-    pub(crate) fn popup(&self) -> bool {
+    pub(crate) fn in_popup(&self) -> bool {
         self.layer == Layer::POPUP
     }
 
@@ -179,7 +179,7 @@ impl<'a> Ui<'a> {
 
     /// 指针在 rect 里、归当前这一层、也没被裁掉。弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
     pub(crate) fn reaches(&self, rect: Rect) -> bool {
-        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
+        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.in_popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
         self.input.pointer.is_some_and(inside)
     }
 

@@ -158,11 +158,6 @@ impl BoardPage {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if *button == MouseButton::Left && *state == ElementState::Pressed && self.crumbs.menu_open() {
-                    if let Some(p) = l.cursor {
-                        self.crumbs.eat([p[0] as f32, p[1] as f32]);
-                    }
-                }
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {

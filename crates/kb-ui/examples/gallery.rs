@@ -83,7 +83,7 @@ fn rows() -> Vec<Row> {
         row("segmented", &[Look::Rest, Look::Hover, Look::Press, Look::Focus], Box::new(move |ui, r, _| ui.segmented(id, r, &["四象限", "本周"], 0))),
         row("toggle", &LOOKS, Box::new(move |ui, r, f| ui.toggle(id, r, f.selected, f.disabled))),
         row("check", &LOOKS, Box::new(move |ui, r, f| ui.check(id, r, f.selected, f.disabled))),
-        row("button", &[Look::Rest, Look::Hover, Look::Clicked, Look::Disabled], Box::new(move |ui, r, f| ui.menu(id, r, &["最近", "最早", "标题"], Some(0), f.disabled))),
+        row("button", &[Look::Rest, Look::Hover, Look::Clicked, Look::Disabled], Box::new(move |ui, r, f| ui.menu(id, r, [0.0, 0.0, 4000.0, 4000.0], &["最近", "最早", "标题"], Some(0), f.disabled))),
     ]
 }
 

@@ -36,7 +36,7 @@ fn closing_a_menu_does_not_click_what_is_under_the_pointer() {
     const MENU: Rect = [10.0, 100.0, 110.0, 130.0];
     let run = |st: &mut UiState, input: Input| {
         let mut ui = Ui::new(&theme, st, &input, 1.0, 0.0);
-        ui.menu(Id::new("m"), MENU, &["一", "二"], None, false);
+        ui.menu(Id::new("m"), MENU, [0.0, 0.0, 400.0, 400.0], &["一", "二"], None, false);
         ui.button(Id::new("b"), BTN, None, "按钮", Flags::default());
         ui.finish().events
     };
