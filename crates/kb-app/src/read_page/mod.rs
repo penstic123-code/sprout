@@ -1,5 +1,5 @@
-//! 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），点一本转成封面朝前，
-//! 封面下的钮打开阅读页（book.rs）。书架盖在白板露出来的那块上（和收集盒同一格）；阅读页沉浸（同编辑页外壳：导航退下、聊天收起，
+//! 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），悬停转成封面朝前、
+//! 双击打开阅读页（book.rs）。书架盖在白板露出来的那块上（和收集盒同一格）；阅读页沉浸（同编辑页外壳：导航退下、聊天收起，
 //! 左下角的圆钮照样叫出聊天），默认一半——书在左，右边就是活的白板（白板页面把镜头对到这本书的读书白板）；一个钮切铺满。
 //! 读书白板 = 名字是书名的区域，"摘"把摘录放进它的空位（命令 `excerpt` 的 board），它全是草稿时就在收集盒里（inbox.md 第 1 节）。
 //! 文档线程只有一条（books.rs 起）：这里拿一个客户端打开书（页尺寸）、取看得见的页的文字层；书页位图走位图缓存的 `page:` 来源。
@@ -43,6 +43,8 @@ pub struct ReadPage {
     paths: Paths,
     docs: HashMap<Id, Doc>,
     shelf: shelf::Shelf,
+    /// `reading` 表里最近读过的书（最近读的在前），书架按它排。
+    recent_reads: Vec<Id>,
     /// 开着的那本（None = 书架）。
     reading: Option<Reading>,
     out: Vec<Request>,
@@ -69,6 +71,7 @@ impl ReadPage {
             paths,
             docs: HashMap::new(),
             shelf: shelf::Shelf::default(),
+            recent_reads: Vec::new(),
             reading: None,
             out: Vec::new(),
             effects: Vec::new(),
@@ -85,6 +88,7 @@ impl ReadPage {
     pub fn show(&mut self) {
         self.open = true;
         self.reading = None;
+        self.out.push(Request::Reading(None));
     }
 
     /// 阅读页开着：沉浸（导航、白板的控件退下，聊天收起）。
@@ -130,9 +134,8 @@ impl ReadPage {
 
     /// 打开这本书的阅读页（书架的钮、收集盒里点读书白板）；镜头对到它的读书白板。
     pub fn open_book(&mut self, snap: &Snapshot, book: Id) {
-        let Some(b) = data::books(snap).into_iter().find(|b| b.id == book) else { return };
+        let Some(b) = data::books(snap, &self.recent_reads).into_iter().find(|b| b.id == book) else { return };
         self.open = true;
-        self.shelf.front = Some(book);
         self.board = kb_domain::board::book_frame(snap, book)
             .and_then(|fid| snap.instances.iter().find(|i| i.parent == Some(fid)).map(|i| i.node))
             .or_else(|| snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node));
@@ -270,7 +273,7 @@ impl Overlay for ReadPage {
     /// 画这一帧（书架在收集盒那一格，阅读页在编辑页那一层）；返回还要不要接着画（过渡在走、文档线程还有活没回来）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.poll();
-        let books = data::books(f.snap);
+        let books = data::books(f.snap, &self.recent_reads);
         self.ensure(f.root, &books);
         let waiting = self.docs.values().any(|d| d.sizes.is_none() || !d.asked.is_empty());
         let pages = |docs: &HashMap<Id, Doc>, id: Id| docs.get(&id).and_then(|d| d.sizes.as_ref()).map_or(0, Vec::len);
@@ -345,6 +348,7 @@ impl Overlay for ReadPage {
                 }
                 if h.back {
                     self.reading = None;
+                    self.out.push(Request::Reading(None));
                 }
                 if let Some(job) = crop_job {
                     self.submit_crop(bid, job);
@@ -364,6 +368,7 @@ impl Overlay for ReadPage {
             && !r.escape()
         {
             self.reading = None;
+            self.out.push(Request::Reading(None));
         }
     }
 
@@ -384,12 +389,13 @@ impl Overlay for ReadPage {
         res
     }
 
-    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
+    /// 命令线程的回答：书架更新最近读过的顺序；阅读页恢复上次页码；刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
     fn reply(&mut self, name: &str, v: &serde_json::Value, _tag: u64) {
-        if name == "readings"
-            && let Some(r) = self.reading.as_mut()
-        {
-            r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
+        if name == "readings" {
+            self.recent_reads = v.as_array().into_iter().flatten().filter_map(|m| m["book"].as_str()?.parse().ok()).collect();
+            if let Some(r) = self.reading.as_mut() {
+                r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
+            }
         }
         if name == "excerpt"
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
