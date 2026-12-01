@@ -47,13 +47,6 @@ impl Snapshot {
         self.member_edges().filter(move |e| e.0 == id).map(|e| e.1)
     }
 
-    /// 用户的自建页面（带 `page` 标记的区域，系统页不算），按 id 排（id 按时间递增，所以也是建的先后）。
-    pub fn pages(&self) -> Vec<&Region> {
-        let mut out: Vec<&Region> = self.templated().filter(|r| !r.page.as_deref().is_some_and(|t| SYSTEM_PAGES.contains(&t))).collect();
-        out.sort_by_key(|r| r.id);
-        out
-    }
-
     /// 照模板 `template` 建的第一张页面（主页 = "home"，日程 = "plan"）；系统页也找得到。
     pub fn page_from(&self, template: &str) -> Option<&Region> {
         self.templated().filter(|r| r.page.as_deref() == Some(template)).min_by_key(|r| r.id)

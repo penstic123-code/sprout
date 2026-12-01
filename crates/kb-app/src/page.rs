@@ -6,7 +6,7 @@
 //! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）、阅读（read_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`、`Opens::Read`，表在 overlays.rs），
 //! 它们和白板共用白板露出来的那块地方（阅读页的一半还要露出活的白板）；
 //! 聊天面板已归外壳（chatroute），以后可改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
-//! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
+//! 多页自建页面已归档（git 标签 `archive/user-pages`），导航只有主页和日程。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
