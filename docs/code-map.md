@@ -608,7 +608,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/anchor.rs` | 92 | 连接点：悬停的卡四边中点（route.rs 的走线就从这四个点出发）里，只出指针靠近的那一边的一个小墨点；从点上按下、拖到另一张卡上就连线。 |
 | `src/basis.rs` | 147 | 只随（主题版本、快照版本）变的派生数据：区域和实例的样式覆盖、每个节点的内容槽、层级树、树的配色。 |
 | `src/board.rs` | 743 | 白板这一帧：快照 + 视口 + 主题 → 绘制清单。 |
-| `src/board/cards.rs` | 517 | 框和卡这一遍：先画展开的框（框底 / 目录卡的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
+| `src/board/cards.rs` | 515 | 框和卡这一遍：先画展开的框（框底 / 目录卡的纸交叉淡入淡出、框的名字），再画挑出来的每一项，三条路： |
 | `src/board/comps.rs` | 60 | 组件这一遍（进度、视图、关系白板……）：样子来自主题 [component.<kind>]。 |
 | `src/board/drawn.rs` | 38 | 这一帧画出来的实例（按 `SpaceView::items` 下标）：连线端点、跟卡笔迹、提议框、连接点都查它。 |
 | `src/board/edges.rs` | 389 | 连线这一遍：当前空间和每个展开的框里的线，两头都是这一帧画出来的矩形。 |
@@ -649,7 +649,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/edge.rs` | 136 | 连线：压在节点下面，走带圆角的横平竖直折线（怎么走在 channel.rs、route.rs，这里只画）。 |
 | `src/edge_hit.rs` | 112 | 连线的命中：上一帧画出来的、能用 connect 改的线（语义关系，屏幕坐标），鼠标离哪条最近、又在容差内。 |
 | `src/fit.rs` | 27 | 放进画布的对象该多大（design/canvas-objects.md「数据」实例尺寸）：自由文字定了宽、高由文字算； |
-| `src/frame.rs` | 281 | 框的两个样子（design/map.md「唯一的判断」；样子全在主题 [frame]）：打开（底板 `open` + 名字 `tab`）和收起（封面 `closed`）。 |
+| `src/frame.rs` | 270 | 框的两个样子（design/map.md「唯一的判断」；样子全在主题 [frame]）：打开（底板 `open` + 名字 `tab`）和收起（封面 `closed`）。 |
 | `src/glance.rs` | 247 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档的卡还是它自己—— |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 118 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
@@ -813,7 +813,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/region.rs` | 92 | 区域色：一个色源，一个推导函数（restyle-v3.md 1.6、ui-redesign.md「材质系统」）。 |
 | `src/search.rs` | 11 | [ui.search_at]：搜索面板摆在哪。面板、输入行、行的样子是普通部件（[ui.search*]）；离窗口顶是窗口高的几分之几， |
 | `src/style.rs` | 458 | 节点样式的字段表。加一个外观字段只改这里（design/visual.md 5.6）： |
-| `src/theme.rs` | 1138 | 主题的结构和"算出最终样式"（design/visual.md）。 |
+| `src/theme.rs` | 1139 | 主题的结构和"算出最终样式"（design/visual.md）。 |
 | `src/type_rule.rs` | 27 | 字的规矩（restyle-v3.md 1.4）：字距按字号取档。汉字小字要松、大字要紧。 |
 | `src/untitled.rs` | 24 | 标题显示的唯一规则（主人 2026-11-26）：标题是空的（新建的卡没写标题），哪里显示标题都写 `[global.untitled]` 的字、 |
 | `src/watch.rs` | 24 | 热重载的"看文件"：后台线程定时比较修改时间，变了就回调（plan.md 5.5）。 |

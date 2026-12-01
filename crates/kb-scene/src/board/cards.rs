@@ -223,9 +223,8 @@ impl Cards {
                 Some(t) => t,
                 None => sp.spaces[space].tint.as_deref(),
             };
-            let count = sp.spaces[space].children.len();
             let px = (cx.zoom * k) as f32 * cx.dpr;
-            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
+            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身过渡：展开与收起共享同一份白板颜色与材质；过渡途中先用满不透明度垫好底纸（无半透明发虚），再平滑叠入展开态。
             let parent_alpha = o.parent.map_or(1.0, |i| opened[i].xf.alpha);
             if q < 1.0 {
@@ -266,7 +265,6 @@ impl Cards {
         let (hover, selected) = (cx.hovered == Some(inst.id), cx.ui.selected.contains(&inst.id));
         let (paper, _, _) = self.looks.get(theme, Lod::Card, basis, inst, node, [hover, selected, false]);
         let (look, preview_tint, hl_tint) = self.looks.frame_info(theme, basis, inst);
-        let children = &sp.spaces[space].children;
         // 封面照：按 cover_mode 决定（"mark" / "line" / "text" = 纯文字封面，自定义路径 = 选中的本地图，None = 板内递归第一张有效图）。
         let custom_cover: Option<Arc<str>> = match look.cover_mode.as_deref() {
             Some("mark" | "line" | "text") | None => None,
@@ -285,7 +283,7 @@ impl Cards {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, count: children.len(), cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = if dragging {
             &mut layers.drag

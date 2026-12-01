@@ -223,9 +223,6 @@ pub struct Frame {
     /// 展开的框的名字（屏幕像素）：编辑排版里的小号宋体栏目名；收起的纸叠写不下名字时，纸下的名字也用它（纸上写得下用卡片级的标题字）。
     #[serde(deserialize_with = "crate::style::text_style")]
     pub label: crate::TextStyle,
-    /// 区域名后面的张数（世界单位，同 label）。
-    #[serde(deserialize_with = "crate::style::text_style")]
-    pub count: crate::TextStyle,
     pub tab: FrameTab,
     /// 框摊不摊不看框自己多大，只看里面的卡读不读得出（[lod] read，kb-scene walk.rs）。
     /// 屏幕上同时画的卡、目录卡最多几样：再展开就超的框收起，之后不再展开别的框。
@@ -319,22 +316,26 @@ pub struct FrameProposal {
     pub pad: f32,
 }
 
-/// 区域名（ui-redesign.md「白板编辑规矩」，样张 j）：写在框里左上角，前面一枚区域实色的小签，后面淡墨的张数。
-/// 都跟着名字的字号缩放：pad = [离框左边, 字的顶边离上边]，
-/// chip = 小签 [宽, 高]（圆角取高的三分之一），gap = 小签、名字、张数之间的空。
+/// 区域名签（主人 2026-12-01 选样 D）：一张小白纸签写着名字，柔影托起、微微歪着，签顶中间一段半透明胶带"贴"在白板上。
+/// 都跟着名字的字号缩放（世界单位）：pad = [离框左边, 字的顶边离上边]，gap = 记号和名字之间的空。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameTab {
     pub pad: [f32; 2],
-    pub chip: [f32; 2],
     pub gap: f32,
     /// 挑过封面线图时，名字前那枚线图的边长（世界单位）。
     pub glyph: f32,
-    /// 名字底下垫的一块（样张 j 的桌面色）：名字放大到最小屏幕字号、压到线或别的卡上时还读得出。
-    /// back_pad = [左右, 上下] 多出的边，back_radius 圆角，都和名字一起缩放（世界单位）。
+    /// 签的纸：back 纸色，back_pad = [左右, 上下] 多出的边，back_radius 圆角，elev 落影（[elev.*] 名），tilt 整张签歪几度（顺时针为正）。
     pub back: Rgba,
     pub back_pad: [f32; 2],
     pub back_radius: f32,
+    pub elev: String,
+    pub tilt: f32,
+    /// 胶带：tape = [宽, 高]，骑在签的上边线正中；颜色是区域实色乘 tape_alpha，没有区域色时用 tape_plain；tape_tilt 胶带自己再歪几度。
+    pub tape: [f32; 2],
+    pub tape_alpha: f32,
+    pub tape_plain: Rgba,
+    pub tape_tilt: f32,
 }
 
 /// 封面图占纸高比例与名字签线图配置（[frame.cover]）。

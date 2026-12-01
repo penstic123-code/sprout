@@ -4173,12 +4173,11 @@ plain      = "$plate"
 elev       = "tray"
 corner     = "$corner"
 rule       = { color = "$ink", width = 0 }
-# 打开的框名字（框顶上的名字版面里，靠左、上下居中；版面高在设置 [space] title_band，字号按版面定，label.size 只是比例基准）：500 字重，前面一枚区域实色小签，后面淡墨张数；
+# 打开的框名字（框顶上的名字版面里，靠左、上下居中；版面高在设置 [space] title_band，字号按版面定，label.size 只是比例基准）：
+# 写在一张小白纸签上（主人 2026-12-01 选样 D）：卡的落影托起、微歪 tilt 度，签顶正中一段区域色的半透明胶带；不写张数。
 # tab.pad = [离左边, 版面里上下至少各留]，跟着字号缩。
-# 名字底下垫一块桌面色（back，四周多 back_pad）：压到线或卡上时还读得出（ui-redesign.md「远看规矩」区域名）。
 label      = { size = "$t_region", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui", tracking = 0.08 }
-count      = { size = "$t_sub", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_tight", max_lines = 1, font = "$font_ui" }
-tab        = { pad = ["$s10", "$s4"], chip = [18, 9], gap = "$s10", glyph = 16, back = "$desk", back_pad = ["$s8", "$s2"], back_radius = "$r_s" }
+tab        = { pad = ["$s10", "$s4"], gap = "$s10", glyph = 16, back = "$paper", back_pad = ["$s12", "$s6"], back_radius = 2, elev = "card", tilt = -1, tape = [46, 12], tape_alpha = 0.7, tape_plain = "$desk", tape_tilt = 2 }
 # 框摊不摊只看里面的卡读不读得出（[lod] read，带回差 band），哪一层都一样，不看框自己多大（主人 2026-11-27）；budget 是一屏最多画几样。
 budget     = 400
 stack      = { photo_fill = "$desk" }
