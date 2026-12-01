@@ -70,9 +70,10 @@ impl Reading {
                 ui.add_sized(size, bare(egui::TextEdit::singleline(&mut td.text).hint_text("文字标注")))
             });
             // 收尾键规则全程序一处（egui_layer::ending）：回车、Esc、点到外面都是存；刚打开那帧不算。
+            let ending = td.ending || crate::egui_layer::ending(ctx, &resp) == crate::egui_layer::Ending::Commit;
             if std::mem::take(&mut td.fresh) {
                 crate::egui_layer::grab(&resp);
-            } else if crate::egui_layer::ending(ctx, &resp) == crate::egui_layer::Ending::Commit
+            } else if ending
                 && let Some(done) = self.text_draft.take()
             {
                 self.commit_text_draft(done, f.snap.rev, requests);

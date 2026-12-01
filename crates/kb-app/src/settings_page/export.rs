@@ -26,6 +26,7 @@ pub struct Export {
 
 impl Export {
     /// 截图用：直接装上选好的文件夹和进度（截图没有选文件夹框、没有后台线程）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn fill(&mut self, dir: PathBuf, phase: Phase) {
         (self.dir, self.phase) = (Some(dir), phase);
     }

@@ -22,8 +22,11 @@ use kb_ui::{Event, Layer, Ui};
 
 use crate::{notice::Tail, books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
-pub use book::{BoardTarget, Reading, column, pages, to_screen};
+pub use book::{BoardTarget, Reading};
+#[cfg(feature = "shots")] // 只有截图要的再导出
+pub use book::{column, pages, to_screen};
 pub use data::Book;
+#[cfg(feature = "shots")] // 只有截图要的再导出
 pub use shelf::{dims, layout};
 pub use side_switch::{CLICK as SIDE_SWITCH, In as SideSwitch};
 

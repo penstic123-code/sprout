@@ -65,6 +65,8 @@ pub(super) struct TextDraft {
     pub(super) at: [f32; 2],
     pub(super) text: String,
     pub(super) fresh: bool,
+    /// Esc 按在页面层：下一帧输入框当"收尾"存掉（页面层这时拿不到快照版本，存草稿要它）。
+    pub(super) ending: bool,
     pub(super) rect: Rect,
 }
 
@@ -247,7 +249,8 @@ impl Reading {
 
     /// 阅读页里的分层 Esc：先关文字标注框 / 二级样式面板 / 搜索栏 / 目录抽屉 → 再清选区 → 再退回默认选字 → 返回 false 退回书架。
     pub fn escape(&mut self) -> bool {
-        if self.text_draft.take().is_some() {
+        if let Some(td) = self.text_draft.as_mut() {
+            td.ending = true;
             return true;
         }
         if self.style_pop.take().is_some() {

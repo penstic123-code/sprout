@@ -180,6 +180,7 @@ impl Study {
     }
 
     /// 截图用：直接装上队列和每张的答案（截图没有命令线程）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn fill(&mut self, cards: Vec<(Ask, Face)>) {
         self.asks.clear();
         self.items = cards.into_iter().map(|(a, f)| Self::item(a, Some(f))).collect();

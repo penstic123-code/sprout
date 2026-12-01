@@ -104,6 +104,7 @@ impl PageView {
     }
 
     /// 打开一段对话、页滑到第 turn 轮（回跳）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn open_turn(&mut self, node: Id, origin: Origin, turn: u32) {
         self.open(node, origin);
         if let Some(o) = self.open.as_mut() {

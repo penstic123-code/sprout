@@ -111,6 +111,7 @@ impl Picker {
     }
 
     /// 上一帧第 i 种那一行（截图按它点）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn item_rect(&self, i: usize) -> Option<Rect> {
         self.items.get(i).copied()
     }

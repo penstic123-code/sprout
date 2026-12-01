@@ -123,7 +123,7 @@ pub fn run(c: &Env) {
     let root = crate::shots::demo_root("paper");
     s.images(root);
     // 深色桌面（设置 [look] style = dark）：区域平纸、地图档的叠在暗处也要读得出，看近看和地图档两档。
-    let dark: Theme = crate::themes::Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "dark".into() }.load().expect("深色主题有错");
+    let dark: Theme = c.files.with_style("dark").load().expect("深色主题有错");
     for size in SIZES {
         for zoom in ZOOMS {
             let v = view(size, zoom);

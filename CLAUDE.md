@@ -35,7 +35,7 @@ When a change alters behaviour, update the one doc that owns that fact in the sa
 
 ## Before a commit
 
-`cargo build --workspace`, regenerate `docs/code-map.md` (`scripts/gen-code-map.ps1`), then `scripts/check.ps1` (runs check-deps, check-docs and check-rules; red items must be zero or in `scripts/baseline.txt`, which only shrinks). A code comment that points to an old `plan.md` section gets repointed to the new doc when you touch that file (mapping table at the end of `docs/README.md`). Run the four tests only at the end of a batch.
+`cargo build --workspace --features kb-app/shots` (the `shots` feature holds the offscreen screenshot / bench / fake tools; the release app is built without it, so also `cargo build -p kb-app` must stay warning-free), regenerate `docs/code-map.md` (`scripts/gen-code-map.ps1`), then `scripts/check.ps1` (runs check-deps, check-docs and check-rules; red items must be zero or in `scripts/baseline.txt`, which only shrinks). A code comment that points to an old `plan.md` section gets repointed to the new doc when you touch that file (mapping table at the end of `docs/README.md`). Run the four tests only at the end of a batch.
 
 ## Talking to the user
 

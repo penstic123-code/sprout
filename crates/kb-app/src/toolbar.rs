@@ -113,27 +113,32 @@ fn style_of(theme: &Theme, face: Option<&str>) -> Option<String> {
 
 impl Toolbar {
     /// 开着哪个弹出块（截图用）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn open(&mut self, t: InkTool) {
         self.open = Some(t);
     }
 
     /// 截图用：小纸里的调色板展开。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn expand(&mut self, theme: &Theme, sk: &Sketcher) {
         self.pop.expand(theme, sk);
     }
 
     /// 截图用："⋯"的菜单开着。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn show_more(&mut self) {
         self.more_asked = true;
     }
 
     /// 截图用：当前卡面是 face，卡面菜单开着（先摆过一帧，才有"卡片"钮的位置）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn show_cards(&mut self, theme: &Theme, face: Option<&str>) {
         self.face = face.map(String::from);
         self.open_cards(theme);
     }
 
     /// 截图用：上一帧"卡片"钮的位置（指针停上去出名字签）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn card_at(&self) -> Rect {
         self.card_at
     }

@@ -166,6 +166,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 页面画法小件只有 kb-app `paint.rs`；点在矩形里只用 `kb_ui::geom::contains`；浮起菜单只有 `pop_menu.rs`；单行框按键只在 `egui_layer.rs`。
 - 组件数据按快照版本在后台解析一次（白板 kb-scene `space.rs`，页面 kb-app `comps.rs`，聊天卡在预览线程）；画和点出自同一次 `paint`。盖页派生数据（抽屉、卡版面、区域色、筛过的卡、补全标题表、`blocks.toml`）在数据到达或戳变时算一次，frame 只摆和画。
 - 主题重载、设置页三张小桌面在后台线程算，好了才换上；部件名登记在 kb-ui `parts.rs`，主题加载后核对。
+- 开发工具（离屏截图 `--shots`、基准 `--bench`、假数据 `--fake`，约七千行）在 kb-app 的 cargo 功能 `shots` 后面：`cargo build -p kb-app --features shots`，正式程序不编进去；命令行开关表在 `crates/kb-app/src/cli.rs`（不认识的 `--xxx` 报错），开发工具入口在 `crates/kb-app/src/tools.rs`。
 - 截图两遍一样：`--shots` 开库前调 `kb_command::fix_for_shots()`（id 按计数），假数据遍历散列表前先排序，日期时钟用 `shots::DAY` 和 `pin_clock`。
 - 命令层删除只有 `notes::remove` 一条规则；`Snapshot::removal` 只给 kb-store 的外部删除。
 - 操作日志：归档过的操作 id 再提交当成做过（返回原版本号），只有撤销、重做对已归档操作报错。

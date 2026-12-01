@@ -110,6 +110,7 @@ impl<K: Clone + Eq + Hash> TreePopup<K> {
     }
 
     /// 截图用：当作已经打了这些字。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn set_query(&mut self, q: &str) {
         self.query = q.to_string();
     }

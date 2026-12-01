@@ -133,12 +133,14 @@ impl SettingsPage {
     }
 
     /// 截图用：小桌面颜色现算好（离屏截图只有两帧，等不了后台线程）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn desks_now(&mut self) {
         let names: Vec<String> = self.look.iter().flat_map(|l| l.styles.iter().map(|[name, _]| name.clone())).collect();
         self.desks = Some(desk_colors(&names));
     }
 
     /// 截图用：翻到哪。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn scroll_to(&mut self, y: f32) {
         self.scroll_to = Some(y);
     }

@@ -95,6 +95,7 @@ pub struct InkPop {
 
 impl InkPop {
     /// 截图用：调色板展开。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn expand(&mut self, theme: &Theme, sk: &Sketcher) {
         self.palette = true;
         self.hsv = current_hsv(theme, sk);

@@ -13,7 +13,6 @@ use crate::{
     overlays::{Overlay, PageIn},
     settings_page::SettingsPage,
     shots::{NARROW, Rig, Env, SIZES, Shooter},
-    themes::Files,
 };
 
 pub fn run(c: &Env) {
@@ -24,9 +23,9 @@ pub fn run(c: &Env) {
         shoot(&mut s, &warm, &c.files.style, size, 0.0, &format!("{tag}-top"), &|_| {});
         shoot(&mut s, &warm, &c.files.style, size, f32::MAX, &format!("{tag}-bottom"), &|_| {});
     }
-    let cool = Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "cool".into() };
+    let cool = c.files.with_style("cool");
     shoot(&mut s, &cool.load().expect("冷灰主题有错"), "cool", SIZES[0], 0.0, &format!("{}-cool", crate::shots::tag(SIZES[0])), &|_| {});
-    let dark = Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "dark".into() };
+    let dark = c.files.with_style("dark");
     shoot(&mut s, &dark.load().expect("深色主题有错"), "dark", SIZES[0], 0.0, &format!("{}-dark", crate::shots::tag(SIZES[0])), &|_| {});
 }
 

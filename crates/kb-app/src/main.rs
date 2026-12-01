@@ -3,17 +3,21 @@
 //!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
 //!                             空的知识库第一次打开时写进演示笔记）
 //!   kb-app <库> --empty       空库保持空的，不写演示笔记
-//!   kb-app --fake             不开知识库，画 2000 个假节点（性能测试用；--nodes 10000 改数量）
 //!   kb-app --close 5          5 秒后自动关
+//!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
+//!   kb-app --style <风格>     桌面风格（离屏截图看深色、冷灰；默认读设置 [look] style）
+//!
+//! 开发工具（`cargo build -p kb-app --features shots` 才有，正式程序不带；开关表在 cli.rs，入口在 tools.rs）：
+//!   kb-app --fake             不开知识库，画 2000 个假节点（--nodes 10000 改数量）
 //!   kb-app --fake --bench     不开窗口，按一段写好的使用过程量界面线程每帧的时间（P50 / P99 / 最大，门槛不过以 1 退出）
 //!   kb-app <库> --bench --map [--map-shots <目录>]  不开窗口，量"一张大地图"（嵌套库用 kb-cli synth layout=nested 造，bench_map.rs）
-//!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
-//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表；组：board / pile / edit / float / space / line / ink / chat / page / cards / inbox / list / tray / import / me / settings / home / plan / toolbar / focus / play / read / room / layer）
+//!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表有哪些组）
 
 mod board_act;
 mod selection;
 mod board_menu;
 mod board_list;
+#[cfg(feature = "shots")]
 mod list_shots;
 mod board_after;
 mod board_input;
@@ -39,11 +43,14 @@ mod page_shell;
 mod page_view;
 mod page_doc;
 mod focus_view;
+#[cfg(feature = "shots")]
 mod focus_shots;
 mod play_order;
 mod press;
+#[cfg(feature = "shots")]
 mod play_shots;
 mod play_view;
+#[cfg(feature = "shots")]
 mod page_shots;
 mod page_text;
 mod page_typing;
@@ -52,28 +59,42 @@ mod panel_rows;
 mod modal;
 mod pop_menu;
 mod inbox_page;
+#[cfg(feature = "shots")]
 mod inbox_shots;
+#[cfg(feature = "shots")]
 mod import_shots;
+#[cfg(feature = "shots")]
 mod chat_import_shots;
+#[cfg(feature = "shots")]
 mod import_face_shots;
 mod recall_page;
 mod region_color;
+#[cfg(feature = "shots")]
 mod recall_shots;
 mod plan_page;
+#[cfg(feature = "shots")]
 mod plan_shots;
 mod user_page;
+#[cfg(feature = "shots")]
 mod user_page_shots;
+#[cfg(feature = "shots")]
 mod study_shots;
 mod stage;
 mod ai;
 mod background;
+#[cfg(feature = "shots")]
 mod bench;
+#[cfg(feature = "shots")]
 mod bench_map;
+#[cfg(feature = "shots")]
 mod bench_pages;
 mod board_bar;
 mod camera;
+#[cfg(feature = "shots")]
 mod aidemo_board_shots;
+#[cfg(feature = "shots")]
 mod aidemo_shots;
+#[cfg(feature = "shots")]
 mod chat_shots;
 mod chat;
 mod crash;
@@ -82,19 +103,29 @@ mod dates;
 mod demo;
 mod edge_bar;
 mod edge_tags;
+#[cfg(feature = "shots")]
 mod bend_shots;
+#[cfg(feature = "shots")]
 mod board_shots;
 mod card_face;
+#[cfg(feature = "shots")]
 mod edge_note_shots;
+#[cfg(feature = "shots")]
 mod float_shots;
+#[cfg(feature = "shots")]
 mod frame_look_shots;
+#[cfg(feature = "shots")]
 mod materials_shots;
+#[cfg(feature = "shots")]
 mod co2_shots;
 mod proposal_bar;
+#[cfg(feature = "shots")]
 mod proposal_shots;
 mod edit;
 mod egui_layer;
+#[cfg(feature = "shots")]
 mod fake;
+#[cfg(feature = "shots")]
 mod full_shots;
 mod focus;
 mod toolbar;
@@ -106,6 +137,7 @@ mod interact;
 mod me_data;
 mod me_layout;
 mod me_page;
+#[cfg(feature = "shots")]
 mod me_shots;
 mod measure;
 mod name_edit;
@@ -119,8 +151,10 @@ mod demo_steps;
 mod ai_board;
 mod ai_board_view;
 mod ai_motion;
+#[cfg(feature = "shots")]
 mod layer_shots;
 mod room_button;
+#[cfg(feature = "shots")]
 mod room_shots;
 mod comps;
 mod notice;
@@ -131,28 +165,42 @@ mod drop_in;
 mod drop_overlay;
 mod media_probe;
 mod views;
+#[cfg(feature = "shots")]
 mod views_shots;
+#[cfg(feature = "shots")]
 mod portal_shots;
+#[cfg(feature = "shots")]
 mod sheet_shots;
 mod player;
 mod organize_timer;
 mod os_motion;
+#[cfg(feature = "shots")]
 mod brush_shots;
+#[cfg(feature = "shots")]
 mod toolbar_shots;
+#[cfg(feature = "shots")]
 mod tray_shots;
+#[cfg(feature = "shots")]
 mod link_shots;
+#[cfg(feature = "shots")]
 mod paper_shots;
+#[cfg(feature = "shots")]
 mod edit_shots;
+#[cfg(feature = "shots")]
 mod peek_shots;
 mod search;
 mod search_overlay;
 mod books;
 mod read_page;
+#[cfg(feature = "shots")]
 mod read_shots;
 mod settings;
 mod settings_page;
+#[cfg(feature = "shots")]
 mod settings_shots;
+#[cfg(feature = "shots")]
 mod shot_seed;
+#[cfg(feature = "shots")]
 mod shots;
 mod sketch;
 mod spotlight;
@@ -165,89 +213,49 @@ mod progress_row;
 mod ui_input;
 mod restore;
 mod vault;
+#[cfg(feature = "shots")]
 mod wall;
 mod window;
+mod cli;
+#[cfg(feature = "shots")]
+mod tools;
 
 use std::sync::Arc;
 
-use kb_store::Feed;
+use kb_store::Vault;
+use kb_command::Engine;
 
-/// 知识库文件夹：第一个不是开关、也不是开关的值的参数（`--shots` 带两个值：组和目录）。
-fn folder_arg(args: &[String]) -> Option<std::path::PathBuf> {
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--shots" => i += 3,
-            "--close" | "--theme" | "--nodes" | "--map-shots" => i += 2,
-            a if a.starts_with("--") => i += 1,
-            a => return Some(a.into()),
-        }
-    }
-    None
+/// 打开知识库；打不开（常见原因是同一个库已经在另一个窗口里开着）说一句话就退出。
+fn open_or_exit(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine>) {
+    vault::open(folder, demo).unwrap_or_else(|msg| {
+        eprintln!("{msg}");
+        _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
+        std::process::exit(1)
+    })
 }
 
 fn main() {
     crash::install();
     kb_render::device::prefer_discrete();
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let arg = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
-    let folder = folder_arg(&args);
+    let cli = cli::Cli::parse();
 
-    let look = settings::Look::load_or_default(folder.as_deref());
-    // 桌面风格：--style 给了就用它（离屏截图看深色、冷灰），否则读设置 [look] style。
-    let style = arg("--style").unwrap_or(look.style);
-    let fonts = look.fonts;
-    let files = themes::Files::new(arg("--theme").map(Into::into), fonts, style);
-    // 假数据和知识库都通过 Feed 给画面：画面只管"拿最新快照、有更新就重画"。
-    // 文档线程全程序只在这里起一条（离屏的 --bench 不要，--shots 自己在 shots.rs 起）；书页位图和取文字各取自己的客户端。
-    let offscreen = args.iter().any(|a| a == "--bench" || a == "--shots");
-    let mut reader = (!offscreen).then(books::start_reader);
-    // 截图开库就要用：临时库里新建的卡 id 按计数出，两遍的图才一样（kb-command ids.rs）。
-    if args.iter().any(|a| a == "--shots") {
-        kb_command::fix_for_shots();
-    }
-    let (feed, vault, notice) = if args.iter().any(|a| a == "--fake") {
-        let count = arg("--nodes").and_then(|n| n.parse().ok()).unwrap_or(fake::COUNT);
-        (Arc::new(Feed::new(fake::snapshot(count))), None, None)
-    } else {
-        let folder: std::path::PathBuf = folder.unwrap_or_else(vault::default_folder);
-        crash::set_vault(folder.clone());
-        let (v, engine) = vault::open(&folder, !args.iter().any(|a| a == "--empty")).unwrap_or_else(|msg| {
-            // 常见原因是同一个库已经在另一个窗口里开着：说一句话就退出。
-            eprintln!("{msg}");
-            _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
-            std::process::exit(1)
-        });
-        // 离屏的（--bench 和 --shots）不挂检索和取文字：不下载模型、不补算向量、不 OCR。
-        if let Some(reader) = reader.as_mut() {
-            vault::attach_retrieval(&v, &folder);
-            vault::attach_extract(&v, &folder, reader);
-        }
-        (v.feed(), Some((engine, folder)), vault::lost_notice(&v))
+    let look = settings::Look::load_or_default(cli.folder.as_deref());
+    // 桌面风格：--style 给了就用它，否则读设置 [look] style。
+    let style = cli.value("--style").map(Into::into).unwrap_or(look.style);
+    let files = themes::Files::new(cli.value("--theme").map(Into::into), look.fonts, style);
+    #[cfg(feature = "shots")]
+    let files = match tools::run(&cli, files) {
+        Ok(()) => return,
+        Err(files) => files,
     };
-    if args.iter().any(|a| a == "--bench") {
-        let passed = if args.iter().any(|a| a == "--map") {
-            let snap = feed.load_full();
-            // 量的时候关掉知识库：写入线程的后台维护不能掺进帧时间。
-            drop(vault);
-            let shots = arg("--map-shots").map(std::path::PathBuf::from);
-            if let Some(dir) = &shots {
-                std::fs::create_dir_all(dir).expect("建存图目录失败");
-            }
-            bench_map::run(&snap, &files, shots.as_deref())
-        } else {
-            bench::run(&feed.load_full(), &files)
-        };
-        // 门槛没过以 1 退出（scripts/perf-gate.ps1 看退出码）。
-        if !passed {
-            std::process::exit(1);
-        }
-        return;
-    }
-    if let Some(i) = args.iter().position(|a| a == "--shots") {
-        let (Some(group), Some(dir)) = (args.get(i + 1), args.get(i + 2)) else { panic!("用法：--shots <组> <目录>") };
-        let engine = vault.as_ref().map(|(e, _)| e);
-        return shots::run(group, feed.load_full(), engine, vault.as_ref().map(|(_, f)| f.clone()), &files, dir.as_ref());
-    }
-    window::run(feed, vault, files, reader.expect("窗口模式有文档线程"), arg("--close").and_then(|s| s.parse().ok()), notice)
+
+    // 文档线程全程序只在这里起一条；书页位图和取文字各取自己的客户端。
+    let mut reader = books::start_reader();
+    let folder = cli.folder.clone().unwrap_or_else(vault::default_folder);
+    crash::set_vault(folder.clone());
+    let (v, engine) = open_or_exit(&folder, !cli.has("--empty"));
+    vault::attach_retrieval(&v, &folder);
+    vault::attach_extract(&v, &folder, &mut reader);
+    let notice = vault::lost_notice(&v);
+    window::run(v.feed(), Some((engine, folder)), files, reader, cli.value("--close").and_then(|s| s.parse().ok()), notice)
 }

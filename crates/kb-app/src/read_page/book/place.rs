@@ -4,6 +4,7 @@ use kb_scene::draw::Rect;
 use kb_theme::ReadRule;
 
 /// 书占的那块（屏幕像素）：按可调分屏比例 `split`（0.26..=1.0）。
+#[cfg(feature = "shots")] // 只有截图用
 pub fn column(r: &ReadRule, win: [f32; 2], full: bool) -> Rect {
     [0.0, 0.0, if full { win[0] } else { win[0] * r.split }, win[1]]
 }
