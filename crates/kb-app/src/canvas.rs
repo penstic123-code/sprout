@@ -116,10 +116,6 @@ impl BoardPage {
         self.menu.close();
         self.edge_tags.close();
         self.toolbar.dismiss();
-        if let Some(from) = self.linking.take() {
-            self.link(cx, from, p);
-            return;
-        }
         if self.sketch.active() && !self.spot.active() {
             self.sketch.press(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             return;
@@ -489,10 +485,9 @@ impl BoardPage {
         self.create_at(cx, pos, None, style);
     }
 
-    /// 删除、换页之后：右键菜单和连线起点指着的东西可能没了，一起收掉。
+    /// 删除、换页之后：右键菜单指着的东西可能没了，收掉。
     pub fn drop_targets(&mut self) {
         self.menu.close();
-        self.linking = None;
     }
 
     /// Delete / Backspace：删选中的卡和区域，或删选中的连线。
@@ -542,16 +537,8 @@ impl BoardPage {
         sel.refresh(cx.snap, cx.theme, board, &self.gesture.selected);
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
-        let items = crate::board_act::menu(&sel, board.is_frame(hit));
+        let items = crate::board_act::menu(&sel);
         self.menu.open(at, items, targets, sel.single);
-    }
-
-    /// 连线中：起点卡的中心到光标的一条预览线（和从连接点拖线同一个画法）。
-    pub fn linking_preview(&self, l: &crate::window::Live, cursor: Option<[f32; 2]>) -> Option<kb_scene::ui::Link> {
-        let from = self.linking?;
-        let r = l.stage.board.index().rect(from)?;
-        let to = cursor.or_else(|| l.cursor.map(|p| p.map(|v| v as f32)))?;
-        Some(kb_scene::ui::Link { start: [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0], to })
     }
 
     pub fn start_edit(&mut self, cx: &mut Cx, inst: Id) {

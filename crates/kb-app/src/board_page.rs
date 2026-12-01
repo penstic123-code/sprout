@@ -76,8 +76,6 @@ pub struct BoardPage {
     pub float: FloatBar,
     /// 右键菜单（指针处，只放操作）。
     pub menu: BoardMenu,
-    /// 浮条"⋯ › 连线"之后：连线的起点（实例）；点第二张卡连上，Esc 取消。
-    pub linking: Option<Id>,
     /// 浮条、右键菜单点出来的操作，这一帧末尾（intents）做：（操作，要改的实例，单选的那个）。
     pub todo: Vec<(crate::board_act::Act, Vec<Id>, Option<Id>)>,
     /// 白板上各层 kb-ui 共用的一份状态（一帧一个 Ui，含命中表）。
@@ -119,7 +117,7 @@ pub struct BoardPage {
     comps: crate::comps::Comps,
     /// 双击 / 回车 / 右键"打开"的聚焦看（卡放大到中间，focus_view.rs）；它的"展开"再开下面的编辑页。
     pub focus: FocusView,
-    /// 播放一块白板 / 一个框里的卡（play_view.rs）：浮条"⋯"、右键菜单的"播放"或 P 键开；回车 / 双击中间那张开上面的聚焦看。
+    /// 播放一块白板 / 一个框里的卡（play_view.rs）：右键菜单的"播放"或 P 键开；回车 / 双击中间那张开上面的聚焦看。
     pub play_view: PlayView,
     /// 沉浸编辑页（盖在白板上）。
     pub page: PageView,
@@ -176,7 +174,6 @@ impl BoardPage {
             props: ProposalBar::default(),
             float: FloatBar::default(),
             menu: BoardMenu::default(),
-            linking: None,
             todo: Vec::new(),
             ui: UiState::default(),
             goto: None,
@@ -707,7 +704,6 @@ impl Page for BoardPage {
             }
             self.search.close();
             self.page.close();
-            self.linking = None;
             self.menu.close();
             self.toolbar.dismiss();
             self.drop_targets();
@@ -867,7 +863,7 @@ impl Page for BoardPage {
                 Some(Editing::Card(e)) => Some(e.inst),
                 _ => None,
             },
-            link: self.gesture.link(&l.stage.board).or_else(|| self.linking_preview(l, cursor)),
+            link: self.gesture.link(&l.stage.board),
             bend: self.gesture.bend(&l.stage.view),
             note_edit: match &self.editing {
                 Some(Editing::Note(n)) => Some(&n.key),

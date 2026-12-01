@@ -144,7 +144,7 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
         };
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
-        menu.open(at, board_act::menu(&sel, false), targets, sel.single);
+        menu.open(at, board_act::menu(&sel), targets, sel.single);
     }
     place(&mut bar, &mut menu, &stage);
     // 预览生效后白板再画几帧：样式有过渡，走完再存。

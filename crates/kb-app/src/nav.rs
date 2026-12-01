@@ -452,7 +452,7 @@ impl BoardPage {
             self.sketch.live = None;
             self.portal_target = None;
             self.toolbar.dismiss();
-        } else if self.linking.take().is_some() || self.edge_tags.close() || self.menu.close() || self.float.back() {
+        } else if self.edge_tags.close() || self.menu.close() || self.float.back() {
         } else if !self.gesture.selected.is_empty() || self.gesture.selected_edge.is_some() {
             self.gesture.selected_edge = None;
             self.gesture.selected.clear();
