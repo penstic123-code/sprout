@@ -11,6 +11,7 @@ pub mod deck;
 pub mod demo;
 pub mod excerpt;
 pub mod extract;
+pub mod free_title;
 pub mod frontmatter;
 pub mod id;
 pub mod media;

@@ -90,7 +90,7 @@ impl PlanPage {
     /// 截图用（离屏没有 egui）：往手上写着的那一项里放字。
     pub fn type_in(&mut self, text: &str) {
         if let Some(e) = &mut self.edit {
-            e.text = text.into();
+            e.line.text = text.into();
         }
     }
 
@@ -314,7 +314,7 @@ impl Overlay for PlanPage {
             if let Some(e) = &self.edit {
                 let t = edit::text_rect(r, f.theme, f.dpr);
                 let mut out = Vec::new();
-                paint::text_line(&mut out, f.theme, &mut self.measure, [t[0], (t[1] + t[3] - st.title.line(f.dpr)) / 2.0], t[2] - t[0], &e.text, &st.title, f.dpr);
+                paint::text_line(&mut out, f.theme, &mut self.measure, [t[0], (t[1] + t[3] - st.title.line(f.dpr)) / 2.0], t[2] - t[0], &e.line.text, &st.title, f.dpr);
                 ui.prims(out);
             }
         }

@@ -50,6 +50,33 @@ pub fn splice(body: &str, range: Range<usize>, old: &str, new: &str) -> String {
     out
 }
 
+/// 整块文字框里改完的正文 now 相对开始时的 was，折成一段 Rewrite（范围、旧字、新字）：只含改动所在的整行，
+/// 这样编辑期间别处（AI）改了同一张卡的其他行，写回时旧字仍整块找得到，两边的改动都在。没改是 None；
+/// 只是在行间插空行之类的（旧字全是空白，splice 无处定位）退回整段。
+pub fn changed(was: &str, now: &str) -> Option<(Range<usize>, String, String)> {
+    if was == now {
+        return None;
+    }
+    let ok = |s: &str, i: usize| s.is_char_boundary(i);
+    let mut p = was.bytes().zip(now.bytes()).take_while(|(a, b)| a == b).count();
+    while !ok(was, p) || !ok(now, p) {
+        p -= 1;
+    }
+    let mut s = was.bytes().rev().zip(now.bytes().rev()).take_while(|(a, b)| a == b).count().min(was.len() - p).min(now.len() - p);
+    while !ok(was, was.len() - s) || !ok(now, now.len() - s) {
+        s -= 1;
+    }
+    let start = was[..p].rfind('\n').map_or(0, |i| i + 1);
+    let tail = &was[was.len() - s..];
+    let keep = tail.find('\n').unwrap_or(tail.len());
+    let (end_was, end_now) = (was.len() - s + keep, now.len() - s + keep);
+    let old = &was[start..end_was];
+    if old.trim().is_empty() {
+        return Some((0..was.len(), was.to_string(), now.to_string()));
+    }
+    Some((start..end_was, old.to_string(), now[start..end_now].to_string()))
+}
+
 /// x 在 body 里整块出现、离 near 最近的位置：x 的字（去掉前导空白）前面到行首只有空白、后面到行尾只有空白，不会落在别的字中间。
 fn nearest(body: &str, x: &str, near: usize) -> Option<usize> {
     let lead = x.len() - x.trim_start().len();
@@ -94,5 +121,22 @@ mod tests {
         // 末尾新接的段落（old 是空的）。
         assert_eq!(splice("a\n", 1..1, "", "\n\n新段"), "a\n\n新段\n");
         assert_eq!(splice("", 0..0, "", "新段"), "新段");
+    }
+
+    /// 整框改完折成一段：只含改动的整行；两边各改不同行，写回后都在。
+    #[test]
+    fn changed_keeps_other_lines_out_of_the_range() {
+        let was = "一\n二\n三\n";
+        let now = "一\n二改\n三\n";
+        let (r, old, new) = changed(was, now).unwrap();
+        assert_eq!((old.as_str(), new.as_str()), ("二", "二改"));
+        // 编辑期间 AI 改了第三行：库里是新的，写回仍只换第二行。
+        assert_eq!(splice("一\n二\n三（AI）\n", r, &old, &new), "一\n二改\n三（AI）\n");
+        assert!(changed(was, was).is_none());
+        // 末尾接新行、空正文起笔。
+        let (r, old, new) = changed("一\n", "一\n新\n").unwrap();
+        assert_eq!(splice("一\n", r, &old, &new), "一\n新\n");
+        let (r, old, new) = changed("", "新").unwrap();
+        assert_eq!(splice("", r, &old, &new), "新");
     }
 }

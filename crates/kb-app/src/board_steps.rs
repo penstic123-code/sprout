@@ -232,10 +232,10 @@ pub fn create(snap: &Snapshot, geometry: kb_layout::space::Geometry, pos: [f64; 
 }
 
 /// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一批。
-pub fn patch(snap: &Snapshot, node: Id, title: Option<String>, body: Option<String>, resize: Option<(Id, [f64; 2])>) -> Vec<Value> {
+pub fn patch(snap: &Snapshot, node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])>) -> Vec<Value> {
     let mut steps = Vec::new();
-    if title.is_some() || body.is_some() {
-        steps.push(json!({ "name": "patch", "args": { "node": node, "title": title, "body": body } }));
+    if title.is_some() {
+        steps.push(json!({ "name": "patch", "args": { "node": node, "title": title } }));
     }
     if let Some((i, size)) = resize.and_then(|(id, size)| snap.instance(id).filter(|i| i.size != Some(size)).map(|i| (i, size))) {
         steps.push(json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "size": size } }));

@@ -20,8 +20,6 @@ use crate::{
 
 /// 自由文字的功能名（design/canvas-objects.md「数据」）：只有正文，标题取第一行。
 pub const TEXT: &str = "text";
-/// 自由文字的标题（文件名、链接用）取第一行的前这么多个字。
-pub(crate) const TEXT_TITLE_CHARS: usize = 20;
 
 /// 实例此刻的尺寸（局部坐标）和功能名：写了 size 用它，没写用皮肤卡片级的默认大小（和画的时候同一个来源）。
 pub(crate) fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String)> {

@@ -19,6 +19,7 @@ use winit::{
 };
 
 use crate::{
+    egui_layer::Ending,
     board_bar::{Bar, Tools},
     board_menu::BoardMenu,
     crumbs::Crumbs,
@@ -1202,10 +1203,10 @@ impl Page for BoardPage {
             let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
             typed = (p.0 || f.0, p.1.or(f.1));
             done = match editing.as_mut() {
-                Some(Editing::Card(e)) => matches!(edit::show(ctx, theme, e, frame.edit.as_ref(), dpr), edit::Outcome::Done),
-                Some(Editing::Note(n)) => matches!(note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr), edit::Outcome::Done),
-                Some(Editing::Sheet(s)) => matches!(sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr), edit::Outcome::Done),
-                Some(Editing::Name(n)) => matches!(name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr), edit::Outcome::Done),
+                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), dpr) == Ending::Commit,
+                Some(Editing::Note(n)) => note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr) == Ending::Commit,
+                Some(Editing::Sheet(s)) => sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr) == Ending::Commit,
+                Some(Editing::Name(n)) => name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr) == Ending::Commit,
                 None => false,
             };
             send_key = pane.fields(ctx, &fields, theme, dpr);
