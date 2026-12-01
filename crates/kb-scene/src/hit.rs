@@ -69,6 +69,11 @@ impl Index {
         (!self.above(rank, p)).then_some(id)
     }
 
+    /// 展开的区域 id 的名字块（屏幕矩形）：改名输入框盖在它上面。
+    pub fn name_rect(&self, id: Id) -> Option<Rect> {
+        self.names.iter().find(|(n, _)| *n == id).map(|&(_, r)| r)
+    }
+
     /// 点在哪块展开的区域的名字上。
     pub fn name_at(&self, p: Point) -> Option<Id> {
         self.names.iter().rev().find(|(_, r)| contains(*r, p)).map(|&(id, _)| id)
