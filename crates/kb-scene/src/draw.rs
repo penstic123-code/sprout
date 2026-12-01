@@ -95,6 +95,8 @@ pub struct Span {
     pub color: Option<[u8; 4]>,
     /// 这段字背后的柔底色（sRGB 8 位，含透明度）：行内代码胶囊。None = 无底色。
     pub bg: Option<[u8; 4]>,
+    /// 另一种颜色的下划线（sRGB 8 位，含透明度）：自动认出的关键词，字色本身不变、只在下面一道很淡的墨。None = 没有。
+    pub line: Option<[u8; 4]>,
 }
 
 #[derive(Clone, Debug)]

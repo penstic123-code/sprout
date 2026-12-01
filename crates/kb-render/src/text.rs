@@ -34,7 +34,7 @@ pub fn style<'a>(t: &'a Text, spans: &'a [Span]) -> Style<'a> {
 
 /// draw 的行内样式换成 kb-text 的（两边各在自己的层，字段一样）。
 pub fn spans(t: &Text) -> Vec<Span> {
-    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, strike: s.strike, mono: s.mono, color: s.color, bg: s.bg }).collect()
+    t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, strike: s.strike, mono: s.mono, color: s.color, bg: s.bg, line: s.line }).collect()
 }
 
 /// 字体和量字、编辑是同一批（kb-text fonts::context）。
@@ -91,7 +91,9 @@ impl TextCache {
                     let (offset, size) = (u.offset.unwrap_or(m.underline_offset), u.size.unwrap_or(m.underline_size));
                     let y = f64::from(run.baseline() - offset + size / 2.0);
                     let (x0, x1) = (f64::from(run.offset()), f64::from(run.offset() + run.advance()));
-                    scene.stroke(&Stroke::new(f64::from(size)), transform, color, None, &Line::new((x0, y), (x1, y)));
+                    // 下划线的笔没另给就是这段字的笔（parley 的默认），所以取它的颜色即可：自动链接的淡墨，或同字色。
+                    let ul = u.brush.fg.map_or(color, |[r, g, b, a]| Color::from_rgba8(r, g, b, a));
+                    scene.stroke(&Stroke::new(f64::from(size)), transform, ul, None, &Line::new((x0, y), (x1, y)));
                 }
                 // 删除线（`~~字~~`）：字体自己的删除线位置和粗细。
                 if let Some(st) = &run.style().strikethrough {

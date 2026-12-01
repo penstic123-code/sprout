@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use kb_domain::Snapshot;
+use kb_domain::{LinkRule, Mentions, Snapshot};
 use kb_theme::Theme;
 
 use crate::{
@@ -22,6 +22,8 @@ pub struct Cull {
     pub snap: Arc<Snapshot>,
     pub basis: Arc<Basis>,
     pub spaces: SpaceView,
+    /// 按哪个自动链接门槛建的（门槛换了键不变也要重建）。
+    pub link: Option<LinkRule>,
 }
 
 /// 一次重建要的全部输入（都是拥有的，能送到别的线程）。
@@ -30,13 +32,19 @@ pub struct Job {
     pub snap: Arc<Snapshot>,
     pub theme: Arc<Theme>,
     pub config: Config,
+    /// 自动链接的门槛（设置 `[link]`）；None = 还没拿到设置，不认关键词。
+    pub link: Option<LinkRule>,
+    /// 上一份缓存的自动链接：标题集合没变就沿用它的自动机（kb-domain mention.rs）。
+    pub prev: Option<Arc<Mentions>>,
 }
 
 impl Job {
     pub fn run(self) -> Cull {
-        let Job { key, snap, theme, config } = self;
-        let basis = Arc::new(Basis::new(&snap, &theme));
+        let Job { key, snap, theme, config, link, prev } = self;
+        // 自动链接和反链和别的派生数据一样只随快照变，跟着这次重建在后台算；卡面要它认正文里的关键词。
+        let mentions = Arc::new(link.map(|rule| Mentions::build(&snap, &rule, prev.as_deref())).unwrap_or_default());
+        let basis = Arc::new(Basis::new(&snap, &theme, mentions));
         let spaces = SpaceView::new(&snap, &theme, &basis, config);
-        Cull { key, snap, basis, spaces }
+        Cull { key, snap, basis, spaces, link }
     }
 }

@@ -608,6 +608,10 @@ impl BoardPage {
                 }
             }
             Reply::Opened { settings, .. } => {
+                // 自动链接的门槛给白板的后台缓存：卡面、编辑页、聚焦看的关键词和反链都从那份来。
+                if let Some(live) = cx.live.as_mut() {
+                    live.stage.board.set_link(settings.link.rule);
+                }
                 self.sketch.pen = settings.pen.clone();
                 cx.chat.width = settings.look.chat_width;
                 self.look(&settings);
@@ -952,10 +956,11 @@ impl Page for BoardPage {
         let idle = kb_ui::Input::default();
         let play_in = play_view::In { theme, snap, area: full, win, input: if focus.inst().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: playing.then(|| focus.inst()).flatten() };
         let sounds = Sounds { shapes: Some(self.probe.shapes()), playing: audio_playing };
+        let mentions = board.drawn().map(|c| &c.basis.mentions);
         let focus_in = if playing {
-            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch, sounds }
+            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch, sounds, mentions }
         } else {
-            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch, sounds }
+            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch, sounds, mentions }
         };
         let mut play_busy = false;
         let float_windows = &mut self.float_windows;
@@ -1052,7 +1057,7 @@ impl Page for BoardPage {
                 demo_busy |= portal_picker.busy();
             }
             let panels = layers::panels(ui, theme, pane, snap, view, |ui| {
-                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
+                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds, mentions });
             });
             if let Some(n) = drop_n {
                 crate::drop_overlay::frame(ui, theme, win, dpr, n);

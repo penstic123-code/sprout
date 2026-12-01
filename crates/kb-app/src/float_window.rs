@@ -694,7 +694,7 @@ impl FloatWindows {
             match &mut w.content {
                 Content::Card { node, inst, fetch, scroll, content_h, photos } => {
                     let origin = inst.map_or(Origin::Inbox, Origin::Card);
-                    let _ = fetch.poll(*node, origin, f.snap, f.theme, f.root);
+                    let _ = fetch.poll(*node, origin, f.snap, f.theme, None, f.root);
                     animating |= fetch.busy();
                     if let Some(doc) = fetch.doc().cloned() {
                         card_prims.clear();

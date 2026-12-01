@@ -92,6 +92,8 @@ pub struct In<'a> {
     pub sk: &'a Sketcher,
     /// 音频波形与当前播放进度状态。
     pub sounds: kb_scene::skins::Sounds<'a>,
+    /// 自动链接和反链（白板后台缓存那份，`Board::drawn().basis.mentions`；还没建好是 None）：页上画关键词、"被提到"列反链。
+    pub mentions: Option<&'a Arc<kb_domain::Mentions>>,
 }
 
 impl PageView {
@@ -256,7 +258,7 @@ impl PageView {
         }
         let Some(o) = self.open.as_mut() else { return false };
         // 页上写什么：快照、主题、笔记变了就交后台重取（page_doc.rs）；笔记被删了页直接收掉。
-        if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.root) {
+        if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.mentions, f.root) {
             self.typing.forget();
             self.open = None;
             return true;
@@ -351,7 +353,8 @@ impl PageView {
                 }
                 ui.prims(items);
                 railed = ui.rail(kb_ui::id::Id::new("page_rail"), vis, drawn.height, scroll, &drawn.heads, measure);
-                (o.height, o.links) = (drawn.height, drawn.links);
+                // 正文里认出的关键词和关系里的名字点了都打开那张卡，同一条路。
+                (o.height, o.links) = (drawn.height, [drawn.links, drawn.marks].concat());
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }

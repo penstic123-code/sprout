@@ -48,7 +48,7 @@ pub(crate) struct Win<'a> {
 
 /// pane：一轮之后的聊天栏（含嵌入的白板）；snap 是聊天那一轮之后的最新快照。
 pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>, pane: &dyn Fn() -> ChatPane) {
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     // 飞到框：根空间里第一个有子项的框；聚焦：这个框里关系最多的那个子项（起始视口对着这个框，聚焦的一圈排在它周围看得见的地方）。
     let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
     let frame = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).expect("演示库里有框").id;
@@ -128,6 +128,8 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
 impl<'a> Win<'a> {
     pub(crate) fn new(theme: &'a Theme, engine: &'a Engine, cull: Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
+        // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
+        stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
@@ -137,7 +139,7 @@ impl<'a> Win<'a> {
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
     pub(crate) fn load(&mut self, snap: Arc<Snapshot>) {
-        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config }.run());
+        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config, link: Some(crate::settings::default_link()), prev: None }.run());
         self.stage.install(cull.clone());
         self.cull = cull;
     }

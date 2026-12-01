@@ -93,7 +93,7 @@ struct Open {
     launched: bool,
     /// 是否翻到背面查看相连卡片。
     flipped: bool,
-    /// 背面画出来的相连卡片名字热区（点了切过去看那张卡）。
+    /// 点了切过去看那张卡的热区：背面是相连卡片的名字，正面是正文里认出的别的卡的标题（自动链接）。
     links: Vec<(Rect, Id)>,
     /// 背面连接展示区域底边屏幕 y（用于在其下方放置「添加连接」按钮）。
     back_bottom: f32,
@@ -122,6 +122,8 @@ pub struct In<'a> {
     pub sk: &'a Sketcher,
     /// 音频波形与当前播放进度状态。
     pub sounds: kb_scene::skins::Sounds<'a>,
+    /// 自动链接和反链（白板后台缓存那份，`Board::drawn().basis.mentions`；还没建好是 None）：页上画关键词、"被提到"列反链。
+    pub mentions: Option<&'a Arc<kb_domain::Mentions>>,
 }
 
 fn id() -> UiId {
@@ -345,7 +347,7 @@ impl FocusView {
             self.insert(files);
         }
         let Some(o) = self.open.as_mut() else { return false };
-        if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.root) {
+        if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.mentions, f.root) {
             // 笔记被删了：直接收掉。
             self.typing.forget();
             self.tool = InkTool::Select;
@@ -486,7 +488,12 @@ impl FocusView {
                     self.typing.end();
                     self.pen.close_pop();
                 }
-                self.typing.pointer(&doc, f.input, canvas.filter(|_| !drawing));
+                // 正面的 links 是正文里认出的别的卡的标题（自动链接）：点了切到那张卡（同背面点相连卡片），不放光标。
+                let mark = |p: [f32; 2]| o.links.iter().find(|(lr, _)| contains(*lr, p)).map(|&(_, n)| n);
+                if !drawing && f.input.released {
+                    jump_node = canvas.and_then(mark);
+                }
+                self.typing.pointer(&doc, f.input, canvas.filter(|&p| !drawing && mark(p).is_none()));
                 if drawing || self.ink.busy() {
                     let (ts, slots) = self.typing.layout();
                     let frame = page_ink::Frame::new(&doc, None, slots, &self.photos, page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
@@ -497,7 +504,7 @@ impl FocusView {
         let overlay = (!back && !switching && !sliding).then(|| self.typing.overlay(f.theme)).flatten();
 
         // 指针：背面指着相连卡片是手；正面指着音视频块是手，能打字是 I 形，拿着笔是十字。
-        let on_link = |p: [f32; 2]| if back { o.links.iter().any(|(r, _)| contains(*r, p)) } else { self.typing.on_media(p) };
+        let on_link = |p: [f32; 2]| o.links.iter().any(|(r, _)| contains(*r, p)) || (!back && self.typing.on_media(p));
         let paper = match self.tool {
             _ if f.input.pointer.is_some_and(on_link) => Cursor::Hand,
             _ if back => Cursor::Arrow,
@@ -551,6 +558,7 @@ impl FocusView {
                         } else {
                             let folded = typing.folded().clone();
                             let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, None, None) }, typing.text(), photos);
+                            o.links = drawn.marks.clone();
                             let frame = page_ink::Frame::new(&doc, None, &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                             ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                             o.height = drawn.height;
@@ -583,6 +591,7 @@ impl FocusView {
                 } else {
                     let folded = typing.folded().clone();
                     let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, overlay.as_ref(), over) }, typing.text(), photos);
+                    o.links = drawn.marks.clone();
                     let frame = page_ink::Frame::new(&doc, overlay.as_ref(), &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                     ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                     if rest {

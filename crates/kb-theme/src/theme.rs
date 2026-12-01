@@ -398,6 +398,8 @@ pub struct Global {
     pub sticky: String,
     /// 空标题显示成什么（untitled.rs）。
     pub untitled: crate::Untitled,
+    /// 自动认出的关键词（kb-domain mention.rs）下面那道墨有多淡：乘到这段字自己的字色上（深色卡面上照样是"淡的那道"），没有别的颜色和外框。
+    pub mention: f32,
 }
 
 /// 桌面底纹：钉在世界坐标上。方格、点阵随缩放在一倍到两倍间循环。

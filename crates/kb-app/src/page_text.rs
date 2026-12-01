@@ -37,4 +37,9 @@ impl Wrap for PageText {
         let l = self.get().lines(&style(t, &sp));
         (l.height, l.rows)
     }
+
+    fn marks(&mut self, t: &Text) -> Arc<[(usize, [f32; 4])]> {
+        let sp = spans(t);
+        self.get().lines(&style(t, &sp)).marks
+    }
 }

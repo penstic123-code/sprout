@@ -30,7 +30,7 @@ pub fn run(c: &Env) {
     let pos = before.instance(b).expect("乙在").pos;
     act(&engine, "move", json!({ "instance": b, "pos": pos, "z": "bottom" }));
     let after = engine.store().snapshot();
-    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
 
     let mut s = Shooter::new(&c.snap, c.dir);
     for size in SIZES {

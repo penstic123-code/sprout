@@ -34,7 +34,7 @@ pub fn run(c: &Env) {
     let engine = Engine::new(Arc::new(Vault::open(&root).expect("临时库打得开")), kb_command::Settings::load(None).expect("默认设置"));
     let (a, b) = (region(&engine, "甲", [0.0, 0.0]), region(&engine, "乙", [900.0, 0.0]));
     let start = engine.store().snapshot();
-    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     // 拖乙压到甲上松手（一条 move，和界面松手发的一样）；按钮盯着乙。
     let at = start.instance(b).expect("乙在").pos;
     act(&engine, "move", json!({ "instance": b, "pos": [at[0] - 450.0, at[1] + 60.0] }));

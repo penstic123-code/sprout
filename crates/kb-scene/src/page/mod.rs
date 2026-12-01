@@ -90,6 +90,8 @@ pub struct Caret {
 /// 页上正文怎么折行：调用方交给 kb-text 真排。返回这段字的高和每行（上沿、下沿、字宽），排版单位、相对这段字的左上角。
 pub trait Wrap {
     fn wrap(&mut self, t: &Text) -> (f32, Arc<[[f32; 3]]>);
+    /// 带另色下划线（`Span::line`，自动链接）的各段字占的框：（第几个这样的段，框），排版单位。和 wrap 同一次排版（kb-text 缓存）。
+    fn marks(&mut self, t: &Text) -> Arc<[(usize, [f32; 4])]>;
 }
 
 /// 每块在折叠视图中的状态：被折叠父项藏住（Hidden），或可见（Visible(Some(已折叠) | None 不可折)）。
@@ -183,6 +185,8 @@ pub struct Drawn {
     pub height: f32,
     /// 关系里每个名字的屏幕矩形和它的笔记（点了打开那张卡）。
     pub links: Vec<(Rect, Id)>,
+    /// 正文里认出的别的卡的标题：屏幕框和那张卡（点了跳过去，和 links 同一条路）。
+    pub marks: Vec<(Rect, Id)>,
     /// 看得见的块的正文那段字。
     pub slots: Vec<Slot>,
     /// h1–h3 标题：（离内容顶多远，标题字），滚动位置条的刻度和点了去哪（kb-ui rail.rs）。
@@ -234,6 +238,10 @@ pub struct Col<'a> {
     pub sounds: crate::skins::Sounds<'a>,
     /// 指针位置（屏幕物理像素）：展开态的折角、图片删除钮仅在鼠标悬停该块时画。
     pub pointer: Option<[f32; 2]>,
+    /// 正在画的这块里认出的别的卡的标题（Doc::mentions 这块那份；有光标的块是空：打字时字在变，不画也不点）。
+    pub mentions: Cell<&'a [(std::ops::Range<usize>, Id)]>,
+    /// 画出来的关键词的屏幕框和它的卡（body 记下，paint 收走）：点了跳过去。
+    pub marks: RefCell<Vec<(Rect, Id)>>,
 }
 
 /// 聚焦看文字样式：沿用 `focus_text` 的阅读字号与行高基准，按卡片字号档（`s`/`l`）等比缩放，
@@ -387,7 +395,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let focus_e = (s.mode == Mode::Focus).then(|| focus_edit(theme, &paper));
     let text = focus_t.as_ref().unwrap_or(&theme.ui.page_text);
     let edit_rule = focus_e.as_ref().unwrap_or(&theme.ui.page_edit);
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -441,6 +449,10 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| o.at.is_some_and(|a| src == Source::Edit(a))).map(|o| &o.caret);
+        col.mentions.set(match src {
+            Source::Doc(k) if col.field.is_none() => doc.mentions.get(&k).map_or(&[], Vec::as_slice),
+            _ => &[],
+        });
         if let Kind::Heading(1..=3) = b.kind {
             heads.push((y - top - pad_top * d, b.plain()));
         }
@@ -491,7 +503,8 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         edge_fade(p.out, s.rect, r, d, face.fill.0);
     }
     p.out.push(Prim::Unclip);
-    Drawn { height: y - top + pad_bottom * d, links, slots, heads, head, folds, checks, photo_dels, media_opens, audio_seeks }
+    let marks = col.marks.take();
+    Drawn { height: y - top + pad_bottom * d, links, marks, slots, heads, head, folds, checks, photo_dels, media_opens, audio_seeks }
 }
 
 /// 聚焦看卡片翻面后的背面：沿用同一张纸和边框，顶部写"关联卡片"，下方列与这张卡相连的卡片（点了切换过去）。
@@ -519,7 +532,7 @@ pub fn paint_back(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap
     // 背面连接区放大到正文同档字号，类别词（属于 / 相关 / 被提到）和空提示跟着一起放大。
     t.small.size = t.rel.size;
     let edit_rule = focus_edit(theme, &doc.paper);
-    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer };
+    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
     let mut y = s.rect[1] - s.scroll + theme.ui.focus.pad[1] * d;
     if let Some(src) = &doc.source {
         y += text(&mut p, "来源", &t.heading, col.x, y, col.w);
@@ -577,13 +590,21 @@ pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextS
             sp.color = Some(strike_fg);
         }
     }
+    // 认出的别的卡的标题：字不变，下面一道淡墨（字色乘主题 [global] mention），和卡面同一个样子（painter.rs styled_links）。
+    let found: Vec<&(std::ops::Range<usize>, Id)> = c.mentions.get().iter().filter(|(r, _)| s.get(r.clone()).is_some()).collect();
+    let mark = crate::painter::text_color(ts).alpha8(p.opacity * p.theme.global.mention);
+    t.spans.extend(found.iter().map(|(r, _)| Span { range: r.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: None, bg: None, line: Some(mark) }));
     if let Some(f) = c.field {
         let ink = Some(c.edit.marker.alpha8(p.opacity));
-        t.spans.extend(f.faint.iter().map(|r| Span { range: r.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: ink, bg: None }));
+        t.spans.extend(f.faint.iter().map(|r| Span { range: r.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: ink, bg: None, line: None }));
     }
     let (h, rows) = c.wrap.borrow_mut().wrap(&t);
     let k = p.k;
     let at = |r: Rect| [x + r[0] * k, y + r[1] * k, x + r[2] * k, y + r[3] * k];
+    if !p.dry && !found.is_empty() {
+        let boxes = c.wrap.borrow_mut().marks(&t);
+        c.marks.borrow_mut().extend(boxes.iter().filter_map(|&(k, r)| Some((at(r), found.get(k)?.1))));
+    }
     let e = c.edit;
     for r in c.field.iter().flat_map(|f| &f.selection) {
         fill(p, at(*r), 0.0, e.selection);

@@ -623,7 +623,7 @@ mod tests {
         let node = Node { id: Id::default(), kind: "note".into(), status: Status::Draft, title: "题".into(), body: body.into(), aliases: Vec::new() };
         let snap = Snapshot { nodes: [(node.id, node)].into(), ..Snapshot::default() };
         let theme = kb_theme::load(&[]).unwrap();
-        Arc::new(Doc::build(&snap, &theme, Id::default(), None, Vec::new(), &mut |_| None).unwrap())
+        Arc::new(Doc::build(&snap, &theme, &kb_domain::Mentions::default(), Id::default(), None, Vec::new(), &mut |_| None).unwrap())
     }
 
     /// 每块正文那段字的排法（点字要它；字由 Session 自己填）。

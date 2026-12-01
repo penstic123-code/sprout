@@ -66,10 +66,10 @@ impl PenSettings {
     }
 }
 
-/// 标题自动链接 `[link]`（chat/links.rs 用）。
+/// 标题自动链接 `[link]`：门槛给白板的后台缓存（卡面、编辑页、聚焦看、聊天栏都用那一份，kb-domain mention.rs），预览行数给聊天栏（chat/links.rs）。
 #[derive(Clone, Debug)]
 pub struct LinkSettings {
-    pub min_chars: usize,
+    pub rule: kb_domain::LinkRule,
     pub preview_lines: usize,
 }
 
@@ -146,12 +146,18 @@ pub struct Settings {
     pub look: Look,
 }
 
+/// 没有知识库时的自动链接门槛（离屏截图、测速）：和打开知识库时同一个默认文件。
+pub fn default_link() -> kb_domain::LinkRule {
+    Settings::load(None).expect("[link] 默认设置").link.rule
+}
+
 impl Settings {
     /// 知识库文件夹里的 `settings.toml` 叠在默认值上；vault 为 None 只用默认。
     pub fn load(vault: Option<&Path>) -> Result<Self, String> {
         let all = kb_settings::load(LINK_DEFAULTS, vault)?;
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
-        let link = LinkSettings { min_chars: get("min_chars"), preview_lines: get("preview_lines") };
+        let rule = kb_domain::LinkRule { min_chars: get("min_chars"), min_latin: get("min_latin"), common: get("common") };
+        let link = LinkSettings { rule, preview_lines: get("preview_lines") };
         Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all), look: Look::load_or_default(vault) })
     }
 }
