@@ -205,6 +205,11 @@ impl PageView {
         self.typing.keys(ctx, dpr)
     }
 
+    /// 这次 Ctrl+V 剪贴板里有图片 / 文件：下一趟 egui 键盘不要贴文字那份。
+    pub fn drop_text_paste(&mut self) {
+        self.typing.drop_text_paste();
+    }
+
     fn show(&mut self, node: Id, origin: Origin) {
         self.leave();
         self.typing.forget();
@@ -266,7 +271,7 @@ impl PageView {
         let Some(o) = self.open.as_mut() else { return false };
         // 页上写什么：快照、主题、笔记变了就交后台重取（page_doc.rs）；笔记被删了页直接收掉。
         if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.mentions, f.root) {
-            self.typing.forget();
+            self.typing.gone();
             self.open = None;
             return true;
         }
@@ -365,7 +370,7 @@ impl PageView {
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }
-                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.hits, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };

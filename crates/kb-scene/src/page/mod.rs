@@ -180,6 +180,21 @@ pub struct Slot {
     pub text: Text,
 }
 
+/// 页上一块热区点了做什么。同一点上几种热区重叠时谁先，由用的人（kb-app page_typing.rs）按种类挑，不看存放顺序。
+#[derive(Clone)]
+pub enum PageHit {
+    /// 可折叠列表项的折角 / 圆点（页上第几块）：切换折叠。
+    Fold(usize),
+    /// 待办方框（页上第几块）：切换完成态。
+    Check(usize),
+    /// 图片 / 音视频块右上角删除钮（页上第几块）：删掉这块。
+    PhotoDel(usize),
+    /// 音频 / 视频附件块（库内相对路径，媒体类型）：播放 / 暂停 / 打开。
+    Open(std::sync::Arc<str>, kb_domain::media::Media),
+    /// 音频附件块内进度条（库内相对路径）：点击或横向拖动跳转进度。
+    Seek(std::sync::Arc<str>),
+}
+
 pub struct Drawn {
     /// 内容从纸顶算起多高（含上下留白）：滚动的上限按它。
     pub height: f32,
@@ -193,16 +208,8 @@ pub struct Drawn {
     pub heads: Vec<(f32, String)>,
     /// 大标题那段字（点标题、标题里的光标按它排）；block 不用。
     pub head: Option<Slot>,
-    /// 可折叠列表项的点击热区（屏幕矩形，页上第几块）：点了切换折叠。
-    pub folds: Vec<(Rect, usize)>,
-    /// 待办方框的点击热区（屏幕矩形，页上第几块）：点了切换完成态。
-    pub checks: Vec<(Rect, usize)>,
-    /// 图片 / 音视频块右上角删除钮热区（屏幕矩形，页上第几块）：点了删掉这块。
-    pub photo_dels: Vec<(Rect, usize)>,
-    /// 音频 / 视频附件块点击热区（屏幕矩形，库内相对路径，媒体类型）：点了播放 / 暂停 / 打开。
-    pub media_opens: Vec<(Rect, std::sync::Arc<str>, kb_domain::media::Media)>,
-    /// 音频附件块内进度条热区（屏幕矩形，库内相对路径）：点击或横向拖动跳转进度。
-    pub audio_seeks: Vec<(Rect, std::sync::Arc<str>)>,
+    /// 点击热区（屏幕矩形，点了做什么）：折叠、待办方框、删图、音视频附件、音频进度条。
+    pub hits: Vec<(Rect, PageHit)>,
 }
 
 /// 一栏字往下排要的东西：主题的三组值、纸的样式、版心的左边和宽（屏幕像素）。
@@ -429,11 +436,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     let mut prev = None;
     let mut slots = Vec::new();
     let mut heads = Vec::new();
-    let mut folds = Vec::new();
-    let mut checks = Vec::new();
-    let mut photo_dels = Vec::new();
-    let mut media_opens = Vec::new();
-    let mut audio_seeks = Vec::new();
+    let mut hits = Vec::new();
     let fold_input: Vec<(&Kind, u8)> = shown.iter().map(|(b, _)| (&b.kind, b.indent)).collect();
     let states = fold_states(&fold_input, s.folded);
     photos.clear();
@@ -457,35 +460,21 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             heads.push((y - top - pad_top * d, b.plain()));
         }
         let h = place(&mut p, vis, y, |p, y| blocks::paint(p, &col, b, y, photo, table, fold));
-        if let Some(rect) = col.fold.take()
-            && y + h >= vis[0]
-            && y <= vis[1]
+        // 看得见的块才有热区。
+        let seen = y + h >= vis[0] && y <= vis[1];
+        for (rect, hit) in [
+            col.fold.take().map(|r| (r, PageHit::Fold(i))),
+            col.check.take().map(|r| (r, PageHit::Check(i))),
+            col.photo_del.take().map(|r| (r, PageHit::PhotoDel(i))),
+            col.media_open.take().map(|(r, src, kind)| (r, PageHit::Open(src, kind))),
+            col.audio_seek.take().map(|(r, src)| (r, PageHit::Seek(src))),
+        ]
+        .into_iter()
+        .flatten()
         {
-            folds.push((rect, i));
-        }
-        if let Some(rect) = col.check.take()
-            && y + h >= vis[0]
-            && y <= vis[1]
-        {
-            checks.push((rect, i));
-        }
-        if let Some(rect) = col.photo_del.take()
-            && y + h >= vis[0]
-            && y <= vis[1]
-        {
-            photo_dels.push((rect, i));
-        }
-        if let Some(m) = col.media_open.take()
-            && y + h >= vis[0]
-            && y <= vis[1]
-        {
-            media_opens.push(m);
-        }
-        if let Some(sk) = col.audio_seek.take()
-            && y + h >= vis[0]
-            && y <= vis[1]
-        {
-            audio_seeks.push(sk);
+            if seen {
+                hits.push((rect, hit));
+            }
         }
         if let Some(text) = col.slot.take() {
             slots.push(Slot { block: i, rows: [y, y + h], text });
@@ -504,7 +493,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     }
     p.out.push(Prim::Unclip);
     let marks = col.marks.take();
-    Drawn { height: y - top + pad_bottom * d, links, marks, slots, heads, head, folds, checks, photo_dels, media_opens, audio_seeks }
+    Drawn { height: y - top + pad_bottom * d, links, marks, slots, heads, head, hits }
 }
 
 /// 聚焦看卡片翻面后的背面：沿用同一张纸和边框，顶部写"关联卡片"，下方列与这张卡相连的卡片（点了切换过去）。

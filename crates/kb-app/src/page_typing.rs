@@ -7,7 +7,7 @@ use kb_ui::geom::contains;
 use std::{collections::BTreeSet, sync::{Arc, Weak}, time::Duration};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{draw::Rect, page::{Doc, Overlay, Slot}};
+use kb_scene::{draw::Rect, page::{Doc, Overlay, PageHit, Slot}};
 use kb_theme::Theme;
 use kb_ui::{Event, Input, Ui, id::Id as UiId};
 
@@ -36,14 +36,10 @@ pub struct Typing {
     /// 排版器（后台建好的）：页上正文折行和打字共用。
     text: PageText,
     session: Option<Session>,
-    /// 上一帧每块正文那段字的排法和位置、大标题那段字的、可折叠/待办方框/图片删除的点击热区。
+    /// 上一帧每块正文那段字的排法和位置、大标题那段字的、折叠/待办方框/删图/音视频的点击热区。
     slots: Vec<Slot>,
     head: Option<Slot>,
-    folds: Vec<(Rect, usize)>,
-    checks: Vec<(Rect, usize)>,
-    photo_dels: Vec<(Rect, usize)>,
-    media_opens: Vec<(Rect, Arc<str>, Media)>,
-    audio_seeks: Vec<(Rect, Arc<str>)>,
+    spots: Vec<(Rect, PageHit)>,
     scrub: Option<(Rect, Arc<str>)>,
     pending_media: Vec<(Arc<str>, Media)>,
     pending_seeks: Vec<(Arc<str>, f32)>,
@@ -56,6 +52,11 @@ pub struct Typing {
     folded_len: usize,
     /// 等着发给命令线程的写回。
     out: Vec<Request>,
+    /// 发出去、还没收到回复的写回（先发的在前）；回复说没写进去而编辑已收掉时，靠它留住字。
+    inflight: Vec<Request>,
+    /// 没写进去又没有编辑可重写的：到 `retry_at` 后重发（笔记还在才发）。
+    retry: Vec<Request>,
+    retry_at: f64,
     /// 双击卡片打开的：页取回来就从第一块能打字的块开头打字。
     armed: bool,
     drag: bool,
@@ -73,12 +74,24 @@ pub struct Typing {
     now: f64,
     /// 光标最后一次被挪动（打字、按键、点字）的时刻：闪烁从这里起算，之前常亮。
     still: f64,
+    /// 按下 Ctrl+V 时剪贴板里有图片 / 文件：这一趟 egui 键盘丢掉文字那份贴入（图片走 Request::Paste）。
+    skip_paste: bool,
     /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs / focus_view.rs 滑过去）。鼠标不算。
     follow: bool,
 }
 
 fn id() -> UiId {
     UiId::new("page").part("complete")
+}
+
+/// 屏幕点 p 上第一个 pick 认得的热区。几种热区重叠时谁先由调用的顺序定（删图 > 进度条 > 播放 > 待办 > 折叠），不看存放顺序。
+fn spot<T>(spots: &[(Rect, PageHit)], p: [f32; 2], pick: impl Fn(&PageHit) -> Option<T>) -> Option<T> {
+    spots.iter().filter(|(r, _)| contains(*r, p)).find_map(|(_, h)| pick(h))
+}
+
+/// p 上的音频进度条（矩形，路径）。
+fn seek(spots: &[(Rect, PageHit)], p: [f32; 2]) -> Option<(Rect, Arc<str>)> {
+    spots.iter().filter(|(r, _)| contains(*r, p)).find_map(|(r, h)| if let PageHit::Seek(src) = h { Some((*r, src.clone())) } else { None })
 }
 
 /// 屏幕上的点 → 这段字里的排版坐标。
@@ -95,6 +108,10 @@ impl Typing {
     /// 已经武装、正等纸飞完或后台文档取回（还没建 Session 时也算准备接管键盘）。
     pub fn armed(&self) -> bool {
         self.armed
+    }
+
+    pub fn drop_text_paste(&mut self) {
+        self.skip_paste = true;
     }
 
     /// 正在打字：白板的快捷键这时一律不管。
@@ -118,6 +135,11 @@ impl Typing {
             s.cancel_compose(self.text.ts());
             self.out.extend(s.commit());
         }
+        self.reset();
+    }
+
+    /// 编辑状态清零（不写回）。
+    fn reset(&mut self) {
         (self.session, self.armed, self.drag, self.caret, self.last_caret, self.menu, self.asked) = (None, false, false, None, None, None, None);
         self.hits.clear();
     }
@@ -137,22 +159,39 @@ impl Typing {
         self.take_requests()
     }
 
-    /// 命令线程回了一次写回：没写进去就把这次编辑重新记成没写回，停手后再写。
+    /// 命令线程回了一次写回：没写进去就把这次编辑重新记成没写回，停手后再写；编辑已收掉的，留着那份写回停手后重发（字不丢）。
     pub fn rewrote(&mut self, node: Id, ok: bool) {
-        if let Some(s) = self.session.as_mut().filter(|s| !ok && s.node == node) {
+        let sent = self.inflight.iter().position(|r| write_node(r) == Some(node)).map(|i| self.inflight.remove(i));
+        if ok {
+            return;
+        }
+        if let Some(s) = self.session.as_mut().filter(|s| s.node == node) {
             s.unwritten(self.now);
+        } else if let Some(req) = sent {
+            self.retry.push(req);
+            self.retry_at = self.now;
         }
     }
 
-    /// 换了一篇笔记：上一篇的字的位置作废。
+    /// 换了一篇笔记：没写回的先写回，上一篇的字的位置、热区、待办的播放和跳转全部作废。
     pub fn forget(&mut self) {
         self.end();
+        self.clear_page();
+    }
+
+    /// 这篇笔记被删了：没写回的不再提交（写不回去），其余同 `forget`。
+    pub fn gone(&mut self) {
+        self.reset();
+        self.clear_page();
+    }
+
+    fn clear_page(&mut self) {
         self.slots.clear();
         self.head = None;
-        self.folds.clear();
-        self.checks.clear();
-        self.photo_dels.clear();
-        self.media_opens.clear();
+        self.spots.clear();
+        (self.scrub, self.click) = (None, None);
+        self.pending_media.clear();
+        self.pending_seeks.clear();
         self.folded.clear();
         self.folded_sigs.clear();
         self.folded_doc = None;
@@ -165,7 +204,9 @@ impl Typing {
     }
 
     pub fn take_requests(&mut self) -> Vec<Request> {
-        std::mem::take(&mut self.out)
+        let out = std::mem::take(&mut self.out);
+        self.inflight.extend(out.iter().filter_map(dup_write));
+        out
     }
 
     /// 点在音视频附件块上触发的播放请求（由 BoardPage 转交给 Player）。
@@ -179,8 +220,8 @@ impl Typing {
 
     /// 指针是否悬停在可点击播放的音视频附件块或音频进度条上（且不在右上角删除钮上）。
     pub fn on_media(&self, p: [f32; 2]) -> bool {
-        !self.photo_dels.iter().any(|(r, _)| contains(*r, p))
-            && (self.media_opens.iter().any(|(r, _, _)| contains(*r, p)) || self.audio_seeks.iter().any(|(r, _)| contains(*r, p)))
+        spot(&self.spots, p, |h| matches!(h, PageHit::PhotoDel(_)).then_some(())).is_none()
+            && (spot(&self.spots, p, |h| matches!(h, PageHit::Open(..)).then_some(())).is_some() || seek(&self.spots, p).is_some())
     }
 
     /// 滚动已到边界仍找不到光标时停止滚随，防止在首尾边界空转重绘。
@@ -228,22 +269,26 @@ impl Typing {
     }
 
     /// 光标那段字这一帧的排法：标题或光标那块。
-    fn spot(&self, s: &Session) -> Option<&Slot> {
+    fn slot_of(&self, s: &Session) -> Option<&Slot> {
         if s.on_title() { self.head.as_ref() } else { self.slots.iter().find(|x| x.block == s.block()) }
     }
 
     /// 停手写回的时刻还有多久（没有要写的是 None）。
     /// 下一次要醒的时刻：到点写回，或光标下一次亮灭切换（只在切换时重画一帧，不每帧画）。
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
-        let s = self.session.as_ref()?;
+        let again = (!self.retry.is_empty()).then(|| (self.retry_at + idle(theme) - now).max(0.0));
+        let Some(s) = self.session.as_ref() else { return again.map(Duration::from_secs_f64) };
         let save = (s.dirty() && !s.composing()).then(|| (s.edited + idle(theme) - now).max(0.0));
         let flip = s.caret().and(blink(theme, now - self.still).1);
-        [save, flip].into_iter().flatten().reduce(f64::min).map(Duration::from_secs_f64)
+        [save, flip, again].into_iter().flatten().reduce(f64::min).map(Duration::from_secs_f64)
     }
 
     /// 画这一帧之前：跟上新的 doc、到点写回、算补全列表。
     pub fn before(&mut self, doc: &Arc<Doc>, snap: &Snapshot, theme: &Theme, now: f64) {
         self.now = now;
+        if !self.retry.is_empty() && now - self.retry_at >= idle(theme) {
+            self.out.extend(std::mem::take(&mut self.retry).into_iter().filter(|r| write_node(r).is_some_and(|n| snap.nodes.contains_key(&n))));
+        }
         self.reconcile_folds(doc);
         // 新的空白纸也一样：光标在正文（直接写），标题点一下或按 ↑ 进去。
         if std::mem::take(&mut self.armed) && self.session.is_none() {
@@ -316,7 +361,7 @@ impl Typing {
             return;
         }
         // 点在图片 / 音视频右上角删除钮上：删除该块并立刻写回。
-        if let Some(&(_, block)) = self.photo_dels.iter().find(|(r, _)| contains(*r, p)) {
+        if let Some(block) = spot(&self.spots, p, |h| if let PageHit::PhotoDel(b) = h { Some(*b) } else { None }) {
             match self.session.as_mut() {
                 Some(s) => {
                     let before = s.total();
@@ -335,19 +380,19 @@ impl Typing {
             return;
         }
         // 点在音频进度条上：立即跳转到对应位置并进入拖动快进态。
-        if let Some((r, src)) = self.audio_seeks.iter().find(|(r, _)| contains(*r, p)) {
+        if let Some((r, src)) = seek(&self.spots, p) {
             let frac = ((p[0] - r[0]) / (r[2] - r[0]).max(1.0)).clamp(0.0, 1.0);
             self.pending_seeks.push((src.clone(), frac));
-            self.scrub = Some((*r, src.clone()));
+            self.scrub = Some((r, src));
             return;
         }
         // 点在音频 / 视频附件块上（删除钮之外）：直接播放/暂停或交给系统播放器打开。
-        if let Some((_, src, kind)) = self.media_opens.iter().find(|(r, _, _)| contains(*r, p)) {
-            self.pending_media.push((src.clone(), *kind));
+        if let Some((src, kind)) = spot(&self.spots, p, |h| if let PageHit::Open(src, kind) = h { Some((src.clone(), *kind)) } else { None }) {
+            self.pending_media.push((src, kind));
             return;
         }
         // 点在待办方框上：直接切换完成态并写回，不进入文字编辑。
-        if let Some(&(_, block)) = self.checks.iter().find(|(r, _)| contains(*r, p)) {
+        if let Some(block) = spot(&self.spots, p, |h| if let PageHit::Check(b) = h { Some(*b) } else { None }) {
             match self.session.as_mut() {
                 Some(s) => s.toggle_task(ts, block, self.now, &mut self.out),
                 None => {
@@ -358,7 +403,7 @@ impl Typing {
             return;
         }
         // 点在可折叠列表项的折角或圆点上：切换折叠状态，不进入选字。
-        if let Some(&(_, block)) = self.folds.iter().find(|(r, _)| contains(*r, p)) {
+        if let Some(block) = spot(&self.spots, p, |h| if let PageHit::Fold(b) = h { Some(*b) } else { None }) {
             if !self.folded.remove(&block) {
                 self.folded.insert(block);
                 if let Some(s) = self.session.as_mut()
@@ -407,18 +452,13 @@ impl Typing {
         theme: &Theme,
         slots: Vec<Slot>,
         head: Option<Slot>,
-        folds: Vec<(Rect, usize)>,
-        checks: Vec<(Rect, usize)>,
-        photo_dels: Vec<(Rect, usize)>,
-        media_opens: Vec<(Rect, Arc<str>, Media)>,
-        audio_seeks: Vec<(Rect, Arc<str>)>,
+        spots: Vec<(Rect, PageHit)>,
         win: Rect,
         d: f32,
     ) {
-        (self.slots, self.head, self.folds, self.checks, self.photo_dels, self.media_opens, self.audio_seeks) =
-            (slots, head, folds, checks, photo_dels, media_opens, audio_seeks);
+        (self.slots, self.head, self.spots) = (slots, head, spots);
         self.caret = self.session.as_ref().and_then(|s| {
-            let slot = self.spot(s)?;
+            let slot = self.slot_of(s)?;
             let (c, o, k) = (s.caret()?, slot.text.origin, slot.text.scale);
             Some([o[0] + c[0] * k, o[1] + c[1] * k, o[0] + c[2] * k, o[1] + c[3] * k])
         });
@@ -459,6 +499,9 @@ impl Typing {
 
     /// egui 那一趟：这一帧的键盘、输入法交给 Session。返回有没有事件（要重画）和让编辑结束的那个键；结束时已经写回。
     pub fn keys(&mut self, ctx: &egui::Context, dpr: f32) -> (bool, Option<End>) {
+        if std::mem::take(&mut self.skip_paste) {
+            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Paste(_))));
+        }
         let Some(s) = self.session.as_mut() else { return (false, None) };
         let ts = self.text.ts();
         // 系统 IME 生命周期绑定到 `session.is_some()` 而非视口可见性：光标滚出视口时仍上报贴边锚点，避免中断中文输入法。
@@ -535,6 +578,23 @@ impl Typing {
         }
         self.folded_doc = Some(Arc::downgrade(doc));
         self.folded_len = doc.blocks.len();
+    }
+}
+
+/// 编辑页写回（正文或标题）写的是哪篇笔记。
+fn write_node(r: &Request) -> Option<Id> {
+    match r {
+        Request::Rewrite { node, .. } | Request::Retitle { node, .. } => Some(*node),
+        _ => None,
+    }
+}
+
+/// 写回的一份拷贝（Request 不能 clone：别的请求带不可复制的东西）。
+fn dup_write(r: &Request) -> Option<Request> {
+    match r {
+        Request::Rewrite { node, range, old, new, join } => Some(Request::Rewrite { node: *node, range: range.clone(), old: old.clone(), new: new.clone(), join: *join }),
+        Request::Retitle { node, title, join } => Some(Request::Retitle { node: *node, title: title.clone(), join: *join }),
+        _ => None,
     }
 }
 

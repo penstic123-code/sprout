@@ -11,7 +11,7 @@
 //!   Esc、回车、点到外面都是存（空字不存）。写都经命令线程（create / patch / delete / set_property），快照回来画面才变。
 
 use kb_domain::{view::{Show, View}, Component, Id, Snapshot};
-use kb_scene::{components, draw::Rect};
+use kb_scene::draw::Rect;
 use kb_ui::{Event, Ui};
 use serde_json::json;
 
@@ -145,8 +145,8 @@ impl PlanPage {
     }
 
 
-    /// 就地改这张卡的标题（先把手上还没写完的存了）。
-    fn rename(&mut self, snap: &Snapshot, node: Id) {
+    /// 就地改这张卡的标题（先把手上还没写完的存了）。右键菜单「改名」走它，截图也直接调。
+    pub(crate) fn rename(&mut self, snap: &Snapshot, node: Id) {
         let was = snap.nodes.get(&node).map(|n| n.title.clone()).unwrap_or_default();
         self.begin(ItemEdit::new(Target::Old { node, was }));
     }
@@ -159,35 +159,20 @@ impl PlanPage {
         self.edit = Some(next);
     }
 
-    /// 在 block 里新写一项：点了空处（at，屏幕像素）就写在那里，点了＋就写在＋下面。属性 = 这块的 `fresh` 压上落点（点的位置的落点优先）。
-    fn add(&mut self, f: &PageIn, block: Id, at: Option<[f32; 2]>) {
+    /// 在 block 里新写一项，写在＋下面（看板档的块写在标题下）。属性 = 这块的 `fresh`。新建只走＋钮，点空白不新建（`touched`）。
+    fn add(&mut self, f: &PageIn, block: Id) {
         let Some(&(_, r)) = self.pages.blocks().iter().find(|(b, _)| *b == block) else { return };
-        let mut props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
-        if let Some(q) = at
-            && let Some(drop) = components::drop_in(self.pages.pills(), q)
-        {
-            for (k, v) in drop {
-                match props.iter_mut().find(|(o, _)| *o == k) {
-                    Some(slot) => slot.1 = v,
-                    None => props.push((k, v)),
-                }
-            }
-        }
-        let h = f.theme.ui_style("plan_item", &[]).size[1] * f.dpr;
+        let props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
         let is_board = f.snap.components.get(&block).and_then(show_of) == Some(Show::Board);
-        let at = match at {
-            Some(q) => [q[0] - r[0], q[1] - r[1] - h / 2.0],
-            None if is_board => {
-                let st = f.theme.component_style(kb_domain::view::KIND, Show::Board.key());
-                let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
-                let k = (r[2] - r[0]) / comp_w;
-                let pad = st.padding * k;
-                [pad, pad + st.title.line(k) + pad / 2.0]
-            }
-            None => {
-                let plus = self.pages.plus_rect(block).unwrap_or(r);
-                [plus[0] - r[0], plus[3] - r[1]]
-            }
+        let at = if is_board {
+            let st = f.theme.component_style(kb_domain::view::KIND, Show::Board.key());
+            let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
+            let k = (r[2] - r[0]) / comp_w;
+            let pad = st.padding * k;
+            [pad, pad + st.title.line(k) + pad / 2.0]
+        } else {
+            let plus = self.pages.plus_rect(block).unwrap_or(r);
+            [plus[0] - r[0], plus[3] - r[1]]
         };
         self.begin(ItemEdit::new(Target::New { block, at, props }));
     }
@@ -203,7 +188,7 @@ impl PlanPage {
                     self.out.extend(old.request().map(Effect::Send));
                 }
             }
-            Touch::Plus { block } => self.add(f, block, None),
+            Touch::Plus { block } => self.add(f, block),
             Touch::Rename { node } => self.rename(f.snap, node),
             Touch::Delete { node } => {
                 if self.selected == Some(node) {
