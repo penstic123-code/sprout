@@ -22,6 +22,7 @@ use crate::{
     chat::ChatPane,
     me_page::MePage,
     measure::Measure,
+    notice::Notice,
     read_page::ReadPage,
     ops::{Ops, Reply, Request},
     window::Live,
@@ -67,6 +68,8 @@ pub trait Page {
     /// 打开自己里面的东西。`Opens::Page` 由外壳切页面，切到之后也告诉那个页面（回到它自己的首屏，比如白板页面收起闪卡页）。
     /// 返回 false = 这页没有它，外壳换回开机页再交给那一页（搜索、设置、＋现在都住在白板页面里，个人页上点它们就回白板做）。
     fn open(&mut self, what: Opens, theme: &Theme, snap: &Snapshot) -> bool;
+    /// 外壳要切到别的页面了：这一页还没发出去的写入（白板卡里正编辑的字）现在发，不然离开的页面不再画帧、自动保存停摆。
+    fn leave(&mut self, _cx: &mut Cx) {}
     /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
     fn quit(&mut self, theme: &Theme, snap: &Snapshot) -> Vec<Request>;
     /// 当前页面是否有自绘文字编辑器接管键盘（避免 Space / Enter / Tab 漏进 kb-ui 误触已聚焦按钮）。
@@ -132,6 +135,8 @@ pub struct Nav {
     pub rows: Vec<Row>,
     pub current: usize,
     pub measure: Measure,
+    /// 全局状态条（notice.rs）：和导航一样由外壳持有、画在每页的那个 Ui 里；页面从 `Cx::nav` 取。
+    pub notice: Notice,
     /// 导航每帧交给 kb-ui 的那串项：留着复用，不每帧分配。
     pub items: Vec<kb_ui::NavItem<'static>>,
 }
@@ -146,7 +151,7 @@ impl Nav {
     pub fn new() -> Self {
         let rows = rows();
         let current = rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
-        Nav { rows, current, measure: Measure::default(), items: Vec::new() }
+        Nav { rows, current, measure: Measure::default(), notice: Notice::default(), items: Vec::new() }
     }
 
     /// 打开程序时打开什么（START 那一行）：外壳从第 0 个页面起，照常路由它（`App::route`）。
@@ -189,17 +194,29 @@ pub fn rows() -> Vec<Row> {
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),
-        row("我", None, Opens::Page(1), true),
+        row("我", None, Opens::Page(ME), true),
     ]
 }
 
 /// 白板页面在页面列表里的下标：盖层页、搜索、＋都住在它里面，别的页面没有的东西外壳换到它再交给它。
 pub const BOARD: usize = 0;
 
-/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好。notice：打开时的一句状态。
+/// 个人页"我"在页面列表里的下标。
+pub const ME: usize = 1;
+
+/// 命令线程的回复该送到哪一页：只有个人页的数（`Stats`）归它，其余都是白板页面发的请求（盖层页也住在白板页面里）。
+/// 不管此刻开着哪一页：按 N 新建后立刻切去"我"，`Created` 照样回到白板，空卡不会丢。
+pub fn owner(r: &Reply) -> usize {
+    match r {
+        Reply::Stats { .. } => ME,
+        _ => BOARD,
+    }
+}
+
+/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好。
 /// read：阅读页（要文档线程的口子，外壳从 `Books::reading` 拿了交进来）。
-pub fn pages(notice: Option<String>, read: ReadPage) -> Vec<Box<dyn Page>> {
-    vec![Box::new(BoardPage::new(notice, read)), Box::new(MePage::default())]
+pub fn pages(read: ReadPage) -> Vec<Box<dyn Page>> {
+    vec![Box::new(BoardPage::new(read)), Box::new(MePage::default())]
 }
 
 /// 发给命令线程的口子；假数据（没有知识库）时 ops 是 None，什么也不发。

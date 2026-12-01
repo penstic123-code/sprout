@@ -225,6 +225,16 @@ pub enum Reply {
     Component { id: Id, rev: u64, comp: Option<kb_domain::Component> },
     /// 全部地图的镜头与排序状态（`map_state` 表）。
     MapViews(Vec<kb_domain::MapView>),
+    /// 请求没做成：一句话，外壳放进全局状态条（window.rs `reply`）。只替换本来回 Done 的请求。
+    Failed(String),
+}
+
+impl Reply {
+    /// 不是哪个界面请求的回复（后台线程、命令线程自己发给自己的请求带回来的）：不占 pending，也不换快照。
+    /// 每个界面请求恰好回一个、占一格 pending；自发的请求（整理、导入导出进度、撤出撤销栈）的回复靠这里放过，不然 pending 下溢。
+    pub fn is_push(&self) -> bool {
+        matches!(self, Reply::Sessions(..) | Reply::Transfer(..) | Reply::AiChanged(None))
+    }
 }
 
 /// 界面这一侧：只管发请求。
@@ -257,7 +267,7 @@ impl Ops {
         let vault_dir = vault.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
-            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default() };
+            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default(), failed: Default::default() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框，一次可撤销的动作；之后没有要动的就不写）。
             // 放在命令线程上，打开知识库不用等它。
             w.act("settle", json!({}));
@@ -278,7 +288,10 @@ impl Ops {
                             eprintln!("记不下地图镜头：{e}");
                         }
                     }
-                    Ok(req) => reply(w.handle(req)),
+                    Ok(req) => {
+                        let r = w.handle(req);
+                        reply(w.noted(r));
+                    }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
                 let back = back.clone();
@@ -316,6 +329,8 @@ struct Worker {
     /// 正在跑的导入、导出（各最多一个）。
     jobs: Jobs,
     view: kb_bridge::View,
+    /// 这个请求里失败的原因（`fail` 记下，`noted` 在请求只回 Done 时换成 `Reply::Failed`）：界面的状态条说一句，不只打日志。
+    failed: std::cell::Cell<Option<String>>,
 }
 
 #[derive(Default)]
@@ -388,6 +403,7 @@ impl Worker {
     fn handle(&mut self, req: Request) -> Reply {
         // 每个请求都按此刻最新的快照规划，不用界面手里可能过时的那份。
         let snap = self.engine.store().snapshot();
+        self.failed.take();
         match req {
             Request::Shift { ids, delta, here, into } => {
                 self.batch(steps::drop_moves(&snap, self.engine.settings().space.geometry(), &ids, delta, here, into));
@@ -440,7 +456,7 @@ impl Worker {
             }
             Request::Paste => match crate::paste::take(self.engine.store(), &self.vault) {
                 Ok(files) => return Reply::Pasted(files),
-                Err(e) => eprintln!("读不了剪贴板：{e}"),
+                Err(e) => self.fail(format!("读不了剪贴板：{e}")),
             },
             Request::Undo => {
                 self.undo();
@@ -471,7 +487,7 @@ impl Worker {
             }
             Request::Say { session, canvas, text, picks } => match self.ai.say(session, canvas, text, picks) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
-                Err(e) => eprintln!("发不出去：{e}"),
+                Err(e) => self.fail(format!("发不出去：{e}")),
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
@@ -561,14 +577,14 @@ impl Worker {
                         return Reply::Restyled { skipped };
                     }
                 }
-                Err(e) => eprintln!("导入白板封面图片失败：{e}"),
+                Err(e) => self.fail(format!("导入白板封面图片失败：{e}")),
             },
             Request::SetDeckCover { deck, file } => match self.engine.store().import_file(Import::Path(&file)) {
                 Ok(imported) => {
                     let src = format!("{}/{imported}", media::FILES_DIR);
                     self.act("set_property", json!({ "node": deck, "key": "cover", "value": src }));
                 }
-                Err(e) => eprintln!("导入卡包封面图片失败：{e}"),
+                Err(e) => self.fail(format!("导入卡包封面图片失败：{e}")),
             },
             Request::Bend { from, to, ty, at } => _ = self.act("bend", json!({ "from": from, "to": to, "type": ty, "at": at })),
             Request::Accept { message, index } => {
@@ -693,7 +709,21 @@ impl Worker {
 
     /// 执行一个命令，返回它的结果；失败打印原因（界面还没有错误位置）。
     fn run(&self, name: &str, args: Value) -> Option<Value> {
-        self.engine.exec(name, args, &Ctx::new(Actor::User)).inspect_err(|e| eprintln!("{name} 失败：{e}")).ok()
+        self.engine.exec(name, args, &Ctx::new(Actor::User)).inspect_err(|e| self.fail(format!("{name} 失败：{e}"))).ok()
+    }
+
+    /// 记下失败原因（日志照打）：请求若只回 Done，`noted` 把它换成 `Reply::Failed`，界面状态条说出来。
+    fn fail(&self, msg: String) {
+        eprintln!("{msg}");
+        self.failed.set(Some(msg));
+    }
+
+    /// 请求做完要回的话：本来只回 Done、中途又失败过，就回 `Failed`；别的回复自带结果，失败留在日志里。
+    fn noted(&self, r: Reply) -> Reply {
+        match (self.failed.take(), r) {
+            (Some(msg), Reply::Done) => Reply::Failed(msg),
+            (_, r) => r,
+        }
     }
 
     /// 一批步骤合成一次写入；没有步骤就不发（空 batch 命令层不收）。
@@ -764,7 +794,7 @@ impl Worker {
                     self.record(vec![op.to_string()]);
                 }
             }
-            Err(e) => eprintln!("整理布局作废（库在算的时候被改过，或者别的原因）：{e}"),
+            Err(e) => self.fail(format!("整理布局作废（库在算的时候被改过，或者别的原因）：{e}")),
         }
     }
 
@@ -1184,7 +1214,7 @@ mod tests {
         assert_eq!(state(&vault.snapshot()), (false, [120.0, 60.0], true), "这一轮的三件事都做了");
         let (tx, _rx) = std::sync::mpsc::channel();
         let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
-        let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default() };
+        let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
         match w.handle(record.expect("这一轮改了白板，发了 Action")) {
             super::Reply::AiChanged(Some(c)) => assert_eq!((c.n, c.boards), (2, vec![None]), "挪的甲、删的乙，都在根空间；演示板和板里的实例不算"),
             _ => panic!("碰了用户的卡要回 AiChanged"),
@@ -1202,5 +1232,13 @@ mod tests {
         assert_eq!(w.history.undo.len(), 2, "草稿一项、撤回一项（整轮那组拿掉了）");
         drop((w, chat));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 自发请求（撤出撤销栈、整理、导入导出进度）的回复不占 pending；界面请求的回复占。下溢会让快照永远换不上。
+    #[test]
+    fn push_replies_skip_pending() {
+        assert!(super::Reply::AiChanged(None).is_push());
+        assert!(!super::Reply::Done.is_push());
+        assert!(!super::Reply::Failed("x".into()).is_push());
     }
 }

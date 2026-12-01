@@ -5,7 +5,7 @@
 use kb_domain::view::Heat;
 use serde_json::Value;
 
-/// 一个区域：色是数据到达时按 `Theme::region_solid` 算好的（每帧不再解析样式），名字和张数照命令。
+/// 一个区域：色按 `Theme::region_solid` 算好（每帧不再解析样式；数据到达、主题变了各重读一次，me_page.rs），名字和张数照命令。
 pub struct RegionCount {
     pub color: Option<kb_theme::Rgba>,
     pub name: String,

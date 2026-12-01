@@ -18,7 +18,7 @@
 
 命令里装 id 的参数（卡片、实例、区域、消息、笔迹…）一律用 `schema::id()` / `ids()` 声明，不用 `string()`：模型写的 `#n` 短编号按这个标记换回长 id（`model_text::decode`）。
 
-页面：实现 `kb-app/src/page.rs` 的 `Page`（`event` / `frame` / `wants_board` / `open`），再加进 `pages()` 列表，并在 `rows()` 表里加一行。导航由外壳持有（`page::Nav`；样子是顶部胶囊条加右上四枚小钮，见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」；`Row.corner` 决定进胶囊还是右上圆钮），入口只从 `rows()` 来（图标用 kb-ui 的 `Icon`，打开什么用 `Opens`）：页面在 `layers::run` 里传 `cx.nav`，把 `cx.nav.clicked(&events)` 放进 `cx.open`，不自己画导航、不自己切页面；`Opens::Page` 由外壳切，其余交给当前页面的 `open`。页面专属状态放自己的 `*_page.rs`；共用的（快照、主题、`[space]`、`Outbox`、窗口的 `Live`）从 `Cx` 借，不自己存。
+页面：实现 `kb-app/src/page.rs` 的 `Page`（`event` / `frame` / `wants_board` / `open` / `leave`：外壳换走这一页前调，把没发出去的写入交出来），再加进 `pages()` 列表，并在 `rows()` 表里加一行。导航由外壳持有（`page::Nav`；样子是顶部胶囊条加右上四枚小钮，见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」；`Row.corner` 决定进胶囊还是右上圆钮），入口只从 `rows()` 来（图标用 kb-ui 的 `Icon`，打开什么用 `Opens`）：页面在 `layers::run` 里传 `cx.nav`，把 `cx.nav.clicked(&events)` 放进 `cx.open`，不自己画导航、不自己切页面；`Opens::Page` 由外壳切，其余交给当前页面的 `open`。命令线程的回复由外壳按 `page::owner` 送到管它的页面（不论此刻开着哪一页），主题、快照变了每页都收到；`Reply::Failed` 外壳直接放进全局状态条（`nav.notice`）。页面专属状态放自己的 `*_page.rs`；共用的（快照、主题、`[space]`、`Outbox`、窗口的 `Live`）从 `Cx` 借，不自己存。
 要画 kb-ui 的页面持有一份 `UiState`，每帧经 `layers::run` 建唯一的 `Ui`，各层用 `ui.layer(层, ..)` 摆、`ui.claim` 登记占的地方。
 
 ```rust

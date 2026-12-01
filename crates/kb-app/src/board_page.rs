@@ -159,11 +159,9 @@ impl BoardPage {
         out.send(r);
     }
 
-    pub fn new(notice: Option<String>, read: ReadPage) -> Self {
-        let mut bar = Bar::default();
-        bar.notice = notice.map(|n| (n, Instant::now()));
+    pub fn new(read: ReadPage) -> Self {
         BoardPage {
-            bar,
+            bar: Bar::default(),
             search: Search::default(),
             spot: Spotlight::default(),
             crumbs: Crumbs::default(),
@@ -604,7 +602,7 @@ impl BoardPage {
                     self.jump_instance(cx, inst);
                 }
                 if unread > 0 {
-                    self.bar.notice = Some((format!("{unread} 个文件读不了"), Instant::now()));
+                    cx.nav.notice.show(format!("{unread} 个文件读不了"), false);
                 }
             }
             Reply::Opened { settings, .. } => {
@@ -646,7 +644,7 @@ impl BoardPage {
                 }
             }
             // 调色盘跳过了手写的、解析不了的覆盖：一句安静的状态告诉用户这几张没改。
-            Reply::Restyled { skipped } if skipped > 0 => self.bar.notice = Some((format!("{skipped} 张卡的样式是手写的，没有改"), Instant::now())),
+            Reply::Restyled { skipped } if skipped > 0 => cx.nav.notice.show(format!("{skipped} 张卡的样式是手写的，没有改"), false),
             Reply::Rewrote { node, ok } => {
                 self.page.rewrote(node, ok);
                 self.focus.rewrote(node, ok);
@@ -655,7 +653,7 @@ impl BoardPage {
                 self.page.open(node, Origin::Inbox);
                 self.page.created();
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) | Reply::Failed(_) => unreachable!("聊天的回复和失败的话外壳已经收走（window.rs `reply`）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Framed(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
@@ -681,6 +679,13 @@ impl Page for BoardPage {
 
     fn wants_text_input(&self) -> bool {
         !self.search.open && (self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
+    }
+
+    /// 切去别的页面：卡内编辑、没发的写入现在交出去（页面离开后不再画帧，自动保存不会再触发）。和关窗口收尾是同一份。
+    fn leave(&mut self, cx: &mut Cx) {
+        for r in self.quit(cx.theme, cx.snap) {
+            cx.out.send(r);
+        }
     }
 
     fn quit(&mut self, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> Vec<Request> {
@@ -1235,10 +1240,15 @@ impl Page for BoardPage {
             Some(End::Redo) => self.undo(cx.snap, cx.out, Request::Redo),
             _ => {}
         }
+        // 全局状态条上的撤销图标：等于 Ctrl+Z。
+        if cx.nav.notice.undo_clicked(&out.events) {
+            self.undo(cx.snap, cx.out, Request::Undo);
+        }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
         let hover_wake = frame.hover_wait.map(Duration::from_secs_f64);
         let retry = (!presented).then_some(Duration::from_millis(16));
-        l.next_repaint = [again, hop, save, hover_wake, retry].into_iter().flatten().min().map(|d| Instant::now() + d);
+        let notice = cx.nav.notice.wake(theme);
+        l.next_repaint = [again, hop, save, hover_wake, retry, notice].into_iter().flatten().min().map(|d| Instant::now() + d);
         for (src, m) in media_opens {
             self.play_path(cx, &src, m);
         }

@@ -64,6 +64,8 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
             ui.label(text, "brain.", "logo");
         });
     }
+    // 全局状态条：每页同一处、同一条路（notice.rs），沉浸时也留着（失败的话不该被页面吞掉）。
+    ui.layer(NAV, |ui| nav.notice.frame(ui, p.theme, nav_strip(p.theme, p.win, p.dpr), p.win, p.dpr, &mut nav.measure));
     if let Some(s) = p.search {
         ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
     }
