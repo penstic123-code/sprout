@@ -17,6 +17,8 @@ pub enum Act {
     Open,
     /// 在小窗中对照查看这张卡或这块区域（design/map.md 第 7 节）。
     OpenWindow,
+    /// 手动把区域移成单独的地图（design/map.md 第 9 节，AI 绝不主动建议）。
+    ToMap,
     Connect,
     Duplicate,
     Lock(bool),
@@ -48,8 +50,10 @@ pub fn more(sel: &Sel) -> Vec<Item> {
     }
     let cards = sel.mode == Mode::Cards;
     let one_card = cards && sel.single.is_some();
+    let one_frame = sel.mode == Mode::Frames && sel.single.is_some();
     let all = [
         (sel.single.is_some(), item(Act::OpenWindow, Icon::Expand, "在小窗打开")),
+        (one_frame, item(Act::ToMap, Icon::Board, "移成单独的地图")),
         (sel.single.is_some(), item(Act::Connect, Icon::Link, "连线")),
         (true, item(Act::Duplicate, Icon::Copy, "复制")),
         (true, if sel.locked { item(Act::Lock(false), Icon::Lock, "解锁") } else { item(Act::Lock(true), Icon::Lock, "锁定") }),
@@ -94,6 +98,11 @@ impl BoardPage {
         match (act, single) {
             (Act::Open, Some(inst)) => self.open_card(cx, inst),
             (Act::OpenWindow, Some(inst)) => self.open_in_window(cx, inst),
+            (Act::ToMap, Some(inst)) => {
+                self.gesture.selected.clear();
+                self.drop_targets();
+                _ = cx.out.send(Request::Act("map", json!({ "frame": inst, "out": true })));
+            }
             (Act::Connect, Some(inst)) => self.linking = Some(inst),
             (Act::Focus, _) => self.toggle_focus(cx),
             (Act::Play, single) => self.start_play(cx, single),

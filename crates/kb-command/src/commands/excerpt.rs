@@ -4,7 +4,7 @@
 //! 框选的截图由调用方先经 `Store::import_file` 放进 files/（命令只收 files/ 里的文件名，不碰任意路径，也不在规划时写文件），
 //! 所以和别的写命令一样能进 batch、能被预览；撤销不删文件（原始材料不删）。
 
-use kb_domain::{excerpt, media::{self, Media}, Change, Excerpt, Node, Note, Relation, RelationKind, Status};
+use kb_domain::{board, excerpt, media::{self, Media}, shelf, Change, Excerpt, Instance, Node, Note, Relation, RelationKind, Status};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -97,16 +97,55 @@ impl Command for ExcerptCmd {
         let note = Note { node, relations, props: vec![(excerpt::KEY.into(), at.raw())] };
         let mut changes = vec![Change::Note { before: None, after: Some(note) }];
         let mut out = json!({ "id": id });
-        let at = match (a.pos, a.board.as_deref()) {
-            (Some(pos), _) => Some((a.region.as_deref(), pos)),
-            (None, Some(b)) => Some((Some(b), cx.snap.region_named(b).map_or([0.0; 2], |r| super::inbox::spot(cx, r.id)))),
-            (None, None) => None,
-        };
-        if let Some((region, pos)) = at {
-            let (placed, inst, region) = put(cx, id, region, pos, None, a.parent.as_deref(), None)?;
-            changes.extend(placed);
-            out["instance"] = json!(inst);
-            out["region"] = json!(region);
+        match (a.pos, a.board.as_deref()) {
+            (Some(pos), _) => {
+                let (placed, inst, region) = put(cx, id, a.region.as_deref(), pos, None, a.parent.as_deref(), None)?;
+                changes.extend(placed);
+                out["instance"] = json!(inst);
+                out["region"] = json!(region);
+            }
+            (None, Some(b)) => {
+                // 读书白板（design/map.md 第 9 节）：优先认装这本书摘录的架子根 group 框，兼容老库同名 Region；都没有就在架子根新建 group 框。
+                if let Some(frame_id) = board::book_frame(cx.snap, book) {
+                    let pos = crate::spot::room_in(cx.snap, &cx.settings.space, shelf::ID, Some(frame_id), None, cx.settings.space.slot, &cx.busy()).pos;
+                    let inst = new_id();
+                    changes.push(Change::Instance {
+                        before: None,
+                        after: Some(Instance { id: inst, node: id, region: shelf::ID, parent: Some(frame_id), pos, size: None, style: None, pad: None, z: None }),
+                    });
+                    out["instance"] = json!(inst);
+                    out["frame"] = json!(frame_id);
+                    out["region"] = json!(shelf::ID);
+                } else if let Some(r) = cx.snap.region_named(b).filter(|r| r.page.is_none() && r.id != shelf::ID) {
+                    let pos = super::inbox::spot(cx, r.id);
+                    let (placed, inst, region) = put(cx, id, Some(b), pos, None, a.parent.as_deref(), None)?;
+                    changes.extend(placed);
+                    out["instance"] = json!(inst);
+                    out["region"] = json!(region);
+                } else {
+                    if !cx.snap.regions.contains_key(&shelf::ID) {
+                        changes.push(Change::Region { before: None, after: Some(shelf::region()) });
+                    }
+                    let hub_id = new_id();
+                    let frame_id = new_id();
+                    let hub_title = if b.trim().is_empty() { book_title.clone() } else { b.trim().to_string() };
+                    let hub = Node { id: hub_id, kind: board::KIND.into(), status: Status::Draft, title: hub_title, body: String::new(), aliases: vec![] };
+                    changes.push(Change::Note { before: None, after: Some(Note { node: hub, relations: vec![], props: Default::default() }) });
+                    changes.push(Change::Instance {
+                        before: None,
+                        after: Some(Instance { id: frame_id, node: hub_id, region: shelf::ID, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None }),
+                    });
+                    let inst = new_id();
+                    changes.push(Change::Instance {
+                        before: None,
+                        after: Some(Instance { id: inst, node: id, region: shelf::ID, parent: Some(frame_id), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None }),
+                    });
+                    out["instance"] = json!(inst);
+                    out["frame"] = json!(frame_id);
+                    out["region"] = json!(shelf::ID);
+                }
+            }
+            (None, None) => {}
         }
         Ok(Plan::write(changes, out))
     }

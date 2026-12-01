@@ -5,7 +5,7 @@
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -145,6 +145,13 @@ pub struct BoardPage {
     /// 工具条「传送门」钮打开的目的地选择器（复用 `board_picker.rs`）和已选中的目的地 id。
     pub portal_picker: crate::board_picker::BoardPicker,
     pub portal_target: Option<Id>,
+    /// 各张地图持久化的镜头与排序缓存（`map_state` 表，键为 `"main"` 或独立地图框实例 id）。
+    pub map_views: HashMap<String, kb_domain::MapView>,
+    pub map_ord: HashMap<String, i64>,
+    maps_loaded: bool,
+    /// 点位置栏下拉「＋ 新地图」发出的 `ActTagged` 标签，以及建好后待切过去的地图框实例 id。
+    pub new_map_tag: Option<u64>,
+    pub pending_map: Option<Id>,
 }
 
 impl BoardPage {
@@ -206,6 +213,11 @@ impl BoardPage {
             read_switch_rect: [0.0; 4],
             portal_picker: crate::board_picker::BoardPicker::new("portal_board_picker"),
             portal_target: None,
+            map_views: HashMap::new(),
+            map_ord: HashMap::new(),
+            maps_loaded: false,
+            new_map_tag: None,
+            pending_map: None,
         }
     }
 
@@ -397,6 +409,11 @@ impl BoardPage {
                 }
             }
             WindowEvent::MouseInput { state, button, .. } => {
+                if *button == MouseButton::Left && *state == ElementState::Pressed && self.crumbs.menu_open() {
+                    if let Some(p) = l.cursor {
+                        self.crumbs.eat([p[0] as f32, p[1] as f32]);
+                    }
+                }
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {
@@ -421,8 +438,8 @@ impl BoardPage {
                 self.hover.clear();
                 self.dropped.push(path.clone());
             }
-            // 选白板的弹层开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
-            WindowEvent::MouseWheel { .. } if self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open() => {}
+            // 选白板的弹层或地图下拉开着：滚轮只归它（kb-ui 那份输入照样收得到），白板不跟着缩放。
+            WindowEvent::MouseWheel { .. } if self.crumbs.menu_open() || self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open() => {}
             WindowEvent::MouseWheel { delta, .. }
                 if self.float_windows.has_visible() && l.cursor.is_some_and(|at| self.float_windows.wants_wheel(at)) =>
             {
@@ -604,8 +621,23 @@ impl BoardPage {
                 }
             }
             Reply::Transfer(Kind::Export, phase) => self.overlays.settings.export.phase = phase,
-            Reply::Found(q, hits, chats) => self.search.found(q, hits, chats, cx.snap, cx.theme),
+            Reply::Found(q, hits, chats) => {
+                let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+                self.search.found(q, hits, chats, cx.snap, cx.theme, here);
+            }
+            Reply::MapViews(list) => {
+                for mv in list {
+                    self.map_ord.insert(mv.map.clone(), mv.ord);
+                    self.map_views.insert(mv.map.clone(), mv);
+                }
+            }
             Reply::Read(name, v, tag) => {
+                if name == "map" && self.new_map_tag == Some(tag) {
+                    self.new_map_tag = None;
+                    if let Some(fid) = v["frame"].as_str().and_then(|s| s.parse::<Id>().ok()) {
+                        self.pending_map = Some(fid);
+                    }
+                }
                 for o in self.overlays.all() {
                     o.reply(name, &v, tag);
                 }
@@ -703,6 +735,17 @@ impl Page for BoardPage {
     }
 
     fn frame(&mut self, cx: &mut Cx) {
+        if !self.maps_loaded {
+            self.maps_loaded = true;
+            cx.out.send(Request::MapViews);
+        }
+        if let Some(fid) = self.pending_map
+            && cx.snap.instance(fid).is_some()
+            && cx.live.as_deref().is_some_and(|l| l.stage.board.drawn().is_some_and(|c| c.spaces.at.contains_key(&fid)))
+        {
+            self.pending_map = None;
+            self.switch_map(cx, Some(fid));
+        }
         for req in self.pending_edits.drain(..) {
             cx.out.send(req);
         }
@@ -868,8 +911,8 @@ impl Page for BoardPage {
         self.place = crate::crumbs::located(board.index(), snap, area, here, theme.map.here);
         let tools = Tools { spot: &self.spot };
         let ai = cx.chat.ai.clone();
-        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是露出来那块中心的区域，同 nav.rs `open_board`）。
-        let shown = self.place.last().copied().or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
+        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是当前地图框或露出来那块中心的区域，同 nav.rs `open_board`）。
+        let shown = self.place.last().copied().or(here).or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
         cx.chat.set_board(self.gesture.selected.iter().copied(), shown);
         // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
         self.room.update(snap, cx.cmd, cx.out.pending);
@@ -1007,7 +1050,7 @@ impl Page for BoardPage {
                 portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None);
                 demo_busy |= portal_picker.busy();
             }
-            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, place, !back.is_empty(), covered, |ui| {
+            let panels = layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, here, place, !back.is_empty(), covered, |ui| {
                 page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds });
             });
             if let Some(n) = drop_n {

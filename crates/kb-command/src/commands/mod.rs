@@ -30,6 +30,7 @@ mod flashcard;
 mod keep;
 mod list;
 mod make_room;
+mod map;
 mod merge;
 mod move_;
 mod nest_board;
@@ -127,6 +128,7 @@ pub const ALL: &[&dyn Command] = &[
     &settle::Settle,
     &batch::Batch,
     &make_room::MakeRoom,
+    &map::MapCmd,
     &undo::Undo,
     &redo::Redo,
     &chat_session::ChatSession,

@@ -214,7 +214,18 @@ impl FloatWin {
                 (fid, None)
             }
             Content::Read { book_title, board, .. } => {
-                let fid = board.and_then(|b| demo::frame(snap, b).or_else(|| snap.instance(b).map(|i| i.id)));
+                let fid = board
+                    .and_then(|b| demo::frame(snap, b).or_else(|| snap.instance(b).map(|i| i.id)))
+                    .or_else(|| {
+                        snap.instances
+                            .iter()
+                            .find(|i| {
+                                kb_domain::shelf::holds(i)
+                                    && i.parent.is_none()
+                                    && snap.nodes.get(&i.node).is_some_and(|n| n.kind == kb_domain::board::KIND && n.title == *book_title)
+                            })
+                            .map(|i| i.id)
+                    });
                 let rid = if fid.is_none() {
                     board
                         .filter(|id| snap.regions.contains_key(id))

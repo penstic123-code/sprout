@@ -48,7 +48,7 @@ pub fn run(c: &Env) {
         let mut search = Search::default();
         search.show(false);
         search.query = QUERY.into();
-        search.found(QUERY.into(), crate::search::hits(&found), Vec::new(), &snap, &theme);
+        search.found(QUERY.into(), crate::search::hits(&found), Vec::new(), &snap, &theme, None);
         let mut rig = Rig::new(Nav::new(), ChatPane::default());
         rig.search = Some(search);
         let input = Input::default();

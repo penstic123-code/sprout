@@ -131,6 +131,13 @@ impl BoardPage {
                 && let Some(frame) = dest.inst
             {
                 self.jump_area(cx, frame);
+            } else if let Some(inst) = dest.inst {
+                self.push_back(cx);
+                let target_map = cx.snap.instance(inst).and_then(|i| kb_domain::board::map_of(cx.snap, i));
+                if target_map != cx.live.as_deref().and_then(|l| l.stage.camera.here()) {
+                    self.save_map_view(cx);
+                }
+                self.jump_instance(cx, inst);
             } else {
                 self.push_back(cx);
                 self.jump(cx, dest.node);
@@ -139,9 +146,18 @@ impl BoardPage {
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(act) = self.crumbs.handle(&out.events, self.place.len()) {
+        let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        if let Some(act) = self.crumbs.handle(&out.events, cx.snap, here, &self.map_ord) {
             match act {
-                crate::crumbs::Action::Level(level) => self.crumb_go(cx, level, &self.place.clone()),
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Main) => self.switch_map(cx, None),
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Map(id)) => self.switch_map(cx, Some(id)),
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::NewMap) => {
+                    let tag = crate::ops::next_tag();
+                    self.new_map_tag = Some(tag);
+                    cx.out.send(Request::ActTagged("map", serde_json::json!({ "new": true }), tag));
+                }
+                crate::crumbs::Action::Region(r) => self.fit_region_crumb(cx, r),
+                crate::crumbs::Action::Frame(f) => self.fit(cx, f),
                 crate::crumbs::Action::Back => _ = self.go_back(cx),
             }
         }

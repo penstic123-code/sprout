@@ -104,6 +104,12 @@ impl ReadPage {
         }
     }
 
+    /// 当前阅读中的书 id、书名与白板目标（供右侧白板切换器显示与查找读书白板框）。
+    pub fn reading_book(&self) -> Option<(Id, &str, BoardTarget)> {
+        let r = self.reading.as_ref().filter(|_| self.open)?;
+        Some((r.book.id, &r.book.title, r.target.clone()))
+    }
+
     /// 当前阅读中的书名与白板目标（供右侧白板切换器显示）。
     pub fn reading_target(&self) -> Option<(&str, BoardTarget)> {
         let r = self.reading.as_ref().filter(|_| self.open)?;
@@ -127,7 +133,9 @@ impl ReadPage {
         let Some(b) = data::books(snap).into_iter().find(|b| b.id == book) else { return };
         self.open = true;
         self.shelf.front = Some(book);
-        self.board = snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node);
+        self.board = kb_domain::board::book_frame(snap, book)
+            .and_then(|fid| snap.instances.iter().find(|i| i.parent == Some(fid)).map(|i| i.node))
+            .or_else(|| snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node));
         self.reading = Some(Reading::new(b));
         self.out.push(Request::Reading(None));
     }
@@ -311,7 +319,7 @@ impl Overlay for ReadPage {
                     let book_title = r.book.title.clone();
                     match &r.target {
                         book::BoardTarget::Book => {
-                            let region = f.snap.region_named(&book_title).map(|reg| reg.id);
+                            let region = kb_domain::board::book_frame(f.snap, bid).or_else(|| f.snap.region_named(&book_title).map(|reg| reg.id));
                             self.effects.push(Effect::OpenBookBoard { title: book_title, region });
                         }
                         book::BoardTarget::Main => {

@@ -255,7 +255,7 @@ fn offscreen_tags(cx: &Cx, focus_items: &HashSet<usize>, drawn: &Drawn, snap: &S
                 }
             };
             let inst_same = snap.instances.iter().find(|i| i.node == other_node && same_map(i));
-            let inst_any = inst_same.or_else(|| snap.instances.iter().find(|i| i.node == other_node));
+            let inst_any = inst_same.or_else(|| kb_domain::board::placed(snap, other_node).next());
             let Some(other_inst) = inst_any else { continue };
             let is_frame = sp.at.get(&other_inst.id).is_some_and(|&k| sp.items[k].frame.is_some()) || kb_domain::board::is_board(other_n);
             let label = dest_label(snap, other_inst, other_n, theme);

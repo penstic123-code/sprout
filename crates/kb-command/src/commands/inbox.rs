@@ -136,12 +136,17 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
         let first = inside.first().copied().unwrap_or(node.id);
         out.push((node.id, json!({ "region": f.region, "name": node.title, "count": inside.len(), "first": first, "ts": ts(node.id), "book": null, "frame": f.id })));
     }
-    // 收回收集盒的子白板（架子根上的框，kb-domain shelf.rs）：一块一条，显示成一块白板而不是一堆散卡；
+    // 收回收集盒的子白板、单张与架子读书白板（架子根上的 group 框，kb-domain shelf.rs）：一块一条，显示成一块白板而不是一堆散卡；
+    // 独立地图（kind == map）列在地图下拉，不列在收集盒；收回收集盒的单张卡（非框）也不是白板。
     // 和演示板一样带 frame，拖出来就是把这个框 `move` 回白板。排序用框实例 id（收回时不换 id，就按摆上白板的时间）。
     for f in snap.instances.iter().filter(|i| kb_domain::shelf::holds(i) && i.parent.is_none()) {
+        let Some(node) = snap.nodes.get(&f.node) else { continue };
+        if node.kind == kb_domain::board::MAP || !kb_domain::board::is_frame(snap, f) {
+            continue;
+        }
         let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();
-        let name = snap.nodes.get(&f.node).map(|n| n.title.clone()).unwrap_or_default();
-        out.push((f.id, json!({ "region": f.region, "name": name, "count": inside.len(), "first": inside.first().copied().unwrap_or(f.node), "ts": ts(f.id), "book": null, "frame": f.id })));
+        let book = inside.iter().find_map(|n| book_of.get(n)).copied();
+        out.push((f.id, json!({ "region": f.region, "name": node.title, "count": inside.len(), "first": inside.first().copied().unwrap_or(f.node), "ts": ts(f.id), "book": book, "frame": f.id })));
     }
     out.sort_by(|a, b| b.0.cmp(&a.0));
     out.into_iter().map(|(_, v)| v).collect()

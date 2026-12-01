@@ -43,6 +43,7 @@ pub mod title_link;
 pub mod usage;
 pub mod view;
 
+pub use board::MapView;
 pub use id::Id;
 pub use instance::{Instance, layer_cmp};
 pub use node::{Node, Status};
