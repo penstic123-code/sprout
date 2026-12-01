@@ -181,7 +181,10 @@ impl<'a> Win<'a> {
             ui.layer(layers::LINES, |ui| ui.prims(marks));
             ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, row, theme, area32, dpr, measure));
             ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, here, &path, false, false, |_| {})
+            {
+                layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, &path, false, false);
+                layers::panels(ui, theme, pane, snap, view, |_| {})
+            }
         });
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {

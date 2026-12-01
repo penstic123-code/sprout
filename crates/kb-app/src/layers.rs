@@ -176,23 +176,30 @@ pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")
 }
 
-/// 位置栏、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：眼前在哪几层框里。
-/// zen：编辑页开着或别的页盖住白板，位置栏和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+/// 位置栏、右上角工具条、缩放百分比：画在盖层页、聚焦看（COVER）之前——绘制顺序就是上下顺序（见 `Ui::layer`），
+/// 晚摆会盖在聚焦看的卡上、和它自己的按钮叠在一起。zen：编辑页开着或别的页盖住白板时退下（搜索框没有矩形，egui 那边也就不摆）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, here: Option<kb_domain::Id>, path: &[kb_domain::Id], has_back: bool, zen: bool, page: impl FnOnce(&mut Ui)) -> Fields {
+pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, here: Option<kb_domain::Id>, path: &[kb_domain::Id], has_back: bool, zen: bool) {
+    if zen {
+        return;
+    }
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.side(theme), win, dpr);
-    if !zen {
-        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
-        ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
-        ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false));
-        // 左下的张数在聊天收起后让开左下角的圆钮。
-        let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
-        // 缩放百分比让开右上的"白板 | 目录"。
-        let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
-        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
-    }
+    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
+    ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false));
+    // 左下的张数在聊天收起后让开左下角的圆钮。
+    let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
+    // 缩放百分比让开右上的"白板 | 目录"。
+    let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
+    ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
+}
+
+/// （page）沉浸编辑页、聊天栏，按 z 序摆进同一个 Ui（导航在 `run` 里压最上）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, snap: &Arc<Snapshot>, view: &Viewport, page: impl FnOnce(&mut Ui)) -> Fields {
+    let dpr = view.dpr as f32;
+    let win = [view.size[0] as f32, view.size[1] as f32];
     page(ui);
     chat(ui, pane, snap, theme, win, dpr)
 }
