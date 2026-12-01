@@ -29,8 +29,8 @@ use crate::{
 const POPS: [InkTool; 3] = [InkTool::Brush, InkTool::Deco, InkTool::Eraser];
 /// "⋯"里的工具（顺序就是菜单顺序），带它在 `[toolbar] tags` 里的键；橡皮擦已移出到主条画笔旁。
 const MORE: [(InkTool, Icon, &str); 2] = [(InkTool::Deco, Icon::Deco, "deco"), (InkTool::Lasso, Icon::Lasso, "lasso")];
-/// 竖线前的八颗、后的三颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
-const TOOLS: [&str; 8] = ["select", "card", "brush", "eraser", "text", "board", "sheet", "image"];
+/// 竖线前的九颗、后的三颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
+const TOOLS: [&str; 9] = ["select", "card", "brush", "eraser", "text", "board", "sheet", "portal", "image"];
 const TAIL: [&str; 3] = ["inbox", "undo", "more"];
 /// 便签卡面：新建时还要带上新建便签的颜色（[global] sticky），和以前的便签钮一样黄。
 const STICKY: &str = "sticky";
@@ -43,6 +43,8 @@ pub enum Intent {
 }
 
 pub enum Act {
+    /// 选目的地后放置传送门。
+    Portal,
     /// 选附件（图片 / 音视频 / Markdown / PDF / CSV）直接放上当前白板。
     Attach,
     /// 叫出 / 收起白板托盘（同快捷键 I）。
@@ -212,7 +214,8 @@ impl Toolbar {
         ui.filled_button(id("card"), at(1), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
         ui.icon_button_as(id("board"), at(5), Icon::Board, "toolbar_tool", on(InkTool::Board));
         ui.icon_button_as(id("sheet"), at(6), Icon::Rows, "toolbar_tool", on(InkTool::Sheet));
-        ui.icon_button_as(id("image"), at(7), Icon::Clip, "toolbar_tool", Flags::default());
+        ui.icon_button_as(id("portal"), at(7), Icon::Portal, "toolbar_tool", on(InkTool::Portal));
+        ui.icon_button_as(id("image"), at(8), Icon::Clip, "toolbar_tool", Flags::default());
         let x = at(tools)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
         self.inbox_at = at(tools);
@@ -325,7 +328,7 @@ impl Toolbar {
                 if let Some(k) = (0..MORE.len()).find(|&k| i == id("more").child(k)) {
                     return Some(self.pick(MORE[k].0, sk));
                 }
-                let act = [("image", Act::Attach), ("inbox", Act::Tray), ("undo", Act::Undo)];
+                let act = [("portal", Act::Portal), ("image", Act::Attach), ("inbox", Act::Tray), ("undo", Act::Undo)];
                 if let Some((_, it)) = act.into_iter().find(|(n, _)| i == id(n)) {
                     self.dismiss();
                     return Some(Intent::Board(it));

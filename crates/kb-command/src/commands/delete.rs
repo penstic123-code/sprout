@@ -40,11 +40,15 @@ impl Command for Delete {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let nodes: BTreeSet<Id> = a.instances.iter().filter_map(|&i| cx.snap.instance(i)).map(|i| i.node).chain(a.nodes.iter().copied().filter(|n| cx.snap.nodes.contains_key(n))).collect();
+        let comps: Vec<_> = a.instances.iter().filter_map(|&i| cx.snap.components.get(&i).cloned()).collect();
         let pages: Vec<_> = a.pages.iter().map(|p| cx.snap.regions.get(p).filter(|r| r.page.is_some()).ok_or_else(|| format!("没有这张页面：{p}"))).collect::<Result<_, _>>()?;
-        if nodes.is_empty() && pages.is_empty() {
+        if nodes.is_empty() && comps.is_empty() && pages.is_empty() {
             return Err("没有要删的".into());
         }
         let mut changes = remove(cx.snap, &nodes);
+        for c in comps {
+            changes.push(Change::Component { before: Some(c), after: None });
+        }
         for r in pages {
             // 删页面：上面的组件、笔迹一起删，一次撤销全回来。
             changes.extend(cx.snap.components.values().filter(|c| c.region == r.id).map(|c| Change::Component { before: Some(c.clone()), after: None }));

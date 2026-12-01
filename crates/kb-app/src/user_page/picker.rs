@@ -176,7 +176,7 @@ impl Picker {
         let k = ((stage[2] - stage[0] - 2.0 * pad) / nw).min((stage[3] - stage[1] - 2.0 * pad) / nh).min(st.band * d).max(0.0);
         let (cx, cy) = ((stage[0] + stage[2]) / 2.0, (stage[1] + stage[3]) / 2.0);
         let rect = [cx - nw * k / 2.0, cy - nh * k / 2.0, cx + nw * k / 2.0, cy + nh * k / 2.0];
-        let cx = BuildCx { theme: f.theme, rect, k, dpr: d, seed: Id(sel as u128 + 1).seed(), id: Id(0), feed: feed.as_ref(), lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
+        let cx = BuildCx { theme: f.theme, rect, k, dpr: d, seed: Id(sel as u128 + 1).seed(), id: Id(0), snap: None, feed: feed.as_ref(), lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
         let (mut out, mut hits) = (Vec::new(), Vec::new());
         comp.paint(&cx, &mut out, &mut hits);
         ui.prims(out);

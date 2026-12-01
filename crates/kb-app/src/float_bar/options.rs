@@ -18,6 +18,7 @@ pub enum Group {
     Size,
     Style,
     Cover,
+    PortalLook,
     More,
     /// "⋯"里的"留白"点开的几档（不是一级钮，不在 `groups`）。
     Pad,
@@ -36,6 +37,7 @@ impl Group {
             Group::Size => "字号",
             Group::Style => "风格",
             Group::Cover => "封面",
+            Group::PortalLook => "样式",
             Group::More => "更多",
             Group::Pad => "留白",
         }
@@ -52,6 +54,7 @@ impl Group {
             Group::Size => "size",
             Group::Style => "style",
             Group::Cover => "cover",
+            Group::PortalLook => "portal_look",
             Group::More => "more",
             Group::Pad => "pad",
         }
@@ -65,6 +68,7 @@ pub fn groups(mode: Mode) -> &'static [Group] {
         Mode::Cards => &[Group::Face, Group::Border, Group::Heading, Group::Decor, Group::Size, Group::More],
         Mode::Frames => &[Group::Style, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
+        Mode::Portal => &[Group::PortalLook, Group::Cover, Group::More],
     }
 }
 
@@ -115,7 +119,7 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
         Group::Decor => (&sel.skin, PatchEdit::Skin, &b.decors),
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
         Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
-        Group::Color | Group::HeadingColor | Group::Cover | Group::More | Group::Pad => return None,
+        Group::Color | Group::HeadingColor | Group::Cover | Group::PortalLook | Group::More | Group::Pad => return None,
     })
 }
 

@@ -46,6 +46,22 @@ impl BoardPage {
                     self.cover_pick.1 = self.float.targets();
                     self.cover_pick.0.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
                 }
+                float_bar::Out::PortalLook(look) => {
+                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "look": look } })).collect();
+                    if steps.len() == 1 {
+                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                    } else if !steps.is_empty() {
+                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                    }
+                }
+                float_bar::Out::PortalClearCover => {
+                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "cover": "" } })).collect();
+                    if steps.len() == 1 {
+                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                    } else if !steps.is_empty() {
+                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                    }
+                }
             }
         }
         if let Some(it) = self.menu.handle(events) {
@@ -65,6 +81,14 @@ impl BoardPage {
     /// 工具条上点的托盘 / 撤销等（文字、卡片、白板是工具，在白板上点一下才建，canvas.rs `release`）：表格直接建在视野正中，附件开选文件框（选完在 `intents` 开头放到当前白板），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
+            toolbar::Act::Portal => {
+                if self.sketch.tool == kb_scene::ui::InkTool::Portal {
+                    self.sketch.tool = kb_scene::ui::InkTool::Select;
+                    self.portal_target = None;
+                } else {
+                    self.portal_picker.toggle();
+                }
+            }
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Attach => self.files.open(),
             toolbar::Act::Undo => self.undo(cx.snap, cx.out, Request::Undo),

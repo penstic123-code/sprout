@@ -625,7 +625,7 @@ impl UserPages {
             // 自建页指着的块右上有 ⋯ 钮：标题行右边的字一直给它留着位置（指上去时字不跳）。
             let reserve = if self.fixed.is_none() { r[2] - corner_button(theme, r, d)[0] } else { 0.0 };
             let pointer = over.filter(|_| self.drag.is_none());
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave, pointer, reserve };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, snap: None, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave, pointer, reserve };
             comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);

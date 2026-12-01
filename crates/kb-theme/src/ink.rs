@@ -154,6 +154,9 @@ pub struct Deco {
     /// 一块一种颜色，所以和手绘贴纸同一套坐标、同一个入口（paint.rs `deco`），不另起一种"装饰"。
     #[serde(default)]
     pub shapes: Vec<DecoShape>,
+    /// 封面图裁剪窗（单位坐标 [x0, y0, x1, y1]，同贴纸坐标系）：传送门有封面图时铺在这一块圆角矩形里。
+    #[serde(default)]
+    pub window: Option<[f32; 4]>,
 }
 
 /// 贴纸里的一块平涂：color 写 "@soft" "@solid" "@line" 之类取色板的那一档（用户选的颜色优先，没选取贴纸的 palette），

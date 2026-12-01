@@ -97,6 +97,8 @@ pub enum Icon {
     Ribbon,
     FaceSheet,
     PicFrame,
+    /// 拱门传送门（白板工具条与浮条样式钮）。
+    Portal,
 }
 
 impl Icon {
@@ -162,6 +164,7 @@ impl Icon {
             Icon::Ribbon => "ribbon",
             Icon::FaceSheet => "face_sheet",
             Icon::PicFrame => "picframe",
+            Icon::Portal => "portal",
         }
     }
 }

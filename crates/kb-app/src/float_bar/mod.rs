@@ -62,6 +62,10 @@ pub enum Out {
     Act(Act),
     /// 封面二级菜单点击「选图片」：由白板页打开本地选图框。
     PickCover,
+    /// 传送门切换贴纸样式（拱门 / 汽车 / 火车 / 飞机）。
+    PortalLook(String),
+    /// 传送门清除封面图。
+    PortalClearCover,
 }
 
 #[derive(Default)]
@@ -270,6 +274,8 @@ impl FloatBar {
             }
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::Pad) => (btn[0] + pad + run(theme.float_bar.pads.len(), item[0]), item[1].max(btn[1])),
+            Some(Group::PortalLook) => (btn[0] + pad + run(kb_domain::portal::LOOKS.len(), item[0]), item[1].max(btn[1])),
+            Some(Group::Cover) if self.sel.mode == Mode::Portal => (btn[0] + pad + run(2, item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(4, item[0]), item[1].max(btn[1])),
             // 卡面 / 子白板风格面板：上面是选项格，下面按需展开一行颜色；位置全在 panel.rs。
             Some(Group::Face | Group::Style) => {
@@ -343,6 +349,18 @@ impl FloatBar {
                             ui.button_as(id("act").part(&k.to_string()), r, None, &step.label, "float_item", on(self.sel.pad == Some(step.tier())));
                             self.acts.push(Act::Pad(step.tier()));
                         }
+                    }
+                    Group::PortalLook => {
+                        for (k, &look) in kb_domain::portal::LOOKS.iter().enumerate() {
+                            let r = at(x + k as f32 * (item[0] + pad), item);
+                            ui.button_as(id("portal_look").part(look), r, None, kb_domain::portal::look_label(look), "float_item", on(self.sel.portal_look.as_deref() == Some(look)));
+                        }
+                    }
+                    Group::Cover if self.sel.mode == Mode::Portal => {
+                        let has_cover = self.sel.portal_cover.as_ref().is_some_and(Option::is_some);
+                        let step = item[0] + pad;
+                        ui.button_as(id("cover_pick"), at(x, item), Some(Icon::Image), "选图片", "float_item", on(has_cover));
+                        ui.button_as(id("portal_cover_clear"), at(x + step, item), Some(Icon::Close), "清除", "float_item", on(!has_cover));
                     }
                     Group::Cover => {
                         let cur = self.sel.cover.as_ref();
@@ -472,11 +490,12 @@ impl FloatBar {
                 ui.caption(r, g.label());
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
-            Group::Face | Group::Border | Group::Decor | Group::Cover => {
+            Group::Face | Group::Border | Group::Decor | Group::Cover | Group::PortalLook => {
                 let icon = match g {
                     Group::Face => Icon::FaceSheet,
                     Group::Border => Icon::PicFrame,
                     Group::Decor => Icon::Ribbon,
+                    Group::PortalLook => Icon::Portal,
                     // 封面的图标跟着当前封面走。
                     _ => match self.sel.cover.as_ref().and_then(|v| v.as_deref()) {
                         Some("mark") => Icon::Marker,
@@ -555,6 +574,10 @@ impl FloatBar {
                         self.level = Some(Group::Pad);
                     } else if i == id("cover_pick") {
                         out.push(Out::PickCover);
+                    } else if i == id("portal_cover_clear") {
+                        out.push(Out::PortalClearCover);
+                    } else if let Some(&look) = kb_domain::portal::LOOKS.iter().find(|&&l| i == id("portal_look").part(l)) {
+                        out.push(Out::PortalLook(look.into()));
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {
                         // 在标题装饰栏再次点击当前全部选中项共享的"荧光笔"（或下划线 / 页签）：展开二级调色板选颜色；混合选区（self.sel.heading == None）首次点击应先统一套用该标题装饰。
                         let picked = self.edits[k].clone();

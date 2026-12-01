@@ -41,6 +41,9 @@ const fn item(act: Act, icon: Icon, label: &'static str) -> Item {
 
 /// "⋯" 里放的操作（顺序就是屏上顺序，删除在最后）。
 pub fn more(sel: &Sel) -> Vec<Item> {
+    if sel.mode == Mode::Portal {
+        return vec![item(Act::Delete, Icon::Trash, "删除")];
+    }
     let cards = sel.mode == Mode::Cards;
     let one_card = cards && sel.single.is_some();
     let all = [
