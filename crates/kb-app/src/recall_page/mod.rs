@@ -463,6 +463,14 @@ impl Overlay for Recall {
         !self.studying() && self.prompt.is_none() && self.picker.is_none() && self.mover.is_none()
     }
 
+    /// 复习中 Ctrl+Z：撤最近一次评分并回到那张（study.rs `undo_last`）；没得撤也吞掉，免得撤掉复习外的别的改动。
+    fn undo_own(&mut self) -> bool {
+        self.session.as_mut().is_some_and(|s| {
+            s.undo_last();
+            true
+        })
+    }
+
     /// 画一帧；返回还有没有过渡在跑。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.sync(f.snap.rev);

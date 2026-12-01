@@ -38,6 +38,10 @@ pub fn show(ctx: &egui::Context, e: &mut NameEdit, rect: Option<[f32; 4]>, theme
         let w = (r[2] - r[0]).max(size * 6.0);
         ui.add_sized([w, r[3] - r[1]], bare(TextEdit::singleline(&mut e.text)).background_color(back).id(Id::unique("frame-name")))
     });
+    // 刚打开时把现有名字整段选中：新白板直接打字就换掉默认名，改旧名也是常见的整个重写。
+    if e.fresh {
+        select_all(ctx, resp.id, &e.text);
+    }
     focus_once(&resp, &mut e.fresh);
     match ending(ctx, &resp) {
         Ending::Keep => Outcome::Keep,
@@ -47,4 +51,11 @@ pub fn show(ctx: &egui::Context, e: &mut NameEdit, rect: Option<[f32; 4]>, theme
             Outcome::Done
         }
     }
+}
+
+fn select_all(ctx: &egui::Context, id: Id, text: &str) {
+    use egui::text::{CCursor, CCursorRange};
+    let mut st = TextEdit::load_state(ctx, id).unwrap_or_default();
+    st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(text.chars().count()))));
+    st.store(ctx, id);
 }

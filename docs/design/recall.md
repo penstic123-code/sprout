@@ -93,7 +93,7 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 | `deck_cards { deck?, sort? }`（只读） | 一包（含子卡包）的卡：`{node, card, type, question}`、所在包、状态、下次时间；`sort` = `due`（到期先后，新卡最后）或 `created`（新建在前）；另给待收卡（问题 + 来源笔记）。不写 `deck` 是收集盒 |
 | `review_queue { limit?, deck? }`（只读） | 只出 `flashcard: true` 的卡；写了 `deck` 只出这一包（含子卡包） |
 
-闪卡首页（kb-app `recall_page/`，restyle-v3.md 1.14）只经这些命令拿数：`decks` 画今天和文件夹，`deck_cards` 画浮卡和网格，快照换了版本才重取；页面不读存储。点文件夹、点"开始"打开复习页（kb-app `recall_page/study*.rs`，restyle-v3.md 1.19）：取 `review_queue { deck }`，每张卡用 `card` 取答案，评分发 `review`（记成一次动作），改评先 `undo` 上一次。选择、填空判完自动评分（对 = good，错 = again；填空比较去掉两头空白、不分大小写），问答、作答自评。
+闪卡首页（kb-app `recall_page/`，restyle-v3.md 1.14）只经这些命令拿数：`decks` 画今天和文件夹，`deck_cards` 画浮卡和网格，快照换了版本才重取；页面不读存储。点文件夹、点"开始"打开复习页（kb-app `recall_page/study*.rs`，restyle-v3.md 1.19）：取 `review_queue { deck }`，每张卡用 `card` 取答案，评分发 `review`（记成一次动作），改评先 `undo` 上一次；复习中 Ctrl+Z 同样 `undo` 最近评的那一张并回到它（study.rs `undo_last`）。选择、填空判完自动评分（对 = good，错 = again；填空比较去掉两头空白、不分大小写），问答、作答自评。
 
 ## 写回进度
 

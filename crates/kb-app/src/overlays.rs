@@ -132,6 +132,10 @@ pub trait Overlay {
     fn undo(&self) -> bool {
         false
     }
+    /// Ctrl+Z 页自己先接（复习里撤上一次评分）：接了返回 true，外壳就不再发全局撤销。
+    fn undo_own(&mut self) -> bool {
+        false
+    }
 }
 
 /// 盖层页表。字段给要拿具体类型的地方（换设置、打开一本书、托盘读收集盒的数据）；循环走 `all`。

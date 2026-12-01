@@ -295,6 +295,7 @@ impl BoardPage {
                         Key::Character(c) if l.ctrl && matches!(c.to_ascii_lowercase().as_str(), "f" | "k") => {
                             self.search.show(self.overlays.recall.open);
                         }
+                        Key::Character(c) if l.ctrl && !l.shift && c.eq_ignore_ascii_case("z") && o.undo_own() => {}
                         Key::Character(c) if o.undo() => {
                             if let Some(r) = undo_key(c, l.ctrl, l.shift) {
                                 cx.out.send(r);
@@ -596,6 +597,7 @@ impl BoardPage {
                     e.created = true;
                 }
             }
+            Reply::Framed(Some(inst)) => self.start_rename(cx, inst),
             Reply::Pasted(files) => self.drop_files(cx, files, false),
             Reply::Dropped { found, unread } => {
                 if let Some(inst) = found {
@@ -650,7 +652,7 @@ impl BoardPage {
                 self.page.created();
             }
             Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => unreachable!("聊天的回复外壳已经收进聊天面板（window.rs）"),
-            Reply::Restyled { .. } | Reply::Created(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
+            Reply::Restyled { .. } | Reply::Created(None) | Reply::Framed(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }
 }

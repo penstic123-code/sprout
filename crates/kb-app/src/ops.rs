@@ -184,6 +184,8 @@ impl Request {
 pub enum Reply {
     /// 新卡片的实例 id（失败为 None）。
     Created(Option<Id>),
+    /// 新子白板的实例 id（失败为 None）；界面让它直接进改名。
+    Framed(Option<Id>),
     /// 文件放上白板的结果：found = 一张也没新摆、因为拖来的那篇本来就在这块白板上（它的实例）；unread = 读不了、放不进的个数。
     Dropped { found: Option<Id>, unread: usize },
     /// 收集盒新纸的笔记 id（失败为 None）。
@@ -399,7 +401,9 @@ impl Worker {
             }
             Request::Create { pos, here, into, kind, style } => return Reply::Created(self.create(&snap, pos, here, into, kind, style)),
             Request::Frame { ids, here, into, at } => {
-                self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, into, at));
+                // 新框的实例 id 在 place 那一步（results[1]）：界面凭它让新白板直接进改名。
+                let made = self.batch(steps::frame_steps(&snap, self.engine.settings().space.geometry(), &ids, here, into, at));
+                return Reply::Framed(made.and_then(|o| o["results"][1]["instance"].as_str()?.parse().ok()));
             }
             Request::Discard(node) => self.discard(&snap, node),
             Request::KeepDemo { board, centre } => {
