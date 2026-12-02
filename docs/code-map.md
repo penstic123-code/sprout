@@ -59,6 +59,7 @@ Sprout 程序入口（名字在 brand.rs）。
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
+| `build.rs` | 11 | 构建脚本：Windows 上把程序图标（assets/icon/sprout.ico，scripts/make-icon.py 生成）写进 kb-app.exe。 |
 | `src/ai.rs` | 277 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/ai_board.rs` | 121 | 白板这边的 AI 演示（design/ai-demo.md「镜头跟随」「指点」「目标白板」）：只管镜头的状态和规则，画在 ai_board_view.rs。 |
 | `src/ai_board_view.rs` | 114 | 画白板这边的 AI 演示（规则在 ai_board.rs）：正在讲的卡外一圈很淡的紫光（`[ai_demo] ring`、`ring_width`，不加光点）、 |
@@ -89,7 +90,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/board_status.rs` | 41 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。离开 100% 才淡入，点一下回到 100%（board_input.rs `reset_zoom`）。 |
 | `src/board_steps.rs` | 89 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼。 |
 | `src/books.rs` | 192 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
-| `src/brand.rs` | 9 | 程序的名字：窗口标题和左上角的字标只从这里取（安装包、Mac 的 Info.plist 各自写同一个名字）。 |
+| `src/brand.rs` | 16 | 程序的名字：窗口标题和左上角的字标只从这里取（安装包、Mac 的 Info.plist 各自写同一个名字）。 |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
 | `src/canvas.rs` | 592 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |

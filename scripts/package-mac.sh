@@ -13,6 +13,7 @@ rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app
 cp "$target/kb-app" "$target/kb" "$target/kb-mcp" "$app/Contents/MacOS/"
 cp third_party/pdfium/lib/libpdfium.dylib "$app/Contents/Frameworks/"
 cp NOTICE "$app/Contents/Resources/NOTICE.txt"
+cp assets/icon/sprout.icns "$app/Contents/Resources/sprout.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -20,6 +21,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleName</key><string>Sprout</string>
 <key>CFBundleDisplayName</key><string>Sprout</string>
 <key>CFBundleIdentifier</key><string>app.sprout.desktop</string>
+<key>CFBundleIconFile</key><string>sprout</string>
 <key>CFBundleExecutable</key><string>kb-app</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>$version</string>

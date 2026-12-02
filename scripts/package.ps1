@@ -29,7 +29,7 @@ foreach ($f in @(Get-Item (Join-Path $pdfium 'LICENSE')) + @(Get-ChildItem (Join
 Copy-Item -Recurse (Join-Path $root 'assets') (Join-Path $out 'assets')
 
 # 试用说明只在 docs/tester-guide.md 写一份；UTF-8 带 BOM，记事本才不会乱码
-$guide = [IO.File]::ReadAllText((Join-Path $root 'docs	ester-guide.md'), [Text.Encoding]::UTF8)
+$guide = [IO.File]::ReadAllText((Join-Path $root 'docs/tester-guide.md'), [Text.Encoding]::UTF8)
 [IO.File]::WriteAllText((Join-Path $out '使用说明.txt'), $guide, (New-Object System.Text.UTF8Encoding $true))
 
 $zip = Join-Path $root "dist\$name.zip"

@@ -25,6 +25,8 @@ SolidCompression=yes
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\kb-app.exe
 WizardStyle=modern
+; 安装程序自己的图标（程序图标在 kb-app.exe 里，build.rs 写入）
+SetupIconFile={#SourceDir}\..\..\assets\icon\sprout.ico
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
