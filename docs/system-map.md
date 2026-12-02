@@ -304,8 +304,8 @@ graph BT
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
 | `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
-| `kb-app/ops/backup_job.rs` | 15：thread::spawn；25：thread::spawn | — |
-| `kb-app/ops/mod.rs` | 66：thread::spawn | 63、107 |
+| `kb-app/ops/backup_job.rs` | 35：thread::spawn；45：thread::spawn | — |
+| `kb-app/ops/mod.rs` | 67：thread::spawn | 64、108 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
 | `kb-app/organize_timer.rs` | 74：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
@@ -322,7 +322,7 @@ graph BT
 | `kb-reader/thread.rs` | 57：thread::Builder `kb-reader` | 56、63 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 91：thread::spawn | 85、203、237、248、283、290、313、320、332、351、366、411、426 |
+| `kb-store/vault.rs` | 91：thread::spawn | 85、204、238、249、284、291、314、321、333、352、367、412、427 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-reader/extract/feed.rs、kb-render/images.rs

@@ -52,3 +52,48 @@ fn bad_zip_is_refused_and_leaves_nothing() {
     assert!(backup::restore(&zip, &to).is_err());
     assert!(!to.exists() && !out.join("x 恢复.partial").exists());
 }
+
+#[test]
+fn backup_into_the_vault_is_refused_and_leaves_nothing() {
+    let dir = temp("backup-inside");
+    let vault = Vault::open(&dir).unwrap();
+    vault.apply(op("seed", vec![create(note(1, "卡", "正文", vec![]))])).unwrap();
+    fs::create_dir_all(dir.join("notes/备份")).unwrap();
+    for inside in [dir.join("a.zip"), dir.join("notes/备份/a.zip")] {
+        let e = backup::backup(&vault, &dir, &inside).unwrap_err();
+        assert!(e.contains("知识库里面"), "{e}");
+        assert!(!inside.exists());
+    }
+    assert!(!dir.join("a.zip.partial").exists() && !dir.join("a.db.tmp").exists());
+}
+
+/// 备份的是同一个时间点：打包期间写入排队，包里的数据库和笔记文件一致。
+#[test]
+fn backup_is_one_point_in_time_while_writes_continue() {
+    let dir = temp("backup-pit");
+    let out = temp("backup-pit-out");
+    fs::create_dir_all(&out).unwrap();
+    let vault = std::sync::Arc::new(Vault::open(&dir).unwrap());
+    vault.apply(op("seed", vec![create(note(1, "起点", "x", vec![]))])).unwrap();
+    let writer = {
+        let (v, stop) = (vault.clone(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let flag = stop.clone();
+        let h = std::thread::spawn(move || {
+            let mut n = 2;
+            while !flag.load(std::sync::atomic::Ordering::Relaxed) {
+                let _ = v.apply(op(&format!("w{n}"), vec![create(note(n, &format!("写{n}"), "y", vec![]))]));
+                n += 1;
+            }
+        });
+        (h, stop)
+    };
+    let zip = out.join("pit.zip");
+    backup::backup(&*vault, &dir, &zip).unwrap();
+    writer.1.store(true, std::sync::atomic::Ordering::Relaxed);
+    writer.0.join().unwrap();
+    let restored = Vault::open(&backup::restore(&zip, &out.join("r")).unwrap()).unwrap();
+    // 库里每张卡都有对应的文件，每个文件都有对应的卡：数据库和 notes/ 是同一刻的。
+    let titles: std::collections::BTreeSet<String> = restored.snapshot().nodes.values().map(|n| n.title.clone()).collect();
+    let on_disk: std::collections::BTreeSet<String> = fs::read_dir(out.join("r/notes")).unwrap().map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();
+    assert_eq!(titles, on_disk);
+}

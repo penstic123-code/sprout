@@ -40,7 +40,7 @@
 ## 不能做的事
 
 - 不推送；提交用 `git commit -- <路径>`。
-- 不打开主人的真实知识库。**`%APPDATA%\knowledge-engine\demo-vault`（旧的默认库）和 `Documents\Sprout 教程库`、`Documents\Sprout`（旧名 Brain 教程库、Brain 同样算） 里有主人的内容，也当真实资料对待；`%APPDATA%\knowledge-engine\libraries.toml` 是主人的记录，测试不碰。** 跑 `--shots`、命令行或开程序一律传临时空库路径（不传文件夹就会读写记录、打开主人的库）。
+- 不打开主人的真实知识库。**`%APPDATA%\knowledge-engine\demo-vault`（旧的默认库）和 `~\Sprout 教程库`、`~\Sprout*`（家目录里的默认库，旧版放在 `Documents\` 下，那里的 `Sprout*` 同样算；旧名 Brain 教程库、Brain 同样算） 里有主人的内容，也当真实资料对待；`%APPDATA%\knowledge-engine\libraries.toml` 是主人的记录，测试不碰。** 跑 `--shots`、命令行或开程序一律传临时空库路径（不传文件夹就会读写记录、打开主人的库）。
 - 主人在电脑前时不开窗口，离屏截图；真窗口测试先约时间。试用时只截软件自己的窗口（`PrintWindow`），不截屏幕区域。
 - 主人的显卡上可能跑着别的任务：不碰别的进程，显卡忙时不做性能测试。
 - 不对二进制文件做批量改写。

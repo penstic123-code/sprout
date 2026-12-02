@@ -234,13 +234,11 @@ use kb_command::Engine;
 /// 打开知识库；打不开（常见原因是同一个库已经在另一个窗口里开着）说一句话就退出。
 /// `patient`：切换库后重新启动的新进程，旧进程还在收尾、库还没放开，多等一会儿（library.rs `RELAUNCH_WAIT`）。
 fn open_or_exit(folder: &std::path::Path, demo: bool, patient: bool) -> (Arc<Vault>, Arc<Engine>) {
-    let mut retries = if patient { library::RELAUNCH_WAIT * 5 } else { 0 };
+    // 旧进程的管道还开着时 claim 立刻回"已经在程序里开着"，所以重启的新进程在限期内反复试；限期到了的 Busy 由 claim 自己限时（kb-bridge `CLAIM_WAIT`）。
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(if patient { library::RELAUNCH_WAIT.into() } else { 0 });
     let opened = loop {
         match vault::open(folder, demo) {
-            Err(_) if retries > 0 => {
-                retries -= 1;
-                std::thread::sleep(std::time::Duration::from_millis(200));
-            }
+            Err(_) if std::time::Instant::now() < deadline => std::thread::sleep(std::time::Duration::from_millis(200)),
             done => break done,
         }
     };
@@ -270,21 +268,22 @@ fn main() {
 
     // 文档线程全程序只在这里起一条；书页位图和取文字各取自己的客户端。
     let mut reader = books::start_reader();
-    let folder = cli.folder.clone().unwrap_or_else(|| {
+    let (folder, missing) = cli.folder.clone().map_or_else(|| {
         // 没给文件夹：上次开的库，第一次是教程库（建它要几秒，窗口还没出来）。
-        library::startup(&library::state_dir(), &library::documents()).unwrap_or_else(|msg| {
+        library::startup(&library::state_dir(), &library::home()).unwrap_or_else(|msg| {
             eprintln!("{msg}");
             _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
             std::process::exit(1)
         })
-    });
+    }, |f| (f, None));
     crash::set_vault(folder.clone());
     let (v, engine) = open_or_exit(&folder, false, cli.has("--relaunch"));
     vault::attach_retrieval(&v, &folder);
     vault::attach_extract(&v, &folder, &mut reader);
-    let notice = vault::lost_notice(&v);
+    let notice = vault::lost_notice(&v).or(missing);
     window::run(v.feed(), Some((engine, folder)), files, reader, cli.value("--close").and_then(|s| s.parse().ok()), notice);
-    // 窗口关了、知识库放开之后：要换库就再起一个自己（library.rs）。
+    // 窗口关了：先等备份 / 恢复线程做完（不然进程一走备份停在半路），再放开知识库；要换库就再起一个自己（library.rs）。
+    ops::wait_backups();
     drop(v);
     library::relaunch();
 }
