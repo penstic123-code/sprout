@@ -82,7 +82,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/board_list/place.rs` | 100 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 289 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（card_face.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 710 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 711 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 344 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_reply.rs` | 158 | 白板收到的两种回信：盖层页交回的事（`Effect`）、命令线程的回复（`Reply`）。 |
 | `src/board_scene.rs` | 266 | 白板每一帧画之前的准备和画白板本身：头一件事（地图、跳转、聊天栏、沉浸收放）、各后台缓存推一步、拖动预览、组装 `kb_scene::Ui` 画出白板， |
@@ -177,9 +177,9 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/ops/board.rs` | 100 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
 | `src/ops/chat.rs` | 21 | 搜索：找笔记和找对话（聊天的读写在 ai.rs，这里只放搜索的命令调用）。 |
 | `src/ops/history.rs` | 129 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
-| `src/ops/mod.rs` | 354 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops/mod.rs` | 355 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/ops/read.rs` | 63 | 只读和转发：kb-bridge 转来的调用，历史版本的白板和组件（预览、截图用）。 |
-| `src/ops/request.rs` | 241 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
+| `src/ops/request.rs` | 243 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
 | `src/ops/tests.rs` | 372 | 命令线程的测试：撤销分组、建卡、拖动落点、AI 一轮的撤回。 |
 | `src/ops/transfer.rs` | 122 | 导入、导出的线程：清点、起、停、把进度排回自己的队列（`Jobs` 记着正在跑的那几个）。 |
 | `src/organize_timer.rs` | 123 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
@@ -216,18 +216,18 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/progress_row.rs` | 153 | 导入、导出的进度行（ui-redesign.md「导入导出规矩」）：顶行下面一行。清点中、跑着（"导入 n / 总数"、细进度条、×）、 |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
 | `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
-| `src/read_page/book/excerpt.rs` | 93 | 摘录：命令参数（含目标白板和标注色）、触发摘录、书页上摘录标注的画法（高亮条 / 框）。 |
+| `src/read_page/book/excerpt.rs` | 101 | 摘录：命令参数（含目标白板和标注色）、触发摘录、书页上摘录标注的画法（高亮条 / 框）。 |
 | `src/read_page/book/field.rs` | 83 | 阅读页里的 egui 输入框：书内搜索、书页上的 T 文字标注（提交笔迹也在这）。 |
-| `src/read_page/book/input.rs` | 152 | 阅读页怎么响应：点击事件、Esc 之外的落点判断、搜索翻页、橡皮擦命中。 |
-| `src/read_page/book/mod.rs` | 102 | 阅读页（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）： |
+| `src/read_page/book/input.rs` | 155 | 阅读页怎么响应：点击事件、Esc 之外的落点判断、搜索翻页、橡皮擦命中。 |
+| `src/read_page/book/mod.rs` | 114 | 阅读页（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）： |
 | `src/read_page/book/place.rs` | 49 | 书页的几何：书占的那块、每页没滚动时的屏幕矩形、页面坐标和屏幕坐标互转（纯函数，不碰状态）。 |
-| `src/read_page/book/state.rs` | 296 | 阅读页的状态：工具、笔迹、选区、搜索、读到哪，以及 `Reading` 本身（只存数据；怎么摆在 place.rs、怎么画在 view.rs、怎么响应在 input.rs）。 |
-| `src/read_page/book/view.rs` | 652 | 阅读页怎么画（PAGE 层）：书页、摘录标注、笔迹、顶栏、搜索条、目录、选区动作条、样式面板、底栏工具。 |
+| `src/read_page/book/state.rs` | 303 | 阅读页的状态：工具、笔迹、选区、搜索、读到哪，以及 `Reading` 本身（只存数据；怎么摆在 place.rs、怎么画在 view.rs、怎么响应在 input.rs）。 |
+| `src/read_page/book/view.rs` | 657 | 阅读页怎么画（PAGE 层）：书页、摘录标注、笔迹、顶栏、搜索条、目录、选区动作条、样式面板、底栏工具。 |
 | `src/read_page/data.rs` | 110 | 阅读页从快照里读的东西（design/reading.md 第 3、5 节）：库里有哪些书、一本书上的摘录标记、它的读书白板。 |
-| `src/read_page/mod.rs` | 454 | 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），悬停转成封面朝前、 |
+| `src/read_page/mod.rs` | 468 | 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），悬停转成封面朝前、 |
 | `src/read_page/shelf.rs` | 215 | 书架（ui-redesign.md「阅读规矩」书架、书脊、转身、打开的那本）：书脊立成一排站在一道软影上，最近读的在最左； |
 | `src/read_page/side_switch.rs` | 55 | 分屏读书时右侧白板左上角的「切换工作白板」钮和它弹出的选白板弹层（读书的摘录落到哪块白板）。 |
-| `src/read_shots.rs` | 304 | 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）： |
+| `src/read_shots.rs` | 309 | 书架和阅读页的离屏截图（`kb-app --fake --shots read <目录>`，ui-redesign.md「阅读规矩」，对照样张 `?s=read&v=j`、`&m=book`、`&m=excerpt`）： |
 | `src/recall_page/data.rs` | 163 | 闪卡页的数据：只从命令的回答里读（`decks`、`deck_cards`，design/recall.md「卡包命令」），页面不碰存储。 |
 | `src/recall_page/dialogs.rs` | 250 | 闪卡页的两个原生弹窗： |
 | `src/recall_page/drag.rs` | 120 | 首页的两种拖：从右栏把一张闪卡拖向左侧卡包，和把一个文件夹拖到另一个上（放进去）。 |
@@ -257,7 +257,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/search.rs` | 350 | 搜索浮层的状态（roadmap P6 包 ④、S4）：开没开、打的字、发出去的那次、回来的结果、当前选中第几条。 |
 | `src/search_overlay.rs` | 214 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
 | `src/selection.rs` | 85 | 白板上的选择：选中的卡（或区域）集合，或者选中的一条线，两者互斥；套索还能连笔迹一起圈（笔迹只跟着卡选、不单独留：换了选择就清）。 |
-| `src/settings.rs` | 174 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
+| `src/settings.rs` | 177 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/settings_page/export.rs` | 111 | 设置页"导出"一节（design/export.md、ui-redesign.md「导入导出规矩」导出）：导什么（分段：全部 / 笔记 / 白板）、导到哪（选文件夹，rfd）、 |
 | `src/settings_page/library.rs` | 147 | 设置页"知识库"一节（design/library.md）：当前库的名字，新建自己的库、打开别处的库、回教程库，下面是最近开过的库。 |
 | `src/settings_page/mod.rs` | 338 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |

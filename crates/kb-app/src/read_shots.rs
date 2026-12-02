@@ -85,6 +85,11 @@ pub fn run(c: &Env) {
         sh.input(Input { pointer: Some(b), released: true, ..Input::default() });
         sh.settle(Some(b));
         sh.shoot(&mut s, &format!("{tag}-excerpt"));
+        // 顶栏「选中即摘」：上面几张是关着的，重开这本带着它开着再拍一张（钮亮着）。
+        sh.read.pick = true;
+        sh.read.open_book(&snap, id(0));
+        sh.settle(None);
+        sh.shoot(&mut s, &format!("{tag}-pick-on"));
         sh.read.set_full(true);
         sh.settle(None);
         sh.shoot(&mut s, &format!("{tag}-full"));

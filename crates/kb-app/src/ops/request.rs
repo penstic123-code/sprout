@@ -98,6 +98,8 @@ pub enum Request {
     Pen(Vec<String>, toml::Value),
     /// 聊天面板拖出来的宽（逻辑像素）：写进设置 `[chat] width`。
     ChatWidth(f32),
+    /// 阅读页「选中即摘」开关（写 `[reader] pick`）。
+    ReadPick(bool),
     /// 自建页面的一下（user_page/）：update_page 的参数（建主页、加块、拿掉块）。一次动作，可撤销。
     Page(Value),
     /// 页面上松手的一下：拖着的那块和被它往下推的几块（组件 id、新中心、新大小，页面坐标），一个 batch 的 move，一次撤销。

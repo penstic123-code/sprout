@@ -5,5 +5,9 @@ style = "warm"   # 桌面：warm 暖白 / cool 冷灰 / dark 深色，一份一�
 choices = [["warm", "暖白"], ["cool", "冷灰"], ["dark", "深色"]]
 
 # 闪卡复习怎么揭开答案（ui-redesign.md「闪卡规矩」揭开）："flip" 翻面（默认，安静、快），"tear" 撕封纸。
+# 阅读页「选中即摘」：松开选区就摘成卡（默认关；顶栏图标钮开关，记在这里）。
+[reader]
+pick = false
+
 [recall]
 reveal = "flip"
