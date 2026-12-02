@@ -2595,6 +2595,7 @@ dependencies = [
  "pollster",
  "rfd",
  "rodio",
+ "rusqlite",
  "serde_json",
  "toml",
  "vello",
