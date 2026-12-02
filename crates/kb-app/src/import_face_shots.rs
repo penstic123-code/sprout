@@ -18,7 +18,7 @@ use crate::{
     recall_page::Picker,
     search::Search,
     shots::{Env, Rig, SIZES, Shooter, page_in, plain, tag},
-    tray::{Expanded, Tray},
+    tray::{BoardRef, Tray},
 };
 
 /// 搜索浮层搜的词：造数据时放在一段对话的小节标题后面。
@@ -99,7 +99,7 @@ pub fn run(c: &Env) {
         let Some(board) = inbox.boards.first() else { continue };
         let mut tray = Tray::default();
         tray.toggle();
-        tray.expanded = Some(Expanded { name: board.name.clone(), region: board.region, frame: board.frame });
+        tray.expanded = Some(BoardRef { name: board.name.clone(), region: board.region, frame: board.frame });
         let mut rig = Rig::new(Nav::new(), ChatPane::default());
         let mut now = 0.0;
         // 升起走完（第二帧起命中表才有托盘，所以多走几帧）。

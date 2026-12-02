@@ -35,7 +35,7 @@ pub const PARTS: &[&str] = &[
     "page_record", "page_scroll", "page_scroll_on", "page_scroll_thumb", "page_scroll_tick", "page_status", "palette", "palette_cell", "palette_cell_selected", "palette_hue", "palette_mark", "palette_sv",
     "plan_item", "plan_switch", "play_bar", "play_count", "proposal_accept", "proposal_decline", "read_cover_dark", "read_cover_light", "read_floor",
     "read_head", "read_open", "read_mark", "read_tip", "read_pages", "read_slot", "read_spine_dark", "read_spine_light", "recall", "recall_bar", "recall_card",
-    "recall_card_tab", "recall_cover", "recall_deck_ghost", "recall_dot", "recall_due", "recall_enter", "recall_filter", "recall_filter_selected", "recall_float", "recall_float_hover", "recall_folder",
+    "recall_card_tab", "recall_cover", "recall_deck_ghost", "recall_dot", "recall_drag", "recall_drop", "recall_due", "recall_enter", "recall_filter", "recall_filter_selected", "recall_float", "recall_float_hover", "recall_folder",
     "recall_folder_hover", "recall_front", "recall_key", "recall_lip", "recall_meter", "recall_mover", "recall_mover_back", "recall_mover_body", "recall_mover_front", "recall_mover_here", "recall_mover_mark",
     "recall_mover_side", "recall_mover_tile", "recall_mover_tile_hover", "recall_peek", "recall_peek_line", "recall_peek_rule",
     "recall_plus", "recall_search", "recall_side", "recall_start", "recall_tab", "recall_today", "round_button", "round_button_selected", "scroll", "search",
@@ -47,7 +47,7 @@ pub const PARTS: &[&str] = &[
     "study_progress", "study_field", "study_grade", "study_grade_selected", "study_hint", "study_option", "study_option_hover", "study_option_missed",
     "study_option_off", "study_option_on", "study_pile", "study_under", "title_link", "toggle", "toggle_knob", "toggle_selected",
     "toolbar", "toolbar_badge", "toolbar_glyph", "toolbar_note", "toolbar_tag", "toolbar_tint", "toolbar_tool",
-    "tray", "tray_ghost", "tray_handle", "tray_handle_hover", "user_page", "user_page_close", "user_page_ghost", "user_page_plus",
+    "tray", "tray_ghost", "tray_handle", "tray_handle_hover", "tray_nav", "user_page", "user_page_close", "user_page_ghost", "user_page_plus",
     "user_page_grip", "user_page_menu_head", "user_page_row", "user_page_empty", "window_bar", "window_memo", "app_window", "app_window_min",
 ];
 

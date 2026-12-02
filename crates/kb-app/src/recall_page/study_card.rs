@@ -150,7 +150,7 @@ fn question(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, q: &Rich, area:
         let w = (area[2] - area[0]) * theme.recall.study.img_w;
         let h = (w * 2.0 / 3.0).min(area[3] - area[1]);
         let y = (area[1] + area[3] - h) / 2.0;
-        image(out, [area[0], y, area[0] + w, y + h], src, card.radius * d * 0.6, theme);
+        image(out, [area[0], y, area[0] + w, y + h], src, card.radius * d * theme.recall.study.img_radius, theme);
         area[0] += w + card.padding * d / 2.0;
     }
     let t = if q.text.chars().count() as f32 <= short { &card.title } else { &card.body };

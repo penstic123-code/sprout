@@ -66,6 +66,8 @@ pub struct StudyRule {
     pub ask_choice: f32,
     pub ask_img: f32,
     pub img_w: f32,
+    /// 左图的圆角：占卡圆角的几成。
+    pub img_radius: f32,
     /// 问题不超过这么多字用大字（部件 title），否则用 body。
     pub short: f32,
     /// 后面露出的两张卡底：每张往下露多少、每张两边各缩多少。

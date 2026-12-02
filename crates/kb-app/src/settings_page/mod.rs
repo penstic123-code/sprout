@@ -126,16 +126,29 @@ pub struct SettingsPage {
     /// 只读内置默认 + styles/ 那几份，和用户的主题文件、主题版本无关，所以只算一次。
     desks: Option<Vec<[Color; 3]>>,
     work: Keyed<(), Vec<[Color; 3]>>,
-    /// 密钥：在换（输入框开着）、刚打开待聚焦、打的字、框在哪（egui 打在上面）。
-    pub key_open: bool,
-    key_fresh: bool,
-    key_draft: String,
+    /// 密钥编辑和它的框在哪（egui 打在上面）。
+    key: KeyEdit,
     key_rect: Option<Rect>,
     requests: Vec<Request>,
     /// 导出一节的状态（export.rs）；进度由外壳按后台推来的回复写 `export.phase`。
     pub export: Export,
     /// 知识库一节的状态（library.rs）。
     library: library::Library,
+}
+
+/// 密钥编辑：在换（输入框开着）、刚打开待聚焦、打的字。
+#[derive(Default)]
+struct KeyEdit {
+    open: bool,
+    fresh: bool,
+    draft: String,
+}
+
+impl KeyEdit {
+    /// 收起：草稿和「刚点开」一并清掉。
+    fn close(&mut self) {
+        *self = Self::default();
+    }
 }
 
 impl SettingsPage {
@@ -171,24 +184,18 @@ impl Overlay for SettingsPage {
     fn close(&mut self) {
         self.open = false;
         self.library.forget();
-        self.key_open = false;
-        self.key_fresh = false;
-        self.key_draft.clear();
+        self.key.close();
     }
 
     fn blur(&mut self) {
-        self.key_open = false;
-        self.key_fresh = false;
-        self.key_draft.clear();
+        self.key.close();
     }
 
     fn back(&mut self) -> bool {
-        if !self.key_open {
+        if !self.key.open {
             return false;
         }
-        self.key_open = false;
-        self.key_fresh = false;
-        self.key_draft.clear();
+        self.key.close();
         true
     }
 
@@ -214,7 +221,7 @@ impl Overlay for SettingsPage {
                 self.desks = Some(done);
             }
             let desks = self.desks.as_deref().unwrap_or(&[]);
-            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &self.library, &mut self.measure);
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key.open, &self.export, &self.library, &mut self.measure);
         });
         self.work.busy()
     }
@@ -252,16 +259,13 @@ impl Overlay for SettingsPage {
                         let time = if ai.organize.is_empty() { ai.times.first().cloned().unwrap_or_default() } else { String::new() };
                         out.push(Request::SetOrganize(time));
                     } else if i == id("key-change") {
-                        self.key_open = true;
-                        self.key_fresh = true;
+                        self.key.open = true;
+                        self.key.fresh = true;
                     } else if i == id("key-cancel") {
-                        self.key_open = false;
-                        self.key_fresh = false;
-                        self.key_draft.clear();
-                    } else if i == id("key-save") && !self.key_draft.trim().is_empty() {
-                        out.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
-                        self.key_open = false;
-                        self.key_fresh = false;
+                        self.key.close();
+                    } else if i == id("key-save") && !self.key.draft.trim().is_empty() {
+                        out.push(Request::SetKey(std::mem::take(&mut self.key.draft)));
+                        self.key.close();
                     }
                 }
                 Event::Picked(i, k) if i == id(Ctl::Size.name()) => {
@@ -287,11 +291,11 @@ impl Overlay for SettingsPage {
     /// 密钥输入框（egui，打在这一帧摆好的框上）：密码样式不回显，没打字时提示已存密钥的末四位；回车、Tab、点外面、Esc = 存（空的不存）。
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
         let (theme, dpr, tail) = (f.theme, f.dpr, f.ai.key_tail.as_deref());
-        let Some(rect) = self.key_rect.filter(|_| self.key_open) else { return };
+        let Some(rect) = self.key_rect.filter(|_| self.key.open) else { return };
         let pad = theme.ui_style("input", &[]).padding * dpr;
         let rect = [rect[0] + pad, rect[1], rect[2] - pad, rect[3]];
         let hint = theme.ui_style("input_hint", &[]).title;
-        let text = &mut self.key_draft;
+        let text = &mut self.key.draft;
         let resp = crate::egui_layer::line_field(ctx, "settings-key-area", rect, theme, dpr, "input", |ui, size| {
             let mut edit = crate::egui_layer::bare(egui::TextEdit::singleline(text)).password(true).id(egui::Id::unique("settings-key"));
             if let Some(t) = tail {
@@ -299,19 +303,17 @@ impl Overlay for SettingsPage {
             }
             ui.add_sized(size, edit)
         });
-        let was_fresh = self.key_fresh;
-        crate::egui_layer::focus_once(&resp, &mut self.key_fresh);
+        let was_fresh = self.key.fresh;
+        crate::egui_layer::focus_once(&resp, &mut self.key.fresh);
         if was_fresh {
             return;
         }
         match crate::egui_layer::ending(ctx, &resp) {
             crate::egui_layer::Ending::Commit => {
-                if !self.key_draft.trim().is_empty() {
-                    self.requests.push(Request::SetKey(std::mem::take(&mut self.key_draft)));
-                } else {
-                    self.key_draft.clear();
+                if !self.key.draft.trim().is_empty() {
+                    self.requests.push(Request::SetKey(std::mem::take(&mut self.key.draft)));
                 }
-                self.key_open = false;
+                self.key.close();
             }
             crate::egui_layer::Ending::Keep => {}
         }

@@ -43,6 +43,11 @@ pub fn outline(out: &mut Vec<Prim>, theme: &Theme, r: Rect, s: &NodeStyle, d: f3
     pen.border(out, r, s.radius * d, d, false, [0.0, 0.0]);
 }
 
+/// 一行字竖着居中在 r 里时的上沿 y（物理像素）。
+pub fn mid_y(r: Rect, t: &TextStyle, d: f32) -> f32 {
+    (r[1] + r[3] - t.line(d)) / 2.0
+}
+
 /// 一段字，左上角在 at，最多宽 w（物理像素）；行数取样式的 max_lines。
 #[allow(clippy::too_many_arguments)]
 pub fn text(out: &mut Vec<Prim>, theme: &Theme, at: [f32; 2], w: f32, s: &str, t: &TextStyle, d: f32, align: Align) {
@@ -94,11 +99,12 @@ pub fn width(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle) -> f32 {
     kb_ui::Measure::width(m, s, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking)
 }
 
-/// 一段字在宽 w（物理像素）里真排出来占几行（不超过样式的 max_lines，空串或 w <= 0 是 0）：
+/// 一段字在宽 w（物理像素）里真排出来每行的字宽（物理像素，不超过样式的 max_lines 行，空串或 w <= 0 是空）：
 /// 与 `push` 用同一套字体、字号、字重、字距和 `max_width`，中英混排按词折行不会少算行。
-pub fn lines(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: f32) -> f32 {
+/// 行数（卡高）和每行的字宽（标题荧光笔条）都从这一份来，两处不会对不上。
+pub fn rows(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: f32) -> Vec<f32> {
     if s.is_empty() || w <= 0.0 || d <= 0.0 {
-        return 0.0;
+        return Vec::new();
     }
     let style = kb_text::Style {
         text: s,
@@ -111,5 +117,10 @@ pub fn lines(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: 
         center: false,
         spans: &[],
     };
-    (m.lines(&style).rows.len() as f32).clamp(1.0, t.max_lines.max(1.0))
+    let cap = (t.max_lines.max(1.0)) as usize;
+    let mut out: Vec<f32> = m.lines(&style).rows.iter().take(cap).map(|r| (r[2] * d).min(w)).collect();
+    if out.is_empty() {
+        out.push(0.0);
+    }
+    out
 }

@@ -21,6 +21,8 @@ pub struct ChipsLayout {
     pub rects: Vec<Rect>,
     /// 超出行数被收起的个数和它那枚小片的位置。
     pub more: Option<(usize, Rect)>,
+    /// 占了几行（含收起的"+N"那枚）。
+    pub rows: usize,
     pub h: f32,
 }
 
@@ -144,7 +146,7 @@ pub fn chips_layout(looks: &ChipLooks, theme: &kb_theme::Theme, width: f32, chip
         if rows <= max_rows || k == 0 {
             let more = (rest > 0).then(|| (rest, rects.pop().expect("多一枚 +N")));
             let h = rects.iter().chain(more.iter().map(|(_, r)| r)).map(|r| r[3]).fold(0.0_f32, f32::max);
-            return ChipsLayout { rects, more, h };
+            return ChipsLayout { rects, more, rows, h };
         }
         k -= 1;
     }

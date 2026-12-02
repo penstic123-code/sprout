@@ -10,12 +10,13 @@ use kb_ui::{Event, Flags, Icon, Ui};
 use super::id;
 use crate::{image_pick::Pick, library, ops::{Reply, Request}, overlays::PageIn};
 
+/// 当前行右边的钮：在资源管理器 / 访达里打开这个库的文件夹（不占单独一行，所以不是 `Row`、不在小节表里）。
+const REVEAL: &str = "lib_reveal";
+
 /// 固定的几行（最近的库是 `Ctl::LibRecent(k)`，名字取文件夹名）。
 #[derive(Clone, Copy, PartialEq)]
 pub enum Row {
     Current,
-    /// 当前行右边的钮：在资源管理器 / 访达里打开这个库的文件夹（不占单独一行，所以不在小节表里）。
-    Reveal,
     New,
     Open,
     /// 把当前库整个挪到别的文件夹里（design/library.md「移动知识库」）。
@@ -33,7 +34,6 @@ impl Row {
             Row::New => "lib_new",
             Row::Open => "lib_open",
             Row::Move => "lib_move",
-            Row::Reveal => "lib_reveal",
             Row::Tutorial => "lib_tutorial",
             Row::Backup => "lib_backup",
             Row::Restore => "lib_restore",
@@ -88,9 +88,8 @@ impl Library {
             Ok(Row::Current) => {
                 let name = p.root.map_or_else(String::new, folder_name);
                 ui.label([ctl[0] - gap, r[1], r[2] - bw - gap, r[3]], &name, "settings_value");
-                button(ui, Row::Reveal.name(), Icon::Folder, "显示");
+                button(ui, REVEAL, Icon::Folder, "显示");
             }
-            Ok(Row::Reveal) => {}
             Ok(Row::Move) => button(ui, Row::Move.name(), Icon::FolderMove, "移动到…"),
             Ok(Row::New) => button(ui, Row::New.name(), Icon::Plus, "新建"),
             Ok(Row::Open) => button(ui, Row::Open.name(), Icon::ChevronRight, "选择"),
@@ -115,7 +114,7 @@ impl Library {
             return said(library::create_own(&home).and_then(|folder| library::switch(&folder)));
         } else if i == id(Row::Open.name()) {
             self.pick.start(|d| d.pick_folder());
-        } else if i == id(Row::Reveal.name()) {
+        } else if i == id(REVEAL) {
             self.current.iter().for_each(|c| crate::transfer::open_folder(c));
         } else if i == id(Row::Move.name()) {
             self.to.start(|d| d.set_title("移动到").pick_folder());

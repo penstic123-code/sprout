@@ -67,9 +67,10 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, r: Rect, lift: f32,
     // 拖拽闪卡悬停在此卡包上时：给前片外沿画一圈柔和的高亮提示框（走 Pen::border）。
     if drop_target {
         let accent = paint::style(theme, &["recall_meter"], Some(c)).fill;
-        let pad = 2.0 * d;
+        let drop = theme.ui_style("recall_drop", &[]);
+        let pad = drop.padding * d;
         let ring = [fr_rect[0] - pad, fr_rect[1] - pad, fr_rect[2] + pad, fr_rect[3] + pad];
-        let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent.0, width: 2.2 * d, dpr: d, seed: 0 };
+        let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent.0, width: drop.band * d, dpr: d, seed: 0 };
         pen.border(out, ring, fr_r + pad, d, false, [0.0, 0.0]);
     }
     // 名字、记住比例条。
