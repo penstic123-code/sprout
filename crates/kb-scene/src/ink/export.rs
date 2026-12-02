@@ -18,6 +18,9 @@ pub struct Placed<'a> {
     pub k: f64,
 }
 
+/// 手写字最多几行（同 `paint::stroke` 的 max_lines）。
+const LABEL_LINES: usize = 3;
+
 /// 一条笔迹占的外框（当前空间坐标）：控制点的外框，再按它画出来会超出多少外扩：笔宽、箭头头、手写字、贴纸的整块底。
 fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
     let mut take = |x: f64, y: f64, m: f64| {
@@ -46,7 +49,7 @@ fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
         let size = f64::from(theme.stroke.label) * k;
         let at = theme.stroke.label_at.map(|v| f64::from(v) * size);
         let w = (t.chars().count() as f64 * size).min(f64::from(theme.stroke.label_width) * size);
-        let h = 3.0 * size * f64::from(theme.stroke.label_line_height);
+        let h = LABEL_LINES as f64 * size * f64::from(theme.stroke.label_line_height);
         take(end[0] + at[0] + w / 2.0, end[1] + at[1] + h / 2.0, w.max(h) / 2.0);
     }
 }

@@ -268,8 +268,8 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/spotlight.rs` | 155 | 聚焦（roadmap P6 包 ⑤）：选中一张卡按聚焦，相关的卡（一层或两层，可按关系类型筛选）临时排到它周围， |
 | `src/stage.rs` | 84 | 白板这一块的每帧步骤：白板、相机、视口、后台重建的裁剪缓存和正在画的那份；窗口、整窗截图、各组截图、bench 共用这一份。 |
 | `src/stroke_bar.rs` | 52 | 套索圈中笔迹后，笔迹上方（顶上放不下放下面）的一条小浮条：目前只有一颗「存为图片」钮（design/ink.md「存为图片」）。 |
-| `src/stroke_bar_shots.rs` | 55 | 套索圈中笔迹后的「存为图片」条的离屏截图（`kb-app <库> --shots float <目录>`，图在 `float/` 下的 `*-stroke-bar`）： |
-| `src/stroke_save.rs` | 64 | 圈中的笔迹存为 PNG（design/ink.md「存为图片」）：系统存文件框和画图都在一条后台线程上（`image_pick::Pick`，选框一直等用户，画图要起设备）， |
+| `src/stroke_bar_shots.rs` | 57 | 套索圈中笔迹后的「存为图片」条的离屏截图（`kb-app <库> --shots float <目录>`，图在 `float/` 下的 `*-stroke-bar`）： |
+| `src/stroke_save.rs` | 58 | 圈中的笔迹存为 PNG（design/ink.md「存为图片」）：系统存文件框和画图都在一条后台线程上（`image_pick::Pick`，选框一直等用户，画图要起设备）， |
 | `src/study_shots.rs` | 135 | 闪卡复习页的离屏截图（`kb-app --fake --shots cards <目录>` 里的 study 那一份，ui-redesign.md「闪卡规矩」复习那几行， |
 | `src/surface.rs` | 120 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 126 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
@@ -735,7 +735,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/glance.rs` | 252 | 远看时的一张卡（restyle-v3.md 2.8，ui-redesign.md「远看规矩」细节档）：中间档、地图档的卡还是它自己—— |
 | `src/highlight.rs` | 16 | 马克笔一笔：压在一行字下面的一道色块，略斜、两头不齐（手划过去的）。 |
 | `src/hit.rs` | 121 | 命中检测：屏幕点、屏幕框落在哪些节点上。按上一帧画出来的矩形查，重叠时后画的在上面（排在后面的赢）。 |
-| `src/ink/export.rs` | 139 | 笔迹存为图片（design/ink.md「存为图片」）：只把选中的几条笔迹画成一份透明底的绘制清单，大小贴着笔迹的外框。 |
+| `src/ink/export.rs` | 142 | 笔迹存为图片（design/ink.md「存为图片」）：只把选中的几条笔迹画成一份透明底的绘制清单，大小贴着笔迹的外框。 |
 | `src/ink/fit.rs` | 79 | 笔迹的采样、平滑、曲线拟合（规则，不画）。拖动时 `push` 按间距取点；抬笔时 `finish` 平滑再简化（Ramer–Douglas–Peucker）， |
 | `src/ink/follow.rs` | 97 | 语义笔迹（规则，不画）：笔迹首尾够近就是一个圈，圈里的卡记成成员；之后卡移动，圈按成员当前位置重建。 |
 | `src/ink/index.rs` | 50 | 笔迹的空间索引：每条笔迹切成线段放进 R 树（世界坐标）。橡皮擦问"这附近有哪几条"， |

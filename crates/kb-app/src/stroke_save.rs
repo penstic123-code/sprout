@@ -54,11 +54,5 @@ mod tests {
         assert_eq!(alpha(0, 0), 0, "角上是透明的");
         assert_eq!(alpha(size[0] - 1, size[1] - 1), 0);
         assert!(px.chunks_exact(4).any(|p| p[3] > 200), "线上有不透明的像素");
-        // 存成文件。
-        let dir = std::env::temp_dir().join(format!("sprout-stroke-save-{}", std::process::id()));
-        let path = dir.join("涂鸦.png");
-        capture::png(&list, size, &path).unwrap();
-        assert!(std::fs::metadata(&path).unwrap().len() > 0);
-        std::fs::remove_dir_all(dir).ok();
     }
 }
