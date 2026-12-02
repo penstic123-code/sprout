@@ -1,5 +1,5 @@
 ; Sprout per-user 安装包（Inno Setup 6）。由 scripts/installer.ps1 调用，版本和源目录从命令行传入：
-;   ISCC /DAppVersion=0.1.0 /DSourceDir=<dist\knowledge-engine-版本> /DOutDir=<dist> installer.iss
+;   ISCC /DAppVersion=0.1.0 /DSourceDir=<dist\Sprout-版本> /DOutDir=<dist> installer.iss
 ; 只写当前用户（HKCU、%LOCALAPPDATA%），不要管理员；卸载只删安装目录，
 ; 不碰知识库文件夹和 %APPDATA%\knowledge-engine（模型、设置）。
 #define AppName "Sprout"
@@ -19,7 +19,7 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 ChangesEnvironment=yes
 OutputDir={#OutDir}
-OutputBaseFilename=knowledge-engine-{#AppVersion}-setup
+OutputBaseFilename=Sprout-{#AppVersion}-setup
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName={#AppName}
