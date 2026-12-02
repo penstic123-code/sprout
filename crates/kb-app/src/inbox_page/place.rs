@@ -127,7 +127,7 @@ pub struct Counts {
 pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl FnMut(usize, Range<usize>, f32) -> Vec<f32>) -> Places {
     let part = |p: &str| theme.ui_style(p, &[]);
     let (page, switch, last, row, cab, face, drawer, all, cols) =
-        (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_face"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
+        (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_box"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
     let m = page.padding * d;
     let band = page.band * d;
     // 内容一栏：最宽 size[0]，在露出来的那块里居中。
@@ -179,10 +179,10 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
     if n.faces > 0 {
         let fg = face.padding * d;
         let [fw, fh] = face.size.map(|v| v * d);
-        let most = (((iw + fg) / (fw + fg)).floor() as usize).clamp(1, n.faces);
-        let rows = n.faces.div_ceil(most);
-        let per = n.faces.div_ceil(rows);
-        let cw = (iw - fg * (per - 1) as f32) / per as f32;
+        // 和节点里的周小格同一副：一样大，从左往右排，放不下换排。
+        let per = (((iw + fg) / (fw + fg)).floor() as usize).clamp(1, n.faces);
+        let rows = n.faces.div_ceil(per);
+        let cw = fw;
         p.faces = (0..n.faces)
             .map(|i| {
                 let (c, r) = ((i % per) as f32, (i / per) as f32);

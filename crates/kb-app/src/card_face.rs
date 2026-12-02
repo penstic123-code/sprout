@@ -79,7 +79,7 @@ fn icon(w: &What) -> Icon {
 #[derive(Clone, Default)]
 pub struct Layout {
     pub rect: Rect,
-    /// 角注行的整行（有没有字都算好：悬停钮摆它右端）；行里有东西才占高。
+    /// 角注行的整行（悬停钮摆它右端）；行里没东西（普通文字卡）高为 0。
     pub row: Rect,
     /// 角注行：图标（只有附件类有）、日期字的左上角（只有 dated 有）、去处（色签 + 名字，整块是按钮）、色签、名字的左上角。
     pub icon: Rect,
@@ -154,7 +154,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     let ic = meta.size[0] * d;
     let mid = |h: f32| pad + (row - h) / 2.0;
     let tl = meta.title.line(d);
-    l.row = [x0, pad, x1, pad + row];
+    l.row = [x0, pad, x1, pad + if shown { row } else { 0.0 }];
     let mut left = x0;
     if has_icon {
         l.icon = [x0, mid(ic), x0 + ic, mid(ic) + ic];
