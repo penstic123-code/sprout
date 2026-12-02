@@ -12,9 +12,10 @@ use kb_scene::{
     skins::Sound,
     surface,
 };
-use kb_theme::{Lod, NodePatch, NodeStyle, Skin, Theme};
+use kb_theme::{Lod, NodeStyle, Skin, Theme};
 use kb_ui::Icon;
 
+use crate::card_looks::Looks;
 use crate::inbox_page::{Board, Item};
 use crate::{measure::Measure, paint::{lines, raised, sheet, style, text, title, width}};
 
@@ -248,6 +249,8 @@ fn bar(id: Id, k: usize) -> f32 {
 /// 每帧画一张卡要的：快照（用来取卡片在架子/白板上的实例样式覆盖）、版面（已挪到位）、悬停没有、去处的区域色板名、现在（Unix 秒）。
 pub struct Paint<'a> {
     pub snap: &'a Snapshot,
+    /// 实例样式覆盖的缓存（页面持有，每帧先 `sync`）。
+    pub looks: &'a Looks,
     pub l: &'a Layout,
     pub hover: bool,
     pub tint: Option<&'a str>,
@@ -260,16 +263,9 @@ pub struct Paint<'a> {
 }
 
 /// 取出卡片在白板上的样式和皮肤（有架子实例或白板实例就带上它的 `style_override`，颜色、卡面材质、边框、装饰和白板一致）。
-fn card_look<'a>(snap: &Snapshot, theme: &'a Theme, it: &Item, card: &NodeStyle, rect: Rect, d: f32) -> (NodeStyle, &'a Skin) {
+fn card_look<'a>(snap: &Snapshot, looks: &Looks, theme: &'a Theme, it: &Item, card: &NodeStyle, rect: Rect, d: f32) -> (NodeStyle, &'a Skin) {
     let node = snap.nodes.get(&it.id);
-    let inst = snap
-        .instances
-        .iter()
-        .find(|i| i.node == it.id && kb_domain::shelf::holds(i))
-        .or_else(|| snap.instances.iter().find(|i| i.node == it.id));
-    let own: Option<NodePatch> = inst
-        .and_then(|i| i.style.as_deref())
-        .and_then(|raw| theme.parse_patch(raw).ok());
+    let own = looks.of_card(snap, theme, it.id);
     let look = theme.look(Lod::Card, &it.kind, &[], own.as_ref(), node.map(|n| n.status.word()), &[]);
     let mut ns = look.style;
     if ns.fill.0[3] <= 0.0 {
@@ -297,7 +293,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let mut hl = card.hl;
     match w {
         What::Card(it) => {
-            let (ns, skin) = card_look(p.snap, theme, it, &card, l.rect, d);
+            let (ns, skin) = card_look(p.snap, p.looks, theme, it, &card, l.rect, d);
             let mut content = Content::parse(&it.title, "", 0);
             content.flash = p.snap.nodes.get(&it.id).is_some_and(|n| kb_domain::deck::mark(p.snap, n) == Some(kb_domain::deck::Mark::Card));
             let view = NodeView {
@@ -343,11 +339,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
         out.push(Prim::Clip { rect: l.rect, radius, corner: card.corner });
         match w {
             What::Board(b) => {
-                let own: Option<NodePatch> = b
-                    .frame
-                    .and_then(|fid| p.snap.instances.iter().find(|i| i.id == fid))
-                    .and_then(|i| i.style.as_deref())
-                    .and_then(|raw| theme.parse_patch(raw).ok());
+                let own = b.frame.and_then(|fid| p.looks.of_instance(p.snap, theme, fid));
                 let look = theme.frame_for(own.as_ref());
                 let bg = frame::fill_of(&look, own.as_ref().and_then(|o| o.tint.as_deref()), theme);
                 let fill = if bg.0[3] > 0.0 { bg.0 } else { style(theme, &["inbox_board"], None).fill.0 };

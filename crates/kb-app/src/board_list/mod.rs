@@ -88,6 +88,8 @@ struct Drag {
 }
 
 pub struct BoardList {
+    /// 卡面样式覆盖的缓存（card_looks.rs），每帧先 sync。
+    looks: crate::card_looks::Looks,
     open: bool,
     board: Spot,
     /// 进目录时指定的白板（区域 id 或框实例；Some(None) = 主白板）：主白板叫什么要读设置，下一帧画之前才换成树里的键。
@@ -124,6 +126,7 @@ pub struct BoardList {
 impl Default for BoardList {
     fn default() -> Self {
         BoardList {
+            looks: Default::default(),
             open: false,
             board: Spot::Board(Key::Main),
             reveal: None,

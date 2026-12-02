@@ -2,6 +2,7 @@
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
 //! 选取模式：每轮（一句用户的话 + 跟着的回答）可选，选好后"做成白板" / "放进收集盒"报成 `Intent::Keep`。
 
+mod derived;
 pub mod input;
 pub mod links;
 mod looking;
@@ -96,6 +97,8 @@ pub struct ChatPane {
     pub changed: Option<crate::turn_changes::Changed>,
     /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的（这一次打开期间的）、整轮已撤掉的（每次打开会话从操作日志读回）。
     pub result_open: HashSet<Id>,
+    /// 列表里从快照派生的表（derived.rs），版本没变就沿用。
+    pub derived: Option<derived::Derived>,
     pub reverted: HashSet<Id>,
     /// 待收卡的条目（`Entry::Suggest`）上一帧画出的卡：按条目序号，（笔记 id，收下了没有），点钮时按它找卡。
     pub suggested: Vec<Vec<(Id, bool)>>,
@@ -277,9 +280,9 @@ impl ChatPane {
             .find(|&b| kb_domain::demo::frame(snap, b).is_some())
     }
 
-    /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。
+    /// 后台还在算（预览）：页面这一帧之后要不要再画一帧。
     pub fn busy(&self) -> bool {
-        self.previews.busy() || self.links.busy()
+        self.previews.busy()
     }
 
     /// 每帧页面画之前外壳替聊天做的事（`window.rs` 调，和开着哪一页无关）：取走流式事件发给命令线程，预览取 `[space]`，
@@ -394,7 +397,6 @@ impl ChatPane {
                 _ => None,
             })
             .collect();
-        self.links.sync(snap);
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;

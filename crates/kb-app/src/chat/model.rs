@@ -124,10 +124,9 @@ fn push_tool(entries: &mut Vec<Entry>, name: &str, input: &str) {
     }
 }
 
-/// 待收卡的问题 → 现在快照里的样子：（笔记 id，收下了没有）。还没有的（被不要了、删了、改了标题）不在里面；同名的优先取还待收的。
-pub fn suggest_rows(titles: &[String], snap: &Snapshot) -> Vec<(Id, bool)> {
-    use kb_domain::deck::{self, Mark};
-    let all = deck::cards(snap);
+/// 待收卡的问题 → 现在快照里的样子（`all` 是 `deck::cards(snap)`，调用方算一遍给各条共用）：（笔记 id，收下了没有）。还没有的（被不要了、删了、改了标题）不在里面；同名的优先取还待收的。
+pub fn suggest_rows(titles: &[String], all: &[(Id, kb_domain::deck::Mark)], snap: &Snapshot) -> Vec<(Id, bool)> {
+    use kb_domain::deck::Mark;
     titles
         .iter()
         .filter_map(|t| {

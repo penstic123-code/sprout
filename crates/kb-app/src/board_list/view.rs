@@ -85,6 +85,7 @@ impl BoardList {
     pub(super) fn draw(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.refresh(f);
         let (theme, d) = (f.theme, f.dpr);
+        self.looks.sync(f.snap, theme);
         let p = place::places(theme, f.area, d);
         // 指针归这一页（没被聊天、导航、弹层盖着）时，悬停和拖动才认。
         let pointer = f.pointer.filter(|q| ui.top(*q) <= crate::layers::COVER);
@@ -216,6 +217,7 @@ impl BoardList {
         let Some((_, flow)) = &self.flow else { return };
         let (check, go) = (ui.size("check"), theme.ui_style("board_list_go", &[]));
         let [go_w, go_h] = go.size.map(|v| v * d);
+        let looks = &self.looks;
         let (sections, folded, picked, faces, shown, measure, drag) = (&b.sections, &self.folded, &self.picked, &mut self.faces, &mut self.shown, &mut self.measure, &mut self.drag);
         ui.scroll(scroll, r, flow.height, |ui, top| {
             let over = pointer.filter(|q| contains(r, *q));
@@ -243,7 +245,7 @@ impl BoardList {
                 l.rect[3] = l.rect[1] + slot.h;
                 let l = l.at(cell);
                 let hover = over.is_some_and(|q| contains(cell, q));
-                card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
+                card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
                 // 长正文不出纸。
                 ui.prims(std::mem::take(&mut prims));
                 let n = shown.len();

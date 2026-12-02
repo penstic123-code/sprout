@@ -399,6 +399,10 @@ impl Page for BoardPage {
         let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
         let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
         let pane = &mut *cx.chat;
+        // 聊天栏的标题链接用白板缓存里的同一份规则（单一来源）。
+        if let Some(c) = board.drawn() {
+            pane.links.adopt(c.basis.mentions.titles());
+        }
         let page_zen = self.page.zen();
         let Self { edges, edge_tags, props, float, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
         let mut page_busy = false;
