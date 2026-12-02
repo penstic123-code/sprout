@@ -2,6 +2,7 @@
 
 pub mod device;
 pub mod encode;
+mod glyphs;
 mod images;
 pub mod readback;
 pub mod renderer;

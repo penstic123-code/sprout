@@ -619,12 +619,13 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 |---|---|---|
 | `src/device.rs` | 36 | wgpu 实例和无窗口设备。只开 Vulkan 和 DX12（plan.md 第 1 节、实验 8.1）： |
 | `src/encode.rs` | 321 | 图元 → vello 场景，一种图元一段。 |
+| `src/glyphs.rs` | 164 | 字形轮廓缓存：一个字形（字体、字形号、加粗外扩、斜体）编成一小段 vello 场景（一条填充路径），文字（text.rs）按行拼起来。 |
 | `src/images.rs` | 302 | 位图（`Prim::Image`）：缓存 + 按 src 前缀分发的像素来源（source.rs）。 |
-| `src/lib.rs` | 13 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
+| `src/lib.rs` | 14 | DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。 |
 | `src/readback.rs` | 72 | 离屏截图：建一张可读回的纹理，画完后拷回内存存成 PNG。 |
-| `src/renderer.rs` | 397 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
+| `src/renderer.rs` | 398 | 一个 vello 渲染器：把一帧的 DrawList 画到一张存储纹理上（Rgba8Unorm）。 |
 | `src/source.rs` | 151 | 像素来源：`Images`（images.rs）不管像素从哪来，只按 src 的前缀把"还缺的"交给对应的来源，做好的经 `Sink` 送回。 |
-| `src/text.rs` | 123 | 文字：kb-text 排版（parley），排好的字形交给 vello。排版结果按（文字、字体、字号……、行内样式）缓存， |
+| `src/text.rs` | 216 | 文字：kb-text 排版（parley），排好的字形按行拼成 vello 路径（字形轮廓在 glyphs.rs）。排版结果和拼好的行按（文字、字体、字号……、行内样式）缓存， |
 | `src/tiles.rs` | 142 | 平铺图案：铅笔颗粒、桌面底纹（方格、点阵）、纸卡的扫描纸纹。算法和实验室一样（lab/archive/old-canvas/pencil.js、lab/archive/old-canvas/paper.js）， |
 
 ## kb-retrieval
