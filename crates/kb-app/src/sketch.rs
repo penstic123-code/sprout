@@ -140,6 +140,25 @@ impl Sketcher {
     /// - 落在展开子白板内的画笔 / 贴纸自动归属到该子白板空间并换算到其局部坐标，确保之后挪动子白板时笔迹跟着走；
     /// - 套索按屏幕多边形命中所有可见卡片（含展开子白板内的子卡），且无论是否拖出闭合圈，松手后均自动切回选择工具。
     pub fn release(&mut self, snap: &Snapshot, space: Option<Id>, board: &Board, view: &Viewport, theme: &Theme) -> Option<Done> {
+        let used = self.live.as_ref()?.tool;
+        let done = self.finish(snap, space, board, view, theme);
+        self.after(used, done.as_ref());
+        done
+    }
+
+    /// 用完回到选取的唯一一处：套索（圈没圈住都回）、贴纸（画出了一张才回，一次贴一张）；画笔、橡皮接着用。
+    fn after(&mut self, used: InkTool, done: Option<&Done>) {
+        if used == InkTool::Lasso || (used == InkTool::Deco && done.is_some()) {
+            self.tool = InkTool::Select;
+        }
+    }
+
+    /// 放一个（卡片、文字、白板、表格、传送门）点了一下：交出用掉的工具；连放中（`keeping`）工具留着，否则退回选取。
+    pub fn placed(&mut self) -> InkTool {
+        if self.keeping() { self.tool } else { std::mem::take(&mut self.tool) }
+    }
+
+    fn finish(&mut self, snap: &Snapshot, space: Option<Id>, board: &Board, view: &Viewport, theme: &Theme) -> Option<Done> {
         let sk = self.live.take()?;
         let st = &theme.stroke;
         let at = |i: &kb_domain::Instance| i.pos;
@@ -163,7 +182,6 @@ impl Sketcher {
         match sk.tool {
             InkTool::Eraser if !sk.erasing.is_empty() => Some(Done::Erase(sk.erasing.into_iter().collect())),
             InkTool::Lasso => {
-                self.tool = InkTool::Select;
                 if sk.points.len() > 2 {
                     let poly: Vec<[f64; 3]> = sk
                         .points
@@ -200,10 +218,7 @@ impl Sketcher {
                 let target = resolve_target(a);
                 let raw = to_target(&[a, b], target);
                 let (a, b) = (raw[0], raw[1]);
-                // 只点一下：以按下处为中心、默认大小、横着放。
-                let short = (b[0] - a[0]).hypot(b[1] - a[1]) < st.deco_size as f64 / 4.0;
-                let h = st.deco_size as f64 / 2.0;
-                let pts = if short { [[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { [a, b] };
+                let pts = snap::deco_ends(theme, a, b);
                 let region = snap.region_at(target, [a[0], a[1]])?;
                 Some(Done::Draw(args(json!({ "region": region.to_string(), "parent": target.map(|p| p.to_string()), "name": sk.brush, "points": pts, "color": color }))))
             }

@@ -1205,6 +1205,7 @@ close     = 0.22
 snap      = 0.06
 hold      = 0.5
 deco_size = 48
+deco_tap  = 0.25
 arrow     = 9
 label     = 18
 # 笔画屏上至少 thin 逻辑像素粗：远看笔迹留在原处，不细成一根看不清的发丝。
@@ -1214,6 +1215,9 @@ label_weight = 400
 label_line_height = 1.2
 label_width = 12
 label_at  = [0.4, -1.4]
+label_lines = 3
+barb      = 0.45
+deco_alpha_min = 0.85
 # 贴纸小纸一排几个；贴纸里圆画成几边形；小纸里细长贴纸（高宽比小于 deco_slant）斜着放、长度取短边的 deco_slant_len 倍，其余取 deco_fit 倍。
 deco_cols = 6
 dot_sides = 32

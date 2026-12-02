@@ -26,27 +26,43 @@ fn color(theme: &Theme, name: Option<&str>, fallback: Rgba, alpha: f32) -> Color
     ink(theme, name, fallback).alpha(alpha)
 }
 
-/// pts 是笔迹现在该在的位置（跟着卡走之后），当前空间的坐标；k 是笔迹所在空间一个单位在当前空间多大（框里缩小，线宽、箭头、字跟着缩）。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
-/// surface：笔迹所在面的墨色（深色材质的粉笔白，SurfaceStyle.chalk）；没挑颜色的笔迹用它代替画笔自己的颜色，贴纸不受影响。
+/// 这条笔迹在屏幕上的曲线（控制点换成屏幕坐标，再按屏幕长度细分，放大不出折角）；贴纸不是线，None。
+/// 画（`draw`）和选中光晕（`halo`）共用这一份，调用方每条笔迹只算一次。
+pub fn line(theme: &Theme, view: &Viewport, s: &Stroke, pts: &[[f64; 3]]) -> Option<Vec<[f64; 3]>> {
+    if s.deco.as_deref().and_then(|n| theme.deco.get(n)).is_some() {
+        return None;
+    }
+    let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
+    Some(fit::curve(&screen, (theme.pencil.step * view.dpr as f32) as f64))
+}
+
+/// 画一条笔迹（`line` 现算一次再 `draw`；导出和正在画的那一笔走这个）。
 #[allow(clippy::too_many_arguments)]
 pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32, surface: Option<Rgba>) {
-    if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n)) {
-        if pts.len() >= 2 {
+    draw(out, s, pts, line(theme, view, s, pts).as_deref(), theme, view, k, fade, surface);
+}
+
+/// pts 是笔迹现在该在的位置（跟着卡走之后），当前空间的坐标；line 是它的屏幕曲线（`line`，None = 贴纸）；k 是笔迹所在空间一个单位在当前空间多大（框里缩小，线宽、箭头、字跟着缩）。fade：整体透明度倍数（橡皮擦擦过还没松手的笔迹变淡）。
+/// surface：笔迹所在面的墨色（深色材质的粉笔白，SurfaceStyle.chalk）；没挑颜色的笔迹用它代替画笔自己的颜色，贴纸不受影响。
+#[allow(clippy::too_many_arguments)]
+pub fn draw(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], line: Option<&[[f64; 3]]>, theme: &Theme, view: &Viewport, k: f64, fade: f32, surface: Option<Rgba>) {
+    let Some(line) = line else {
+        if let Some(d) = s.deco.as_deref().and_then(|n| theme.deco.get(n))
+            && pts.len() >= 2
+        {
             // 屏幕换算是平移 + 等比缩放：两个端点先换到屏上，单位框在屏上摆，和在白板上摆再换算是同一个结果。
             let ends = [0, 1].map(|i| view.to_screen([pts[i][0], pts[i][1]]).map(|v| v as f32));
             sticker(out, d, theme, s.color.as_deref(), ends, (view.scale() * k) as f32, view.dpr as f32, s.id.seed(), fade);
         }
         return;
-    }
+    };
     // 这条笔迹的粗细倍数：拷一份配方改 width（Brush 是 Copy，不分配），箭头头也跟着粗细走。
     let base = brush(theme, &s.tool);
     let b = &Brush { width: base.width * s.size.unwrap_or(1.0), ..*base };
     let c = color(theme, s.color.as_deref(), surface.unwrap_or(b.color), b.alpha * s.alpha.unwrap_or(1.0) * fade);
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
-    let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
-    let line = fit::curve(&screen, (theme.pencil.step * dpr) as f64);
     // 远看笔迹留在原处，只是不细过 [stroke] thin：细成发丝的一笔读不出是笔迹（箭头头、手写字照原比例）。
-    pencil::brush(out, &line, b, c, scale.max(theme.stroke.thin * dpr / b.width), dpr, s.id.seed());
+    pencil::brush(out, line, b, c, scale.max(theme.stroke.thin * dpr / b.width), dpr, s.id.seed());
     if line.len() < 2 {
         return;
     }
@@ -58,7 +74,7 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
         let ang = (end[1] - back[1]).atan2(end[0] - back[0]) as f32;
         let tip = [end[0] as f32, end[1] as f32];
         let barb = |da: f32| [tip[0] - head * (ang + da).cos(), tip[1] - head * (ang + da).sin()];
-        let v: Vec<[f64; 3]> = [barb(0.45), tip, barb(-0.45)].iter().map(|p| [p[0] as f64, p[1] as f64, 1.0]).collect();
+        let v: Vec<[f64; 3]> = [barb(theme.stroke.barb), tip, barb(-theme.stroke.barb)].iter().map(|p| [p[0] as f64, p[1] as f64, 1.0]).collect();
         pencil::brush(out, &v, b, c, scale, dpr, s.id.seed() ^ 1);
     }
     if let Some(text) = s.label.as_deref().filter(|t| !t.is_empty()) {
@@ -71,7 +87,7 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
             weight: theme.stroke.label_weight,
             line_height: theme.stroke.label_line_height,
             max_width: size * theme.stroke.label_width,
-            max_lines: 3,
+            max_lines: theme.stroke.label_lines.round() as u32,
             align: Align::Start,
             color: c,
             scale: 1.0,
@@ -84,22 +100,23 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
 }
 
 /// 选中光晕：笔画的路径，一层比一层宽、整条光晕色按层数分摊透明度，叠出柔边；调用方画在笔画下面。贴纸不画（它自己是一块形状）。
-/// 参数同 `stroke`；`Line` 是圆头圆角，光晕跟笔画的头尾、拐角一样圆。
-pub fn halo(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
+/// 参数同 `draw`（line 是笔画的屏幕曲线，调用方已算好）；`Line` 是圆头圆角，光晕跟笔画的头尾、拐角一样圆。
+pub fn halo(out: &mut Vec<Prim>, s: &Stroke, line: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
     let h = &theme.stroke.halo;
     let n = h.layers.round() as u32;
-    if s.deco.is_some() || pts.len() < 2 || n == 0 || h.color.0[3] * fade <= 0.0 {
+    if line.len() < 2 || n == 0 || h.color.0[3] * fade <= 0.0 {
         return;
     }
     let base = brush(theme, &s.tool);
     let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
     let core = (base.width * s.size.unwrap_or(1.0) * scale).max(theme.stroke.thin * dpr);
-    let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
-    let points: Vec<Point> = fit::curve(&screen, (theme.pencil.step * dpr) as f64).iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+    let mut points: Vec<Point> = line.iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
     let color = h.color.alpha(fade / n as f32);
+    // 最后一层把点交出去，不多拷一份。
     for i in 0..n {
         let width = core + 2.0 * h.reach * dpr * (n - i) as f32 / n as f32;
-        out.push(Prim::Line { points: points.clone(), color, width });
+        let points = if i + 1 == n { std::mem::take(&mut points) } else { points.clone() };
+        out.push(Prim::Line { points, color, width });
     }
 }
 
@@ -118,7 +135,7 @@ pub fn sticker_limited(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: O
     // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成那一家的淡底（@soft）；
     // 只有线的贴纸才把选的颜色给线。
     let chosen = if d.fills.is_empty() { color_of } else { None };
-    let line_c = color(theme, chosen, b.color, b.alpha.max(0.85) * fade);
+    let line_c = color(theme, chosen, b.color, b.alpha.max(theme.stroke.deco_alpha_min) * fade);
     let tint = |n: Option<&str>| n.and_then(|n| theme.family(n));
     let fill = tint(color_of).or_else(|| tint(d.palette.as_deref())).and_then(|p| p.get("soft")).or(d.fill);
     let [p0, p1] = ends;

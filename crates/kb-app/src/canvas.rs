@@ -267,18 +267,9 @@ impl BoardPage {
         self.pressure = 1.0;
         if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {
             match done {
-                Done::Select(ids, strokes) => {
-                    self.gesture.sel.set_lasso(ids, strokes);
-                    // 套索圈选结束后自动切回选取工具，方便直接拖动已选卡片。
-                    self.sketch.tool = InkTool::Select;
-                }
-                Done::Draw(args) => {
-                    // 贴纸一次贴一张，贴完回到选取（同新建白板）；画笔接着画。
-                    if self.sketch.tool == InkTool::Deco {
-                        self.sketch.tool = InkTool::Select;
-                    }
-                    _ = cx.out.send(Request::Draw(args));
-                }
+                // 套索、贴纸用完回选取（sketch.rs after）。
+                Done::Select(ids, strokes) => self.gesture.sel.set_lasso(ids, strokes),
+                Done::Draw(args) => _ = cx.out.send(Request::Draw(args)),
                 Done::Erase(ids) => _ = cx.out.send(Request::Erase(ids)),
             }
             return;
@@ -286,8 +277,7 @@ impl BoardPage {
         match self.gesture.release(Mods { shift: l.shift, alt: l.alt }, &l.stage.view) {
             // 拿着卡片 / 文字 / 白板工具点了一下：无论在空白还是子白板内都直接创建，建完自动切回选取工具。
             Some(Action::Tap(pos)) if self.sketch.tool.places() => {
-                let tool = if self.sketch.keeping() { self.sketch.tool } else { std::mem::take(&mut self.sketch.tool) };
-                match tool {
+                match self.sketch.placed() {
                     InkTool::Text => self.create_at(cx, pos, Some(TEXT), None),
                     InkTool::Board => self.create_board_at(cx, pos),
                     InkTool::Sheet => self.create_sheet_at(cx, pos),

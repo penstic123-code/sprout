@@ -39,11 +39,20 @@ struct Group {
     k: f64,
 }
 
+/// 一条看得见的笔迹这一帧的样子：摆好的点、屏幕上的曲线（贴纸没有）。
+struct Laid<'a> {
+    stroke: &'a Stroke,
+    pts: Vec<[f64; 3]>,
+    line: Option<Vec<[f64; 3]>>,
+}
+
 #[derive(Default)]
 pub struct Layer {
     /// 看得见、里面有笔迹的空间各一组，按 `shown` 的顺序（从外往里）。
     /// 无关卡片改字/挪动只升 `snap.rev` 不改本空间笔迹时直接复用已有空间索引，避免每敲一字重建整棵 R 树。
     groups: Vec<Group>,
+    /// 上一帧选中的笔迹合起来占的外框（当前空间坐标；没选中是 None）：选中浮条摆位置用，不再另算一遍。
+    picked_box: Option<[f64; 4]>,
 }
 
 fn stroke_fingerprint(snap: &Snapshot, ids: &[Id]) -> (u64, bool) {
@@ -110,26 +119,48 @@ impl Layer {
             let (lo, hi) = (to_local(g.affine, tl), to_local(g.affine, br));
             seen.push((g.index.within([lo[0], lo[1], hi[0], hi[1]]), place.scale(), place.alpha()));
         }
-        // 选中的笔迹先铺光晕（垫在所有笔迹下面）；没选中任何笔迹时整段不跑。
-        if !picked.is_empty() {
-            for (g, (seen, k, alpha)) in self.groups.iter().zip(&seen) {
+        // 看得见的笔迹这一帧摆到哪：每条只算一次，光晕、笔画共用（选中的离开画面也要算进选中框）。
+        let mut picked_box = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
+        let laid: Vec<Vec<Laid>> = self
+            .groups
+            .iter()
+            .zip(&seen)
+            .map(|(g, (seen, k, _))| {
                 let local = local_at(g.affine, at);
-                let (s, t) = g.affine;
-                for st in g.strokes.iter().filter(|st| picked.contains(&st.id) && (!st.members.is_empty() || seen.binary_search(&st.id).is_ok())) {
-                    let pts: Vec<[f64; 3]> = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
-                    paint::halo(out, st, &pts, theme, view, *k, fade(&st.id) * alpha);
+                let mut v = Vec::new();
+                for st in &g.strokes {
+                    let is_picked = picked.contains(&st.id);
+                    let visible = !st.members.is_empty() || seen.binary_search(&st.id).is_ok();
+                    if !is_picked && !visible {
+                        continue;
+                    }
+                    let pts = placed_pts(st, g.affine, &local);
+                    if is_picked {
+                        export::reach(st, &pts, *k, theme, &mut picked_box);
+                    }
+                    if visible {
+                        let line = paint::line(theme, view, st, &pts);
+                        v.push(Laid { stroke: st, pts, line });
+                    }
+                }
+                v
+            })
+            .collect();
+        self.picked_box = (picked_box[0] <= picked_box[2]).then_some(picked_box);
+        // 选中的笔迹先铺光晕（垫在所有笔迹下面）。
+        for (laid, (_, k, alpha)) in laid.iter().zip(&seen) {
+            for l in laid.iter().filter(|l| picked.contains(&l.stroke.id) && l.stroke.deco.is_none()) {
+                if let Some(line) = &l.line {
+                    paint::halo(out, l.stroke, line, theme, view, *k, fade(&l.stroke.id) * alpha);
                 }
             }
         }
         for low in [true, false] {
-            for (g, (seen, k, alpha)) in self.groups.iter().zip(&seen) {
-                let local = local_at(g.affine, at);
-                let (s, t) = g.affine;
+            for ((g, laid), (_, k, alpha)) in self.groups.iter().zip(&laid).zip(&seen) {
                 // 深色材质（黑板）上没挑颜色的笔迹用粉笔白（board/cards.rs `chalk`）。
                 let surface = chalk.get(&g.space).copied();
-                for st in g.strokes.iter().filter(|st| under(st) == low && (!st.members.is_empty() || seen.binary_search(&st.id).is_ok())) {
-                    let pts: Vec<[f64; 3]> = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
-                    paint::stroke(out, st, &pts, theme, view, *k, fade(&st.id) * alpha, surface);
+                for l in laid.iter().filter(|l| under(l.stroke) == low) {
+                    paint::draw(out, l.stroke, &l.pts, l.line.as_deref(), theme, view, *k, fade(&l.stroke.id) * alpha, surface);
                 }
             }
         }
@@ -141,10 +172,7 @@ impl Layer {
                 paint::stroke(out, &s, &s.points, theme, view, 1.0, 1.0, None);
             }
             InkTool::Deco if !sk.points.is_empty() => {
-                let (a, b) = (sk.points[0], sk.points[sk.points.len() - 1]);
-                let h = theme.stroke.deco_size as f64 * 0.5;
-                let short = (b[0] - a[0]).hypot(b[1] - a[1]) < h * 0.5;
-                let pts = if short { vec![[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]] } else { vec![a, b] };
+                let pts = snap::deco_ends(theme, sk.points[0], sk.points[sk.points.len() - 1]).to_vec();
                 let mut s = Stroke::new(Id(0), Id(0), &sk.brush, pts);
                 s.deco = Some(sk.brush.clone());
                 s.color = sk.color.clone();
@@ -165,14 +193,17 @@ impl Layer {
     pub fn placed<'a>(&'a self, ids: Option<&HashSet<Id>>, at: &dyn Fn(Id) -> Option<[f64; 4]>) -> Vec<export::Placed<'a>> {
         let mut out = Vec::new();
         for g in &self.groups {
-            let (s, t) = g.affine;
             let local = local_at(g.affine, at);
             for st in g.strokes.iter().filter(|st| ids.is_none_or(|i| i.contains(&st.id))) {
-                let pts = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
-                out.push(export::Placed { stroke: st, pts, k: g.k });
+                out.push(export::Placed { stroke: st, pts: placed_pts(st, g.affine, &local), k: g.k });
             }
         }
         out
+    }
+
+    /// 选中的笔迹合起来占的外框（当前空间坐标），是上一帧 `frame` 顺手量的。
+    pub fn picked_box(&self) -> Option<[f64; 4]> {
+        self.picked_box
     }
 
     /// 世界点 p 半径 r 内的笔迹（橡皮擦）。按上一次画时的位置。
@@ -187,6 +218,11 @@ impl Layer {
 /// 当前空间的点 → 局部点（`affine` 的反函数）。
 fn to_local((s, t): (f64, [f64; 2]), p: [f64; 2]) -> [f64; 2] {
     [(p[0] - t[0]) / s, (p[1] - t[1]) / s]
+}
+
+/// 一条笔迹现在在当前空间里的点：跟卡的按卡现在的位置摆好（局部坐标），再换算到当前空间（`affine`）。画、选中框、存图都取这一份。
+fn placed_pts(st: &Stroke, (s, t): (f64, [f64; 2]), local: &dyn Fn(Id) -> Option<[f64; 4]>) -> Vec<[f64; 3]> {
+    follow::place(st, local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect()
 }
 
 /// 成员现在的卡片矩形换到局部坐标：跟卡的规则（平移加缩放下不变）就在局部坐标里算。

@@ -60,15 +60,21 @@ pub fn handle_at(r: Rect, set: Handles, p: Point, e: &EditRule, dpr: f32) -> Opt
     })
 }
 
+/// 这个光晕画不画（模糊大于 0、颜色没淡没）：平时（没选中）样式是空的。要先量字、量框才能画光晕的调用方先问它，不白量。
+pub fn lit(s: &GlowStyle, locked: bool, o: f32) -> bool {
+    let color = if locked { s.faint } else { s.color };
+    s.blur > 0.0 && color.0[3] * o > 0.0
+}
+
 /// 选中光晕：纸四周向外 spread、模糊 blur 的一圈柔光（不描线，纸质感只用柔和阴影），锁住的换更淡的色、右上角外一枚小锁。
 /// 光晕的圆角 = 纸的屏上圆角 + 外扩；corner（角形）只有画线才用得上，阴影按圆弧走。
 /// rect、radius 是纸的屏幕矩形和屏上圆角；o 乘在颜色上（卡淡出时跟着淡）。
 pub fn glow(out: &mut Vec<Prim>, rect: Rect, radius: f32, s: &GlowStyle, locked: bool, doodles: &Doodles, dpr: f32, o: f32) {
-    let color = if locked { s.faint } else { s.color };
-    let (blur, spread) = (s.blur * dpr, s.spread * dpr);
-    if blur <= 0.0 || color.0[3] * o <= 0.0 {
+    if !lit(s, locked, o) {
         return;
     }
+    let color = if locked { s.faint } else { s.color };
+    let (blur, spread) = (s.blur * dpr, s.spread * dpr);
     let r = [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
     out.push(Prim::Shadow { rect: r, radius: radius + spread, blur, color: color.alpha(o) });
     let size = s.lock * dpr;

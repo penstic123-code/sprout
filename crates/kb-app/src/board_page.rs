@@ -386,7 +386,6 @@ impl Page for BoardPage {
         let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();
         let picked = if paintable { self.gesture.sel.cards() } else { &none };
         let picked_edge = paintable.then_some(self.gesture.sel.edge()).flatten();
-        let picked_strokes = if paintable { self.gesture.sel.strokes() } else { &none };
         let editing_note = matches!(self.editing, Some(Editing::Note(_)));
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view) = (&l.stage.board, &l.stage.view);
@@ -477,9 +476,9 @@ impl Page for BoardPage {
                     edge_tags.frame(ui, theme, &board.hits().edge_tags, area, dpr);
                     props.frame(ui, theme, board, dpr);
                     float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
-                    let bounds = (!picked_strokes.is_empty())
-                        .then(|| kb_scene::ink::export::bounds(&board.placed_strokes(Some(picked_strokes), view), theme))
-                        .flatten()
+                    let bounds = board
+                        .picked_stroke_box()
+                        .filter(|_| paintable)
                         .map(|b| {
                             let (a, z) = (view.to_screen([b[0], b[1]]), view.to_screen([b[2], b[3]]));
                             [a[0] as f32, a[1] as f32, z[0] as f32, z[1] as f32]

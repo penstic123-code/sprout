@@ -246,8 +246,11 @@ impl NodeView<'_> {
         // 正在打字时不画：输入框里的光标就是"在这儿"。
         if s.fill.0[3] > 0.0 {
             crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
-        } else if !self.editing && let Some(ink) = self.ink_rect(s, k, b.rect) {
-            let g = kb_theme::GlowStyle { blur: s.glow.bare_blur, spread: s.glow.bare_pad, color: s.glow.faint, ..s.glow };
+        } else if !self.editing
+            && let g = (kb_theme::GlowStyle { blur: s.glow.bare_blur, spread: s.glow.bare_pad, color: s.glow.faint, ..s.glow })
+            && crate::marks::lit(&g, false, s.opacity)
+            && let Some(ink) = self.ink_rect(s, k, b.rect)
+        {
             crate::marks::glow(&mut *p.out, ink, g.spread * self.dpr, &g, false, &self.theme.doodle, self.dpr, s.opacity);
         }
         decors.iter().for_each(|d| d.under(p, &b, s));
