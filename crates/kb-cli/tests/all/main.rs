@@ -23,5 +23,6 @@ mod relation_board;
 mod sheet;
 mod short_id;
 mod suggest;
+mod tutorial;
 mod undo;
 mod views;

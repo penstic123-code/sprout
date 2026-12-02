@@ -147,7 +147,7 @@ Knowledge Engine 程序入口。
 | `src/layers.rs` | 225 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 265 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 267 | Knowledge Engine 程序入口。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 121 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 95 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
@@ -267,6 +267,7 @@ Knowledge Engine 程序入口。
 | `src/tree_popup.rs` | 374 | 居中的树形选择弹层：顶上搜索框，左边缩进的树，右边画什么由调用方给。两种用法： |
 | `src/tree_rows.rs` | 132 | 树形选择弹层的数据（纯函数，不画东西）：一棵通用的树 → 屏上要列的行；搜索时是带路径的平铺命中； |
 | `src/turn_changes.rs` | 60 | 一轮 AI 改了几张卡（design/ai-demo.md「AI 权限」：一轮之后那块板上出「AI 改了 N 张」）。 |
+| `src/tutorial_shots.rs` | 32 | 教程库的离屏截图（`kb-app <教程库的副本> --shots pile <目录>` 里的 tutorial 场景，design/tutorial.md）： |
 | `src/ui_input.rs` | 67 | winit 的窗口事件 → kb-ui 的一帧输入。按下 / 松开 / 滚轮 / 按键在两帧之间累积，画一帧时取走。 |
 | `src/user_page/arrange.rs` | 73 | 页面上拖一块、拉角改大小的规则（design/views.md「排版」）：纯函数，只看页面坐标的矩形。 |
 | `src/user_page/menu.rs` | 60 | 块的 ⋯ 菜单：指着一块时右上的 ⋯ 点开一张小纸：切换内容…（开选面板弹窗，picker.rs）、拿掉。 |
@@ -311,9 +312,10 @@ Knowledge Engine 程序入口。
 | `src/here.rs` | 29 | `kb <知识库文件夹> here`：打印用户在软件里正看着的白板和选中的卡，给 AI 客户端的"用户发话"钩子用。 |
 | `src/import.rs` | 23 | `kb <知识库> import <路径> [<路径> ...]`：把库外的文件、文件夹、Obsidian 库导入成收集盒里的卡（design/inbox.md 第 5 节）。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 95 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 101 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `src/organize.rs` | 27 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
+| `src/tutorial.rs` | 220 | `kb <空文件夹> tutorial`：生成教程库（design/tutorial.md）。内容全在 assets/tutorial/tutorial.toml， |
 | `src/usage.rs` | 26 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
 | `tests/all/batch.rs` | 28 | batch 的 `$N` 只替换 ID 字段：标题、正文正好写 `$100` 的卡是它自己的意思（回归）。 |
 | `tests/all/bend.rs` | 84 | 手动弯线（design/line-bend.md）：bend 写进 SQLite 的布局表，重开知识库还在（往返），不写进 Markdown；撤销回到自动走线。 |
@@ -324,7 +326,7 @@ Knowledge Engine 程序入口。
 | `tests/all/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
 | `tests/all/delete_duplicate.rs` | 103 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
 | `tests/all/instant_suggest.rs` | 100 | 聊天里新建卡当场建议（design/space.md 枢纽怎么来）：假模型一轮建两张卡， |
-| `tests/all/main.rs` | 27 | kb-cli 的全部集成测试合成一个二进制（只链接一次）。只留往返、撤销、并发、崩溃恢复，外加修 bug 真需要的几条（docs/review E19）。 |
+| `tests/all/main.rs` | 28 | kb-cli 的全部集成测试合成一个二进制（只链接一次）。只留往返、撤销、并发、崩溃恢复，外加修 bug 真需要的几条（docs/review E19）。 |
 | `tests/all/make_room.rs` | 55 | 让开（design/map.md 第 8 节）：区域压着兄弟，`make_room` 把兄弟往外推开，一次撤销全回去； |
 | `tests/all/nest.rs` | 456 | 嵌套空间的数据规则（design/space-build.md 一条不变式）：接受主题后成员换了父级、位置在框里不重叠，撤销一次全回去； |
 | `tests/all/nest_board.rs` | 79 | 收集盒里的白板拖到地图上（design/inbox.md 第 4 节，map.md 第 9 节）：「做成白板」留下的是架子上的一个框， |
@@ -339,6 +341,7 @@ Knowledge Engine 程序入口。
 | `tests/all/sheet.rs` | 40 | 表格组件（design/views.md「表格组件」）：update_sheet 建 / 填 / 加减行列、重开库读回、一次调用一次撤销。 |
 | `tests/all/short_id.rs` | 50 | 工具出口的短编号（design/tokens.md 第 3、4 节）：结果里是 `#n`，传 `#n` 回去能找到同一张卡； |
 | `tests/all/suggest.rs` | 74 | 建议关系（design/organize.md 自动连接）：建议 → 确认 → 撤销；建议 → 拒绝 → 正文没变不再提 → 改正文后可以再提； |
+| `tests/all/tutorial.rs` | 29 | 教程库（design/tutorial.md）：`kb <空文件夹> tutorial` 能建成，区域、卡、收集盒里的卡都在；非空文件夹拒绝。 |
 | `tests/all/undo.rs` | 230 | 撤销（architecture.md 第 5 节）：随机命令序列逐条执行再逐条撤销，最终状态等于初始状态； |
 | `tests/all/views.rs` | 85 | 视图的数据层（design/views.md 包 VW1）：update_view 建 / 改 / 撤销、组件的 size 随 move 存进库并读回、 |
 

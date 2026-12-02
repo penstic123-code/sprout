@@ -2604,7 +2604,9 @@ dependencies = [
  "kb-retrieval",
  "kb-store",
  "rusqlite",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]

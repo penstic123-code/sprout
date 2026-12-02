@@ -6,6 +6,7 @@
 //! `usage [--days N]` 按任务、模型汇总模型用量。
 //! `import <路径> ...` 导入库外的文件、文件夹、Obsidian 库（kb-import）。
 //! `export <目录> [--notes] [--boards]` 导出成库外的 Markdown 文件夹和 JSON Canvas（kb-import 的 export）。
+//! `tutorial` 在空文件夹里生成教程库（design/tutorial.md）。
 //! `kb key set` / `kb key clear`：存 / 清 API 密钥（Windows 凭据管理器，不属于某个知识库，所以不写文件夹）。
 //! 程序开着这个库时，命令调用经本机管道转发给程序执行（kb-bridge，界面马上看到、进同一份撤销）；
 //! chat、organize、pivots、import、export、usage 要本进程拿着库，程序开着时请在程序里做或先关掉程序。
@@ -20,6 +21,7 @@ mod import;
 mod key;
 mod organize;
 mod pivots;
+mod tutorial;
 mod usage;
 
 use kb_bridge::{Call, Link};
@@ -51,6 +53,9 @@ fn run() -> Result<(), String> {
         here::run(dir);
         return Ok(());
     }
+    if argv.get(1).map(String::as_str) == Some("tutorial") {
+        tutorial::check_empty(dir)?;
+    }
     let Some(command) = argv.get(1).map(String::as_str) else {
         print!("{}", help::text(&kb_command::commands()));
         return Ok(());
@@ -66,7 +71,7 @@ fn run() -> Result<(), String> {
         }
     })?;
     let rest = &argv[2..];
-    if matches!(command, "usage" | "chat" | "organize" | "pivots" | "import" | "export") {
+    if matches!(command, "usage" | "chat" | "organize" | "pivots" | "import" | "export" | "tutorial") {
         let own = link.local()?.ok_or_else(|| format!("程序开着这个知识库：{command} 请在程序里做，或者先关掉程序"))?;
         let (store, engine) = (own.vault, own.engine);
         return match command {
@@ -76,6 +81,7 @@ fn run() -> Result<(), String> {
             "organize" => organize::run(dir, engine, rest),
             "pivots" => pivots::run(dir, engine, rest),
             "import" => import::run(dir, store, &engine, rest),
+            "tutorial" => tutorial::run(&engine),
             _ => export::run(dir, store, &engine, rest),
         };
     }

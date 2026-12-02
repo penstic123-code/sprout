@@ -1,0 +1,802 @@
+# 教程库的全部内容（design/tutorial.md）：一块白板从上到下排着许多区域，每个区域一个主题，区域里是一张张小练习卡。
+# 生成器（kb-cli `tutorial.rs`）只读这个文件，经命令层建卡、摆位、建框、连线、放传送门。想加练习只改这里。
+#
+# [layout]  cell：一格的宽高（世界坐标）；card：卡默认大小；gap：区域底边到下一个区域顶边留的空；
+#           首个区域从 y = 0 起，卡的 at = [列, 行]（可带小数），摆的是卡中心。
+# [[area]]  一个区域：name 区域名，tint 区域色（七色之一），frame 框的皮肤（可省），map = true 表示做完后再移成单独的地图。
+#   [[area.card]]  key 本区域内的名字（连线、贴纸用）；at；size 可省；title 标题；body 正文；
+#                  face 卡面、heading 标题装饰、tint 卡色（都可省）；lock 锁住；flash 做成闪卡；sub 放进哪块子白板。
+#   [[area.sub]]   子白板：name、tint；框落在 sub 指向它的那些卡的正中。
+#   [[area.link]]  from / to 是 key，note 线上的字（可省）。
+#   [[area.sheet]] at：一张空表格。 [[area.portal]] at、to（区域名）、look：传送门。
+#   [[area.sticker]] on（卡 key）、name：贴在卡上的贴纸（draw.toml 的名单）。
+# [[inbox]] 不摆上白板、直接躺在收集盒里的草稿卡。 deck = 闪卡卡包名。
+
+deck = "教程闪卡"
+
+[layout]
+cell = [330.0, 300.0]
+card = [270.0, 230.0]
+gap = 460.0
+
+# ───────────────────────── 1 开始 ─────────────────────────
+[[area]]
+name = "从这里开始"
+tint = "sun"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+title = "欢迎来到教程白板"
+body = "每张卡是一个小练习，照卡上说的做一遍。区域从上往下排，做完一块再往下。做错了不要紧，按 Ctrl+Z 就回去。"
+face = "sticky"
+tint = "sun"
+size = [300, 240]
+
+[[area.card]]
+at = [1, 0]
+title = "滚轮：缩放"
+body = "鼠标放在白板上滚滚轮。你会看到：靠近时卡片字变大，拉远只剩区域名。"
+
+[[area.card]]
+at = [2, 0]
+title = "按住空白拖：平移"
+body = "在没有卡的空白处按住鼠标拖。你会看到：整块白板跟着手走。"
+
+[[area.card]]
+at = [3, 0]
+title = "右上角的百分比"
+body = "缩放过以后，右上角会出现百分比。点它一下，缩放回 100%。"
+face = "kraft"
+
+# ───────────────────────── 2 选中和打开 ─────────────────────────
+[[area]]
+name = "选中、拖动和打开"
+tint = "sky"
+frame = "grid"
+
+[[area.card]]
+at = [0, 0]
+title = "单击我"
+body = "你会看到：我四周亮起一圈柔光，上方冒出一排浮条。点空白处取消。"
+
+[[area.card]]
+at = [1, 0]
+title = "先单击选中我，再拖我"
+body = "你会看到：我跟着手走，松手就停在那里。没选中就拖，只会平移白板。"
+face = "sticky"
+tint = "sky"
+
+[[area.card]]
+at = [2, 0]
+title = "双击我"
+body = "你会看到：我飞到屏幕中间放大，后面压一层暗色。可以直接改字。按 Esc 或点外面飞回原位。"
+
+[[area.card]]
+at = [3, 0]
+title = "双击我，再点右上「展开」"
+body = "你会看到：进入沉浸写作页，只剩一张纸。写完按 Esc 保存退出。"
+face = "index"
+
+[[area.card]]
+at = [0, 1]
+title = "甲：按住 Shift 单击我"
+body = "再 Shift 单击乙和丙。你会看到：三张都被选中。再 Shift 单击一次可以取消。"
+face = "sticky"
+tint = "coral"
+
+[[area.card]]
+at = [1, 1]
+title = "乙"
+body = "和甲、丙一起选中。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [2, 1]
+title = "丙：Shift 拖动框选"
+body = "按住 Shift，从空白处拖一个框把甲乙丙圈住。你会看到：三张一起选中，拖一张三张同行。"
+face = "sticky"
+tint = "green"
+
+# ───────────────────────── 3 新建和删除 ─────────────────────────
+[[area]]
+name = "新建和删除"
+tint = "green"
+frame = "outline"
+
+[[area.card]]
+at = [0, 0]
+title = "把指针放在我右边的空白处，按 N"
+body = "你会看到：那里长出一张空卡，直接打字就行。打完点别处收笔。"
+
+[[area.card]]
+at = [2, 0]
+title = "放大到看得清卡片，双击旁边的空白"
+body = "你会看到：双击的位置新建一张卡。拉得太远时双击空白，是飞过去。"
+
+[[area.card]]
+at = [0, 1]
+title = "点底部工具条的「卡片」，再点白板"
+body = "你会看到：点哪里卡就落在哪里，一次一张。双击「卡片」钮可以连着建，Esc 结束。"
+face = "kraft"
+
+[[area.card]]
+at = [1, 1]
+title = "再试试「文字」"
+body = "工具条上的「文字」：点一下白板，直接写一行字，没有卡片的底。"
+
+[[area.card]]
+at = [2, 1]
+title = "新建后什么都不写"
+body = "新建一张卡，不写字就点别处。你会看到：空卡自己消失，撤销里也不留。"
+
+[[area.card]]
+at = [3, 1]
+title = "选中我，按 Delete"
+body = "你会看到：我消失，右上冒出「已…」和撤销钮。点撤销我就回来。"
+face = "sticky"
+tint = "coral"
+
+# ───────────────────────── 4 连线 ─────────────────────────
+[[area]]
+name = "连线"
+tint = "violet"
+frame = "lined"
+
+[[area.card]]
+key = "l1"
+at = [0, 0]
+title = "左边这张"
+body = "从我右边的连接点拖一条线到右边那张。鼠标靠近卡边，才会冒出小圆点。"
+face = "sticky"
+tint = "violet"
+
+[[area.card]]
+key = "r1"
+at = [1, 0]
+title = "右边这张"
+body = "你会看到：线画好了，线头跟着卡的边走。拖动任一张，线跟着。"
+
+[[area.card]]
+key = "l2"
+at = [2.5, 0]
+title = "我们已经连好了"
+body = "拖一下我，看线怎么跟着走。"
+
+[[area.card]]
+key = "r2"
+at = [3.5, 0]
+title = "我是线的另一头"
+body = "把鼠标停在线上，线会变亮；点一下线，还能给它写一句说明。"
+face = "sticky"
+tint = "teal"
+
+[[area.card]]
+at = [0, 1]
+title = "弯一弯线"
+body = "靠近线的中间，出现小墨点时按住拖，线会横平竖直地弯。双击墨点回到自动走线。"
+face = "index"
+
+[[area.card]]
+at = [1, 1]
+title = "删掉一条线"
+body = "点中线，按 Delete。卡不会删，只断开这条连线。"
+
+[[area.link]]
+from = "l2"
+to = "r2"
+note = "我是线上的说明"
+
+# ───────────────────────── 5 大小和锁 ─────────────────────────
+[[area]]
+name = "大小和锁"
+tint = "coral"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+size = [200, 150]
+title = "把我拖角放大，放到和右边一样大"
+body = "先单击选中，再拖四个角之一。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [1.6, 0.3]
+size = [420, 300]
+title = "我是大卡"
+body = "拖角时旁边会出一枚小签，写着宽 × 高。字会跟着重排。"
+face = "kraft"
+
+[[area.card]]
+at = [3.2, 0]
+title = "Shift 拖角，锁住比例"
+body = "按住 Shift 再拖角，长宽一起放大。按住 Alt，从中心往四周长。"
+
+[[area.card]]
+at = [0, 1.4]
+title = "我被锁住了"
+body = "你会看到：右上角有一把小锁。想拖我，拖不动。选中我，右键选「解锁」就能动了。"
+lock = true
+face = "dark"
+
+[[area.card]]
+at = [1, 1.4]
+title = "选中我，右键，选「锁定」"
+body = "锁住后，我不能拖、不能改。再右键就能解开。"
+
+# ───────────────────────── 6 换样子 ─────────────────────────
+[[area]]
+name = "换个样子"
+tint = "teal"
+frame = "cork"
+
+[[area.card]]
+at = [0, 0]
+title = "选中我，浮条里点「卡面」"
+body = "你会看到：一排缩小的纸样。指着先预览，点一下才换。"
+
+[[area.card]]
+at = [1, 0]
+title = "选中我，换「标题装饰」"
+body = "荧光笔、下划线、页签，任选一种。你会看到：标题底下换了装饰。"
+heading = "line"
+
+[[area.card]]
+at = [2, 0]
+title = "选中我，换颜色"
+body = "在「卡面」那一栏下面有一行颜色。你会看到：纸的颜色变了。"
+face = "sticky"
+tint = "lime"
+
+[[area.card]]
+at = [3, 0]
+title = "选中我，换字号"
+body = "浮条里的 A 钮：小、中、大。你会看到：字大了。"
+
+[[area.card]]
+at = [0, 1]
+title = "默认"
+body = "卡面：默认。"
+
+[[area.card]]
+at = [1, 1]
+title = "便签"
+body = "卡面：便签。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [2, 1]
+title = "牛皮纸"
+body = "卡面：牛皮纸。"
+face = "kraft"
+
+[[area.card]]
+at = [3, 1]
+title = "方格纸"
+body = "卡面：方格纸。"
+face = "grid"
+
+[[area.card]]
+at = [0, 2]
+title = "横线纸"
+body = "卡面：横线纸。"
+face = "lined"
+
+[[area.card]]
+at = [1, 2]
+title = "卡片纸"
+body = "卡面：卡片纸。"
+face = "index"
+
+[[area.card]]
+at = [2, 2]
+title = "点阵"
+body = "卡面：点阵。"
+face = "dots"
+
+[[area.card]]
+at = [3, 2]
+title = "深色"
+body = "卡面：深色。"
+face = "dark"
+
+# ───────────────────────── 7 区域 ─────────────────────────
+[[area]]
+name = "区域：卡片的家"
+tint = "lime"
+frame = "grid"
+
+[[area.card]]
+at = [0, 0]
+title = "把我拖进右边的区域"
+body = "先选中我，再拖到下面那块「小区域」上，松手。你会看到：我成了它的一员，颜色也跟着变。"
+face = "sticky"
+tint = "coral"
+
+[[area.card]]
+at = [0, 1.7]
+sub = "小区域"
+title = "我已经在小区域里"
+body = "把我拖出去，松手在区域外面，我就不属于它了。"
+face = "sticky"
+tint = "sky"
+
+[[area.card]]
+at = [1, 1.7]
+sub = "小区域"
+title = "我也在"
+body = "拖着小区域的名字，里面的卡会一起走。"
+
+[[area.sub]]
+name = "小区域"
+tint = "sky"
+
+[[area.card]]
+at = [2.2, 0]
+title = "点小区域的名字"
+body = "单击名字选中整块区域，再点一次同一个名字，就能改名。"
+
+[[area.card]]
+at = [3.2, 0]
+title = "远看时双击区域"
+body = "把白板缩小到只剩区域名，双击一块区域。你会看到：镜头飞过去把它装下。"
+face = "index"
+
+[[area.card]]
+key = "p1"
+at = [2.2, 1]
+title = "把我俩收进一块白板"
+body = "先 Shift 单击选中我和右边那张，再点底部工具条的「白板」。"
+face = "kraft"
+
+[[area.card]]
+key = "p2"
+at = [3.2, 1]
+title = "我是被收的另一张"
+body = "你会看到：一块新区域把我们圈起来，名字可以直接打。"
+face = "kraft"
+
+[[area.card]]
+at = [2.2, 2]
+title = "选中区域，浮条换样式"
+body = "托盘、线框、白板、黑板、方格、横线、软木。还可以换封面。"
+
+[[area.card]]
+at = [3.2, 2]
+title = "拖区域的边"
+body = "选中区域，拖边缘：往外拉留白变松，往里推留白变紧。"
+face = "sticky"
+tint = "lime"
+
+# ───────────────────────── 8 子白板和传送门 ─────────────────────────
+[[area]]
+name = "白板里的白板和传送门"
+tint = "sky"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+sub = "套娃白板"
+title = "区域里还能再套区域"
+body = "这个区域放在大区域里。把白板放大，里面的卡就一层层露出来。"
+face = "sticky"
+tint = "violet"
+
+[[area.card]]
+at = [1, 0]
+sub = "套娃白板"
+title = "我在里面"
+body = "试试把我拖到外面，再拖回来。"
+
+[[area.sub]]
+name = "套娃白板"
+tint = "violet"
+
+[[area.card]]
+at = [2.2, 0]
+title = "那是什么？"
+body = "每个区域都是一块独立的白板，名字就是它的标题。"
+face = "index"
+
+[[area.card]]
+at = [0, 1.6]
+title = "双击右边的传送门"
+body = "你会看到：镜头飞到「终点」区域。到了以后，点位置栏最右边的「返回」飞回来。"
+
+[[area.portal]]
+at = [1, 1.6]
+to = "终点"
+look = "arch"
+
+[[area.card]]
+at = [2.2, 1.6]
+title = "另一张地图的门"
+body = "这扇门通向「另一张地图」，那是单独的一张白板。双击门过去，用「返回」回来。"
+face = "kraft"
+
+[[area.portal]]
+at = [2.2, 2.6]
+to = "另一张地图"
+look = "train"
+
+[[area.card]]
+at = [0, 2.6]
+title = "放一扇自己的门"
+body = "工具条「更多」里选「传送门」，挑一个去处，再点白板放下。"
+
+[[area.card]]
+at = [1, 2.6]
+title = "Esc 和「返回」"
+body = "飞去别处以后，位置栏最右端的「返回」或 Esc，都能回到刚才的地方。"
+face = "sticky"
+tint = "sky"
+
+# ───────────────────────── 9 手绘 ─────────────────────────
+[[area]]
+name = "手绘"
+tint = "coral"
+frame = "lined"
+
+[[area.card]]
+key = "d1"
+at = [0, 0]
+title = "点工具条「画笔」，在我身上画一圈"
+body = "选一支笔和颜色，直接拖。你会看到：线条留在白板上，抬笔后会认出直线、圆。"
+
+[[area.card]]
+at = [1, 0]
+title = "画笔：停住别动"
+body = "画一条线，到终点停住不动。你会看到：这一笔变成直线。"
+
+[[area.card]]
+at = [2, 0]
+title = "橡皮：工具条「更多」里找"
+body = "选「橡皮」，在笔迹上拖。你会看到：擦到的笔迹消失。"
+
+[[area.card]]
+key = "d2"
+at = [0, 1]
+title = "贴纸：工具条「更多」里找"
+body = "选一枚贴纸，在白板上点一下，或拖一下定大小。你看，我已经贴好一枚了。"
+
+[[area.card]]
+at = [1, 1]
+title = "套索：工具条「更多」里找"
+body = "选「套索」，圈住几笔笔迹，一起拖走。"
+face = "sticky"
+tint = "coral"
+
+[[area.sticker]]
+on = "d2"
+name = "star"
+
+# ───────────────────────── 10 表格 ─────────────────────────
+[[area]]
+name = "表格"
+tint = "sun"
+frame = "outline"
+
+[[area.card]]
+at = [0, 0]
+title = "点中间表格的格子"
+body = "你会看到：格子变成输入框，直接打字。点表格里的「＋」加一行或一列。"
+
+[[area.sheet]]
+at = [1.75, 0]
+
+[[area.card]]
+at = [3.5, 0]
+title = "自己放一张表格"
+body = "工具条「更多」里选「表格」，再点白板。"
+face = "kraft"
+
+# ───────────────────────── 11 撤销 ─────────────────────────
+[[area]]
+name = "撤销"
+tint = "violet"
+frame = "grid"
+
+[[area.card]]
+at = [0, 0]
+title = "拖我到别处，再按 Ctrl+Z"
+body = "你会看到：我回到原来的地方。再按 Ctrl+Shift+Z，我又过去。"
+face = "sticky"
+tint = "violet"
+
+[[area.card]]
+at = [1, 0]
+title = "点工具条上的撤销钮"
+body = "工具条上的弯箭头，点一下撤销上一步。和 Ctrl+Z 一样。"
+
+[[area.card]]
+at = [2, 0]
+title = "删掉我，看右上角"
+body = "选中我，按 Delete。右上角出现「已…」和撤销钮，几秒后消失。点它，我回来。"
+face = "sticky"
+tint = "coral"
+
+# ───────────────────────── 12 菜单和浮窗 ─────────────────────────
+[[area]]
+name = "菜单和浮窗"
+tint = "teal"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+title = "在我身上点右键"
+body = "你会看到：指针处弹出菜单——复制、闪卡、删除，往下还有浮窗、锁定、播放。"
+
+[[area.card]]
+at = [1, 0]
+title = "选中我，点浮条的「更多」"
+body = "常用的都在这里：复制、做成闪卡、类型、移到别处、删除。"
+
+[[area.card]]
+at = [2, 0]
+title = "选中我，点「更多」里的「复制」"
+body = "你会看到：旁边多出一张一模一样的卡。"
+face = "kraft"
+
+[[area.card]]
+at = [0, 1]
+title = "右键我，选「浮窗」"
+body = "你会看到：我在一个小窗里打开，原处不动。拖标题栏挪窗，拖右下角改大小。"
+face = "sticky"
+tint = "teal"
+
+[[area.card]]
+at = [1, 1]
+title = "浮窗右上的三个钮"
+body = "最小化：窗变成右边的小条，点一下恢复。放大：全屏。关闭：×，或按 Esc 关掉最上面的窗。"
+
+[[area.card]]
+at = [2, 1]
+title = "再开一个浮窗"
+body = "可以同时开好几个，点哪个哪个在最上面。"
+
+[[area.card]]
+key = "o1"
+at = [0.2, 2]
+title = "我被盖住了一半"
+body = "点我一下，我就浮到最上面。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+key = "o2"
+at = [0.6, 2.25]
+title = "我盖在上面"
+body = "右键我，选「放到底层」，我就沉到下面去。"
+face = "sticky"
+tint = "lime"
+
+[[area.card]]
+at = [2, 2]
+title = "选中我，浮条「更多」里选「类型」"
+body = "挑一个类型，比如想法、问题。你会看到：卡左下角出现类型名。"
+
+# ───────────────────────── 13 播放 ─────────────────────────
+[[area]]
+name = "播放"
+tint = "lime"
+frame = "outline"
+
+[[area.card]]
+at = [0, 0]
+title = "选中我，按 P"
+body = "你会看到：这块里的卡像幻灯片一张张放。左右键翻页，Esc 退出。"
+face = "sticky"
+tint = "lime"
+
+[[area.card]]
+at = [1, 0]
+title = "第二张"
+body = "按 → 看这一张。播放从上到下、从左到右读。"
+
+[[area.card]]
+at = [2, 0]
+title = "第三张"
+body = "回车或双击当前这张，放大看；Esc 回来。"
+face = "index"
+
+# ───────────────────────── 14 搜索 ─────────────────────────
+[[area]]
+name = "搜索和找回"
+tint = "sky"
+frame = "lined"
+
+[[area.card]]
+at = [0, 0]
+title = "按 Ctrl+K，搜「桂花糖」"
+body = "你会看到：搜索框里列出带这个词的卡。点一条，白板飞过去并选中。"
+
+[[area.card]]
+at = [1, 0]
+title = "我叫桂花糖"
+body = "你能搜到我吗？"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [2, 0]
+title = "从右上角的放大镜也能搜"
+body = "结果后面的小字，写它在哪张地图上。"
+
+# ───────────────────────── 15 自动链接 ─────────────────────────
+[[area]]
+name = "自动链接"
+tint = "green"
+frame = "grid"
+
+[[area.card]]
+at = [0, 0]
+title = "枇杷"
+body = "一种黄色的水果，初夏上市。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [1, 0]
+title = "夏天的水果"
+body = "夏天我最想吃枇杷。看，上一张卡的名字在我的正文里，字下面多了一道淡淡的墨。点它，直接跳过去。"
+
+[[area.card]]
+at = [2, 0]
+title = "反向也能找到"
+body = "打开「枇杷」那张卡，底下的「被提到」会列出提到它的卡。不用手动连线，也不用写双链。"
+face = "kraft"
+
+# ───────────────────────── 16 收集盒 ─────────────────────────
+[[area]]
+name = "收集盒和记一笔"
+tint = "sun"
+frame = "cork"
+
+[[area.card]]
+at = [0, 0]
+title = "点顶部导航的「收集盒」"
+body = "你会看到：没摆上白板的卡都躺在这里，下面有三张等你整理的卡。"
+
+[[area.card]]
+at = [1, 0]
+title = "在主页点右上的「记一笔」"
+body = "你会看到：弹出一张小窗，第一行是标题，写完关掉，卡就进了收集盒。空的不会建。"
+
+[[area.card]]
+at = [2, 0]
+title = "把文件拖进窗口"
+body = "把图片、PDF、Markdown 拖进来，它们变成收集盒里的卡。"
+face = "kraft"
+
+[[area.card]]
+at = [3, 0]
+title = "只管记，整理交给每天一次"
+body = "设置里选一个整理时间：到点 AI 把收集盒里的卡归到合适的地方，原始的内容都留着。"
+face = "sticky"
+tint = "sun"
+
+# ───────────────────────── 17 闪卡 ─────────────────────────
+[[area]]
+name = "闪卡"
+tint = "coral"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+flash = true
+title = "闪卡的正面是什么？"
+body = "标题是问题，正文是答案。我已经做成闪卡了，卡底下多露出一张卡边。"
+face = "index"
+
+[[area.card]]
+at = [1, 0]
+title = "选中我，浮条「更多」选「闪卡」"
+body = "你会看到：我底下也多出一张卡边。再选一次，取消闪卡。"
+
+[[area.card]]
+at = [2, 0]
+title = "点顶部导航「闪卡」"
+body = "你会看到：顶上写着今天到期几张，点「开始」复习。点卡翻面，再自评记得还是忘了。"
+face = "sticky"
+tint = "coral"
+
+# ───────────────────────── 18 AI 和每日整理 ─────────────────────────
+[[area]]
+name = "AI 和每日整理"
+tint = "violet"
+frame = "lined"
+
+[[area.card]]
+at = [0, 0]
+title = "在左边的聊天栏问 AI"
+body = "比如：把这块白板的内容总结一下。你会看到：AI 回话里提到的卡会变成小条，点一下白板飞过去。"
+
+[[area.card]]
+at = [1, 0]
+title = "点聊天栏的「演示白板」"
+body = "你会看到：AI 边聊边摆一块演示白板，满意了点「保留」，它就留在你的白板上。"
+face = "sticky"
+tint = "violet"
+
+[[area.card]]
+at = [2, 0]
+title = "聊天栏头上点会话名"
+body = "你会看到：过去的对话列表，点一场切过去。左边的圆钮可以把聊天栏收起来。"
+
+[[area.card]]
+at = [3, 0]
+title = "拖聊天栏的右边缘"
+body = "你会看到：聊天栏变宽或变窄，下次打开还是这个宽度。"
+face = "kraft"
+
+# ───────────────────────── 19 页面 ─────────────────────────
+[[area]]
+name = "其他页面"
+tint = "teal"
+frame = "grid"
+
+[[area.card]]
+at = [0, 0]
+title = "导航：主页"
+body = "今天的待办、昨晚整理的提议、最近的卡，都在这里。提议点勾接受，点叉不要。"
+
+[[area.card]]
+at = [1, 0]
+title = "导航：日程"
+body = "上面是长期、中期目标，下面是四象限。点左上的「＋」加一项，拖卡位置就是优先级；右上切到「本周」。"
+face = "sticky"
+tint = "sun"
+
+[[area.card]]
+at = [2, 0]
+title = "导航：阅读"
+body = "把自己的 PDF、EPUB 放进来读，划一段选「摘录」，就成了一张带出处的卡。点摘录能跳回原文。"
+face = "index"
+
+[[area.card]]
+at = [3, 0]
+title = "右上「我」和设置"
+body = "「我」是个人页，看学习和记录的数字；滑杆图标是设置，整理时间、聊天、外观都在那里。"
+
+# ───────────────────────── 终点 ─────────────────────────
+[[area]]
+name = "终点"
+tint = "lime"
+frame = "whiteboard"
+
+[[area.card]]
+at = [0, 0]
+title = "你到了"
+body = "传送门把你带到了这里。现在点位置栏最右边的「返回」，或者按 Esc，回到刚才的地方。"
+face = "sticky"
+tint = "lime"
+
+# ───────────────────────── 另一张地图 ─────────────────────────
+[[area]]
+name = "另一张地图"
+tint = "violet"
+frame = "grid"
+map = true
+
+[[area.card]]
+at = [0, 0]
+title = "这是另一张单独的地图"
+body = "它不在主地图上。点位置栏最左边的「主地图」，可以在几张地图间切换，「返回」能回去。"
+face = "sticky"
+tint = "violet"
+
+# ───────────────────────── 收集盒里的卡 ─────────────────────────
+[[inbox]]
+title = "随手记：下周一交周报"
+body = "我还没有放到白板上。每天整理时，AI 会替我找个家。"
+
+[[inbox]]
+title = "想到一个点子"
+body = "给教程再加一个练习。你可以在收集盒里把我拖上白板，也可以留着等整理。"
+
+[[inbox]]
+title = "读到一句话"
+body = "做事先做最难的那一步。"
