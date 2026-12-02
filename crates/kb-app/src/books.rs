@@ -83,12 +83,12 @@ fn dll_dir() -> PathBuf {
     let file = kb_reader::library_file();
     let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
     let mut beside = [exe.clone(), exe.join("../Frameworks")].into_iter();
-    #[cfg(any(debug_assertions, feature = "shots"))]
+    #[cfg(any(debug_assertions, feature = "shots", test))]
     {
         let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium").join(if cfg!(windows) { "bin" } else { "lib" });
         return beside.find(|d| d.join(&file).exists()).unwrap_or(dev);
     }
-    #[cfg(not(any(debug_assertions, feature = "shots")))]
+    #[cfg(not(any(debug_assertions, feature = "shots", test)))]
     beside.find(|d| d.join(&file).exists()).unwrap_or(exe)
 }
 
