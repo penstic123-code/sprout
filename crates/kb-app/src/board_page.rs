@@ -257,6 +257,7 @@ impl BoardPage {
         self.overlays.settings.set_look(&s.look);
         self.sketch.brush.clone_from(&s.look.pen.brush);
         self.sketch.color = s.look.pen.color();
+        self.toolbar.set_layout(s.look.toolbar.as_deref());
         self.overlays.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
     }
 
@@ -416,8 +417,6 @@ impl Page for BoardPage {
         let root = l.surface.root.as_deref();
         let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, space: cx.space, today: self.views.today(), ai: &ai, import: &self.import };
         let overlays = &mut self.overlays;
-        // 收集盒钮角上的数：上一次数到的（快照换版本才重数，见下面 `inbox.sync`）。
-        let waiting = overlays.inbox.waiting;
         let tray = &mut self.tray;
         let mut tray_busy = false;
         let mut float_busy = false;
@@ -482,7 +481,7 @@ impl Page for BoardPage {
                     && l.cursor.is_some_and(|p| {
                         tray.panel(theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, p.map(|v| v as f32)))
                     });
-                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, waiting, rise, dragging }));
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, rise, dragging }));
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin, drop_hover));
             }
             // 正在拖动的白板卡片叠在托盘与分屏阅读页之上（沉浸编辑页全屏盖住时除外），确保分屏读书时拖摘录卡不会隐形。

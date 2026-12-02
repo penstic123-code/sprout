@@ -75,6 +75,10 @@ impl BoardPage {
                 None
             }
             toolbar::Intent::Board(act) => Some(act),
+            toolbar::Intent::Layout(keys) => {
+                out.send(Request::SetLook(&["toolbar", "bar"], toml::Value::Array(keys.into_iter().map(toml::Value::String).collect())));
+                None
+            }
             toolbar::Intent::Keep(tool) => {
                 self.sketch.tool = tool;
                 self.sketch.keep = Some(tool);

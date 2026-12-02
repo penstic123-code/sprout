@@ -124,6 +124,11 @@ impl<'a> Ui<'a> {
         out
     }
 
+    /// 这一帧的输入（拖动排序等要自己跟指针的调用方用）。
+    pub fn input(&self) -> &Input {
+        self.input
+    }
+
     /// 当前这一层盖住 rect：落在里面的指针归这一层（及更高的层），不再给下面的。
     pub fn claim(&mut self, rect: Rect) {
         self.st.hits.claim(self.layer, rect);

@@ -131,6 +131,7 @@ mod fake;
 mod full_shots;
 mod focus;
 mod toolbar;
+mod toolbar_set;
 mod tray;
 mod image_pick;
 mod ink_pop;

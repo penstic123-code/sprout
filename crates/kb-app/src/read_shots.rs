@@ -182,7 +182,7 @@ fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board
             p.frame(&mut ui, &cx);
             if full {
                 let sk = crate::sketch::Sketcher::default();
-                crate::toolbar::Toolbar::default().frame(&mut ui, &crate::toolbar::In { theme, area, d, sk: &sk, waiting: 0, rise: 0.0, dragging: false });
+                crate::toolbar::Toolbar::default().frame(&mut ui, &crate::toolbar::In { theme, area, d, sk: &sk, rise: 0.0, dragging: false });
             }
             list = Some(ui.finish().list);
         }
