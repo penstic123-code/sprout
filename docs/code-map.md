@@ -127,7 +127,7 @@ Knowledge Engine 程序入口。
 | `src/float_bar/options.rs` | 187 | 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。 |
 | `src/float_bar/panel.rs` | 54 | 卡面 / 子白板风格面板的摆法：上面一组选项格（卡面按列数换行，风格单行排），下面按需放一行颜色（调色板 + 可选自选色入口）。 |
 | `src/float_bar/select.rs` | 120 | 浮条要知道的选区：是卡、是区域，还是混选；要改的是哪几个实例；它们此刻的颜色、卡面、边框……（都一样就是那个值，不一样就是 None）。 |
-| `src/float_shots.rs` | 167 | 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、 |
+| `src/float_shots.rs` | 173 | 浮条和右键菜单的离屏截图（`kb-app <库> --shots float <目录>`）：选中一张卡（一级）、展开颜色调色板、展开卡面（指着便利贴 = 预览）、 |
 | `src/float_window/body_board.rs` | 118 | 浮窗里的白板：一块独立 `Stage`（`here = Some(frame)` 只画该框内容；老库 Region 读书白板按区域过滤快照，不画整张根空间）。 |
 | `src/float_window/body_card.rs` | 48 | 浮窗里的单张卡片对照看：后台取文档（`DocFetch`），用纸面排版（`page::paint`，`Mode::Focus`）排进窗内容区，滚轮翻页。 |
 | `src/float_window/body_memo.rs` | 40 | 浮窗里的「记一笔」：一块空白，egui 打字区盖在内容区上；关窗时有字就建一张卡落进收集盒，没字什么都不建。 |
@@ -931,7 +931,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/state.rs` | 79 | 跨帧要记住的东西：谁按着、谁有焦点、弹出的菜单、滚动位置、面板收起、过渡状态表、命中表、合好的部件样式。 |
 | `src/ui.rs` | 268 | 一帧的界面：立即模式。调用方每帧一个 Ui：Ui::new → 按层从下往上摆控件（`layer`）→ finish，拿到 DrawList 和事件。 |
 | `src/widgets/button.rs` | 68 | 按钮：可带图标；有图标时图标 + 文字成一组整体居中，没有图标文字居中。外观默认取部件 button（胶囊钮），也可以换成别的部件： |
-| `src/widgets/capsule.rs` | 220 | 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊， |
+| `src/widgets/capsule.rs` | 208 | 选项胶囊（浮条第二级的卡面、边框、标题装饰、字号、区域样式，ui-redesign.md「白板编辑规矩」浮条）：一枚写着样字的小胶囊， |
 | `src/widgets/chat_list.rs` | 573 | 聊天消息列表：用户的话是靠右的气泡，AI 的文字直接排（Markdown：段落、列表、粗体、行内代码）， |
 | `src/widgets/check.rs` | 18 | 勾选：淡墨细框的小方块（部件 check），勾上变成墨块（check_selected），中间一个勾（颜色取 title， |
 | `src/widgets/chips.rs` | 145 | 小片：选中的卡 / 框在聊天里的样子（design/ai-demo.md「AI 读选中」）。一枚小片 = 缩影 + 标题（+ ×）；一排小片自动换行， |

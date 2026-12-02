@@ -76,6 +76,10 @@ pub fn run(c: &Env) {
             i.style = Some("frame = \"whiteboard\"".into());
         }
     }
+    // 选中的卡真带着引号装饰的快照：标题钮和标题选项的小样要连这条装饰一起显示（选了才算，不是悬停预览）。
+    let mut quoted = base.clone();
+    quoted.instances.iter_mut().find(|i| i.id == card).expect("实例在库里").style = Some("skin = \"quote-frame\"".into());
+    let quoted = &Arc::new(quoted);
     let snap = &Arc::new(base);
     let sticky = PatchEdit::Face(Some("sticky".into()));
     let cases = [
@@ -86,7 +90,8 @@ pub fn run(c: &Env) {
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "band-long", selected: [long].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (long, 1.0) },
-        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Skin(Some("quote-frame".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "heading-quote", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: None, menu: false, foot: false, focus: (region, 0.12) },
         Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(None)), menu: false, foot: false, focus: (region, 0.2) },
         Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },
@@ -108,6 +113,7 @@ pub fn run(c: &Env) {
             let pos = snap.instance(case.focus.0).expect("镜头对准的实例在库里").pos;
             let mut v = Viewport { pan: [0.0, 0.0], zoom: case.focus.1, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
             v.center_on(pos);
+            let snap = if case.name == "heading-quote" { quoted } else { snap };
             shoot(&mut s, snap, &theme, v, size, case, &format!("{tag}-{}", case.name));
         }
     }
