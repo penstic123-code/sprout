@@ -64,9 +64,12 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     if !p.zen || near {
         ui.layer(NAV, |ui| {
             ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
-            let (icon, text) = logo(p.theme, p.win, p.dpr);
-            ui.icon_as(icon, Icon::Sprout, "logo_icon");
-            ui.label(text, "brain.", "logo");
+            // 沉浸页浮出导航时左上角是页自己的返回钮，品牌字不画（免得压在返回钮上）。
+            if !p.zen {
+                let (icon, text) = logo(p.theme, p.win, p.dpr);
+                ui.icon_as(icon, Icon::Sprout, "logo_icon");
+                ui.label(text, "brain.", "logo");
+            }
         });
     }
     // 全局状态条：每页同一处、同一条路（notice.rs），沉浸时也留着（失败的话不该被页面吞掉）。
