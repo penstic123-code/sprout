@@ -1,13 +1,14 @@
 //! 手绘（design/ink.md）：快照里的笔迹 + 界面里正在画的那一笔 → 图元。规则在 fit.rs（采样、平滑、拟合）、
 //! snap.rs（形状辅助）、follow.rs（跟着卡走）、index.rs（空间索引），画法在 paint.rs。拖动中的笔迹只在界面临时状态（ui::Sketch）里，抬笔才发命令。
 
+pub mod export;
 pub mod fit;
 pub mod follow;
 pub mod index;
 pub mod paint;
 pub mod snap;
 
-use std::{collections::HashMap, hash::{DefaultHasher, Hash, Hasher}};
+use std::{collections::{HashMap, HashSet}, hash::{DefaultHasher, Hash, Hasher}};
 
 use kb_domain::{Id, Snapshot, Stroke};
 use kb_theme::{Rgba, Theme};
@@ -34,6 +35,8 @@ struct Group {
     index: index::Index,
     /// 上一帧的换算 (s, t)：当前空间的点 = 局部点·s + t。橡皮擦按它把当前空间的点换回局部。
     affine: (f64, [f64; 2]),
+    /// 这个空间一个单位在当前空间多大（线宽、箭头、字跟着缩，同 `paint::stroke` 的 k）。
+    k: f64,
 }
 
 #[derive(Default)]
@@ -91,7 +94,7 @@ impl Layer {
             let local = local_at(affine, at);
             let pts: Vec<(Id, Vec<[f64; 3]>)> = strokes.iter().map(|s| (s.id, follow::place(s, &local))).collect();
             let index = index::Index::new(pts.iter().map(|(id, p)| (*id, p.as_slice())));
-            self.groups.push(Group { space, owner, fingerprint, has_follow, rev: snap.rev, strokes, index, affine });
+            self.groups.push(Group { space, owner, fingerprint, has_follow, rev: snap.rev, strokes, index, affine, k: place.scale() });
         }
         let tl = view.to_world([0.0, 0.0]);
         let br = view.to_world(view.size);
@@ -103,6 +106,7 @@ impl Layer {
         for g in &mut self.groups {
             let place = shown.place_in(g.space).expect("shown 里的空间都看得见");
             g.affine = place.affine();
+            g.k = place.scale();
             let (lo, hi) = (to_local(g.affine, tl), to_local(g.affine, br));
             seen.push((g.index.within([lo[0], lo[1], hi[0], hi[1]]), place.scale(), place.alpha()));
         }
@@ -144,6 +148,20 @@ impl Layer {
             }
             _ => {}
         }
+    }
+
+    /// 看得见的笔迹此刻在当前空间里的样子（ids 给了就只要这几条）：套索圈笔迹、存为图片用。`at` 同 `frame`。
+    pub fn placed<'a>(&'a self, ids: Option<&HashSet<Id>>, at: &dyn Fn(Id) -> Option<[f64; 4]>) -> Vec<export::Placed<'a>> {
+        let mut out = Vec::new();
+        for g in &self.groups {
+            let (s, t) = g.affine;
+            let local = local_at(g.affine, at);
+            for st in g.strokes.iter().filter(|st| ids.is_none_or(|i| i.contains(&st.id))) {
+                let pts = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
+                out.push(export::Placed { stroke: st, pts, k: g.k });
+            }
+        }
+        out
     }
 
     /// 世界点 p 半径 r 内的笔迹（橡皮擦）。按上一次画时的位置。

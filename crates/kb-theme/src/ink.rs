@@ -67,6 +67,13 @@ pub struct Strokes {
     pub shades: Vec<crate::Recipe>,
     pub favorites: f32,
     pub recent: f32,
+    /// 套索圈笔迹：落在圈里的点占一条笔迹全部点的比例不小于它才算圈中（0–1）。
+    pub lasso_cover: f32,
+    /// 存为图片（kb-scene `ink/export.rs`）：比白板上当时的缩放放大几倍、笔迹外框外留多宽的透明边（屏幕逻辑像素，按放大后算）、
+    /// 一边最长多少像素（超了就按比例缩小放大倍数，免得超过显卡贴图上限）。
+    pub export_scale: f32,
+    pub export_pad: f32,
+    pub export_max: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

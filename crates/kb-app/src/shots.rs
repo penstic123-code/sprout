@@ -57,7 +57,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 25] = [
     ("portal", &[("portal", crate::portal_shots::run)]),
     ("pile", &[("pile", crate::board_shots::pile), ("farlook", crate::board_shots::farlook), ("tutorial", crate::tutorial_shots::run)]),
     ("edit", &[("edit", crate::edit_shots::run)]),
-    ("float", &[("float", crate::float_shots::run)]),
+    ("float", &[("float", crate::float_shots::run), ("stroke-bar", crate::stroke_bar_shots::run)]),
     ("focus", &[("focus", crate::focus_shots::run)]),
     ("play", &[("play", crate::play_shots::run)]),
     ("space", &[("peek", crate::peek_shots::run)]),

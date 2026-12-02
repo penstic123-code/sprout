@@ -109,6 +109,17 @@ impl BoardPage {
         if let Some(files) = self.files.take() {
             self.drop_files(cx, files, false);
         }
+        if let Some(text) = self.stroke_save.take() {
+            cx.nav.notice.show(text, false);
+        }
+        if crate::stroke_bar::save_clicked(&out.events)
+            && let Some(l) = cx.live.as_deref()
+        {
+            let placed = l.stage.board.placed_strokes(Some(self.gesture.sel.strokes()), &l.stage.view);
+            if let Some((list, size)) = kb_scene::ink::export::list(&placed, cx.theme, &l.stage.view) {
+                self.stroke_save.start(list, size);
+            }
+        }
         if let Some(picked) = self.cover_pick.0.take() {
             let ids = std::mem::take(&mut self.cover_pick.1);
             if let Some(file) = picked

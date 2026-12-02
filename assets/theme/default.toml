@@ -859,7 +859,7 @@ dup_offset    = 24
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名；聊天栏的钮也在这里，键以 chat_ 开头）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", custom = "自定义", done = "完成", reset = "恢复默认", undo = "撤销", back = "返回", more = "更多", float_color = "颜色", float_face = "卡面", float_heading = "标题", float_decor = "装饰", float_size = "字号", float_style = "风格", float_cover = "封面", float_portal_look = "样式", float_more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", chat_fold = "收起", chat_pick = "选取对话", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_mine = "整理记录", put = "放到…", accept = "确认", reject = "忽略", accept_card = "收下", reject_card = "不要", accept_all = "全部收下", cards_suggested = "待收的卡", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", more_colors = "更多颜色", read_search = "书内搜索", settings = "去设置" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", custom = "自定义", done = "完成", reset = "恢复默认", undo = "撤销", back = "返回", more = "更多", float_color = "颜色", float_face = "卡面", float_heading = "标题", float_decor = "装饰", float_size = "字号", float_style = "风格", float_cover = "封面", float_portal_look = "样式", float_more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", save_image = "存为图片", chat_fold = "收起", chat_pick = "选取对话", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_mine = "整理记录", put = "放到…", accept = "确认", reject = "忽略", accept_card = "收下", reject_card = "不要", accept_all = "全部收下", cards_suggested = "待收的卡", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", more_colors = "更多颜色", read_search = "书内搜索", settings = "去设置" }
 faces = { plain = "默认", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
@@ -1230,6 +1230,11 @@ neutral      = "$ink"
 shades       = [{ l = 0.40 }, { l = 0.70 }, { l = 0.86 }]
 favorites    = 6
 recent       = 8
+# 套索：笔迹落在圈里的点占多大比例才算圈中。存为图片（kb-scene ink/export.rs）：放大倍数、透明边（逻辑像素）、一边最长像素。
+lasso_cover  = 0.5
+export_scale = 2
+export_pad   = 8
+export_max   = 8192
 [stroke.eraser]
 color = "$hair"
 width = 10
@@ -4329,6 +4334,8 @@ solid = ["M4.2 6.4A1.3 1.3 0 1 0 6.8 6.4A1.3 1.3 0 1 0 4.2 6.4Z", "M4.2 12A1.3 1
 [doodle.image]
 ink   = ["M3.6 5L20.4 4.6L20.6 19.2L3.8 19.6Z", "M4 16.6L9 11.6L12.6 15L15.2 12.6L20.2 17.2"]
 solid = ["M14.6 8.6A1.6 1.6 0 1 0 17.8 8.6A1.6 1.6 0 1 0 14.6 8.6Z"]
+[doodle.save_image]
+ink   = ["M3.6 4.6L20.4 4.4L20.5 13.8L3.7 14Z", "M4 12L8.6 8.4L11.6 11L14 9L20 12.6", "M12 15.8V20.4", "M9.4 18L12 20.6L14.6 18"]
 # 界面图标里 sketch 之外的几枚（kb-ui 的 Icon 的名字，见 kb-ui/src/icon.rs）
 [doodle.check]
 ink   = ["M4.8 12.6L10 17.8L19.2 6.6"]
