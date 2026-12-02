@@ -63,8 +63,9 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
+| `kb-tutorial` | 教程库生成器：读 `assets/tutorial/tutorial.toml`，经命令层建成真的卡、框、线、门；`kb tutorial` 和程序第一次打开共用（design/library.md） | domain、command |
 | `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现。导出（`export` 模块，design/export.md）：快照 → 库外的 Markdown 文件夹和 JSON Canvas，框的大小用 kb-layout | domain、layout、settings |
-| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import；命令调用经 kb-bridge（程序开着就转发） | ai、bridge、command、domain、graph、import、retrieval、store |
+| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import；命令调用经 kb-bridge（程序开着就转发） | ai、bridge、command、domain、graph、import、retrieval、store、tutorial |
 | `kb-mcp`（bin） | MCP 工具 → 命令层，经 kb-bridge（程序开着就转发） | bridge、command、domain、retrieval（只在自己开库时经 `kb_retrieval::attach` 接线） |
 | `kb-bridge` | 一个库一个主人（3.1）：本机命名管道（一问一断、只许当前用户）、转发的调用 `Call` 和主人的回答 `answer`、`Link`（kb-cli / kb-mcp 连上主人或自己当主人）、`claim` / `serve`（kb-app 拿库、开管道）；主人锁本身在 `kb-store/src/owner.rs` | domain、command、store |
 | `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |

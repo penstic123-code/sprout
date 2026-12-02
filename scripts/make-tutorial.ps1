@@ -4,7 +4,7 @@
 param(
     [string]$Kb = 'Z:\rust\target\main\release\kb.exe',
     [string]$App = 'Z:\rust\target\main\release\kb-app.exe',
-    [string]$Vault = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Brain 教程库')
+    [string]$Vault = (Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Sprout 教程库')
 )
 $ErrorActionPreference = 'Stop'
 & $Kb $Vault tutorial

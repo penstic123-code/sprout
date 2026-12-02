@@ -335,7 +335,8 @@ impl ApplicationHandler<Changed> for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        if self.close_at.is_some_and(|t| Instant::now() >= t) {
+        // 设置页点了换库：关窗口，退出后 main 重新启动（library.rs）。
+        if self.close_at.is_some_and(|t| Instant::now() >= t) || crate::library::pending() {
             return el.exit();
         }
         // 最小化时不跑闪烁定时器，否则 RedrawRequested 被挡掉、next_repaint 永远不清，事件循环会空转吃满 CPU。

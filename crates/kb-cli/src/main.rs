@@ -21,7 +21,6 @@ mod import;
 mod key;
 mod organize;
 mod pivots;
-mod tutorial;
 mod usage;
 
 use kb_bridge::{Call, Link};
@@ -63,7 +62,7 @@ fn run() -> Result<(), String> {
         return Ok(());
     }
     if argv.get(1).map(String::as_str) == Some("tutorial") {
-        tutorial::check_empty(dir)?;
+        kb_tutorial::check_empty(dir)?;
     }
     let Some(command) = argv.get(1).map(String::as_str) else {
         print!("{}", help::text(&kb_command::commands()));
@@ -90,7 +89,7 @@ fn run() -> Result<(), String> {
             "organize" => organize::run(dir, engine, rest),
             "pivots" => pivots::run(dir, engine, rest),
             "import" => import::run(dir, store, &engine, rest),
-            "tutorial" => tutorial::run(&engine),
+            "tutorial" => kb_tutorial::run(&engine).map(|s| println!("{s}")),
             _ => export::run(dir, store, &engine, rest),
         };
     }
