@@ -11,9 +11,14 @@ use crate::settings::{FontSettings, Look};
 
 /// 磁盘上的 assets/：先找 exe 旁边的（便携版），没有再找编译时的仓库里的（开发时）。
 /// 默认值本来就编进了三个程序（include_str!），所以只有"磁盘上改了立即生效"这一层要找它；找不到就不加这一层。
+/// 仓库路径只在开发构建里编进去：发布版里它会把开发者的本机路径（含用户名）带进 exe。
 fn assets_dir() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("assets")));
-    beside.filter(|d| d.is_dir()).unwrap_or_else(|| PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets")))
+    let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("assets"))).unwrap_or_default();
+    #[cfg(any(debug_assertions, feature = "shots"))]
+    if !beside.is_dir() {
+        return PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets"));
+    }
+    beside
 }
 
 #[derive(Clone)]

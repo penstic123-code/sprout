@@ -99,6 +99,8 @@ impl Ops {
                 w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.logins(), move |ops| _ = back.send(Request::Organized(ops)));
             }
             w.timer.stop();
+            // 聊天轮是游离线程：不停它们，本机 CLI 和 kb-mcp 在退出后会留成孤儿进程。等两个取消轮询周期，够线程醒来杀进程树。
+            kb_ai::stop_turns(std::time::Duration::from_secs(2 * w.ai.settings().ai.claude.conn.cancel_poll_secs));
             w.stop_transfers();
             // w 在这里释放：手里是命令层的最后一个强引用时，知识库就在这个线程上关掉（停监听、等写入线程）。
         });
