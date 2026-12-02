@@ -2,7 +2,7 @@
 //! 格子怎么排只有 `cells` 这一份：个人页记录卡（kb-app me_page.rs）和页面 / 白板上的热力图块都用它。
 //! 几档深浅、几周、格缝是 `[ui.me]`，每档的样子是 `[ui.me_cell*]`。
 
-use kb_domain::view::{Feed, Heat, Show};
+use kb_domain::view::{Heat, Show};
 
 use crate::{
     components::Hit,
@@ -51,11 +51,6 @@ pub struct Heatmap;
 impl Drawing for Heatmap {
     fn show(&self) -> Show {
         Show::Heatmap
-    }
-
-    /// 块名后面是这些天里新建了几张。
-    fn count(&self, feed: &Feed) -> usize {
-        feed.heat.as_ref().map_or(0, |h| h.days.iter().sum::<u64>() as usize)
     }
 
     /// 格子大小由块高定（7 行放得下）、最多一年；宽里放得下几周就画几周：窄块看近几个月，不把格子压扁。

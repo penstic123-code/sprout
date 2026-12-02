@@ -33,7 +33,7 @@ pub const PARTS: &[&str] = &[
     "me_stub", "menu", "menu_item", "menu_swatch", "narrow", "nav", "nav_corner", "nav_item", 
     "nav_strip", "nav_tint", "notice", "page_ink_orphan", "page_paper", "page_path", "page_path_current", "page_path_dot", "page_pen",
     "page_record", "page_scroll", "page_scroll_on", "page_scroll_thumb", "page_scroll_tick", "page_status", "palette", "palette_cell", "palette_cell_selected", "palette_hue", "palette_mark", "palette_sv",
-    "plan_item", "plan_switch", "play_bar", "play_count", "proposal_accept", "proposal_decline", "read_count", "read_cover_dark", "read_cover_light", "read_floor",
+    "plan_item", "plan_switch", "play_bar", "play_count", "proposal_accept", "proposal_decline", "read_cover_dark", "read_cover_light", "read_floor",
     "read_head", "read_open", "read_mark", "read_tip", "read_pages", "read_slot", "read_spine_dark", "read_spine_light", "recall", "recall_bar", "recall_card",
     "recall_card_tab", "recall_cover", "recall_deck_ghost", "recall_dot", "recall_due", "recall_enter", "recall_filter", "recall_filter_selected", "recall_float", "recall_float_hover", "recall_folder",
     "recall_folder_hover", "recall_front", "recall_key", "recall_lip", "recall_meter", "recall_mover", "recall_mover_back", "recall_mover_body", "recall_mover_front", "recall_mover_here", "recall_mover_mark",

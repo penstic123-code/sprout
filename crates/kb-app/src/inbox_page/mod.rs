@@ -451,7 +451,7 @@ impl Overlay for InboxPage {
                 let tx = p.head[0] + side + head.padding * d / 2.0;
                 paint::text(&mut out, theme, [tx, hy(&head.title)], end - tx, &dr.name, &head.title, d, Align::Start);
                 let nw = paint::width(measure, theme, &dr.name, &head.title) * d;
-                let info = format!("{} · {} 张", dr.date, dr.entries.len());
+                let info = dr.date.to_string();
                 let ix = tx + nw + head.padding * d;
                 paint::text(&mut out, theme, [ix, hy(&head.minor)], end - ix, &info, &head.minor, d, Align::Start);
             }
@@ -726,7 +726,7 @@ fn day_ranges(sec: &Section) -> Vec<(bool, Range<usize>)> {
     if sec.days.is_empty() { vec![(false, sec.range.clone())] } else { sec.days.iter().map(|d| (true, d.range.clone())).collect() }
 }
 
-/// 时间线上的一个节点名：圆点在线上（开着的墨色深）；名字 + 张数 + 箭头（黄点只留在最深一层的抽屉面上，年、月节点不带），整行指着垫浅底、点一下折起 / 展开。
+/// 时间线上的一个节点名：圆点在线上（开着的墨色深）；名字 + 箭头（黄点只留在最深一层的抽屉面上，年、月节点不带），整行指着垫浅底、点一下折起 / 展开。
 fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::NodePlace, dr: &Drawer, open: bool) {
     let st = paint::style(theme, &["inbox_line"], None);
     let node = paint::style(theme, if open { &["inbox_node", "inbox_node_selected"] } else { &["inbox_node"] }, None);
@@ -739,7 +739,6 @@ fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::No
     let mut out = Vec::new();
     let mut x = np.title[0] + pad;
     x += paint::text_line(&mut out, theme, m, [x, y(&st.title)], end - x, &dr.name, &st.title, d) + pad;
-    x += paint::text_line(&mut out, theme, m, [x, y(&st.minor)], end - x, &format!("· {} 张", dr.entries.len()), &st.minor, d) + pad;
     let side = st.lift * d;
     let cy = (np.title[1] + np.title[3]) / 2.0;
     let chev = [x, cy - side / 2.0, x + side, cy + side / 2.0];

@@ -38,13 +38,13 @@ impl Material {
         let due = self.decks.top().filter(|d| d.due > 0).map(|d| Row {
             id: d.key.unwrap_or(Id(0)),
             title: d.title.clone(),
-            props: vec![text("state", format!("{} 张", d.due)), text("count", d.due.to_string())],
+            props: vec![text("state", format!("{} 张", d.due))],
             chip: Some(Chip { title: String::new(), region: None, tint: Some(d.color.clone()) }),
             ..Row::default()
         });
-        let reading = self.reading.iter().filter_map(|&(id, page)| {
+        let reading = self.reading.iter().filter_map(|&(id, _)| {
             let book = snap.nodes.get(&id).filter(|n| !n.status.retired())?;
-            Some(Row { id, title: book.title.clone(), props: vec![text("state", format!("第 {page} 页"))], ..Row::default() })
+            Some(Row { id, title: book.title.clone(), ..Row::default() })
         });
         Given { waiting, due: due.collect(), reading: reading.collect() }
     }

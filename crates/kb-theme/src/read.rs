@@ -49,11 +49,9 @@ pub struct ReadRule {
     pub crop: [f32; 2],
     /// 框选摘录的框（淡填充加柔影，不描边）：[静止填充透明度, 回跳时填充透明度, 柔影模糊（逻辑像素）, 柔影透明度]。
     pub mark_box: [f32; 4],
-    /// 几句字：顶行名字和本数（{} 换数字）、封面下的钮和页数、"摘"、顶栏页码（两个 {}：当前页、总页数）。
+    /// 几句字：顶行名字、封面下的钮、"摘"、顶栏页码（两个 {}：当前页、总页数）。
     pub title: String,
-    pub count: String,
     pub start: String,
-    pub total: String,
     pub take: String,
     /// 选区动作条里 注 钮的悬停名字（和 take 一样只有图标，名字在签上）。
     pub note: String,

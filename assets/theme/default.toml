@@ -4491,9 +4491,7 @@ line     = [2.2, 3]
 crop     = [14, 2]
 mark_box = [0.12, 0.28, 5, 0.3]
 title    = "阅读"
-count    = "{} 本"
 start    = "开始读"
-total    = "{} 页"
 take     = "摘录"
 note     = "批注"
 pages    = "{} / {}"
@@ -4509,18 +4507,13 @@ pen_width = [2.2, 1.8]
 hl_alpha = [0.38, 0.85]
 hl_icon  = [6, 4, 7]
 pen_icon = [7, 2, 3, 2]
-# 顶行："阅读"：size = 一格的宽高。本数、封面下的页数是 read_count。
+# 顶行："阅读"：size = 一格的宽高。
 [ui.read_head]
 size    = [120, 34]
 fill    = "$clear"
 opacity = 1
 scale   = 1
 title   = { size = "$t_title_s", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-[ui.read_count]
-fill    = "$clear"
-opacity = 1
-scale   = 1
-title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 书脊上的竖排书名：size[0] = 一个字占的高，padding = 离书顶、书底。浅底用 dark，深底用 light。
 [ui.read_spine_dark]
 size    = [18, 0]

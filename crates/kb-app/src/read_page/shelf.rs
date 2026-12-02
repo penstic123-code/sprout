@@ -93,16 +93,14 @@ impl Shelf {
         let rects = layout(r, f.area, &sizes, d);
         self.rects = books.iter().map(|b| b.id).zip(rects.iter().copied()).collect();
 
-        // 顶行：名字 + 本数（名字宽按字数和字号估，本数紧跟）。
+        // 顶行：名字，加书钮紧跟（不写本数、页数：主人要安静）。
         let head = theme.ui_style("read_head", &[]);
         let (hx, hy, [hw, hh]) = (f.area[0] + r.head[0] * d, f.area[1] + r.head[1] * d, head.size.map(|v| v * d));
         ui.label([hx, hy, hx + hw, hy + hh], &r.title, "read_head");
         let tx = hx + (head.title.size * r.title.chars().count() as f32 + r.tool_gap) * d;
-        let count = r.count.replace("{}", &books.len().to_string());
-        ui.label([tx, hy, tx + hw, hy + hh], &count, "read_count");
-        // 加书钮紧跟本数；一本书也没有时，书架中央立一个空书位，点它同样加书。
+        // 加书钮紧跟名字；一本书也没有时，书架中央立一个空书位，点它同样加书。
         let [bw, bh] = theme.ui_style("read_open", &[]).size.map(|v| v * d);
-        let bx = tx + (theme.ui_style("read_count", &[]).title.size * count.chars().count() as f32 + r.tool_gap) * d;
+        let bx = tx;
         ui.button_as(id("add"), [bx, hy, bx + bw, hy + bh], Some(Icon::Plus), &r.add, "read_open", Flags::default());
         if *f.import != Phase::Idle {
             let row = theme.ui_style("import_row", &[]).size[1] * d;
@@ -134,14 +132,6 @@ impl Shelf {
             ui.cursor_over(rects[k], Cursor::Hand);
         }
 
-        // 悬停转成封面朝前时，底下只留轻量的页数提示（去掉「开始读」钮，改为双击任意书直接打开）。
-        if let Some(k) = books.iter().position(|b| Some(b.id) == self.hovered).filter(|&k| turns[k] > 0.6) {
-            let c = rects[k];
-            let bh = theme.ui_style("read_open", &[]).size[1] * d;
-            let y = c[3] + r.bar_gap * d;
-            let label = format!("{} · 双击阅读", r.total.replace("{}", &counts[k].to_string()));
-            ui.label([c[0], y, c[2], y + bh], &label, "read_count");
-        }
         ui.claim(f.area);
         // 双击一本书直接打开阅读。
         if f.input.pressed
