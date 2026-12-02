@@ -204,7 +204,7 @@ pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &
     let area = board_area(theme, pane.side(theme), win, dpr);
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
     ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
-    ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false));
+    ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false, &mut bar.measure));
     // 左下的张数在聊天收起后让开左下角的圆钮。
     let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
     // 缩放百分比让开右上的"白板 | 目录"。

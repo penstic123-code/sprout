@@ -23,6 +23,8 @@ pub struct Tools<'a> {
 pub struct Bar {
     /// 右上缩放百分比、左下张数（board_status.rs）。
     pub status: Status,
+    /// 右上"白板 | 目录"钮的悬停名字签量字用（board_list::switch）。
+    pub measure: crate::measure::Measure,
 }
 
 fn id(name: &str) -> UiId {

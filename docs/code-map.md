@@ -64,15 +64,15 @@ Knowledge Engine 程序入口。
 | `src/bend_shots.rs` | 76 | bend 包的离屏截图（`kb-app --bend-shots <目录>`，design/line-bend.md）：一条线弯之前（鼠标在中点出把手）、 |
 | `src/board_act.rs` | 168 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）： |
 | `src/board_after.rs` | 139 | 白板一帧的收尾：kb-ui 和输入框都跑完之后，把这一帧收集到的东西落成动作（见 `BoardPage::finish`）。 |
-| `src/board_bar.rs` | 71 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
+| `src/board_bar.rs` | 73 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
 | `src/board_input.rs` | 249 | 白板的输入路由：键盘（盖层页、播放、编辑页、白板快捷键各管各的一段）、鼠标、滚轮、触笔、拖入文件；返回要不要再画一帧。 |
 | `src/board_list/data.rs` | 173 | 目录视图右边列什么（纯函数，不画东西）：左边选中的那一格和它下面各层各一节，节和左边那棵树一一对应、同一个顺序。 |
 | `src/board_list/imports.rs` | 225 | "导入的资料"那一枝（纯函数，不画东西；design/space.md「第三种视图」）：带来源记录的卡 → 一棵文件夹树。 |
-| `src/board_list/mod.rs` | 344 | 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝）， |
+| `src/board_list/mod.rs` | 355 | 白板页的"目录"档（design/space.md「第三种视图：目录 + 卡片流」）：左边白板树（下面接"导入的资料"那一枝）， |
 | `src/board_list/place.rs` | 100 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 287 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（card_face.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 679 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 678 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 344 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_reply.rs` | 152 | 白板收到的两种回信：盖层页交回的事（`Effect`）、命令线程的回复（`Reply`）。 |
 | `src/board_scene.rs` | 266 | 白板每一帧画之前的准备和画白板本身：头一件事（地图、跳转、聊天栏、沉浸收放）、各后台缓存推一步、拖动预览、组装 `kb_scene::Ui` 画出白板， |
@@ -82,7 +82,7 @@ Knowledge Engine 程序入口。
 | `src/books.rs` | 191 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
-| `src/canvas.rs` | 561 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 565 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
 | `src/card_face.rs` | 467 | 卡面（收集盒页、托盘、白板目录共用）：一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
 | `src/chat/input.rs` | 38 | egui 输入框：聊天栏的消息草稿（密钥框在设置页，settings_page/）。框由 kb-ui 按主题 [ui.input] 画好了， |
 | `src/chat/links.rs` | 84 | 标题自动链接在聊天栏的接线：从快照取匹配规则（`TitleLinks::refresh`，和白板的缓存同一处；标题集合没变就不重建，指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`， |
@@ -139,7 +139,7 @@ Knowledge Engine 程序入口。
 | `src/inbox_shots.rs` | 229 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
 | `src/ink_pop.rs` | 265 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
 | `src/intents.rs` | 251 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
-| `src/interact.rs` | 532 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线； |
+| `src/interact.rs` | 536 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线； |
 | `src/layer_shots.rs` | 48 | 层次的离屏截图（`kb-app <库> --shots layer <目录>`，design/map.md R5）：两张卡压在一起，乙在甲上面； |
 | `src/layers.rs` | 221 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
@@ -253,7 +253,7 @@ Knowledge Engine 程序入口。
 | `src/study_shots.rs` | 135 | 闪卡复习页的离屏截图（`kb-app --fake --shots cards <目录>` 里的 study 那一份，ui-redesign.md「闪卡规矩」复习那几行， |
 | `src/surface.rs` | 120 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 121 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
-| `src/toolbar.rs` | 369 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
+| `src/toolbar.rs` | 385 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
 | `src/toolbar_shots.rs` | 120 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
 | `src/tools.rs` | 57 | 开发工具的入口（只在 `--features shots` 的构建里有，正式程序不编进去）：假数据窗口、离屏基准、离屏截图。 |
 | `src/transfer.rs` | 120 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
@@ -937,7 +937,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/slider.rs` | 30 | 滑杆：一条横着的浅槽（部件 slider，size[1] 是槽高，槽在 rect 里竖着居中），槽里左边一段墨色（slider_fill）， |
 | `src/widgets/star_chip.rs` | 56 | 星芒片（design/ai-demo.md「目标白板」）：输入框上方那一排最前面的一枚，星芒 + 目标白板的短名。没选目标时安静（`[ui.chat_target]`）， |
 | `src/widgets/surface.rs` | 56 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
-| `src/widgets/tag.rs` | 67 | 两种不可点的小签：悬停名字签（指针停在一颗钮上一会儿，钮上方出它的名字；按下就收）和角上的数字签（钮右上角一枚小胶囊）。 |
+| `src/widgets/tag.rs` | 71 | 两种小签：悬停名字签（不可点；指针停在一颗钮上一会儿，钮上方出它的名字；按下就收）和角上的数字签（一枚小胶囊，可点）。 |
 | `src/widgets/tile.rs` | 29 | 样张块（设置页的字体、桌面、画笔，ui-redesign.md「设置规矩」）：平放时一块淡底，当前那块拿起来（部件 `<part>_selected`：卡面 + e1 + 上浮）。 |
 | `src/widgets/toggle.rs` | 28 | 拨钮：凹下去的槽（部件 toggle，开时 toggle_selected 换成墨色）里一颗凸起的纸头（toggle_knob）。 |
 | `src/widgets/tree_row.rs` | 70 | 树形选择弹层的行，和"点开选一项"的钮。行左对齐：缩进、折叠箭头位（没有子项也留着，名字才对得齐）、 |

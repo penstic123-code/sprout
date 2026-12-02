@@ -463,14 +463,13 @@ impl Page for BoardPage {
                 ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area, dpr, ai_measure));
                 ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                // 托盘升起时工具条坐在托盘上面（收集盒钮要一直点得到）。
+                // 托盘升起时工具条坐在托盘上面（条角上的待整理数要一直点得到）。
                 let rise = tray.rise(theme, now, reduced);
                 let drop_hover = dragging
                     && l.cursor.is_some_and(|p| {
                         tray.panel(theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, p.map(|v| v as f32)))
                     });
-                let inbox_hover = dragging && l.cursor.is_some_and(|p| kb_ui::geom::contains(toolbar.inbox_at(), p.map(|v| v as f32)));
-                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, waiting, tray: inbox_hover || tray.open, rise }));
+                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, waiting, rise }));
                 tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin, drop_hover));
             }
             // 正在拖动的白板卡片叠在托盘与分屏阅读页之上（沉浸编辑页全屏盖住时除外），确保分屏读书时拖摘录卡不会隐形。

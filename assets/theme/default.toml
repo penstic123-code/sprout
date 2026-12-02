@@ -2026,9 +2026,9 @@ scale   = 1
 size    = [240, 36]
 padding = "$s28"
 band    = "$s14"
-# 右上"白板 | 目录"的大小，样子用 [ui.segmented]。
+# 右上"白板 | 目录"两颗图标钮合起来的大小（各占一半），钮样子用 [ui.icon_button]。
 [ui.board_list_switch]
-size    = [144, 32]
+size    = [64, 32]
 # 树垫的那张纸。
 [ui.board_list_tree]
 radius  = "$r_m"

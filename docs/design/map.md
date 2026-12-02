@@ -83,7 +83,7 @@
 
 - **已做（M1 / M2 / M9）**：换层、进入已删；位置栏、`fit`、返回栈、搜索「白板」组、白板卡面双链点击、多张地图切换均已合入 `main`。不在地图上的板（演示板、收集盒单张、读书白板）已统一由通用小窗（`float_window/`）打开。
 - **camera.rs 只剩飞**：已删 `path`、`pins`、`Switch`、`switched`、`follow`、`fly_in`、`fly_out`、`sync`、`chain`、`transform`、`back`、`space_of`、换坐标系。留 `zoom_by`、`fly_to`、`jump_to`、`open_here`、`fly_shot`、`save` / `restore`（`Shot` 带地图 id）、`cancel`、`flying`。
-- **飞到区域**：点区域名 = 镜头飞过去装下它。`fit(inst)` 用 kb-layout `Spaces::convert` 把框换算到当前空间矩形并 `fly_to` 装下（留白用 `[camera] fill`）。点区域名（`hit.rs name_at`）、双击区域空地、点位置栏一段、搜索选中区域都走它。已删右键 / 浮条「进入」（`Act::Enter`）。
+- **飞到区域**：点区域名 = 镜头飞过去装下它。`fit(inst)` 用 kb-layout `Spaces::convert` 把框换算到当前空间矩形并 `fly_to` 装下（留白用 `[camera] fill`）。点区域名（`hit.rs name_at`）、远看时双击区域空地、点位置栏一段、搜索选中区域都走它。已删右键 / 浮条「进入」（`Act::Enter`）。
 - **位置栏**（`crumbs.rs`）：左上角第一格为当前地图名 + 下拉（切换主地图 / 独立地图 / 新建地图），后面跟"写作 › 大纲"随镜头变化，点一段飞过去；有返回栈时最右边出小字"← 返回"（同 `Alt+Left`）。每帧从 `opened` 算，不另查。
 - **返回**：`nav.rs` 的 `BackStack`（`Vec<Shot>`，上限 32）。搜索跳转、卡面双链跳转、传送门传送、去处签跳转前压栈；手动平移缩放不清栈；跨地图时切回原地图。
 - **搜索**：全局搜索浮层（`search.rs`、`search_overlay.rs`）并列「区域 / 卡片 / 会话」三组（已核对 FTS 不排除 `kind: group`），非当前地图的结果行尾标明所在地图名，选中跨地图自动切图再 `fit` / `jump`。选白板（AI 星芒、阅读页换本书白板、传送门选目的地）继续用树状弹层（`board_picker.rs`，见 [ai-demo.md](ai-demo.md)）。

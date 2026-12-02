@@ -90,7 +90,7 @@ impl BoardList {
         let pointer = f.pointer.filter(|q| ui.top(*q) <= crate::layers::COVER);
         let fresh = std::mem::take(&mut self.fresh);
         self.follow_drag(f, pointer);
-        switch(ui, theme, f.area, d, true);
+        switch(ui, theme, f.area, d, true, &mut self.measure);
         self.draw_tree(ui, f, p.tree, pointer, fresh);
         self.draw_flow(ui, f, p.flow, pointer, fresh);
         if !self.picked.is_empty() {

@@ -16,7 +16,7 @@ use std::{
 use kb_domain::{Id, Snapshot};
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Ui, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 use serde_json::json;
 
 pub use place::switch_rect;
@@ -37,16 +37,27 @@ fn id(part: &str) -> UiId {
     UiId::new("board_list").part(part)
 }
 
-/// 右上"白板 | 目录"（现有的分段控件）；list：现在在哪一档。
-pub fn switch(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, list: bool) {
+/// 右上"白板 | 目录"：两颗图标钮，当前那一档垫底；名字悬停才出，落在钮下面（`[toolbar] tags` 的 board / toc）。list：现在在哪一档。
+pub fn switch(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, list: bool, m: &mut Measure) {
     let r = switch_rect(theme, area, d);
-    ui.segmented(id("switch"), r, &["白板", "目录"], usize::from(list));
+    let mid = (r[0] + r[2]) / 2.0;
+    let cells = [("board", Icon::Board, [r[0], r[1], mid, r[3]]), ("list", Icon::Tree, [mid, r[1], r[2], r[3]])];
+    let tag_gap = theme.ui_style("toolbar_note", &[]).padding * d + ui.size("toolbar_tag")[1];
+    for (k, (name, icon, cell)) in cells.into_iter().enumerate() {
+        ui.icon_button(switch_id(name), cell, icon, Flags { selected: (k == 1) == list, disabled: false });
+        let tag = theme.toolbar.tag(if k == 0 { "board" } else { "toc" });
+        ui.hover_tag(switch_id(name), cell, [(cell[0] + cell[2]) / 2.0, cell[3] + tag_gap], tag, "toolbar_tag", m);
+    }
     ui.claim(r);
+}
+
+fn switch_id(name: &str) -> UiId {
+    id("switch").part(name)
 }
 
 /// 白板档里点了"目录"。
 pub fn to_list(events: &[Event]) -> bool {
-    events.contains(&Event::Picked(id("switch"), 1))
+    events.contains(&Event::Clicked(switch_id("list")))
 }
 
 /// 树和分节：快照换了版本才重建树，换了选中的一格才重分节。
@@ -229,7 +240,7 @@ impl Overlay for BoardList {
         let dragged = std::mem::take(&mut self.dragged);
         for e in events {
             match *e {
-                Event::Picked(i, 0) if i == id("switch") => self.out.push(Effect::Go(Opens::Page(crate::page::BOARD))),
+                Event::Clicked(i) if i == switch_id("board") => self.out.push(Effect::Go(Opens::Page(crate::page::BOARD))),
                 Event::Clicked(i) if i == id("move") => self.picker.toggle(),
                 Event::Clicked(i) if i == id("flash") => self.flashcards(),
                 Event::Clicked(i) if i == id("none") => self.picked.clear(),

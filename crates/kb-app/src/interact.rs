@@ -50,7 +50,9 @@ pub enum Action {
     Tap([f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
-    /// 点区域名、双击区域空地：飞过去装下这块区域。
+    /// 双击空白（卡片级）：在这个世界位置新建一张卡并进编辑（canvas.rs `create_at`，和 N 同一条路）。
+    New([f64; 2]),
+    /// 点区域名、远看时双击区域空地：飞过去装下这块区域。
     Fit(Id),
     /// 单击白板卡面上的双链（未拖动）：压返回栈并飞向目标节点（design/map.md 第 5 节）。
     JumpLink(Id),
@@ -223,6 +225,8 @@ impl Interact {
                         self.sel.set_edge(EdgeKey::of(board.hits().edges.relation(line)));
                         Action::Note(line.clone())
                     }),
+                    // 看得清卡的缩放（卡片级）：空白处新建一张卡落在双击处；远看（标签级）：区域的空地飞过去装下它，别处不动。
+                    None if board.lod() == Lod::Card => Some(Action::New(view.to_world(p))),
                     None => board.index().region_at(pf).map(Action::Fit),
                 },
             };

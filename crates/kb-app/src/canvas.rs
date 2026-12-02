@@ -188,7 +188,7 @@ impl BoardPage {
         // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
         let readonly = cx.out.ops.is_none();
         let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit, placing);
-        // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；双击区域（空地、名字、收起的框）= 飞过去装下它。
+        // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；双击区域名、收起的框 = 飞过去装下它；双击空白：卡片级新建卡，远看时区域空地飞过去。
         let shown = l.stage.board.drawn();
         let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
         match action {
@@ -201,6 +201,10 @@ impl BoardPage {
             Some(Action::Edit(inst)) if frame(inst) && l.stage.board.index().name_at(p.map(|v| v as f32)) == Some(inst) => self.start_rename(cx, inst),
             Some(Action::Edit(inst)) if frame(inst) => self.fit(cx, inst),
             Some(Action::Fit(inst)) => self.fit(cx, inst),
+            Some(Action::New(pos)) => {
+                let style = self.toolbar.card_style(cx.theme);
+                self.create_at(cx, pos, None, style);
+            }
             Some(Action::JumpLink(node)) => self.jump(cx, node),
             // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
             Some(Action::Edit(inst)) => self.open_card(cx, inst),
