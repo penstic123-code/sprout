@@ -192,7 +192,7 @@ impl ApplicationHandler<Changed> for App {
             let [w, h] = self.theme.ui_style(n, &[]).size;
             (w as f64, h as f64)
         });
-        let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
+        let attrs = Window::default_attributes().with_title(crate::brand::NAME).with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
         crate::background::set_ui_wake(window.clone());
         let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);
@@ -336,7 +336,8 @@ impl ApplicationHandler<Changed> for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
-        if self.close_at.is_some_and(|t| Instant::now() >= t) {
+        // 设置页点了换库：关窗口，退出后 main 重新启动（library.rs）。
+        if self.close_at.is_some_and(|t| Instant::now() >= t) || crate::library::pending() {
             return el.exit();
         }
         // 最小化时不跑闪烁定时器，否则 RedrawRequested 被挡掉、next_repaint 永远不清，事件循环会空转吃满 CPU。
@@ -389,7 +390,8 @@ impl App {
     /// 命令线程的回复：失败的一句话进全局状态条，聊天的那部分收进聊天面板（不管开着哪一页），其余交给管它的那一页（`page::owner`）。
     fn reply(&mut self, r: Reply) {
         match &r {
-            Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Failed(msg) | Reply::Said(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Restored(dir) => return crate::library::switch(dir),
             Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),

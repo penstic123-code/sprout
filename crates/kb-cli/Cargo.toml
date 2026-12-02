@@ -17,6 +17,7 @@ kb-bridge.workspace = true
 kb-ai.workspace = true
 kb-graph.workspace = true
 kb-import.workspace = true
+kb-tutorial.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

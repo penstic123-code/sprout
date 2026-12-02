@@ -8,6 +8,7 @@
 
 use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self, RecvTimeoutError}}, thread};
 
+mod backup_job;
 mod board;
 mod chat;
 mod history;
@@ -294,6 +295,9 @@ impl Worker {
                 self.import(sources)
             }
             Request::Export { dir, notes, boards } => self.export(dir, notes, boards),
+            Request::Backup(dir) => self.backup(dir),
+            Request::Restore(zip) => self.restore(zip),
+            Request::Push(reply) => return reply,
             Request::Stop(kind) => self.stop(kind),
             Request::Transfer { kind, phase, ops } => return self.transferred(kind, phase, ops),
             Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) => {}

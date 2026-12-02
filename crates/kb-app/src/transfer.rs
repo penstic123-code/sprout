@@ -94,9 +94,9 @@ pub fn export_phase(e: export::Event) -> Phase {
     }
 }
 
-/// 在资源管理器里打开文件夹（不等它，开不了就写日志：界面没有错误位置）。
+/// 在资源管理器（macOS 是访达）里打开文件夹（不等它，开不了就写日志：界面没有错误位置）。
 pub fn open_folder(dir: &Path) {
-    if let Err(e) = std::process::Command::new("explorer").arg(dir).spawn() {
+    if let Err(e) = std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(dir).spawn() {
         eprintln!("打不开文件夹 {}：{e}", dir.display());
     }
 }

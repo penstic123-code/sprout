@@ -1,8 +1,8 @@
-; 知识库引擎 per-user 安装包（Inno Setup 6）。由 scripts/installer.ps1 调用，版本和源目录从命令行传入：
-;   ISCC /DAppVersion=0.1.0 /DSourceDir=<dist\knowledge-engine-版本> /DOutDir=<dist> installer.iss
+; Sprout per-user 安装包（Inno Setup 6）。由 scripts/installer.ps1 调用，版本和源目录从命令行传入：
+;   ISCC /DAppVersion=0.1.0 /DSourceDir=<dist\Sprout-版本> /DOutDir=<dist> installer.iss
 ; 只写当前用户（HKCU、%LOCALAPPDATA%），不要管理员；卸载只删安装目录，
 ; 不碰知识库文件夹和 %APPDATA%\knowledge-engine（模型、设置）。
-#define AppName "知识库引擎"
+#define AppName "Sprout"
 
 [Setup]
 ; AppId 固定，升级覆盖安装靠它认出同一个程序
@@ -10,7 +10,7 @@ AppId={{6B0E2C5A-7C1D-4E5B-9F3A-4B1D8E2A9C70}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher={#AppName}
-DefaultDirName={localappdata}\Programs\KnowledgeEngine
+DefaultDirName={localappdata}\Programs\Sprout
 DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
 DisableWelcomePage=yes
@@ -19,7 +19,7 @@ DisableProgramGroupPage=yes
 DisableReadyPage=yes
 ChangesEnvironment=yes
 OutputDir={#OutDir}
-OutputBaseFilename=knowledge-engine-{#AppVersion}-setup
+OutputBaseFilename=Sprout-{#AppVersion}-setup
 Compression=lzma2
 SolidCompression=yes
 UninstallDisplayName={#AppName}

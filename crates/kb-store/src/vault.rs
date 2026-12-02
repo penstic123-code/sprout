@@ -29,6 +29,7 @@ enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
+    Backup(PathBuf, mpsc::Sender<Res<()>>),
     Concepts(Vec<(Id, u64, String, Vec<String>)>, Vec<Id>, mpsc::Sender<Res<()>>),
     Gists(Vec<(Id, u64, String, String)>, Vec<Id>, mpsc::Sender<Res<()>>),
     ConceptVecs(String, Vec<(Id, u8, Vec<f32>)>, mpsc::Sender<Res<()>>),
@@ -111,6 +112,9 @@ impl Vault {
                     }
                     Ok(Job::Usage(u, reply)) => {
                         let _ = reply.send(core.add_usage(&u));
+                    }
+                    Ok(Job::Backup(dest, reply)) => {
+                        let _ = reply.send(core.backup_db(&dest));
                     }
                     Ok(Job::ShortIds(ids, reply)) => {
                         let _ = reply.send(core.short_ids(&ids));
@@ -279,6 +283,13 @@ impl Store for Vault {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
         self.jobs.send(Job::Usage(u, tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())?
+    }
+
+    fn backup_db(&self, dest: &Path) -> Res<()> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(Job::Backup(dest.to_path_buf(), tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 

@@ -156,6 +156,12 @@ pub enum Request {
     Import(Vec<PathBuf>),
     /// 导出到库外的文件夹（design/export.md）：notes = Markdown + 附件，boards = JSON Canvas。只读库，不进撤销。回 Done。
     Export { dir: PathBuf, notes: bool, boards: bool },
+    /// 备份到这个文件夹（文件名由日期时间定）；做完在状态条说"已备份"。后台线程，回 Done。
+    Backup(PathBuf),
+    /// 从这个备份恢复成它旁边的新文件夹，做完换到那个库（`Reply::Restored`）。回 Done。
+    Restore(PathBuf),
+    /// 后台线程排回自己队列的一个现成的推送回复（备份、恢复的进展）：原样回，不占 pending。
+    Push(Reply),
     /// 停下导入（连同清点）或导出（停在当前批 / 当前单元之后）。回 Done。
     Stop(Kind),
     /// 导入、导出线程送回来的进度和结果（内部请求，界面不发）：导入做完时 ops 记成一次动作。回 Transfer。
@@ -201,6 +207,10 @@ pub enum Reply {
     Ai(Arc<AiInfo>),
     /// 导入或导出的进度和结果（后台线程主动推来的，不是哪个请求的回复，所以不占 pending）。
     Transfer(Kind, Phase),
+    /// 状态条说一句话（备份、恢复的进展和失败原因；后台线程推来的）。
+    Said(String),
+    /// 备份已恢复成这个新文件夹：外壳换过去（window.rs `reply`）。
+    Restored(PathBuf),
     /// SetLook 写完重读的设置：外壳按它换主题层（window.rs），设置页、白板的笔按它显示。
     Look(Arc<Settings>),
     /// 搜索结果：查询和各条（节点 id、标题、摘要）。
@@ -225,7 +235,7 @@ impl Reply {
     /// 不是哪个界面请求的回复（后台线程、命令线程自己发给自己的请求带回来的）：不占 pending，也不换快照。
     /// 每个界面请求恰好回一个、占一格 pending；自发的请求（整理、导入导出进度、撤出撤销栈）的回复靠这里放过，不然 pending 下溢。
     pub fn is_push(&self) -> bool {
-        matches!(self, Reply::Sessions(..) | Reply::Transfer(..) | Reply::AiChanged(None))
+        matches!(self, Reply::Sessions(..) | Reply::Transfer(..) | Reply::Said(_) | Reply::Restored(_) | Reply::AiChanged(None))
     }
 }
 

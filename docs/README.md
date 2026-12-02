@@ -10,6 +10,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 归属图：每份数据和执行时点的唯一主人、未裁决的欠账、并行开发撞车判据 | [ownership.md](ownership.md) |
 | 接手的人先看：从哪开始、分支和目录、怎么编译验证、不能做的事 | [handoff.md](handoff.md) |
 | 阶段、包、状态、结果、待办和欠账（唯一施工入口） | [roadmap.md](roadmap.md) |
+| 给试用者的安装和使用说明（打包时作使用说明） | [tester-guide.md](tester-guide.md) |
 | 为什么这么定 | [decisions.md](decisions.md) |
 | 知识库文件夹、Markdown、四种关系、SQLite、白板历史 | [design/data.md](design/data.md) |
 | Change、写入流程、撤销、并发冲突 | [design/commands.md](design/commands.md) |
@@ -40,6 +41,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 导航和编辑页 | [design/editor.md](design/editor.md) |
 | 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
 | 导出：干净的 Markdown 文件夹（附件、双链）+ 每块白板一份 JSON Canvas | [design/export.md](design/export.md) |
+| 第一次打开、开哪个库、新建 / 打开 / 切换库、记住上次开的库 | [design/library.md](design/library.md) |
 | 教程库：边做边学的白板，内容数据、生成命令 `kb <空文件夹> tutorial`、截图 | [design/tutorial.md](design/tutorial.md) |
 | 备份、多设备同步（加密操作日志段经同步盘中转）、手机快速记录 | [design/sync.md](design/sync.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |

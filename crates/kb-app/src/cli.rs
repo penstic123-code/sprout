@@ -6,6 +6,7 @@ use std::path::PathBuf;
 /// （开关, 后面跟几个值）。`--shots`、`--bench` 这类离屏开关只在带 `shots` 功能的构建里有（Cargo.toml `[features]`）。
 const OPTS: &[(&str, usize)] = &[
     ("--empty", 0),
+    ("--relaunch", 0),
     ("--close", 1),
     ("--theme", 1),
     ("--style", 1),

@@ -59,13 +59,13 @@
 | 分支 | 工作区 | 状态 |
 |---|---|---|
 | `paperdesk` | — | 独立 3D 纸桌面产品线（主人 2026-11-28 定先收工，不反向覆盖 `main`） |
-| `mac` | `C:\rust\wt\mac` | Mac 移植分支（私有仓库 `penstic123-code/knowledge-engine` 只推 `main` 和 `mac`；GitHub 上 Mac 编译/测试/打包绿，产物 `Knowledge-Engine-macos-arm64`，未在真 Mac 开过，OCR 是桩） |
+| `mac` | `C:\rust\wt\mac` | Mac 移植分支（私有仓库 `penstic123-code/knowledge-engine` 只推 `main` 和 `mac`；GitHub 上 Mac 编译/测试/打包绿，产物 `Sprout-macos-arm64`，未在真 Mac 开过，OCR 是桩） |
 | `thumb` | — | 远看缩略图封面，主人 2026-11-30 明确否决（"不要"）；不用、不合、不删 |
 
 ### 下一步与剩余待办
 
 1. **真窗口试一轮最新 `main`（release 编译、`--empty` 新空库）**：重点核对 T6（连着线的卡悬停出不出连接点）与 T1 遗留（表格选中框和缩放手柄）。
-2. **正式资料位置与备份**：现在默认文件夹仍叫演示库，顺手理顺正式知识库路径与备份恢复（重建库不丢复习记录）。
+2. **备份恢复**（重建库不丢复习记录）。正式资料位置已理顺：第一次开教程库、记住上次的库、新建 / 打开 / 切换，见 [design/library.md](design/library.md)。
 3. **性能实测（M7）**：显卡空闲时重跑大库地图基准与 `scripts/perf-gate.ps1`，只补不达标项。
 4. **按主人确认排期**：M10 地图管理页（先问）、闪卡「从笔记选卡」换目录树、整块白板加进卡包与复习回白板、AI 演示板交互统一（AI 新功能照旧暂缓）。
 
@@ -165,7 +165,7 @@ $env:PATH="C:\rust\cargo\bin;$env:PATH"
 ```
 
 - 改动后验证：`cargo test` → `scripts/gen-code-map.ps1` → `scripts/gen-system-map.ps1` → `scripts/check.ps1`（必须打「全部通过」）→ `cargo build --workspace --features kb-app/shots`（再 `cargo build -p kb-app` 确认正式程序无警告）。
-- 离屏截图（要 `--features shots` 编）：`kb-app <演示库副本> --shots <组> <目录>`（永不碰真库；`spikes/spatial-desk/` 永不提交）。
+- 离屏截图（要 `--features shots` 编）：`kb-app <库的副本> --shots <组> <目录>`（永不碰真库；`spikes/spatial-desk/` 永不提交）。
 - 主人固定偏好：修根因不打补丁；屏幕上不放说明句；用户亲手放的位置自动规则永远不挪；只用中文沟通样子、手感与隐私。
 
 ## 4. 已知待验证与技术欠账

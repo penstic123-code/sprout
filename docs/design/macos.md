@@ -1,6 +1,6 @@
 # macOS 版
 
-主人没有 Mac，所以 macOS 版在 GitHub 的 macOS 机器上编、打包（私有仓库，工作流 `.github/workflows/mac.yml`，`mac` 分支每次推送或手动触发）。产物是 Actions 里的 `Knowledge-Engine-macos-arm64`（里面是 `Sprout-<版本>-macos-arm64.dmg`：`Sprout.app` 加一个指向"应用程序"的链接，拖过去即装；ad-hoc 签名，没有付费开发者账号：第一次要右键 → 打开，提示"已损坏"时在终端跑 `xattr -dr com.apple.quarantine /Applications/Sprout.app`）。
+主人没有 Mac，所以 macOS 版在 GitHub 的 macOS 机器上编、打包（私有仓库，工作流 `.github/workflows/mac.yml`，`mac` 分支每次推送或手动触发）。产物是 Actions 里的 `Sprout-macos-arm64`（里面是 `Sprout-<版本>-macos-arm64.dmg`：`Sprout.app` 加一个指向"应用程序"的链接，拖过去即装；ad-hoc 签名，没有付费开发者账号：第一次要右键 → 打开，提示"已损坏"时在终端跑 `xattr -dr com.apple.quarantine /Applications/Sprout.app`）。
 
 ## 各处怎么分平台（一处一个文件，别处不写 if）
 

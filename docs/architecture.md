@@ -63,8 +63,9 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
 | `kb-ai` | 模型接入注册表、会话循环、`embed`。工具定义和白板概要的唯一入口在 kb-command（`tool_schema.rs` 的 `tool_specs`、`summary.rs` 的 `board_summary`），AI 和 MCP 共用；多层枢纽从快照搭图（`pivot_map.rs`），算法交给 kb-graph | domain、command、settings、graph |
 | `kb-app`（bin） | 窗口、事件循环、egui 输入框、把以上各部分接起来 | 全部 |
+| `kb-tutorial` | 教程库生成器：读 `assets/tutorial/tutorial.toml`，经命令层建成真的卡、框、线、门；`kb tutorial` 和程序第一次打开共用（design/library.md） | domain、command |
 | `kb-import` | 导入：库外文件、文件夹、Obsidian 库 → 收集盒里的卡（来源、链接映射、判重、分批、取消、进度），投递口监听；建卡拼成 `batch` 交给调用方，不认识命令层和存储实现。导出（`export` 模块，design/export.md）：快照 → 库外的 Markdown 文件夹和 JSON Canvas，框的大小用 kb-layout | domain、layout、settings |
-| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import；命令调用经 kb-bridge（程序开着就转发） | ai、bridge、command、domain、graph、import、retrieval、store |
+| `kb-cli`（bin） | 命令行 → 命令层；`kb import`、`kb export` 经 kb-import；命令调用经 kb-bridge（程序开着就转发） | ai、bridge、command、domain、graph、import、retrieval、store、tutorial |
 | `kb-mcp`（bin） | MCP 工具 → 命令层，经 kb-bridge（程序开着就转发） | bridge、command、domain、retrieval（只在自己开库时经 `kb_retrieval::attach` 接线） |
 | `kb-bridge` | 一个库一个主人（3.1）：本机命名管道（一问一断、只许当前用户）、转发的调用 `Call` 和主人的回答 `answer`、`Link`（kb-cli / kb-mcp 连上主人或自己当主人）、`claim` / `serve`（kb-app 拿库、开管道）；主人锁本身在 `kb-store/src/owner.rs` | domain、command、store |
 | `kb-retrieval` | 本地向量（candle）+ 全文，RRF 混合检索；后台线程按块哈希增量算向量；模型首次使用时下载到 `%APPDATA%\knowledge-engine\models\`。接线只有 `attach(存储, 文件夹)` 一个入口；存储持有检索，检索只弱引用存储 | domain、settings（存储经 `VectorStore` trait） |
@@ -101,7 +102,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU；调度优先级提到最高（kb-render `urgent.rs`，main 开头调一次：机器忙时不被同级线程挤掉一个时间片）。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值）；盖层页的页底只由外壳 `layers::cover_back` 整窗铺并挡指针，页自己不铺不挡，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
 | 排字线程（kb-render `crew.rs`，全程序一组，半数逻辑核，线程名 kb-type-N） | 一帧里缓存没有的字一起排版、取字形轮廓、拼行（`text.rs` `prepare`），界面线程等它们做完再画这一帧；界面线程在等它们，所以优先级和界面线程一样（`urgent.rs`） | 碰 GPU、碰缓存（结果交回界面线程放进去）；把字留到下一帧（新字晚一帧冒出来不行） |
-| 小线程（一次性或一条，做完或丢掉句柄就退出） | kb-app：`books.rs` 书页位图转发（kb-book-pixels，收文档线程的回信、送进位图缓存）、`vault.rs` 打开后补取字扫描（kb-extract-scan，只排没取过的）、`image_pick.rs` 文件框（rfd 会阻塞）、`page_text.rs` 量字器预建、`themes.rs` 主题后台加载、`settings_page/mod.rs` 桌面色预算；kb-render `source.rs` 位图解码（kb-images，即上一行） | 碰窗口、写库；结果只经通道 / 回调交回界面线程 |
+| 小线程（一次性或一条，做完或丢掉句柄就退出） | kb-app：`books.rs` 书页位图转发（kb-book-pixels，收文档线程的回信、送进位图缓存）、`vault.rs` 打开后补取字扫描（kb-extract-scan，只排没取过的）、`image_pick.rs` 文件框（rfd 会阻塞）、`page_text.rs` 量字器预建、`themes.rs` 主题后台加载、`settings_page/mod.rs` 桌面色预算、`backup_job.rs` 备份 / 恢复（打 zip、解 zip，一次一条；库的副本经写入线程做）；kb-render `source.rs` 位图解码（kb-images，即上一行） | 碰窗口、写库；结果只经通道 / 回调交回界面线程 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
 | 本机 CLI 一轮（Claude Code / Codex，kb-ai `local/`） | 就在 AI 的轮次线程上跑；它另开三条短线程写标准输入、读标准输出、读标准错误，进程一结束就退出。子进程树（CLI + kb-mcp）装在一个 Job 里，一轮结束、取消、超时或软件退出时整棵结束 | 直接写库（只经 kb-mcp → 管道 → 命令线程） |
 | 本机 CLI 登录检测（kb-app `ai.rs` `check_logins`） | 启动时、每次点选连接时起一条短线程，问两个 CLI 登没登录（一次三四秒），结果经 `Request::Logins` 交回命令线程后退出 | 碰库 |

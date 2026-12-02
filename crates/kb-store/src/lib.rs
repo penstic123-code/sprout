@@ -2,6 +2,7 @@
 //! 对外只露 `Vault`（实现 `kb_domain::Store`）；`Core` 和 `Step` 给测试和崩溃恢复演练用。
 
 mod attach_index;
+pub mod backup;
 mod board_state;
 mod chat_state;
 mod core;

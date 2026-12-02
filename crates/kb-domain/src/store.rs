@@ -106,6 +106,8 @@ pub trait Store: Send + Sync {
     fn last_reviews(&self) -> Result<Vec<Review>, StoreError>;
     /// 记一次模型请求的用量（design/tokens.md 第 7 节）：由写入线程落盘，不进操作日志。
     fn add_usage(&self, usage: Usage) -> Result<(), StoreError>;
+    /// 把 SQLite 库一致地复制到 `dest`（备份用，`dest` 必须还不存在）：在写入线程上做，不是复制活着的 WAL 库文件。
+    fn backup_db(&self, dest: &std::path::Path) -> Result<(), StoreError>;
     /// 这个会话里这种活最近一次请求的用量；没有就是 None。长对话压缩按它判断要不要压（design/tokens.md 第 2 节）。
     fn last_usage(&self, session: Id, task: &str) -> Result<Option<Tokens>, StoreError>;
     /// 最近 `days` 天（含今天，按本机日期）的用量，按天、活、模型合计，天从旧到新。
