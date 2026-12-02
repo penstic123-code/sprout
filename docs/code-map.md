@@ -187,15 +187,15 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/overlays.rs` | 179 | 盖在白板上的几页（闪卡、设置、主页、日程、收集盒、目录、阅读）：同一个小接口 `Overlay`，白板页面经 `Overlays` 这张表一处循环 |
 | `src/page.rs` | 257 | 页面接口：窗口外壳（window.rs）把事件和每一帧交给当前页面；`rows` 是那张页面表：顶部导航的入口只从这张表来， |
 | `src/page_doc.rs` | 75 | 页上那份东西（kb-scene `page::Doc`：解析好的正文、照片比例、路径）在后台取，界面线程不读盘。 |
-| `src/page_edit.rs` | 897 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
+| `src/page_edit.rs` | 913 | 编辑页上的一次编辑（design/editor.md「所见即所得的编辑」）：光标模型、改过的块写回、快捷写法、`[[` 补全的数据。 |
 | `src/page_head.rs` | 19 | 页首的返回钮：每一页同一个画法（圆钮 [ui.round_button]，名字悬停才出）。 |
-| `src/page_ink.rs` | 232 | 在编辑页上画（design/editor.md「在页上画」）：画笔、橡皮擦的手势，抬笔时定挂点（字上 / 页边 / 页顶，kb_domain::page_anchor）， |
+| `src/page_ink.rs` | 267 | 在编辑页上画（design/editor.md「在页上画」）：画笔、橡皮擦的手势，抬笔时定挂点（字上 / 页边 / 页顶，kb_domain::page_anchor）， |
 | `src/page_keys.rs` | 186 | 编辑页的键盘和输入法：egui 只交来事件（全程序一条输入法路径，architecture.md 第 1 节），这里把它们换成 page_edit.rs 的操作。 |
 | `src/page_pen.rs` | 144 | 卡片聚焦看与沉浸编辑页的工具条：默认直接作为 Markdown 卡片编辑（不设多余的「打字」钮）， |
 | `src/page_shell.rs` | 95 | 沉浸编辑页纸外的外壳（design/ui-redesign.md「编辑页规矩」）：左上返回 + 路径、纸底一行状态（已保存、字数； |
-| `src/page_shots.rs` | 428 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
+| `src/page_shots.rs` | 504 | 编辑页的离屏截图（`kb-app <库> --shots page <目录>`，design/editor.md「编辑页」）：白板上关系最多的那张卡换上一篇样文 |
 | `src/page_text.rs` | 45 | 编辑页的排版器：建它要注册字体、扫系统字体，一次要一会儿，所以程序起来时就在后台建好，界面线程第一次要用时取走 |
-| `src/page_typing.rs` | 868 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字（大标题也能点）、拖选、双击选词交给 page_edit.rs 的 Session， |
+| `src/page_typing.rs` | 886 | 编辑页上打字的接线（design/editor.md「所见即所得的编辑」）：点字（大标题也能点）、拖选、双击选词交给 page_edit.rs 的 Session， |
 | `src/page_view.rs` | 452 | 编辑页的开关、滚动（design/editor.md「打开、关上、占多大」）：沉浸——打开时导航、对话栏、白板都退下（board_page.rs 按 `zen` 收起它们）， |
 | `src/paint.rs` | 115 | 页面的画法小件，各页都用这一份：按部件 + 色板合样式（`style`）、一块面（`sheet`）、一圈细边（`outline`）、一段字（`text`）、 |
 | `src/panel_rows.rs` | 61 | “闪卡待复习”“最近在读”两种面板的原料：卡包到期数（`decks` 命令的回答）和读到哪（`Request::Reading` 的回答）都不在快照里， |
@@ -486,7 +486,7 @@ Sprout 程序入口（名字在 brand.rs）。
 |---|---|---|
 | `src/bend.rs` | 70 | 手动弯线（design/line-bend.md）：一条关系的线被拖过的那一点。是布局（存 SQLite），不是关系内容（不进 Markdown）。 |
 | `src/block.rs` | 159 | 消息内容块（plan.md 7）。新块类型加在这里。 |
-| `src/block_edit.rs` | 253 | 编辑页上块结构的规则：缩进、回车切块、退格并块、表格合成、待办勾选、删块。 |
+| `src/block_edit.rs` | 362 | 编辑页上块结构的规则：缩进、回车切块、退格并块、表格合成、待办勾选、删块。 |
 | `src/board.rs` | 201 | "一块白板"认哪几种 id（design/ai-demo.md「目标白板」）：根空间里的区域（白板）、框实例（子白板）、 |
 | `src/card.rs` | 403 | 闪卡写法：一篇闪卡笔记的正文 → 一张张卡（design/recall.md「题型和闪卡写法」）。纯函数，不碰存储。 |
 | `src/change.rs` | 98 | Change：原子改动，封闭、很少（plan.md 4.1）。撤销、审计、崩溃恢复只在这一层。 |
@@ -502,15 +502,15 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/instance.rs` | 40 | 视觉实例：一个节点在白板上的一次出现（plan.md 3.3 `instance` 表）。 |
 | `src/lib.rs` | 70 | 类型和纯规则。不依赖任何内部 crate，不碰 GPU、数据库、异步（plan.md 2.1、2.2）。 |
 | `src/link.rs` | 50 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
-| `src/markdown.rs` | 497 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
+| `src/markdown.rs` | 558 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_reveal.rs` | 383 | 编辑页光标所在的块露出 Markdown 符号（design/editor.md「所见即所得的编辑」，实时预览的做法）。 |
-| `src/markdown_write.rs` | 573 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
+| `src/markdown_write.rs` | 617 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
 | `src/media.rs` | 187 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/mention.rs` | 174 | 自动链接和反链（design/data.md「自动链接和反链」）：卡片的标题和别名就是关键词，别的卡正文里写到了就算"提到"， |
 | `src/node.rs` | 102 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
 | `src/note.rs` | 57 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/origin.rs` | 87 | 导入来源：一张卡是哪一次导入、从哪来的（design/properties.md「导入来源」）。 |
-| `src/page_anchor.rs` | 138 | 编辑页上的笔迹挂在哪（design/editor.md「在页上画」）：挂在一块的某个字上、挂在一块的左右页边，或挂在页顶（标题那一带、空纸）。 |
+| `src/page_anchor.rs` | 184 | 编辑页上的笔迹挂在哪（design/editor.md「在页上画」）：挂在一块的某个字上、挂在一块的左右页边，或挂在页顶（标题那一带、空纸）。 |
 | `src/paths.rs` | 13 | 软件的数据根目录（默认知识库、本地模型、崩溃日志都放在它下面的 `knowledge-engine/`）。 |
 | `src/portal.rs` | 77 | 传送门组件的数据和纯规则（design/map.md 第 6 节）：指向卡、区域、地图或主地图的贴纸传送门。 |
 | `src/progress.rs` | 150 | 进度组件的数据和纯规则（roadmap P5 包 ②）：学习或任务的状态、可选的明确分母、每次更新的证据。 |
@@ -669,7 +669,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 
 | 文件 | 行数 | 说明 |
 |---|---|---|
-| `src/blocks.rs` | 76 | 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段 |
+| `src/blocks.rs` | 77 | 把一张卡切成块：标题一块，正文按 Markdown 块（kb_domain::markdown）切，中间没隔空行的相邻块并成一段 |
 | `src/concepts.rs` | 61 | 隐藏联系的找卡对（design/organize.md「找卡对」）：只从这轮写了概念的卡出发，找"概念近、正文远"的跨区域卡。 |
 | `src/download.rs` | 44 | 把模型文件从官方地址下到本机：`%APPDATA%\knowledge-engine\models\<model>\`。已有的不再下。 |
 | `src/embedder.rs` | 21 | 向量模型的接口。一个实现一个文件，在 embedders/ 里；登记在 registry.rs。 |
@@ -706,7 +706,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/board/pick.rs` | 132 | 聚焦拉出：聚焦的这一圈都拉到当前空间里画（位置是当前空间的坐标），不管它原来收在哪一层；walk.rs 跳过它们。 |
 | `src/budget.rs` | 63 | 连线预算（roadmap P6 包 ⑥）：屏幕上同时画的连线有上限（主题 [edge] budget），关系线和合并线算在一起： |
 | `src/card_columns.rs` | 48 | 卡列（瀑布流）的纯排法：给出左边、可用宽、列宽、列距、卡距、最多几列和每张卡的高，算出每张卡的矩形和总高。 |
-| `src/card_ink.rs` | 94 | 白板卡上的页上笔迹（design/editor.md「在页上画」）：卡露出的是编辑页的开头（标题 + 正文摘录）， |
+| `src/card_ink.rs` | 165 | 白板卡上的页上笔迹（design/editor.md「在页上画」）：卡露出的是编辑页的开头（标题 + 正文摘录）， |
 | `src/channel.rs` | 406 | 关系线、合并线在同一空间的兄弟之间怎么绕开别的纸（规则，不画；design/space.md 规则 4、design/recursive-expand.md 第 4 节）。 |
 | `src/components/mod.rs` | 151 | 组件注册表（design/extending.md）：加一种组件 = 新建 `components/<名>.rs`（一个 `parse` 加画法）+ 在 ALL 里加一行 + 主题加 `[component.<名>]`。 |
 | `src/components/portal.rs` | 270 | 传送门组件怎么画（design/map.md 第 6 节）：一枚纸质模切贴纸 + 目的地名 + 去处小字。 |
@@ -731,7 +731,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/components/view/timeline.rs` | 154 | 时间线画法（design/views.md VW5）：横轴是窗口里的日子（日期行，挤了就隔几天写一个），今天那一列垫亮、现在一条竖线； |
 | `src/components/view/todo.rs` | 81 | 待办画法（ui-redesign.md「主页规矩」待办；主页的"今天"）：一行 = 圈 + 标题 + 时间 + 区域色签。 |
 | `src/components/view/tree.rs` | 103 | 目标树画法（design/views.md「目标层级」）：行由出数沿包含关系展开好（`Row::parent`，先根后子），这里只摆和画。 |
-| `src/content.rs` | 247 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
+| `src/content.rs` | 274 | 一个节点能拿出来的内容槽（design/visual.md 5.2a）：标题、副标题、正文、清单、图片、来源、公式、数量。 |
 | `src/cull.rs` | 50 | 白板的后台缓存（roadmap P8 包 ①、design/space-build.md「递归裁剪」）：嵌套空间（space.rs）和只随快照、主题变的派生数据（basis.rs）。 |
 | `src/decor.rs` | 29 | 标题装饰的几何（荧光笔、下划线、页签，主题 [heading.*]）：卡片标题（slots.rs、node.rs）和浮条的选项胶囊（kb-ui capsule.rs） |
 | `src/doodle.rs` | 45 | 线描小图标（主题 [doodle.*]）怎么画：单色墨线，圆头圆角（restyle-v3.md 2.6，ui-redesign.md「图标」）。 |
@@ -760,7 +760,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/node.rs` | 284 | 一个节点：当前样式（已经过渡好的）+ 皮肤 + 内容 → 图元。点、标签、卡片都走这同一段代码， |
 | `src/noise.rs` | 42 | 一维平滑噪声：整数格点上取随机值，中间用平滑曲线连接。同一个种子永远给出同一条曲线， |
 | `src/order.rs` | 20 | 谁压在谁上面：卡画在哪一层，同一条规则管"画"和"点"。 |
-| `src/page/blocks.rs` | 283 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
+| `src/page/blocks.rs` | 286 | 块的排法：每种 `Kind` 一种（design/editor.md「排版块」表）。块的正文走 mod.rs `body`：加粗、斜体、双链下划线，都交 kb-text 真排。 |
 | `src/page/doc.rs` | 241 | 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。 |
 | `src/page/head.rs` | 55 | 页头：大标题（一半时字号 title_half）→ 元信息一行（聚焦看只有标题，空 meta_gap 就接正文）（日期、功能名，行末区域色签；几项之间空 meta_space）→ 空 body_gap 接正文。 |
 | `src/page/ink.rs` | 43 | 编辑页上的笔迹（design/editor.md「在页上画」）：挂点在屏幕哪儿由调用方按块的排版算好（kb-app page_ink.rs）， |
@@ -783,7 +783,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | `src/skins/numeral.rs` | 13 | 角标装饰标记：右上角勾选徽章由 `[skin.todo] mark`（`[deco.check]` 贴纸，与灯泡同尺同位）绘制， |
 | `src/skins/quote_mark.rs` | 48 | 引号装饰：左上角画一枚大引号（字号 = band，accent 色），把内容区往下让开引号高度； |
 | `src/skins/wave.rs` | 203 | 录音卡的波形（design/canvas-objects.md「三种新对象的样子」）：内容区下面一条画的线（[pencil.brush]）描出波形，高 band； |
-| `src/slots.rs` | 648 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
+| `src/slots.rs` | 658 | 内容槽怎么画（design/visual.md 5.2a）：按皮肤的 slots 顺序从上往下排，放不下就截断——先少画几行，再丢掉后面的槽，不报错。 |
 | `src/snap.rs` | 114 | 吸附规则（ui-redesign.md「白板编辑规矩」移动、改大小）：吸网格、只拖一张时吸别的卡的边 / 中线、改大小时动的那条边吸网格。 |
 | `src/space.rs` | 553 | 嵌套空间（design/space-build.md、design/recursive-expand.md）：快照 → 每个空间的子项、局部 R 树、框的几何、合并连线和纸形。 |
 | `src/surface.rs` | 216 | 面的材质纹样（主题 SurfaceStyle：框皮肤 [frame.look.*] 和卡面 [face.*] 共用这一份）：白板的笔槽、黑板和软木的木框、 |

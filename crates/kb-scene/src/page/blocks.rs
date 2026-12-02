@@ -73,6 +73,9 @@ pub fn paint(p: &mut Painter, c: &Col, b: &Block, y: f32, photo: Option<&Photo>,
         Kind::Code { .. } => code(p, c, &s, y),
         Kind::Table => table(p, c, &s, parsed_table, y),
         Kind::Image { .. } => photo.map_or(0.0, |ph| photo::paint(p, c, ph, &b.plain(), y)),
+        // 空行块：n 行正文行高的空白。画成 n-1 个换行的空字、和编辑时的草稿同一条路（光标就在这些行里），
+        // 编辑中的盖层和写回后的正文高度一样，页不会跳。
+        Kind::Gap { lines } => body(p, c, &"\n".repeat(lines - 1), &[], &t.body, c.x, y, c.w).0,
         Kind::Rule => {
             let (dot, step) = (r.dot * d, (r.dot + r.dot_gap) * d);
             let x0 = c.x + c.w / 2.0 - step - dot / 2.0;

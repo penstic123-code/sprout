@@ -86,6 +86,10 @@ impl Draft {
             }
         }
         spans.retain(|s| !s.range.is_empty());
+        // 空行块没有字：编辑时 n 行就是 n-1 个换行，光标能停在每一行（Field 排它，和段落一个排法）。
+        if let Kind::Gap { lines } = b.kind {
+            text = "\n".repeat(lines - 1);
+        }
         Self { kind: b.kind.clone(), text, spans, marker: marker_of(&src[b.src.clone()]), indent: b.indent }
     }
 
@@ -299,6 +303,8 @@ impl Draft {
             Kind::Table => self.text.clone(),
             Kind::Image { dest } => format!("![{}]({dest})", escape(&self.text)),
             Kind::Rule => "---".to_string(),
+            // 空行块不是字：n 个换行由 `join` 写（紧跟在上一块后面，后一块照常隔一个空行）。
+            Kind::Gap { .. } => String::new(),
         }
     }
 }
@@ -321,13 +327,18 @@ pub fn join(parts: &[Part], indent: &str) -> Vec<(String, String)> {
             (None, 0) => String::new(),
             (None, _) => gap(&parts[i - 1].draft.kind, &p.draft.kind, &ind.of(&p.draft.kind)),
         };
+        // 空行块自己没有原文时写 n 个换行。
+        let written = |at: &str| match p.draft.kind {
+            Kind::Gap { lines } => "\n".repeat(lines),
+            _ => p.draft.write_at(at),
+        };
         // 这块所在行的行首缩进：空白里最后一个换行后面那截（第一块前面没有换行，就是调用方给的那段）。
         let at = match gap.rfind('\n') {
             Some(n) => gap[n + 1..].to_string(),
             None if i == 0 => indent.to_string(),
             None => String::new(),
         };
-        let text = p.orig.map_or_else(|| p.draft.write_at(&at), str::to_string);
+        let text = p.orig.map_or_else(|| written(&at), str::to_string);
         ind.see(&p.draft.kind, &at, &text);
         out.push((gap, text));
     }
@@ -340,9 +351,12 @@ pub fn write(drafts: &[Draft]) -> String {
     join(&parts, "").into_iter().map(|(g, t)| g + &t).collect()
 }
 
-/// 两块之间写什么：同一串列表的相邻项一个换行加 indent（下一项该有的缩进），别的空一行。
+/// 两块之间写什么：同一串列表的相邻项一个换行加 indent（下一项该有的缩进），别的空一行；空行块前面不隔。
 pub fn gap(prev: &Kind, next: &Kind, indent: &str) -> String {
-    if matches!(prev, Kind::Item { .. }) && matches!(next, Kind::Item { .. }) { format!("\n{indent}") } else { "\n\n".to_string() }
+    // 空行块紧跟上一块（它自己的 n 个换行就是多出的空行），后一块照常隔一个空行。
+    if matches!(next, Kind::Gap { .. }) {
+        String::new()
+    } else if matches!(prev, Kind::Item { .. }) && matches!(next, Kind::Item { .. }) { format!("\n{indent}") } else { "\n\n".to_string() }
 }
 
 /// 一串列表里各层的缩进：记下写过（或原样留着）的项所在行的缩进和它的符号宽（`- `、`12. `）。
@@ -479,7 +493,7 @@ mod tests {
         let expect = src.replace("第一段 **粗** 和 [[猫#a|小猫]]  \n", "*第一段* **粗体** 和 [[猫#a|小猫]]!\n");
         assert_eq!(out, expect);
         // 别的块写回来读出来一样（列表项、引文、代码块、标题）。
-        for b in parse(src).iter().filter(|b| b.kind != Kind::Para) {
+        for b in parse(src).iter().filter(|b| !matches!(b.kind, Kind::Para | Kind::Gap { .. })) {
             let d = Draft::read(b, src);
             let again = parse(&d.write());
             assert_eq!(Draft::read(&again[0], &d.write()).text, d.text, "{:?}", b.kind);
@@ -487,6 +501,36 @@ mod tests {
             if !matches!(b.kind, Kind::Item { .. }) {
                 assert_eq!(again[0].kind, b.kind);
             }
+        }
+    }
+
+    /// 空行块写回：n 个换行，后一块照常隔一个空行，读回来还是 Gap{n}、其它块不变（LF、CRLF 的原文读出来的块也一样）。
+    #[test]
+    fn gap_round_trips() {
+        for n in 1..5usize {
+            let drafts = [Draft::new(Kind::Para, "上"), Draft::new(Kind::Gap { lines: n }, &"\n".repeat(n - 1)), Draft::new(Kind::Para, "下")];
+            let md = write(&drafts);
+            assert_eq!(md, format!("上{}下", "\n".repeat(n + 2)));
+            let kinds: Vec<Kind> = parse(&md).into_iter().map(|b| b.kind).collect();
+            assert_eq!(kinds, [Kind::Para, Kind::Gap { lines: n }, Kind::Para]);
+            let crlf = md.replace("\n", "\r\n");
+            let back: Vec<Draft> = parse(&crlf).iter().map(|b| Draft::read(b, &crlf)).collect();
+            assert_eq!(back[1].kind, Kind::Gap { lines: n });
+            assert_eq!(write(&back[..]), md);
+        }
+    }
+
+    /// 文末空行块：文件 = 块写出来 + 收尾一个换行；读回来是尾 Gap{n}，再写一字不差。
+    #[test]
+    fn trailing_gap_round_trips() {
+        for n in 1..5usize {
+            let drafts = [Draft::new(Kind::Para, "上"), Draft::new(Kind::Gap { lines: n }, &"\n".repeat(n - 1))];
+            let file = write(&drafts) + "\n";
+            assert_eq!(file, format!("上{}", "\n".repeat(n + 1)));
+            let bs = parse(&file);
+            assert_eq!(bs.iter().map(|b| b.kind.clone()).collect::<Vec<_>>(), [Kind::Para, Kind::Gap { lines: n }]);
+            let back: Vec<Draft> = bs.iter().map(|b| Draft::read(b, &file)).collect();
+            assert_eq!(write(&back) + "\n", file);
         }
     }
 

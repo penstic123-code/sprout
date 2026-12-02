@@ -614,6 +614,7 @@ fn kind_tag(k: &kb_domain::markdown::Kind) -> u8 {
         Kind::Table => 14,
         Kind::Image { .. } => 15,
         Kind::Rule => 16,
+        Kind::Gap { .. } => 17,
     }
 }
 
@@ -728,6 +729,23 @@ mod tests {
         let (range, old, new) = rewrite(out.next());
         assert_eq!((&d.body[range], old.as_str(), new.as_str()), ("第二段", "第二段", "第二段了"));
         assert!(out.next().is_none() && t.session.is_none());
+    }
+
+    /// 空行画涂鸦：段尾连按三次回车再写回，多出来的空行一行不少，重新解析是一块 `Gap { lines: 3 }`（页上留 3 行高的空）。
+    #[test]
+    fn enter_blank_lines_survive_writeback_as_gap() {
+        let mut text = PageText::default();
+        let d = doc("第一段\n\n第二段\n");
+        let mut s = Session::new(d.clone(), 1);
+        s.point(text.ts(), 0, [f32::MAX, f32::MAX], false, false, &slots(&d), &mut Vec::new());
+        for k in 0..3 {
+            s.enter(text.ts(), false, 1.0 + k as f64);
+        }
+        let (range, _, new) = rewrite(s.commit().pop());
+        let body = format!("{}{}{}", &d.body[..range.start], new, &d.body[range.end..]);
+        assert_eq!(body, "第一段\n\n\n\n\n第二段\n");
+        let blocks = kb_domain::markdown::parse(&body);
+        assert_eq!(blocks.iter().map(|b| b.kind.clone()).collect::<Vec<_>>(), [kb_domain::markdown::Kind::Para, kb_domain::markdown::Kind::Gap { lines: 3 }, kb_domain::markdown::Kind::Para]);
     }
 
     /// 编辑中前面的正文变了（AI 在前面加了一段）：这次编辑跟着平移，写回的范围对得上新正文；

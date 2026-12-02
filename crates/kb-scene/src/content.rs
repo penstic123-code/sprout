@@ -50,8 +50,20 @@ pub struct Content {
     pub locked: bool,
     /// 已加进闪卡（kb_domain::deck::mark == Card）：白板上卡片底下多露一张卡边（T5，node.rs）。
     pub flash: bool,
-    /// 编辑页上画的笔迹（点已换成页面坐标），卡上按卡宽缩着画（card_ink.rs）；由 basis.rs 按快照填，parse 不知道。
+    /// 编辑页上画的笔迹（点相对挂点，挂在哪一块也认好了），卡上按挂着的块在摘录里的位置缩着画（card_ink.rs）；由 basis.rs 按快照填，parse 不知道。
     pub ink: Vec<crate::card_ink::Line>,
+    /// 正文里每块（含空行块）在 `body` 里从第几个字节起：（笔记里第几块，字节）；文末的空行块是 `body.len() + 1`。卡上的笔迹按挂着的那块定位（card_ink.rs）。
+    pub starts: Vec<(usize, usize)>,
+}
+
+/// 摘进卡面正文的一块：它在笔记里是第几块、排好的字、前面隔着的空行块（`Kind::Gap`，第几块、共几行）。
+struct Part<'a> {
+    index: usize,
+    block: &'a Block,
+    text: String,
+    spans: Vec<Span>,
+    links: Vec<BodyLink>,
+    gap: Option<(usize, usize)>,
 }
 
 impl Content {
@@ -86,10 +98,13 @@ impl Content {
             locked: false,
             flash: false,
             ink: Vec::new(),
+            starts: Vec::new(),
         };
         let blocks = markdown::parse(body);
-        let mut rest: Vec<(&Block, String, Vec<Span>, Vec<BodyLink>)> = Vec::new();
-        for b in &blocks {
+        let mut rest: Vec<Part> = Vec::new();
+        // 空行块攒着，下一块摘进正文时带上；文末的空行卡面上不留（卡面不留尾行）。
+        let mut gap: Option<(usize, usize)> = None;
+        for (index, b) in blocks.iter().enumerate() {
             match &b.kind {
                 Kind::Item { task: Some(done), .. } => c.items.push((b.plain(), *done)),
                 Kind::Image { dest } => {
@@ -100,6 +115,8 @@ impl Content {
                         _ => (c.image, c.image_src) = (true, src),
                     }
                 }
+                // 空行块：卡面上也留 n 个空行（超出卡高的照常截掉，卡不会因它变高）。
+                Kind::Gap { lines } => gap = Some(gap.map_or((index, *lines), |(i, n)| (i, n + lines))),
                 Kind::Rule => {}
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。
                 Kind::Para | Kind::Quote => {
@@ -122,24 +139,34 @@ impl Content {
                     }
                     if !kept.is_empty() {
                         let (text, spans, links) = styled_with_links(body, &kept, auto);
-                        rest.push((b, text, spans, links));
+                        rest.push(Part { index, block: b, text, spans, links, gap: gap.take() });
                     }
                 }
                 _ => {
                     let (text, spans, links) = line(body, b, auto.filter(|_| matches!(b.kind, Kind::Heading(_) | Kind::Item { .. })));
-                    rest.push((b, text, spans, links));
+                    rest.push(Part { index, block: b, text, spans, links, gap: gap.take() });
                 }
             }
         }
         // 块间照原文：隔着空行的留一行空。
-        for (i, (b, text, spans, links)) in rest.iter().enumerate() {
+        for (i, Part { index, block, text, spans, links, gap }) in rest.iter().enumerate() {
             if i > 0 {
-                c.body.push_str(if markdown::blank_between(body, rest[i - 1].0, b) { "\n\n" } else { "\n" });
+                c.body.push_str(if gap.is_some() || markdown::blank_between(body, rest[i - 1].block, block) { "\n\n" } else { "\n" });
+                // 空行块从"段间那一行空"的下一行起占 n 行。
+                if let Some((at, lines)) = *gap {
+                    c.starts.push((at, c.body.len()));
+                    c.body.push_str(&"\n".repeat(lines));
+                }
             }
             let at = c.body.len();
+            c.starts.push((*index, at));
             c.body.push_str(text);
             c.body_spans.extend(spans.iter().map(|s| Span { range: s.range.start + at..s.range.end + at, ..s.clone() }));
             c.body_links.extend(links.iter().map(|l| BodyLink { range: l.range.start + at..l.range.end + at, ..l.clone() }));
+        }
+        // 文末的空行块：起在最后一行字下面空一行处，记成超出正文一格（block_rows 认这个）；卡面正文不写尾行。
+        if let Some((at, _)) = gap {
+            c.starts.push((at, c.body.len() + 1));
         }
         c
     }

@@ -144,7 +144,7 @@ impl PageInk {
     }
 
     /// 笔迹中心 mid（屏幕）落在哪：版心里的一段字上 → 挂最近的字；在第一块上面（或页上没有块）→ 页顶；
-    /// 别处 → 挂在它上面最近那块的页边（左半边挂左、右半边挂右）。返回挂点和它此刻的屏幕位置。抬笔前已收掉打字，页上的块就是 doc 的块。
+    /// 别处 → 挂在页边（左半边挂左、右半边挂右），挂哪一块见 `host_block`。返回挂点和它此刻的屏幕位置。抬笔前已收掉打字，页上的块就是 doc 的块。
     fn anchor(&mut self, mid: [f32; 2], f: &Frame, ts: &mut Typesetter) -> (At, [f32; 2]) {
         let (left, right) = (f.col[0], f.col[0] + f.col[1]);
         let on_text = (left..=right).contains(&mid[0]).then(|| f.slots.iter().find(|s| (s.rows[0]..=s.rows[1]).contains(&mid[1]))).flatten();
@@ -158,8 +158,8 @@ impl PageInk {
             let key = page_anchor::key(&self.texts, slot.block);
             return (At::Text { key, char }, [t.origin[0] + c[0] * t.scale, t.origin[1] + c[1] * t.scale]);
         }
-        let above = (0..self.texts.len()).filter_map(|i| f.rows(i).map(|r| (i, r))).filter(|(_, r)| r[0] <= mid[1]).max_by(|a, b| a.1[0].total_cmp(&b.1[0]));
-        match above {
+        let rows: Vec<(usize, [f32; 2])> = (0..self.texts.len()).filter_map(|i| f.rows(i).map(|r| (i, r))).collect();
+        match host_block(&rows, mid[1]) {
             None => (At::Top, [left, f.top]),
             Some((i, r)) => {
                 let side = mid[0] > (left + right) / 2.0;
@@ -222,11 +222,46 @@ impl PageInk {
     }
 }
 
+/// 页边的笔迹挂哪一块（rows：每块的屏幕 y 范围）：竖直范围包着落点的那块（空行块也算）——笔迹存的是相对块顶的偏移，
+/// 块长高、挪位置它跟着走，画在空行里的就一直在空行里；没有块包着就挂落点下面最近的一块（偏移为负），下面没有就挂最后一块；
+/// 落点在所有块上面（标题那一带）是 None，挂页顶。
+fn host_block(rows: &[(usize, [f32; 2])], y: f32) -> Option<(usize, [f32; 2])> {
+    let top = |a: &&(usize, [f32; 2]), b: &&(usize, [f32; 2])| a.1[0].total_cmp(&b.1[0]);
+    let first = rows.iter().min_by(top)?;
+    if y < first.1[0] {
+        return None;
+    }
+    let found = rows.iter().find(|(_, r)| r[0] <= y && y <= r[1]).or_else(|| rows.iter().filter(|(_, r)| r[0] > y).min_by(top)).or_else(|| rows.iter().max_by(top));
+    found.copied()
+}
+
 /// doc 的第 i 块在盖上编辑之后是页上第几块：编辑盖住的那几块落在编辑里同一位置（多出来的落在最后一块），后面的跟着挪。
 fn shown(i: usize, edit: Option<&Overlay>) -> usize {
     match edit {
         Some(o) if i >= o.first + o.count => i - o.count + o.blocks.len(),
         Some(o) if i >= o.first => o.first + (i - o.first).min(o.blocks.len().saturating_sub(1)),
         _ => i,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 笔迹落在哪一块：包着落点的块（空行块也算）；块之间的缝挂下面那块（偏移为负）；最后一块下面挂最后一块；所有块上面是页顶。
+    #[test]
+    fn host_block_picks_the_block_that_contains_the_point() {
+        // 甲 [10,30]；空行块 [40,100]；乙 [110,130]
+        let rows = [(0, [10.0, 30.0]), (1, [40.0, 100.0]), (2, [110.0, 130.0])];
+        assert_eq!(host_block(&rows, 70.0).map(|x| x.0), Some(1));
+        assert_eq!(host_block(&rows, 35.0).map(|x| x.0), Some(1), "缝里挂下面的块");
+        assert_eq!(host_block(&rows, 500.0).map(|x| x.0), Some(2), "最后一块下面挂最后一块");
+        assert_eq!(host_block(&rows, 5.0), None);
+        // 上面的块长高两行（每行 20）：空行块往下挪，同一个偏移的笔迹跟着走，仍在空行块里。
+        let grown = [(0, [10.0, 70.0]), (1, [80.0, 140.0]), (2, [150.0, 170.0])];
+        let off = 70.0 - rows[1].1[0];
+        let y = grown[1].1[0] + off;
+        assert_eq!(host_block(&grown, y).map(|x| x.0), Some(1));
+        assert!(y > 70.0, "笔迹往下挪了");
     }
 }
