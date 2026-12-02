@@ -208,3 +208,13 @@ fn mcp_yields_to_app() {
     drop(app);
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// 设置文件有错：程序用默认值照样开库，kb / kb-mcp 也不能拒绝这个库。
+#[test]
+fn a_bad_settings_file_does_not_stop_the_link_from_opening() {
+    let dir = temp("bad-settings");
+    fs::write(dir.join("settings.toml"), "[replay]\ncache_size = \"不是数字\"\n").unwrap();
+    let link = Link::new(&dir, false, |_| {}).unwrap();
+    assert!(link.local().unwrap().is_some());
+    let _ = fs::remove_dir_all(&dir);
+}

@@ -471,7 +471,12 @@ impl Core {
         let declined = if after.is_empty() { Default::default() } else { self.declined_set()? };
         for (id, target, text) in write::notes(&self.notes, &after, &declined, &self.reserved)? {
             if let Some(old) = self.names.drop_file(id).filter(|o| o.path != target) {
-                remove(&old.path)?;
+                // 大小写不敏感的磁盘上，只改大小写的新旧路径是同一个文件（写入已经落在它上面）：改名，不能删。
+                if same_file(&old.path, &target) {
+                    fs::rename(&old.path, &target).map_err(fail)?;
+                } else {
+                    remove(&old.path)?;
+                }
             }
             self.names.set_file(id, target, kb_domain::fnv64(&text));
             self.reserved.release([id]);
@@ -640,6 +645,11 @@ fn write_atomic(path: &Path, text: &str) -> Res<()> {
 
 /// 删笔记文件。本来就没有算删成：重做第 4 步时上次可能已经删过，用户也可能先在外面删了。
 /// 别的失败（被占用、没权限）报出来：不然库以为删了，文件还在，下次扫描又把它当成新笔记。
+/// 两个路径指向同一个文件（按文件身份比，不按字节：Windows / macOS 默认大小写不敏感，`Note.md` 和 `note.md` 是一个文件）。
+fn same_file(a: &Path, b: &Path) -> bool {
+    same_file::is_same_file(a, b).unwrap_or(false)
+}
+
 fn remove(path: &Path) -> Res<()> {
     match fs::remove_file(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(fail(e)),

@@ -305,7 +305,7 @@ graph BT
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
 | `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
-| `kb-app/ops/backup_job.rs` | 35：thread::spawn；45：thread::spawn | — |
+| `kb-app/ops/backup_job.rs` | 44：thread::spawn；55：thread::spawn | — |
 | `kb-app/ops/mod.rs` | 67：thread::spawn | 64、110 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
 | `kb-app/organize_timer.rs` | 74：thread::spawn | — |
@@ -314,7 +314,7 @@ graph BT
 | `kb-app/settings_page/mod.rs` | 249：thread::spawn | — |
 | `kb-app/themes.rs` | 93：thread::spawn | — |
 | `kb-app/transfer.rs` | 101：thread::spawn | — |
-| `kb-app/vault.rs` | 78：thread::Builder `kb-extract-scan` | — |
+| `kb-app/vault.rs` | 75：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 97：thread::Builder `kb-bridge` | — |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |

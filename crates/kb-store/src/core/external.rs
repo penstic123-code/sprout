@@ -119,7 +119,7 @@ impl Core {
             let mut known = self.names.file(id);
             // 原文件还在、这是另一个同 id 的文件：用户复制的。正本不动，副本换一个新 id、当新笔记收进来，
             // 不然它不进库，重启时谁是正本也说不准（rebuild 按索引里记的路径认正本）。
-            let copy = known.is_some_and(|f| f.path != path && f.path.exists()) || seen.contains(&id);
+            let copy = known.is_some_and(|f| f.path != path && f.path.exists() && !super::same_file(&f.path, &path)) || seen.contains(&id);
             if copy {
                 text = md::reid(&text, Id(ulid::Ulid::generate().0)).expect("解析出了 id 就有 id 行");
                 write_atomic(&path, &text)?;

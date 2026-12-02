@@ -97,3 +97,19 @@ fn backup_is_one_point_in_time_while_writes_continue() {
     let on_disk: std::collections::BTreeSet<String> = fs::read_dir(out.join("r/notes")).unwrap().map(|e| e.unwrap().path().file_stem().unwrap().to_string_lossy().into_owned()).collect();
     assert_eq!(titles, on_disk);
 }
+
+/// 同一分钟的两次备份重名：后来的不能踩先来的临时文件。
+#[test]
+fn a_second_backup_with_the_same_name_does_not_touch_the_running_one() {
+    let (dir, out) = (temp("backup-twice-src"), temp("backup-twice-out"));
+    fs::create_dir_all(&out).unwrap();
+    let vault = Vault::open(&dir).unwrap();
+    let zip = out.join("same.zip");
+    let part = zip.with_extension("zip.partial");
+    fs::write(&part, "先来的还在写").unwrap();
+    assert!(backup::backup(&vault, &dir, &zip).is_err());
+    assert_eq!(fs::read_to_string(&part).unwrap(), "先来的还在写");
+    assert!(!zip.exists());
+    drop(vault);
+    let _ = (fs::remove_dir_all(&dir), fs::remove_dir_all(&out));
+}

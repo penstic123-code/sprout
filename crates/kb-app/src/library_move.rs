@@ -6,6 +6,7 @@
 use std::{
     fs,
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 
 /// 不带走的（文件夹整个跳过）：主人锁、日志、缓存（都能重新生成）。其余全拷，包括 `.kb/` 里的数据库和它的 WAL。
@@ -39,30 +40,56 @@ fn files(root: &Path) -> Result<Vec<(String, u64)>, String> {
 
 /// 目标：`<parent>/<库文件夹名>`，被占就 `… 2`、`… 3`。
 /// 拒绝：目标在库里面（挪不进自己肚子里）、就是库现在所在的文件夹（没动）。
+/// 规范化的路径（Windows 上带 `\\?\` 前缀）只用来比较；目标按用户给的路径建，它会存进记录、显示在提示里。
 pub fn destination(src: &Path, parent: &Path) -> Result<PathBuf, String> {
-    let (src, parent) = (fs::canonicalize(src).map_err(|e| format!("找不到知识库：{e}"))?, fs::canonicalize(parent).map_err(|e| format!("找不到目标文件夹：{e}"))?);
-    if parent.starts_with(&src) {
+    let (real_src, real_parent) = (fs::canonicalize(src).map_err(|e| format!("找不到知识库：{e}"))?, fs::canonicalize(parent).map_err(|e| format!("找不到目标文件夹：{e}"))?);
+    if real_parent.starts_with(&real_src) {
         return Err("不能移到知识库自己里面".into());
     }
-    if src.parent() == Some(parent.as_path()) {
+    if real_src.parent() == Some(real_parent.as_path()) {
         return Err("知识库已经在这个文件夹里".into());
     }
-    let name = src.file_name().ok_or("知识库没有名字")?.to_string_lossy().into_owned();
+    let name = real_src.file_name().ok_or("知识库没有名字")?.to_string_lossy().into_owned();
+    let parent = std::path::absolute(parent).map_err(|e| format!("目标文件夹不对：{e}"))?;
     let dest = std::iter::once(parent.join(&name)).chain((2..).map(|n| parent.join(format!("{name} {n}")))).find(|p| !p.exists()).expect("数字用不完");
     Ok(dest)
 }
 
-/// 挪库，回新位置。库必须是关着的（没有进程占着）。
-pub fn move_library(src: &Path, parent: &Path) -> Result<PathBuf, String> {
-    move_with(src, parent, false)
+/// 拿库的主人锁（和打开库用同一把）：别的进程占着就按 `wait_secs` 等，等不到就不动。
+fn lock(src: &Path, wait_secs: u32) -> Result<fs::File, String> {
+    let deadline = Instant::now() + Duration::from_secs(wait_secs.into());
+    loop {
+        match kb_store::owner::take(src) {
+            Err(kb_domain::StoreError::Busy) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(200)),
+            Err(kb_domain::StoreError::Busy) => return Err("知识库正在使用".into()),
+            Err(e) => return Err(format!("锁不了知识库：{e}")),
+            Ok(file) => return Ok(file),
+        }
+    }
+}
+
+/// 挪库，回新位置。整个过程拿着库的主人锁，所以库必须没人开着；`wait_secs`：锁被占时最多等多久。
+pub fn move_library(src: &Path, parent: &Path, wait_secs: u32) -> Result<PathBuf, String> {
+    move_with(src, parent, false, wait_secs)
 }
 
 /// `copy_only` 让测试走跨盘那条路（同盘改名总是先成）。
-fn move_with(src: &Path, parent: &Path, copy_only: bool) -> Result<PathBuf, String> {
+fn move_with(src: &Path, parent: &Path, copy_only: bool, wait_secs: u32) -> Result<PathBuf, String> {
     let dest = destination(src, parent)?;
-    if !copy_only && fs::rename(src, &dest).is_ok() {
-        return Ok(dest);
-    }
+    let owner = lock(src, wait_secs)?;
+    // 拷贝要整个过程拿着锁（删原库之前不能有人开它）。
+    let _owner = if copy_only {
+        owner
+    } else {
+        // 锁文件在库里面，拿着它文件夹改不了名（Windows）：确认没人用之后先放开；改名那一刻有人开库，系统会拒绝。
+        drop(owner);
+        // 只有"跨盘"才退回拷贝；别的错（被占着、没权限）拷过去再删原库会把正在用的库删一半，直接停。
+        match fs::rename(src, &dest) {
+            Ok(()) => return Ok(dest),
+            Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => lock(src, 0)?,
+            Err(e) => return Err(format!("改不了名：{e}")),
+        }
+    };
     let partial = PathBuf::from(format!("{}.partial", dest.display()));
     copy_verified(src, &dest, &partial).inspect_err(|_| _ = fs::remove_dir_all(&partial))?;
     // 新位置已经完整：原库删不干净（被占着的文件）不算失败，只留一份旧的在原处，下次启动已经开新的。
@@ -116,7 +143,7 @@ mod tests {
     fn same_volume_renames() {
         let (root, to) = (temp("rename"), temp("rename-to"));
         let v = vault(&root);
-        let dest = move_library(&v, &to).unwrap();
+        let dest = move_library(&v, &to, 0).unwrap();
         assert_eq!(dest.file_name().unwrap(), "lib");
         assert!(!v.exists() && dest.join("notes/a.md").exists() && dest.join(".kb/kb.sqlite").exists());
         _ = (fs::remove_dir_all(&root), fs::remove_dir_all(&to));
@@ -127,7 +154,7 @@ mod tests {
         let (root, to) = (temp("copy"), temp("copy-to"));
         let v = vault(&root);
         fs::create_dir_all(to.join("lib")).unwrap();
-        let dest = move_with(&v, &to, true).unwrap();
+        let dest = move_with(&v, &to, true, 0).unwrap();
         assert_eq!(dest.file_name().unwrap(), "lib 2");
         assert!(!v.exists() && !PathBuf::from(format!("{}.partial", dest.display())).exists());
         assert_eq!(fs::read_to_string(dest.join("notes/a.md")).unwrap(), "hello");
@@ -141,9 +168,47 @@ mod tests {
         let (root, to) = (temp("fail"), temp("fail-to"));
         let v = vault(&root);
         fs::write(v.join(".kb/kb.sqlite"), "不是数据库").unwrap();
-        assert!(move_with(&v, &to, true).is_err());
+        assert!(move_with(&v, &to, true, 0).is_err());
         assert_eq!(fs::read_to_string(v.join("notes/a.md")).unwrap(), "hello");
         assert_eq!(fs::read_dir(&to).unwrap().count(), 0, "半成品没清掉");
+        _ = (fs::remove_dir_all(&root), fs::remove_dir_all(&to));
+    }
+
+    #[test]
+    fn a_library_someone_else_owns_is_not_moved() {
+        let (root, to) = (temp("busy"), temp("busy-to"));
+        let v = vault(&root);
+        let owner = kb_store::owner::take(&v).unwrap();
+        assert!(move_library(&v, &to, 0).is_err());
+        assert_eq!(fs::read_to_string(v.join("notes/a.md")).unwrap(), "hello");
+        assert_eq!(fs::read_dir(&to).unwrap().count(), 0);
+        drop(owner);
+        _ = (fs::remove_dir_all(&root), fs::remove_dir_all(&to));
+    }
+
+    /// 改名失败（不是跨盘）不能退回"拷贝 + 删原库"：原库里有文件被占着，删到一半会把库毁掉。
+    #[cfg(windows)]
+    #[test]
+    fn a_rename_error_that_is_not_cross_device_leaves_the_source_intact() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (root, to) = (temp("held"), temp("held-to"));
+        let v = vault(&root);
+        // 只许别人读、不许改名删除：挡住整个文件夹的改名，但拷贝照样读得动。
+        let held = fs::OpenOptions::new().read(true).share_mode(1).open(v.join("notes/a.md")).unwrap();
+        assert!(move_library(&v, &to, 0).is_err());
+        assert_eq!(fs::read_to_string(v.join("notes/a.md")).unwrap(), "hello");
+        assert!(v.join("settings.toml").exists() && v.join(".kb/kb.sqlite").exists());
+        assert_eq!(fs::read_dir(&to).unwrap().count(), 0);
+        drop(held);
+        _ = (fs::remove_dir_all(&root), fs::remove_dir_all(&to));
+    }
+
+    #[test]
+    fn destination_is_built_from_the_given_path_not_the_verbatim_one() {
+        let (root, to) = (temp("plain"), temp("plain-to"));
+        let v = vault(&root);
+        let dest = destination(&v, &to).unwrap();
+        assert!(!dest.to_string_lossy().starts_with(r"\\?\"), "{}", dest.display());
         _ = (fs::remove_dir_all(&root), fs::remove_dir_all(&to));
     }
 

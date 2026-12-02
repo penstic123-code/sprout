@@ -23,7 +23,7 @@ mod maintain;
 mod map_state;
 mod names;
 mod op_log;
-mod owner;
+pub mod owner;
 mod persist;
 mod problems;
 mod reading;

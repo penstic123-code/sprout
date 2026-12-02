@@ -275,7 +275,7 @@ fn main() {
     let mut reader = books::start_reader();
     let (folder, missing) = cli.folder.clone().map_or_else(|| {
         // 没给文件夹：上次开的库，第一次是教程库（建它要几秒，窗口还没出来）。
-        library::startup(&library::state_dir(), &library::home()).unwrap_or_else(|msg| {
+        library::startup(&library::state_dir(), &library::home(), cli.has("--relaunch")).unwrap_or_else(|msg| {
             eprintln!("{msg}");
             _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
             std::process::exit(1)
