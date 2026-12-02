@@ -589,7 +589,7 @@ impl Page for BoardPage {
                 }
             }
         }
-        self.tray.handle(&out.events);
+        self.tray.handle(&out.events, &mut self.overlays.inbox);
         // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
         if covered {
             self.tray.close();

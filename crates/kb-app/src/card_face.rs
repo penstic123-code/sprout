@@ -183,13 +183,18 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     match shape(w) {
         Shape::Board | Shape::Photo => {
             let part = if shape(w) == Shape::Board { "inbox_board" } else { "inbox_photo" };
-            let h = style(theme, &skin(part, tray), None).size[1] * d;
-            l.bleed = [0.0, y, cw, y + h];
-            y += h + pad;
             let name = match w {
                 What::Board(b) => b.name.as_str(),
                 What::Card(i) => theme.shown_title(&i.title).0,
             };
+            let mut h = style(theme, &skin(part, tray), None).size[1] * d;
+            if tray {
+                // 托盘一行有高度上限：缩略只占标题和边距之后剩下的，标题才不会被面板下沿切掉。
+                let room = card.size[1] * d - y - 2.0 * pad - lines(m, theme, name, &ts, inner, d) * ts.line(d);
+                h = h.min(room.max(0.0));
+            }
+            l.bleed = [0.0, y, cw, y + h];
+            y += h + pad;
             let top = y;
             title(m, &mut l, &mut y, name);
             if let What::Board(_) = w {

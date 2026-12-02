@@ -155,6 +155,30 @@ impl InboxPage {
         self.import_menu.get_or_insert_with(|| PopMenu::new("inbox_import_menu")).open([x1, y1, x1, y1], column(rows), None, ());
     }
 
+    /// 时间 / 主题分段（页顶行和托盘顶栏画同一条）：当前档跟着 `group`。
+    pub(crate) fn group_switch(ui: &mut Ui, id: kb_ui::Id, rect: Rect, group: Group) {
+        ui.segmented(id, rect, &["时间", "主题"], usize::from(group == Group::Topics));
+    }
+
+    /// 分段选了哪档：换了分组就重取（页和托盘共用一份 `group`，谁点的都一样）。不是这条分段的事件返回 false。
+    pub(crate) fn pick_group(&mut self, e: &Event, id: kb_ui::Id) -> bool {
+        let Event::Picked(i, k) = *e else { return false };
+        if i != id {
+            return false;
+        }
+        let g = if k == 1 { Group::Topics } else { Group::Created };
+        if g != self.group {
+            (self.group, self.drawer) = (g, 0);
+            self.asks.push(Request::Read("inbox", json!({ "group": g.arg() })));
+        }
+        true
+    }
+
+    /// 主题视图下各主题和它的卡（未归类在最前）；时间视图下抽屉是年月节点，不用它。
+    pub(crate) fn topics(&self) -> impl Iterator<Item = (&str, &[Entry])> {
+        self.drawers.iter().map(|d| (d.name.as_str(), d.entries.as_slice()))
+    }
+
     pub fn show(&mut self) {
         self.open = true;
         // 下一帧重取整份（页没开时只数过张数）。
@@ -424,7 +448,7 @@ impl Overlay for InboxPage {
             paint::text(&mut out, theme, mid(p.name, &page.title), p.name[2] - p.name[0] + d, crate::page::INBOX, &page.title, d, Align::Start);
             paint::text(&mut out, theme, mid(p.count, &page.minor), p.count[2] - p.count[0] + d, &count, &page.minor, d, Align::Start);
             ui.prims(std::mem::take(&mut out));
-            ui.segmented(id("group"), p.switch, &["时间", "主题"], if group == Group::Topics { 1 } else { 0 });
+            Self::group_switch(ui, id("group"), p.switch, group);
             ui.button_as(id("import"), p.import, Some(Icon::Plus), "导入", "button", Flags { selected: false, disabled: import.busy() });
             if p.progress != [0.0; 4] {
                 progress_row::frame(ui, p.progress, &progress_row::In { theme, d, phase: import, verb: "导入", go: id("import-go"), stop: id("import-stop"), right: false });
@@ -649,13 +673,7 @@ impl Overlay for InboxPage {
                     self.out.push(Effect::Back);
                     taken = true;
                 }
-                Event::Picked(i, k) if i == id("group") => {
-                    let g = if k == 1 { Group::Topics } else { Group::Created };
-                    if g != self.group {
-                        (self.group, self.drawer) = (g, 0);
-                        self.asks.push(Request::Read("inbox", json!({ "group": g.arg() })));
-                    }
-                }
+                Event::Picked(..) if self.pick_group(e, id("group")) => {}
                 Event::Clicked(i) if i == id("last") => self.last_open = !self.last_open,
                 Event::Clicked(i) if i == id("fold") => self.toggle_node(self.drawer),
                 Event::Clicked(i) if i == id("import") => self.open_import_menu(),

@@ -10,7 +10,7 @@ use kb_ui::Input;
 
 use crate::{
     chat::ChatPane,
-    inbox_page::InboxPage,
+    inbox_page::{Group, InboxPage},
     inbox_shots::{fake, now, regions},
     layers,
     page::Nav,
@@ -41,6 +41,14 @@ pub fn run(c: &Env) {
             sh.step(Input { pointer: Some(at), down: true, ..Input::default() });
         }
         sh.save(&mut s, &format!("{tag}-drag"), &base);
+        // 主题分组、只看白板（同一份 group，页上点的和托盘点的一样）。
+        let mut sh = Shot::new(&theme, size, &tints);
+        sh.set_group(Group::Topics);
+        sh.settle();
+        sh.save(&mut s, &format!("{tag}-topics"), &base);
+        sh.tray.only_boards();
+        sh.settle();
+        sh.save(&mut s, &format!("{tag}-boards"), &base);
     }
 }
 
@@ -66,13 +74,19 @@ impl<'a> Shot<'a> {
         Shot { theme, size, cover: Rig::new(Nav::new(), pane), inbox, tray, snap: snap.clone(), now: 0.0, list: DrawList::default() }
     }
 
+    fn set_group(&mut self, g: Group) {
+        self.inbox.group = g;
+        let (data, last) = fake(g);
+        self.inbox.fill(data, last, 0);
+    }
+
     /// 一帧：聊天面板、托盘、导航；input 是这一帧的指针。
     fn step(&mut self, input: Input) -> bool {
         let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(self.theme, &self.snap, &input, self.size) };
         let (inbox, tray) = (&mut self.inbox, &mut self.tray);
         tray.rise(self.theme, self.now, false);
         let (out, busy) = self.cover.frame(&f, false, |ui| tray.frame(ui, inbox, &f, false));
-        self.tray.handle(&out.events);
+        self.tray.handle(&out.events, &mut self.inbox);
         self.now += 1.0 / 60.0;
         self.list = out.list;
         busy || out.animating
