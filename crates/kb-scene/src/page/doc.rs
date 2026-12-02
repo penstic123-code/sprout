@@ -1,10 +1,12 @@
 //! 编辑页上写什么（规则，不画）：一篇笔记从快照里取出标题、路径、元信息、块列表、照片的画面比例、关系的几行，和它的纸。
 //! 块就是 kb-domain markdown.rs 的 `Block` 列表，这里只解析一次存着；纸是这张卡在白板上那份纸（卡片级样式，含实例覆盖）。
-//! 关系分三组、按这个顺序：属于（被谁包含）→ 语义关系（两个方向都算）→ 被提到（谁的正文链到它）；类别词在主题 [ui.page] relation，没写词的组不列。
+//! 关系分三组、按这个顺序：属于（被谁包含）→ 语义关系（两个方向都算）→ 被提到（谁的正文链到它：双链，加上正文里写到它标题的卡，
+//! 即反链，kb-domain mention.rs）；类别词在主题 [ui.page] relation，没写词的组不列。
+//! 正文里认出的别的卡的标题（自动链接）按块记下范围，页上画淡墨下划线、点了跳过去（mod.rs body）。
 
 use std::{collections::HashMap, sync::Arc};
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot, markdown::{self, Block, Kind, Run}};
+use kb_domain::{Id, Mentions, RelationKind, RelationStatus, Snapshot, markdown::{self, Block, Kind, Run}};
 use kb_theme::{Lod, NodeStyle, Rgba, Skin, Theme};
 
 use crate::content;
@@ -34,6 +36,8 @@ pub struct Doc {
     /// 表格块（下标 → 预解析好的单元格），避免滚动/打字每帧重新解析表格 Markdown。
     pub tables: HashMap<usize, ParsedTable>,
     pub relations: Vec<Group>,
+    /// 每块正文里认出的别的卡的标题（块下标 → （在 `content::styled(块.runs)` 那段字里的字节范围，卡片））：没有的块不记。
+    pub mentions: HashMap<usize, Vec<(std::ops::Range<usize>, Id)>>,
     /// 摘录来源（例如 PDF 书名与页码），展示在卡片背面顶部。
     pub source: Option<String>,
     /// 这张卡的纸（卡片级样式）：编辑页与聚焦看的纸色、字色、标题装饰、字号档都从它取。
@@ -73,9 +77,10 @@ pub struct Item {
 impl Doc {
     /// node 的页；inst 是它在白板上的那张卡（纸的样式带实例覆盖；没有就是功能的默认纸）。
     /// aspect：库里的相对路径 → 画面比例（读不出是 None，按主题 [ui.page_print] blank）。节点不在快照里是 None。
-    pub fn build(snap: &Snapshot, theme: &Theme, node: Id, inst: Option<Id>, crumbs: Vec<String>, aspect: &mut dyn FnMut(&str) -> Option<f32>) -> Option<Doc> {
+    /// mentions：自动链接和反链（白板后台缓存里那一份，kb-scene basis.rs）。
+    pub fn build(snap: &Snapshot, theme: &Theme, mentions: &Mentions, node: Id, inst: Option<Id>, crumbs: Vec<String>, aspect: &mut dyn FnMut(&str) -> Option<f32>) -> Option<Doc> {
         let n = snap.nodes.get(&node)?;
-        let at_inst = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        let at_inst = inst.and_then(|i| snap.instance(i)).or_else(|| kb_domain::board::placed(snap, node).next());
         // 纸的样式严格走和白板 Looks::get 同一套合并顺序：区域覆盖 → 树分支配色（basis.colors）→ 所在框的 tint → 实例覆盖 → 节点状态。
         let reg_patch = at_inst
             .and_then(|i| snap.regions.get(&i.region))
@@ -125,7 +130,7 @@ impl Doc {
         // 功能名只给特别的功能（闪卡、书、待办……）写；普通笔记是默认，不标（主人 2026-11-26）。
         let kind = (n.kind != kb_domain::node::NOTE).then(|| theme.kind_name(&n.kind).to_string());
         let meta = date.into_iter().chain(kind).filter(|m| !m.is_empty()).collect();
-        let at = inst.and_then(|i| snap.instance(i)).or_else(|| snap.instances.iter().find(|i| i.node == node));
+        let at = inst.and_then(|i| snap.instance(i)).or_else(|| kb_domain::board::placed(snap, node).next());
         let region = at.and_then(|i| snap.regions.get(&i.region)).map(|r| (r.name.clone(), theme.region_solid(r.style.as_deref())));
         let blocks = markdown::parse(&n.body);
         let blank = theme.ui.page_print.blank;
@@ -154,7 +159,8 @@ impl Doc {
             .collect();
         let chars = blocks.iter().map(|b| b.plain().chars().filter(|c| !c.is_whitespace()).count()).sum();
         let source = excerpt_source(snap, node);
-        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, region, body: n.body.clone(), photos, tables, relations: relations(snap, theme, node), source, paper, skin: skin.clone(), backdrop, seed: node.seed() })
+        let found = blocks.iter().enumerate().map(|(i, b)| (i, mentions.in_block(b, Some(node)))).filter(|(_, m)| !m.is_empty()).collect();
+        Some(Doc { node, title: n.title.clone(), crumbs, meta, blocks, chars, region, body: n.body.clone(), photos, tables, relations: relations(snap, theme, mentions, node), mentions: found, source, paper, skin: skin.clone(), backdrop, seed: node.seed() })
     }
 }
 
@@ -177,13 +183,13 @@ fn excerpt_source(snap: &Snapshot, node: Id) -> Option<String> {
     })
 }
 
-/// 三组关系，组内按出现顺序、同一张卡只列一次。被拒绝的不算。
-fn relations(snap: &Snapshot, theme: &Theme, node: Id) -> Vec<Group> {
+/// 三组关系，组内按出现顺序、同一张卡只列一次。被拒绝的不算。被提到：先双链，再只在正文里写到标题的（反链）。
+fn relations(snap: &Snapshot, theme: &Theme, mentions: &Mentions, node: Id) -> Vec<Group> {
     let words = &theme.ui.page.relation;
     let live = || snap.relations.iter().filter(|r| r.live());
     let contains = live().filter(|r| r.kind == RelationKind::Contains && r.to == node).map(|r| (r.from, r.status));
     let semantic = live().filter(|r| matches!(r.kind, RelationKind::Semantic(_)) && (r.from == node || r.to == node)).map(|r| (if r.from == node { r.to } else { r.from }, r.status));
-    let reference = live().filter(|r| r.kind == RelationKind::Reference && r.to == node).map(|r| (r.from, r.status));
+    let reference = live().filter(|r| r.kind == RelationKind::Reference && r.to == node).map(|r| (r.from, r.status)).chain(mentions.of(node).iter().map(|&from| (from, RelationStatus::Confirmed)));
     let groups: [(&str, Vec<(Id, RelationStatus)>); 3] = [("contains", contains.collect()), ("semantic", semantic.collect()), ("reference", reference.collect())];
     groups
         .into_iter()
@@ -227,7 +233,7 @@ mod tests {
             ],
             ..Snapshot::default()
         };
-        let doc = Doc::build(&snap, &theme, text_node, Some(text_inst), Vec::new(), &mut |_| None).expect("Doc 构建成功");
+        let doc = Doc::build(&snap, &theme, &Mentions::default(), text_node, Some(text_inst), Vec::new(), &mut |_| None).expect("Doc 构建成功");
         let bg = doc.backdrop.expect("黑板子白板内的自由文字聚焦看应保留深色父容器底色");
         assert!(bg.0[3] > 0.5 && bg.0[0] < 0.4, "黑板底色应为不透明深色：{:?}", bg.0);
         assert!(doc.paper.body.color.0[0] > 0.7 && doc.paper.body.color.0[1] > 0.7, "黑板自由文字聚焦看正文应为粉笔白：{:?}", doc.paper.body.color.0);

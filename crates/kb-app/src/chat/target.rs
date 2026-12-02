@@ -20,8 +20,8 @@ pub fn label(target: Target, snap: &Snapshot) -> (String, bool) {
     match target {
         Target::Session => ("演示白板".into(), false),
         Target::NewDemo => ("新演示白板".into(), true),
-        Target::Main => ("主白板".into(), true),
-        Target::Board(b) => board::space(snap, b).map_or(("演示白板".into(), false), |(_, name)| (name, true)),
+        Target::Main => (crate::board_picker::MAIN.into(), true),
+        Target::Board(b) => board::space(snap, b).map_or(("演示白板".into(), false), |(_, name)| (crate::board_picker::shown(&name).into(), true)),
     }
 }
 

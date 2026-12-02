@@ -1,10 +1,10 @@
 //! 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
-//! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板、演示板）挂在它所在的区域或父框下；
-//! 每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
+//! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板）挂在它所在的区域或父框下；
+//! 还没保留的 AI 演示板（`demo::is_demo`）不在地图上，不进这棵树。每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Instance, Snapshot, board};
+use kb_domain::{Id, Instance, Snapshot, board, demo};
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Icon, Ui};
@@ -58,8 +58,16 @@ struct Frames<'a> {
 
 impl<'a> Frames<'a> {
     fn of(snap: &'a Snapshot) -> Self {
-        let parents: HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
-        let mut frames: Vec<&Instance> = snap.instances.iter().filter(|i| parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)).collect();
+        let in_demo = |i: &Instance| {
+            std::iter::successors(Some(i), |x| x.parent.and_then(|p| snap.instance(p)))
+                .any(|x| snap.nodes.get(&x.node).is_some_and(demo::is_demo))
+        };
+        let parents: HashSet<Id> = snap.instances.iter().filter(|i| !in_demo(i)).filter_map(|i| i.parent).collect();
+        let mut frames: Vec<&Instance> = snap
+            .instances
+            .iter()
+            .filter(|i| !in_demo(i) && (parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)))
+            .collect();
         // 同一块子白板摆了几处：只列一处，装着东西的优先。
         frames.sort_by_key(|i| !parents.contains(&i.id));
         let mut seen = HashSet::new();
@@ -88,26 +96,29 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// 主白板和它下面的、其余区域（按名字），各带自己的框。skip：另外摆了的区域（本书专属）。
+/// 一个根"主地图"，下面是主地图上全部的白板（design/map.md R1：几块 Region 只是同一个根空间里的配色分组，树里不另起一层）。
+/// skip：另外摆了的区域（本书专属）。
 pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
     let frames = Frames::of(snap);
     let mut seen = HashSet::new();
-    let main = snap.region_named("main").map(|r| r.id);
-    let mut regions: Vec<_> = snap
-        .regions
-        .values()
-        .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != main && Some(r.id) != skip && !r.name.trim().is_empty())
-        .collect();
-    regions.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
-    let mut node = |key, name: &str, region: Option<Id>| TreeNode { kids: region.map(|r| frames.under(r, None, &mut seen)).unwrap_or_default(), ..TreeNode::leaf(key, name) };
-    let mut out = vec![node(Key::Main, "主白板", main)];
-    out.extend(regions.into_iter().map(|r| node(Key::Board(r.id), &r.name, Some(r.id))));
-    out
+    let mut regions: Vec<_> = snap.regions.values().filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID && Some(r.id) != skip).map(|r| r.id).collect();
+    regions.sort();
+    let mut kids: Vec<_> = regions.into_iter().flat_map(|r| frames.under(r, None, &mut seen)).collect();
+    kids.sort_by(|a, b| a.name.cmp(&b.name));
+    vec![TreeNode { kids, ..TreeNode::leaf(Key::Main, MAIN) }]
+}
+
+/// 主地图的名字（树、聊天目标、读书的放到哪里都用它；位置栏同名）。
+pub const MAIN: &str = "主地图";
+
+/// 区域在界面上的名字：库里根区域叫 "main"（内部名），屏上一律写 `MAIN`；别的原样。
+pub fn shown(name: &str) -> &str {
+    if name == "main" { MAIN } else { name }
 }
 
 /// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
-fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
-    let main = snap.region_named("main").map(|r| r.id);
+fn tree(snap: &Snapshot, main_name: &str, mode: Mode, book_title: Option<&str>, recent: &[Id]) -> Vec<TreeNode<Key>> {
+    let main = snap.region_named(main_name).map(|r| r.id);
     let book = book_title.filter(|_| mode == Mode::Read).and_then(|t| snap.region_named(t)).map(|r| r.id).filter(|b| Some(*b) != main);
     let top = match mode {
         Mode::Demo => Some(TreeNode::leaf(Key::NewDemo, "新演示白板")),
@@ -142,22 +153,22 @@ fn tree(snap: &Snapshot, mode: Mode, book_title: Option<&str>, recent: &[Id]) ->
 }
 
 /// 树里的一项落在哪个空间（置顶项和小标题不是现成的白板）。
-pub fn space_of(snap: &Snapshot, key: Key) -> Option<board::Space> {
+pub fn space_of(snap: &Snapshot, main_name: &str, key: Key) -> Option<board::Space> {
     match key {
         Key::NewDemo | Key::Book | Key::Heading(_) => None,
-        Key::Main => snap.region_named("main").map(|r| board::Space::Root(r.id)),
+        Key::Main => snap.region_named(main_name).map(|r| board::Space::Root(r.id)),
         Key::Board(id) => board::space(snap, id).map(|(s, _)| s),
     }
 }
 
 /// 调用方记着的"当前白板"换成树里的键（演示板枢纽卡 id 换成它的框，主白板的区域 id 换成 Main）。
-pub fn key_of(snap: &Snapshot, choice: &Choice) -> Key {
+pub fn key_of(snap: &Snapshot, main_name: &str, choice: &Choice) -> Key {
     match choice {
         Choice::Book => Key::Book,
         Choice::NewDemo => Key::NewDemo,
         Choice::Main => Key::Main,
         Choice::Board { id, .. } => match board::space(snap, *id) {
-            Some((board::Space::Root(r), name)) if name == "main" && r == *id => Key::Main,
+            Some((board::Space::Root(r), name)) if name == main_name && r == *id => Key::Main,
             Some((board::Space::Frame { frame, .. }, _)) => Key::Board(frame),
             _ => Key::Board(*id),
         },
@@ -202,6 +213,7 @@ impl BoardPicker {
     }
 
     /// 截图用：当作已经打了这些字。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn set_query(&mut self, q: &str) {
         self.pop.set_query(q);
     }
@@ -225,23 +237,24 @@ impl BoardPicker {
         mode: Mode,
         current: &Choice,
         book_title: Option<&str>,
+        main_name: &str,
     ) {
         if !self.is_open() {
             return;
         }
         if self.built.as_ref().is_none_or(|(rev, _)| *rev != snap.rev) {
-            self.built = Some((snap.rev, tree(snap, mode, book_title, &self.recent)));
+            self.built = Some((snap.rev, tree(snap, main_name, mode, book_title, &self.recent)));
         }
         let Some((_, roots)) = &self.built else { return };
         self.previews.poll();
         self.previews.set_space(space);
-        let current = key_of(snap, current);
+        let current = key_of(snap, main_name, current);
         let previews = &mut self.previews;
         let book = book_title.and_then(|t| snap.region_named(t)).map(|r| r.id);
         let margin = theme.ui_style("tree_preview", &[]).padding * d;
         let mut draw = |ui: &mut Ui, rect: Rect, key: &Key| {
             ui.surface(kb_ui::id::Id::new("tree_preview"), rect, "tree_preview");
-            let at = if *key == Key::Book { book.map(board::Space::Root) } else { space_of(snap, *key) };
+            let at = if *key == Key::Book { book.map(board::Space::Root) } else { space_of(snap, main_name, *key) };
             let Some(at) = at else { return };
             let size = [rect[2] - rect[0], rect[3] - rect[1]];
             if let Some(art) = previews.space(snap, theme, at, size, margin, d as f64) {
@@ -294,7 +307,7 @@ mod tests {
     }
 
     #[test]
-    fn same_named_boards_sit_under_their_own_parents() {
+    fn regions_are_not_tree_levels() {
         let (main, other) = (region(1, "main"), region(2, "中国近代史"));
         let mut snap = Snapshot::default();
         snap.nodes.insert(Id(3), board_node(3, "中国近代史"));
@@ -302,8 +315,30 @@ mod tests {
         for r in [main, other] {
             snap.regions.insert(r.id, r);
         }
-        let rows = tree_rows::visible(&tree(&snap, Mode::Demo, None, &[]), &HashSet::new());
+        let rows = tree_rows::visible(&tree(&snap, "main", Mode::Demo, None, &[]), &HashSet::new());
         let got: Vec<(Key, &str)> = rows.iter().filter(|r| r.name == "中国近代史").map(|r| (r.key, r.path.as_str())).collect();
-        assert_eq!(got, [(Key::Board(Id(4)), "主白板"), (Key::Board(Id(2)), "")]);
+        // Region 只是配色分组，树里不另起一层：只有主地图下那块白板。
+        assert_eq!(got, [(Key::Board(Id(4)), "主地图")]);
+    }
+
+    #[test]
+    fn unkept_ai_demo_frame_and_its_children_are_excluded_until_kept() {
+        let main = region(1, "main");
+        let mut snap = Snapshot::default();
+        snap.regions.insert(main.id, main.clone());
+        // 未保留的 AI 演示板（含子卡与子白板）
+        snap.nodes.insert(Id(10), Node { id: Id(10), kind: demo::KIND.into(), status: Status::Confirmed, title: "演示草稿".into(), body: String::new(), aliases: vec![] });
+        snap.nodes.insert(Id(11), Node { id: Id(11), kind: "note".into(), status: Status::Confirmed, title: "演示卡".into(), body: String::new(), aliases: vec![] });
+        snap.nodes.insert(Id(12), board_node(12, "演示内子框"));
+        snap.instances.push(Instance { id: Id(100), node: Id(10), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        snap.instances.push(Instance { id: Id(101), node: Id(11), region: main.id, parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        snap.instances.push(Instance { id: Id(102), node: Id(12), region: main.id, parent: Some(Id(100)), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+        // 已保留的普通子白板
+        snap.nodes.insert(Id(20), board_node(20, "已保留白板"));
+        snap.instances.push(Instance { id: Id(200), node: Id(20), region: main.id, parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
+
+        let rows = tree_rows::visible(&forest(&snap, None), &HashSet::new());
+        let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["主地图", "已保留白板"]);
     }
 }

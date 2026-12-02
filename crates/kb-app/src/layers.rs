@@ -45,8 +45,10 @@ pub struct Pass<'a> {
     pub win: [f32; 2],
     /// 搜索浮层开着时的状态；None 不画。
     pub search: Option<&'a Search>,
-    /// 沉浸编辑页开着：导航退下。
+    /// 沉浸（编辑页、复习、阅读、播放）：导航退下。
     pub zen: bool,
+    /// 沉浸里指针靠上就把导航浮出来（复习、阅读）；false = 一直不出。只在 zen 时有意义。
+    pub peek: bool,
 }
 
 /// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面（沉浸时不画），收尾拿到合成好的绘制清单和全部事件。
@@ -55,15 +57,23 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
     nav.items.clear();
-    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner }));
-    if !p.zen {
+    let memo = nav.memo_here();
+    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: if memo && r.opens == crate::page::Opens::New { crate::page::MEMO } else { r.name }, icon: r.icon, current: i == nav.current, corner: r.corner, raised: r.corner && matches!(r.opens, crate::page::Opens::Page(_)) }));
+    // 沉浸里指针落进导航那一条（整条的高，同窗口宽）才浮出来；浮出后条盖着指针，所以不会闪。
+    let near = p.peek && p.input.pointer.is_some_and(|pt| kb_scene::draw::contains(nav_strip(p.theme, p.win, p.dpr), pt));
+    if !p.zen || near {
         ui.layer(NAV, |ui| {
-            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, &mut nav.measure);
-            let (icon, text) = logo(p.theme, p.win, p.dpr);
-            ui.icon_as(icon, Icon::Sprout, "logo_icon");
-            ui.label(text, "brain.", "logo");
+            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
+            // 沉浸页浮出导航时左上角是页自己的返回钮，品牌字不画（免得压在返回钮上）。
+            if !p.zen {
+                let (icon, text) = logo(p.theme, p.win, p.dpr);
+                ui.icon_as(icon, Icon::Sprout, "logo_icon");
+                ui.label(text, "brain.", "logo");
+            }
         });
     }
+    // 全局状态条：每页同一处、同一条路（notice.rs），沉浸时也留着（失败的话不该被页面吞掉）。
+    ui.layer(NAV, |ui| nav.notice.frame(ui, p.theme, nav_strip(p.theme, p.win, p.dpr), p.win, p.dpr, &mut nav.measure));
     if let Some(s) = p.search {
         ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
     }
@@ -73,6 +83,16 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
 /// 顶部导航那一条（物理像素）：窗口顶上整宽，高取 `[ui.nav_strip]`；胶囊、圆钮在条里怎么排归 kb-ui navbar。
 pub fn nav_strip(theme: &Theme, win: [f32; 2], dpr: f32) -> Rect {
     [0.0, 0.0, win[0], theme.ui_style("nav_strip", &[]).size[1] * dpr]
+}
+
+/// 窄窗口规矩（`[ui.narrow]`：size[0] 以下导航只留图标，size[1] 以下聊天面板自动收起；窗口宽按逻辑像素比）。导航那一条要不要只留图标。
+pub fn nav_icons_only(theme: &Theme, win: [f32; 2], dpr: f32) -> bool {
+    win[0] / dpr < theme.ui_style("narrow", &[]).size[0]
+}
+
+/// 窗口窄到聊天面板该自动收起（`ChatPane::fit` 在窗口刚变窄的那一帧收一次，用户之后想展开照常展开）。
+pub fn chat_auto_fold(theme: &Theme, win: [f32; 2], dpr: f32) -> bool {
+    win[0] / dpr < theme.ui_style("narrow", &[]).size[1]
 }
 
 /// 左上 logo（物理像素）：（芽的框，字框）。在导航那一条的左端、垂直居中，左边离窗口 `[ui.nav_strip]` size[0]（和右上圆钮离右边一样）；字紧跟芽。
@@ -176,23 +196,30 @@ pub fn nav_id() -> kb_ui::Id {
     kb_ui::Id::new("nav")
 }
 
-/// 位置栏、右上角工具条、（page）沉浸编辑页、聊天栏，按 z 序从下往上摆进同一个 Ui（导航在 `run` 里压最上）。path：眼前在哪几层框里。
-/// zen：编辑页开着或别的页盖住白板，位置栏和工具条退下（搜索框没有矩形，egui 那边也就不摆）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+/// 位置栏、右上角工具条、缩放百分比：画在盖层页、聚焦看（COVER）之前——绘制顺序就是上下顺序（见 `Ui::layer`），
+/// 晚摆会盖在聚焦看的卡上、和它自己的按钮叠在一起。zen：编辑页开着或别的页盖住白板时退下（搜索框没有矩形，egui 那边也就不摆）。
 #[allow(clippy::too_many_arguments)]
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, path: &[kb_domain::Id], zen: bool, page: impl FnOnce(&mut Ui)) -> Fields {
+pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, here: Option<kb_domain::Id>, path: &[kb_domain::Id], has_back: bool, zen: bool) {
+    if zen {
+        return;
+    }
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
     let area = board_area(theme, pane.side(theme), win, dpr);
-    if !zen {
-        ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, path, area, dpr));
-        ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
-        ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false));
-        // 左下的张数在聊天收起后让开左下角的圆钮。
-        let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
-        // 缩放百分比让开右上的"白板 | 目录"。
-        let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
-        ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
-    }
+    ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
+    ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
+    ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false, &mut bar.measure));
+    // 左下的张数在聊天收起后让开左下角的圆钮。
+    let left = if pane.folded { chat_fab(theme, win, dpr)[2] } else { area[0] };
+    // 缩放百分比让开右上的"白板 | 目录"。
+    let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
+    ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
+}
+
+/// （page）沉浸编辑页、聊天栏，按 z 序摆进同一个 Ui（导航在 `run` 里压最上）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
+pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, snap: &Arc<Snapshot>, view: &Viewport, page: impl FnOnce(&mut Ui)) -> Fields {
+    let dpr = view.dpr as f32;
+    let win = [view.size[0] as f32, view.size[1] as f32];
     page(ui);
     chat(ui, pane, snap, theme, win, dpr)
 }

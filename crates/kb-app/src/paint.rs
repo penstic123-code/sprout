@@ -1,10 +1,11 @@
 //! 页面的画法小件，各页都用这一份：按部件 + 色板合样式（`style`）、一块面（`sheet`）、一圈细边（`outline`）、一段字（`text`）、
-//! 一行字（`text_line`，返回宽）、量行高和宽（`line`、`width`）。收集盒、目录、托盘、闪卡、我的页面都从这里取，不各抄一份。
+//! 一行字（`text_line`，返回宽）、量宽和真实折行数（`width`、`lines`）。收集盒、目录、托盘、闪卡、我的页面都从这里取，不各抄一份。
 
 use kb_scene::{
     draw::{Align, Prim, Rect, Text},
     sheet,
 };
+use kb_text::Measure as _;
 use kb_theme::{NodePatch, NodeStyle, TextStyle, Theme};
 
 use crate::measure::Measure;
@@ -91,4 +92,24 @@ fn push(out: &mut Vec<Prim>, theme: &Theme, at: [f32; 2], w: f32, s: &str, t: &T
 /// 一行字不断行的宽（逻辑像素，乘 dpr 才是屏上）。
 pub fn width(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle) -> f32 {
     kb_ui::Measure::width(m, s, kb_ui::font_of(t, &theme.global.font), t.size, t.weight, t.tracking)
+}
+
+/// 一段字在宽 w（物理像素）里真排出来占几行（不超过样式的 max_lines，空串或 w <= 0 是 0）：
+/// 与 `push` 用同一套字体、字号、字重、字距和 `max_width`，中英混排按词折行不会少算行。
+pub fn lines(m: &mut Measure, theme: &Theme, s: &str, t: &TextStyle, w: f32, d: f32) -> f32 {
+    if s.is_empty() || w <= 0.0 || d <= 0.0 {
+        return 0.0;
+    }
+    let style = kb_text::Style {
+        text: s,
+        font: kb_ui::font_of(t, &theme.global.font),
+        size: t.size,
+        weight: t.weight,
+        line_height: t.line_height,
+        tracking: t.tracking,
+        max_width: (w / d).max(0.0),
+        center: false,
+        spans: &[],
+    };
+    (m.lines(&style).rows.len() as f32).clamp(1.0, t.max_lines.max(1.0))
 }

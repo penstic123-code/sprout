@@ -1,6 +1,7 @@
 //! 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。
-//! 画笔：一排画笔样条；当前颜色一格 + 粗细滑杆；透明度滑杆；点颜色格就地展开调色板（kb-ui palette.rs）；最下一排收藏的笔 + "＋"。
-//! 贴纸：一排贴纸 + 当前颜色一格（同样展开调色板）。橡皮擦：一条大小滑杆。没有文字。
+//! 画笔：一排画笔样条；五个常用色点（`[stroke] quick`）+ "更多颜色"钮 + 粗细滑杆；透明度滑杆；"更多颜色"就地展开调色板（其余颜色、明度几档、最近用色、取色器，kb-ui palette.rs）；最下一排收藏的笔 + "＋"。
+//! 选的笔和颜色就是开机默认（写 `[pen] default_brush / default_color`，设置页不再有这一节，见 sketch.rs `pick`）。
+//! 贴纸：一排贴纸 + 同样的色点行（同样展开调色板）。橡皮擦：一条大小滑杆。没有文字。
 //! 只摆控件、把点了什么变成意图（`Pick`，交给 sketch.rs）；值在 Sketcher 和 pen.rs，样子在 [ui.ink_pop] [ui.ink_pick] [ui.ink_fav] [ui.palette*] [ui.slider*]。
 
 use kb_scene::{
@@ -11,6 +12,8 @@ use kb_scene::{
 };
 use kb_theme::{Brush, Rgba, Theme};
 use kb_ui::{Event, Flags, Icon, Palette, Ui, hsv_rgb, id::Id as UiId, rgb_hex, rgb_hsv};
+
+use crate::measure::Measure;
 
 use crate::{pen::Favorite, sketch::Sketcher};
 
@@ -60,6 +63,11 @@ fn swatches(theme: &Theme, sk: &Sketcher) -> Vec<(Option<String>, Color)> {
     out
 }
 
+/// 色板名 → 笔里存的颜色键（"ink" = 画笔自己的颜色，存 None）。
+fn quick_key(name: &str) -> Option<String> {
+    Some(name.to_string()).filter(|n| n != "ink")
+}
+
 /// 格子在 [x0, x0 + n 格) 里第 k 格。
 fn row(x0: f32, y: f32, k: usize, c: [f32; 2], pad: f32) -> Rect {
     let x = x0 + k as f32 * (c[0] + pad);
@@ -91,10 +99,13 @@ pub struct InkPop {
     palette: bool,
     /// 自选色此刻的 HSV（展开调色板时取当前颜色）。
     hsv: [f32; 3],
+    /// "更多颜色"悬停签量字用。
+    measure: Measure,
 }
 
 impl InkPop {
     /// 截图用：调色板展开。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn expand(&mut self, theme: &Theme, sk: &Sketcher) {
         self.palette = true;
         self.hsv = current_hsv(theme, sk);
@@ -131,7 +142,11 @@ impl InkPop {
         let favs = sk.pen.favorites.len();
         // 收藏那排按收满算宽，加收藏时纸不跟着变宽；橡皮擦只有一条滑杆，取最窄。
         let fav_w = if t == InkTool::Brush { span(st.favorites as usize, fav) + pad + fav[1] } else { 0.0 };
-        let inner = span(cols, pick).max(pal_size[0]).max(fav_w).max(dot[0] * 6.0);
+        // 色点行：常用色点 + "更多颜色"钮，画笔再接粗细滑杆（至少留 3 个点宽）。
+        let quick = &st.quick;
+        let dots_w = span(quick.len() + 1, dot);
+        let color_w = dots_w + if t == InkTool::Brush { pad + dot[0] * 3.0 } else { 0.0 };
+        let inner = span(cols, pick).max(pal_size[0]).max(fav_w).max(color_w);
         let mut h = 0.0;
         let mut add = |rh: f32| {
             let y = h;
@@ -170,12 +185,17 @@ impl InkPop {
                     ui.stroke_button(id(&format!("item:{name}")), c, "icon_button", deco_sample(theme, name, key, c, d), Flags { selected: *name == sk.deco, disabled: false });
                 }
             }
-            // 当前颜色一格；画笔时右边是粗细滑杆，下一排透明度滑杆（和粗细对齐）。
+            // 常用色点一排，后面"更多颜色"钮；画笔时右边是粗细滑杆，下一排透明度滑杆（和粗细对齐）。
             let own = theme.brush.get(&sk.brush).map_or(st.neutral, |b| b.color);
-            let cur = paint::ink(theme, key, own);
-            ui.swatch(id("color"), [lx, top + y_color, lx + dot[0], top + y_color + dot[1]], cur.0, Flags { selected: self.palette, disabled: false });
+            for (k, name) in quick.iter().enumerate() {
+                let c = row(lx, top + y_color, k, dot, pad);
+                ui.swatch(id(&format!("quick:{k}")), c, paint::ink(theme, quick_key(name).as_deref(), own).0, Flags { selected: quick_key(name).as_deref() == key, disabled: false });
+            }
+            let more = row(lx, top + y_color, quick.len(), dot, pad);
+            ui.icon_button(id("more"), more, Icon::More, Flags { selected: self.palette, disabled: false });
+            ui.hover_tag(id("more").part("tag"), more, [(more[0] + more[2]) / 2.0, more[1] - pad / 2.0], theme.toolbar.tag("more_colors"), "toolbar_tag", &mut self.measure);
             if t == InkTool::Brush {
-                let sx = lx + dot[0] + pad;
+                let sx = lx + dots_w + pad;
                 let cy = top + y_color + dot[1] / 2.0;
                 let ([slo, shi], [alo, ahi]) = (st.size_range, st.alpha_range);
                 ui.slider(id("size"), [sx, cy - slider_h / 2.0, rx, cy + slider_h / 2.0], (sk.pen.size(&sk.brush, theme) - slo) / (shi - slo), false);
@@ -207,11 +227,12 @@ impl InkPop {
         let st = &theme.stroke;
         let lerp = |[lo, hi]: [f32; 2], v: f32| lo + (hi - lo) * v;
         match *e {
-            Event::Clicked(i) if i == id("color") => {
+            Event::Clicked(i) if i == id("more") => {
                 self.palette = !self.palette;
                 self.hsv = current_hsv(theme, sk);
                 None
             }
+            Event::Clicked(i) if let Some(k) = (0..st.quick.len()).find(|k| i == id(&format!("quick:{k}"))) => Some(Pick::Color(quick_key(&st.quick[k]), true)),
             Event::Clicked(i) if i == id("fav_add") => Some(Pick::AddFavorite),
             Event::Clicked(i) => {
                 if let Some(k) = (0..sk.pen.favorites.len()).find(|k| i == id(&format!("fav:{k}"))) {

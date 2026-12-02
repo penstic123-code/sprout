@@ -35,7 +35,7 @@
 
 ## 做法（数据怎么落）
 - 演示板 = 一张 `kind: ai_demo` 的枢纽卡 + 它在根空间的一个实例（框，实例覆盖 `frame = "ai_demo"` 选 `[frame.look.ai_demo]`）。"哪些算白板"只在 kb-domain `board.rs` 判断，"是不是隐藏的演示板"只在 `demo.rs`（`demo::hidden`）判断；kb-scene `space.rs` 建空间时不把它放进根空间的子项（同页面的滤法，只这一处），所以主白板上没有它、空位和点选也碰不到它，相机经 `path` 打开它。
-- 「AI 改了 N 张」只统计演示板外面的卡片改动（`turn_changes.rs`），撤回发 `Request::Revert` 整轮还原。
+- 「AI 改了 N 张」只统计演示板外面的卡片改动（`turn_changes.rs`），改在哪张地图上按 `board::map_of` 记（和镜头 `here` 同一个说法）：这张地图里不管嵌几层子白板的改动都出这条，只在收集盒里的草稿没有地图、哪张都出；用户自己 Ctrl+Z 把这一轮撤出撤销栈后，这条收起（`Reply::AiChanged(None)`）。撤回发 `Request::Revert` 整轮还原。
 - 新草稿卡第一次放进板里 = 它的第一个实例，`nest::follow` 照常给演示卡加包含关系；已有的卡放第二个实例，不动包含关系。
 - 步骤 = 消息里的 `Block::DemoStep { board, title, cards }`：非命令工具 `demo_step` 在会话线程里执行，这一轮第一次调用时（会话里没有接着用的板）经命令层建板，把 `cards` 里还不在板上的卡按 `[ai_demo]` 格子摆进去（`place`，actor = AI，权限照查）。卡角小号、指点光圈、出场都由界面从这些块现算，不存。
 - 用户那句话附的选中和演示要求 = 同一条消息里的 `Block::Picks { ids, text }`（ids 画小片，text 只给模型看）。

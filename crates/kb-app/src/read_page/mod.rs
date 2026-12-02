@@ -1,5 +1,5 @@
-//! 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），点一本转成封面朝前，
-//! 封面下的钮打开阅读页（book.rs）。书架盖在白板露出来的那块上（和收集盒同一格）；阅读页沉浸（同编辑页外壳：导航退下、聊天收起，
+//! 阅读（design/reading.md 第 2、4 节，ui-redesign.md「阅读规矩」）：导航的"阅读"打开书架（shelf.rs），悬停转成封面朝前、
+//! 双击打开阅读页（book.rs）。书架盖在白板露出来的那块上（和收集盒同一格）；阅读页沉浸（同编辑页外壳：导航退下、聊天收起，
 //! 左下角的圆钮照样叫出聊天），默认一半——书在左，右边就是活的白板（白板页面把镜头对到这本书的读书白板）；一个钮切铺满。
 //! 读书白板 = 名字是书名的区域，"摘"把摘录放进它的空位（命令 `excerpt` 的 board），它全是草稿时就在收集盒里（inbox.md 第 1 节）。
 //! 文档线程只有一条（books.rs 起）：这里拿一个客户端打开书（页尺寸）、取看得见的页的文字层；书页位图走位图缓存的 `page:` 来源。
@@ -8,6 +8,7 @@
 mod book;
 mod data;
 mod shelf;
+mod side_switch;
 
 use std::{
     collections::{HashMap, HashSet},
@@ -19,11 +20,15 @@ use kb_domain::{Id, Snapshot};
 use kb_reader::{Client, Job, OutlineItem, Reply, TextLayer, Tier, Want};
 use kb_ui::{Event, Layer, Ui};
 
-use crate::{books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
+use crate::{notice::Tail, books::Paths, layers::{COVER, PAGE}, ops::Request, overlays::{Effect, Overlay, PageIn}};
 
-pub use book::{BoardTarget, Reading, column, pages, to_screen};
+pub use book::{BoardTarget, Reading};
+#[cfg(feature = "shots")] // 只有截图要的再导出
+pub use book::{column, pages, to_screen};
 pub use data::Book;
+#[cfg(feature = "shots")] // 只有截图要的再导出
 pub use shelf::{dims, layout};
+pub use side_switch::{CLICK as SIDE_SWITCH, In as SideSwitch};
 
 /// 一本打开过的书：页尺寸（点）、目录书签树、取回来的文字层、交出去还没回来的文字层。
 #[derive(Default)]
@@ -32,6 +37,8 @@ struct Doc {
     outline: Vec<OutlineItem>,
     layers: HashMap<u32, TextLayer>,
     asked: HashSet<u32>,
+    /// 每页文字层最近一次被用到的序号（LRU：满了丢最久没用的）。
+    stamp: HashMap<u32, u64>,
 }
 
 pub struct ReadPage {
@@ -43,6 +50,8 @@ pub struct ReadPage {
     paths: Paths,
     docs: HashMap<Id, Doc>,
     shelf: shelf::Shelf,
+    /// `reading` 表里最近读过的书（最近读的在前），书架按它排。
+    recent_reads: Vec<Id>,
     /// 开着的那本（None = 书架）。
     reading: Option<Reading>,
     out: Vec<Request>,
@@ -53,9 +62,14 @@ pub struct ReadPage {
     /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
     open_after: bool,
+    /// 最近摘下的那张卡：状态条的"跳过去"再把镜头带到它。
+    added: Option<Id>,
     /// 等文档线程裁完高清 PNG 的框选摘录任务（token → CropJob）。
     pending_crops: HashMap<u64, book::CropJob>,
     next_token: u64,
+    /// 帧序号（文字层 LRU 的"最近"）和上一帧开着的那本（换书时清别的书的文字层）。
+    tick: u64,
+    shown: Option<Id>,
     search_token: u64,
 }
 
@@ -69,14 +83,18 @@ impl ReadPage {
             paths,
             docs: HashMap::new(),
             shelf: shelf::Shelf::default(),
+            recent_reads: Vec::new(),
             reading: None,
             out: Vec::new(),
             effects: Vec::new(),
             board: None,
             placed: None,
             open_after: false,
+            added: None,
             pending_crops: HashMap::new(),
             next_token: 1,
+            tick: 0,
+            shown: None,
             search_token: 0,
         }
     }
@@ -85,6 +103,7 @@ impl ReadPage {
     pub fn show(&mut self) {
         self.open = true;
         self.reading = None;
+        self.out.push(Request::Reading(None));
     }
 
     /// 阅读页开着：沉浸（导航、白板的控件退下，聊天收起）。
@@ -102,6 +121,12 @@ impl ReadPage {
         if let Some(r) = self.reading.as_mut() {
             r.full = full;
         }
+    }
+
+    /// 当前阅读中的书 id、书名与白板目标（供右侧白板切换器显示与查找读书白板框）。
+    pub fn reading_book(&self) -> Option<(Id, &str, BoardTarget)> {
+        let r = self.reading.as_ref().filter(|_| self.open)?;
+        Some((r.book.id, &r.book.title, r.target.clone()))
     }
 
     /// 当前阅读中的书名与白板目标（供右侧白板切换器显示）。
@@ -124,30 +149,30 @@ impl ReadPage {
 
     /// 打开这本书的阅读页（书架的钮、收集盒里点读书白板）；镜头对到它的读书白板。
     pub fn open_book(&mut self, snap: &Snapshot, book: Id) {
-        let Some(b) = data::books(snap).into_iter().find(|b| b.id == book) else { return };
+        let Some(b) = data::books(snap, &self.recent_reads).into_iter().find(|b| b.id == book) else { return };
         self.open = true;
-        self.shelf.front = Some(book);
-        self.board = snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node);
+        self.board = kb_domain::board::book_frame(snap, book)
+            .and_then(|fid| snap.instances.iter().find(|i| i.parent == Some(fid)).map(|i| i.node))
+            .or_else(|| snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node));
         self.reading = Some(Reading::new(b));
         self.out.push(Request::Reading(None));
     }
 
-    /// 回跳（reading.md 第 4 节）：读着书时打开这本书的一张摘录卡 = 书滚到原文、那一笔重写一遍。不是这本书的摘录返回 false（照常打开）。
+    /// 回跳（reading.md 第 4 节）：打开一张摘录卡 = 书滚到原文、那一笔重写一遍；这本书没开着就先打开它。不是摘录返回 false（照常打开）。
     pub fn goto(&mut self, snap: &Snapshot, node: Id) -> bool {
-        let Some(r) = self.reading.as_mut().filter(|_| self.open) else { return false };
-        match data::source(snap, node) {
-            Some((book, page, rects)) if book == r.book.id => {
-                r.goto(node, page, rects);
-                true
-            }
-            _ => false,
+        let Some((book, page, rects)) = data::source(snap, node) else { return false };
+        if !self.reading.as_ref().is_some_and(|r| self.open && r.book.id == book) {
+            self.open_book(snap, book);
         }
+        let Some(r) = self.reading.as_mut().filter(|r| r.book.id == book) else { return false };
+        r.goto(node, page, rects);
+        true
     }
 
     /// 刚摘的卡已经在这份快照里有位置：交给白板页面对过去（白板画的那份快照可能晚一帧，白板页面找不到就下帧再找）。
     pub fn take_placed(&mut self, snap: &Snapshot) -> Option<Id> {
         let node = self.placed?;
-        snap.instances.iter().any(|i| i.node == node).then(|| self.placed.take()).flatten()
+        kb_domain::board::placed(snap, node).next().is_some().then(|| self.placed.take()).flatten()
     }
 
     /// 提交一笔框选截图任务给文档线程裁出高清 PNG。
@@ -170,7 +195,7 @@ impl ReadPage {
     }
 
     /// 收文档线程的回信：页尺寸 + 目录、文字层、框选截图 PNG、书内搜索结果。
-    fn poll(&mut self) {
+    fn poll(&mut self, text_cap: usize) {
         let by_path = |paths: &Paths, book: &kb_reader::Book| paths.lock().expect("paths").iter().find(|(_, p)| *p == book).and_then(|(id, _)| id.parse::<Id>().ok());
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
@@ -186,21 +211,22 @@ impl ReadPage {
                     let doc = self.docs.entry(id).or_default();
                     doc.asked.remove(&want.page);
                     doc.layers.insert(want.page, layer.inspect_err(|e| eprintln!("文字层取不到：{e}")).unwrap_or_default());
+                    doc.stamp.insert(want.page, self.tick);
+                    while doc.layers.len() > text_cap.max(1) {
+                        let Some(old) = doc.stamp.iter().filter(|(p, _)| doc.layers.contains_key(p)).min_by_key(|(_, t)| **t).map(|(p, _)| *p) else { break };
+                        doc.layers.remove(&old);
+                        doc.stamp.remove(&old);
+                    }
                 }
-                Reply::Cropped { token, image } => {
+                Reply::Cropped { token, png } => {
                     let Some(job) = self.pending_crops.remove(&token) else { continue };
-                    match image {
-                        Ok(bmp) => {
-                            if let Some(img) = image::RgbaImage::from_raw(bmp.width, bmp.height, bmp.rgba) {
-                                let mut png = Vec::new();
-                                if img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).is_ok() {
-                                    self.open_after = job.open_note;
-                                    let name = format!("excerpt-p{}-{token}.png", job.page + 1);
-                                    self.out.push(Request::ExcerptImage { name, png, args: job.args });
-                                }
-                            }
+                    match png {
+                        Ok(png) => {
+                            self.open_after = job.open_note;
+                            let name = format!("excerpt-p{}-{token}.png", job.page + 1);
+                            self.out.push(Request::ExcerptImage { name, png, args: job.args });
                         }
-                        Err(e) => eprintln!("框选截图失败：{e}"),
+                        Err(e) => self.effects.push(Effect::Say(format!("框选截图失败：{e}"), Tail::Plain)),
                     }
                 }
                 Reply::Searched { token, query, hits } => {
@@ -232,7 +258,22 @@ impl ReadPage {
 
     /// 交上看得见的页还缺的文字层（整份换掉上次交的）。
     fn want_text(&mut self, book: Id, pages: &[u32]) {
+        let tick = self.tick;
+        if self.shown != Some(book) {
+            // 换了书：别的书的文字层不再留（翻回去再取）。
+            self.shown = Some(book);
+            for (id, d) in &mut self.docs {
+                if *id != book {
+                    d.layers.clear();
+                    d.stamp.clear();
+                    d.asked.clear();
+                }
+            }
+        }
         let Some(doc) = self.docs.get_mut(&book) else { return };
+        for p in pages {
+            doc.stamp.insert(*p, tick);
+        }
         let missing: Vec<u32> = pages.iter().copied().filter(|p| !doc.layers.contains_key(p)).collect();
         if missing.iter().all(|p| doc.asked.contains(p)) {
             return;
@@ -242,6 +283,14 @@ impl ReadPage {
         self.client.want(missing.into_iter().map(|page| Want { book: path.clone(), page, job: Job::Text, tier: Tier::TextLayer }).collect());
     }
 
+}
+
+impl ReadPage {
+    /// 文档线程还有活没回来。窗口里不用它轮询（回信会经 wake 叫醒重画），离屏截图靠它等到回信再拍。
+    #[cfg(feature = "shots")]
+    pub fn pending(&self) -> bool {
+        self.docs.values().any(|d| d.sizes.is_none() || !d.asked.is_empty()) || !self.pending_crops.is_empty()
+    }
 }
 
 impl Overlay for ReadPage {
@@ -261,10 +310,10 @@ impl Overlay for ReadPage {
 
     /// 画这一帧（书架在收集盒那一格，阅读页在编辑页那一层）；返回还要不要接着画（过渡在走、文档线程还有活没回来）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
-        self.poll();
-        let books = data::books(f.snap);
+        self.poll(f.theme.ui.read.text_cap as usize);
+        self.tick += 1;
+        let books = data::books(f.snap, &self.recent_reads);
         self.ensure(f.root, &books);
-        let waiting = self.docs.values().any(|d| d.sizes.is_none() || !d.asked.is_empty());
         let pages = |docs: &HashMap<Id, Doc>, id: Id| docs.get(&id).and_then(|d| d.sizes.as_ref()).map_or(0, Vec::len);
         let busy = match self.reading.as_mut() {
             None => {
@@ -288,14 +337,17 @@ impl Overlay for ReadPage {
                 if let Some(q) = sq {
                     self.submit_search(id, q);
                 }
-                busy || !self.pending_crops.is_empty()
+                busy
             }
         };
-        busy || waiting
+        busy
     }
 
     /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"/"注"发命令、换右侧白板。
     fn handle(&mut self, events: &[Event], f: &PageIn) {
+        if crate::notice::Notice::jump_clicked(events) {
+            self.placed = self.added;
+        }
         match self.reading.as_mut() {
             Some(r) => {
                 let bid = r.book.id;
@@ -311,7 +363,7 @@ impl Overlay for ReadPage {
                     let book_title = r.book.title.clone();
                     match &r.target {
                         book::BoardTarget::Book => {
-                            let region = f.snap.region_named(&book_title).map(|reg| reg.id);
+                            let region = kb_domain::board::book_frame(f.snap, bid).or_else(|| f.snap.region_named(&book_title).map(|reg| reg.id));
                             self.effects.push(Effect::OpenBookBoard { title: book_title, region });
                         }
                         book::BoardTarget::Main => {
@@ -321,7 +373,7 @@ impl Overlay for ReadPage {
                             }
                         }
                         book::BoardTarget::Board { id, name } => {
-                            if crate::demo_popup::is_demo_board(f.snap, *id) {
+                            if kb_domain::demo::is_board(f.snap, *id) {
                                 self.effects.push(Effect::OpenBookBoard { title: name.clone(), region: Some(*id) });
                             } else {
                                 r.full = false;
@@ -337,6 +389,7 @@ impl Overlay for ReadPage {
                 }
                 if h.back {
                     self.reading = None;
+                    self.out.push(Request::Reading(None));
                 }
                 if let Some(job) = crop_job {
                     self.submit_crop(bid, job);
@@ -346,19 +399,18 @@ impl Overlay for ReadPage {
                 if let Some(book) = self.shelf.handle(events, f.import) {
                     self.open_book(f.snap, book);
                 }
-                if std::mem::take(&mut self.shelf.clear_import) {
-                    self.effects.push(Effect::ClearImport);
-                }
+                self.effects.append(&mut self.shelf.effects);
             }
         }
     }
 
-    fn back(&mut self) {
-        if let Some(r) = self.reading.as_mut()
-            && !r.escape()
-        {
+    fn back(&mut self) -> bool {
+        let Some(r) = self.reading.as_mut() else { return false };
+        if !r.escape() {
             self.reading = None;
+            self.out.push(Request::Reading(None));
         }
+        true
     }
 
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
@@ -373,25 +425,29 @@ impl Overlay for ReadPage {
 
     fn take(&mut self) -> Vec<Effect> {
         self.out.extend(self.shelf.take().map(Request::Import));
-        self.out.append(&mut self.shelf.asks);
         let mut res: Vec<Effect> = self.out.drain(..).map(Effect::Send).collect();
         res.append(&mut self.effects);
         res
     }
 
-    /// 命令线程的回答：刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
+    /// 命令线程的回答：书架更新最近读过的顺序；阅读页恢复上次页码；刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
     fn reply(&mut self, name: &str, v: &serde_json::Value, _tag: u64) {
-        if name == "readings"
-            && let Some(r) = self.reading.as_mut()
-        {
-            r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
+        if name == "readings" {
+            self.recent_reads = v.as_array().into_iter().flatten().filter_map(|m| m["book"].as_str()?.parse().ok()).collect();
+            if let Some(r) = self.reading.as_mut() {
+                r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
+            }
         }
         if name == "excerpt"
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
         {
             self.placed = Some(id);
+            self.added = Some(id);
             if std::mem::take(&mut self.open_after) {
                 self.effects.push(Effect::Open(id, crate::page_view::Origin::Inbox));
+            } else {
+                // 摘完安静说一声，右边的卡已经被镜头带到；走开了的话点"跳过去"再带一次。
+                self.effects.push(Effect::Say("已加入".into(), Tail::Jump));
             }
         }
     }

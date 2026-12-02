@@ -104,7 +104,7 @@ fn verify(dir: &Path) -> Result<usize, String> {
     }
     // 能继续写。
     let probe = note(Id(1 << 100 | ops.len() as u128), "验证".into(), "验证".into(), vec![]);
-    let op = Operation { id: format!("verify-{}", ops.len()), actor: Actor::Cli, session: None, expected_rev: None, undoes: None, changes: vec![Change::Note { before: None, after: Some(probe) }] };
+    let op = Operation { id: format!("verify-{}", ops.len()), actor: Actor::Cli, session: None, expected_rev: None, undoes: Vec::new(), changes: vec![Change::Note { before: None, after: Some(probe) }] };
     v.apply(op).map_err(|e| format!("不能继续写：{e}"))?;
     Ok(ops.len() + 1)
 }
@@ -130,7 +130,7 @@ fn child(dir: &Path, seed: u64) {
         let fresh = Id(((seed as u128) << 64) | (n as u128 + 1));
         let a = (!ids.is_empty()).then(|| ids[rng.below(ids.len())]);
         let kind = if a.is_none() { 0 } else { rng.below(10) };
-        let mut undoes = None;
+        let mut undoes = Vec::new();
         let mut changes = Vec::new();
         match (kind, a) {
             (4, Some(a)) => {
@@ -192,7 +192,7 @@ fn child(dir: &Path, seed: u64) {
                     continue;
                 }
                 changes = invert_all(&rec.op.changes);
-                undoes = Some(target);
+                undoes = vec![target];
             }
             _ => {
                 // 建：有时带一条指向别的笔记的双链。
@@ -200,7 +200,7 @@ fn child(dir: &Path, seed: u64) {
                 changes.push(Change::Note { before: None, after: Some(note(fresh, format!("卡{tag}"), format!("正文{tag}{link}"), vec![])) });
             }
         }
-        let is_undo = undoes.is_some();
+        let is_undo = !undoes.is_empty();
         let id = format!("d-{tag}");
         let op = Operation { id: id.clone(), actor: Actor::Cli, session: None, expected_rev: None, undoes, changes };
         if v.apply(op).is_ok() && !is_undo {

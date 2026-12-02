@@ -54,7 +54,7 @@ fn turn_token_writes_as_the_chat_ai() {
     })
     .unwrap();
     let ctx = kb_command::Ctx { session: Some("s1".into()), deny: vec!["suggest".into()], ..kb_command::Ctx::new(Actor::Ai) };
-    let grant = e.grant(ctx, 2);
+    let grant = e.grant(ctx, 2, Vec::new());
     let link = Link::new(&dir, false, |_| {}).unwrap();
     let say = |name: &str, args: Value| link.call(&Call { turn: Some(grant.token.clone()), ..call(name, args, Actor::Mcp, true) });
 
@@ -135,8 +135,8 @@ fn forwarded_matches_direct() {
     // 撤销最后一次写入（连线），两边都回到没有关系的样子
     let last = |e: &Engine| e.store().ops_after(0).unwrap().last().unwrap().op.id.clone();
     let (da, ra) = (last(&direct), last(&owner));
-    answer(&direct, &call("undo", json!({ "op": da }), Actor::Cli, false), None).reply.unwrap();
-    link.call(&call("undo", json!({ "op": ra }), Actor::Cli, false)).unwrap();
+    answer(&direct, &call("undo", json!({ "ops": [da] }), Actor::Cli, false), None).reply.unwrap();
+    link.call(&call("undo", json!({ "ops": [ra] }), Actor::Cli, false)).unwrap();
     let (ds, rs) = (direct.store().snapshot(), owner.store().snapshot());
     assert_eq!(ds.rev, rs.rev);
     assert_eq!(ds.nodes.len(), rs.nodes.len());
@@ -179,7 +179,7 @@ fn cli_short_ids_and_view() {
     let made = text(call("create", json!({ "title": "要撤的" }), Actor::Mcp, true), None);
     let op = made.lines().find_map(|l| l.strip_prefix("op: ")).unwrap();
     assert!(op.starts_with('#'), "{made}");
-    ask(call("undo", json!({ "op": op }), Actor::Cli, false), None);
+    ask(call("undo", json!({ "ops": [op] }), Actor::Cli, false), None);
     assert!(!e.store().snapshot().nodes.values().any(|n| n.title == "要撤的"));
     drop(e);
     let _ = fs::remove_dir_all(&dir);

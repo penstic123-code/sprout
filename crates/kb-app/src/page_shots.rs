@@ -126,7 +126,7 @@ pub fn run(c: &Env) {
     let snap = Arc::new(snap);
     let mut s = Shooter::new(&snap, c.dir);
     s.images(root.clone());
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     for (w, h, dpr) in SIZES {
         let tag = format!("{w}x{h}");
         let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, (w, h, dpr));
@@ -218,7 +218,7 @@ pub fn run(c: &Env) {
 ", "");
     let snap = ink(&theme, &Arc::new(with), leaf.node, false);
     // 白板按这一份快照（带页上笔迹）建裁剪缓存：卡上的内容槽、页上笔迹都从它来。
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     for size in SIZES {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
@@ -235,7 +235,7 @@ pub fn run(c: &Env) {
     let mut with = (*c.snap).clone();
     with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = MARKS.to_string();
     let snap = Arc::new(with);
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     let right = |n: usize| vec![key(Key::ArrowRight, Modifiers::NONE); n];
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -250,6 +250,26 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-mark-link"));
         sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-longline"));
+    }
+    // 卡面：放大的页和卡同一张纸（底色、纹样、墨色），牛皮纸 / 方格纸 / 深色各一张（-face-<名>），深色再按住选一段字、打一个字看光标和选区，
+    // 开到一半的过渡再一张（-face-kraft-mid：纸是牛皮纸的颜色长上来，不是白纸）。
+    for face in ["kraft", "grid", "dark"] {
+        let mut with = (*c.snap).clone();
+        with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = BODY.replace("![图书馆窗边，抄例句的那个下午](cup.png)
+
+", "");
+        with.instances.iter_mut().find(|i| i.id == leaf.id).expect("卡的实例").style = Some(format!("face = \"{face}\""));
+        let snap = Arc::new(with);
+        let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+        for size in SIZES {
+            let tag = crate::shots::tag(size);
+            let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+            sh.settle(None);
+            sh.page.open(leaf.node, Origin::Card(leaf.id));
+            sh.settle(None);
+            sh.keys(vec![Event::Text("就是".into()), shift(Key::ArrowLeft), shift(Key::ArrowLeft)]);
+            sh.shoot(&mut s, &format!("{tag}-face-{face}"));
+        }
     }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
@@ -271,6 +291,8 @@ impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, root: &'a std::path::Path, cull: &Arc<kb_scene::cull::Cull>, inst: &kb_domain::Instance, (w, h, dpr): (u32, u32, f64)) -> Self {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
+        // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
+        stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
         let mut sh = Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), page: PageView::default(), selected: [inst.id].into(), now: 0.0, press: None, at: None, sk: Default::default() };
         sh.settle(None);
@@ -301,10 +323,10 @@ impl<'a> Shot<'a> {
         let press = self.press.take();
         let input = Input { pointer: Some(self.at.unwrap_or([w * 0.75, h * 0.5])), wheel: wheel.unwrap_or(0.0), pressed: press.is_some(), shift: press == Some(true), ..Input::default() };
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: true, peek: false };
         let mut busy = false;
         let page = &mut self.page;
-        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default() };
+        let f = In { theme, snap: self.snap, win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, sk: &self.sk, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = page.frame(ui, &f));
         self.page.handle(&out.events, theme, &mut self.sk);
         let mut list = frame.list;
@@ -367,14 +389,14 @@ fn ink(theme: &Theme, snap: &Arc<Snapshot>, note: Id, edited: bool) -> Arc<Snaps
     // 按版心宽、标题行高、正文行高估一个接近排版的位置；最后一笔给一屏之内的高度，看得见变淡的那一笔。
     let col = kb_scene::page::layout::column(theme, theme.ui.page.paper_w, kb_scene::page::Mode::Full, 1.0).1;
     let t = &theme.ui.page_text.title;
-    let y0 = theme.ui.page.pad[1] + t.size * t.line_height * 2.0;
+    let y0 = t.size * t.line_height * 2.0;
     let (emf, lhf) = (em as f32, lh as f32);
     let mut strokes = vec![
         // "同一种语法形式"七个字：挂在"同"上，圈比字大一圈。
         ("pen", At::Text { key: key(first), char: 6 }, shape::ellipse([-em * 0.4, -lh * 0.1, em * 7.4, lh * 1.05]), false, None, [emf * 6.0, y0]),
         ("pen", At::Margin { key: key(first), right: true }, vec![[em * 3.2, lh * 2.2, 1.0], [em * 1.6, lh * 1.4, 1.0], [em * 0.3, lh * 0.5, 1.0]], true, Some("记这句"), [col, y0]),
         ("pen", At::Margin { key: key("读者一眼看出几项是同一级的"), right: true }, brace(em, lh * 3.4), false, None, [col, y0 + lhf * 4.0]),
-        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None, [0.0, 520.0]),
+        ("marker", At::Margin { key: key("下次和对偶放在一起比：一个管语法，一个管字数。"), right: false }, shape::line([-em * 1.2, 0.0], [-em * 1.2, lh]), false, None, [0.0, 520.0 - theme.ui.page.pad[1]]),
     ]
     .into_iter()
     .enumerate()

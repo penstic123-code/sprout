@@ -7,6 +7,7 @@ use std::sync::Arc;
 use kb_theme::{Doodles, FillMode, Pencil, Rgba, TextStyle, Theme};
 
 use crate::{
+    content::BodyLink,
     doodle,
     draw::{Align, Color, Paint, Point, Prim, Rect, Span, Text},
     measure,
@@ -152,6 +153,25 @@ impl<'a> Painter<'a> {
     /// 带行内样式的文字：spans 是 s 里的字节范围，折行后换算到折好的字上。
     #[allow(clippy::too_many_arguments)]
     pub fn styled(&mut self, s: &str, spans: &[Span], ts: &TextStyle, x: f32, y: f32, max_w: f32, align: Align, max_lines: f32) -> f32 {
+        let mut ignored = Vec::new();
+        self.styled_links(s, spans, &[], ts, x, y, max_w, align, max_lines, &mut ignored)
+    }
+
+    /// 同 `styled`，同时在可见正文绘制时记录每个已解析双链的屏幕命中矩形（design/map.md 第 5 节）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn styled_links(
+        &mut self,
+        s: &str,
+        spans: &[Span],
+        links: &[BodyLink],
+        ts: &TextStyle,
+        x: f32,
+        y: f32,
+        max_w: f32,
+        align: Align,
+        max_lines: f32,
+        out_links: &mut Vec<(kb_domain::Id, Rect)>,
+    ) -> f32 {
         let n = max_lines.round();
         if s.is_empty() || n <= 0.0 || max_w <= 0.0 {
             return 0.0;
@@ -163,6 +183,40 @@ impl<'a> Painter<'a> {
         if !self.dry && color[3] > 0.0 {
             let font = if ts.font.0.is_empty() { self.font } else { ts.font.0 };
             let left = if align == Align::Center { x - max_w / 2.0 } else { x };
+            let at = if spans.is_empty() && links.is_empty() { Vec::new() } else { line_map(s, &lines) };
+            // 认出的关键词：字不变，下面一道淡墨（字色乘主题 [global] mention），和双链的字色下划线分开。
+            let mark = text_color(ts).alpha8(self.opacity * self.theme.global.mention);
+            let auto = links.iter().filter(|l| l.auto).map(|l| Span { range: l.range.clone(), bold: false, italic: false, underline: false, strike: false, mono: false, color: None, bg: None, line: Some(mark) });
+            let all: Vec<Span> = spans.iter().cloned().chain(auto).collect();
+            let mapped = if all.is_empty() { Vec::new() } else { rewrap_from(&at, &all) };
+            if !links.is_empty() {
+                for (row, ((orig_start, orig_len, _), line)) in at.iter().zip(lines.iter()).enumerate() {
+                    let orig_end = orig_start + orig_len;
+                    let lx = if align == Align::Center {
+                        x - (measure::width(line, ts.size, ts.tracking) * self.k) / 2.0
+                    } else {
+                        x
+                    };
+                    let top = y + row as f32 * lh;
+                    for link in links {
+                        let Some(target) = link.node else { continue };
+                        let a = link.range.start.max(*orig_start);
+                        let b = link.range.end.min(orig_end);
+                        if a >= b {
+                            continue;
+                        }
+                        let pre_len = a - orig_start;
+                        let seg_len = b - a;
+                        if let (Some(pre), Some(seg)) = (line.get(..pre_len), line.get(pre_len..pre_len + seg_len)) {
+                            let dx = measure::width(pre, ts.size, ts.tracking) * self.k;
+                            let dw = measure::width(seg, ts.size, ts.tracking) * self.k;
+                            if dw > 0.0 {
+                                out_links.push((target, [lx + dx, top, lx + dx + dw, top + lh]));
+                            }
+                        }
+                    }
+                }
+            }
             self.out.push(Prim::Text(Text {
                 text: lines.join("\n"),
                 font: font.to_string(),
@@ -177,17 +231,15 @@ impl<'a> Painter<'a> {
                 scale: self.k,
                 stroke: ts.stroke,
                 tracking: ts.tracking,
-                spans: if spans.is_empty() { Vec::new() } else { rewrap(s, &lines, spans) },
+                spans: mapped,
             }));
         }
         lines.len() as f32 * lh
     }
 }
 
-/// 折行把原文切成几行（行尾空格去掉、可能截断补省略号）再用换行接起来：行内样式的字节范围跟着换算到接好的字上。
-/// 每行是原文里按顺序的一截；落在被去掉的空格里的位置归到下一行的开头。
-fn rewrap(s: &str, lines: &[String], spans: &[Span]) -> Vec<Span> {
-    // 每行：原文里从哪开始、多长，接好的字里从哪开始。
+/// 每行在原文里的 (起始字节, 长度, 接好后的起始字节)。
+fn line_map(s: &str, lines: &[String]) -> Vec<(usize, usize, usize)> {
     let mut at = Vec::with_capacity(lines.len());
     let (mut from, mut joined) = (0, 0);
     for l in lines {
@@ -197,6 +249,13 @@ fn rewrap(s: &str, lines: &[String], spans: &[Span]) -> Vec<Span> {
         from = start + core.len();
         joined += l.len() + 1;
     }
+    at
+}
+
+/// 折行把原文切成几行（行尾空格去掉、可能截断补省略号）再用换行接起来：行内样式的字节范围跟着换算到接好的字上。
+/// 每行是原文里按顺序的一截；落在被去掉的空格里的位置归到下一行的开头。
+fn rewrap_from(at: &[(usize, usize, usize)], spans: &[Span]) -> Vec<Span> {
+    let joined = at.last().map_or(0, |&(_, len, j)| j + len + 1);
     let map = |b: usize| at.iter().find(|&&(st, len, _)| b <= st + len).map_or(joined.saturating_sub(1), |&(st, len, j)| j + b.saturating_sub(st).min(len));
     spans.iter().map(|sp| Span { range: map(sp.range.start)..map(sp.range.end), ..sp.clone() }).filter(|sp| !sp.range.is_empty()).collect()
 }

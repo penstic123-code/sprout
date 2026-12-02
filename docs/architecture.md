@@ -12,6 +12,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | GPU | wgpu | 30.0.2 | Windows 上 Vulkan 优先，DX12 兜底 |
 | 白板绘制（形状、连线、笔迹、文字） | vello + kurbo | 0.12.0 / 0.13.1 | 矢量绘制，任意缩放都清晰；kurbo 用 vello 转出的 `vello::kurbo`，不单独引 |
 | 白板文字排版 | parley | 0.13.0 | 排好的字形交给 vello 画 |
+| 字形轮廓 | skrifa | 0.49.0 | 只在 kb-render `glyphs.rs`：字形轮廓按字体单位存成 vello 的 16 位整数路径点、文字按行拼好缓存（不走 vello `draw_glyphs`：楷体汉字轮廓段多，那条路每帧要搬几 MB 路径数据）；和 vello、parley 内部是同一版，不多编译，不开默认特性 |
 | 界面控件（聊天栏、按钮、菜单、列表、面板） | 自绘：`kb-ui` + taffy 排版，经同一个 vello 画出 | taffy 0.16.0 | 与白板同一套主题、同一套动效 |
 | 文字输入框（只有它） | egui + egui-wgpu + egui-winit | 0.37.0 | 需要 Rust 1.95 以上；框由 kb-ui 画（主题 `[ui.input]`），egui 只打字（透明、无边框）；卡片上的编辑框同理 |
 | 数据库、全文搜索 | rusqlite（bundled，FTS5） | 0.43.0 | |
@@ -56,7 +57,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 | `kb-layout` | 布局算法注册表（纯函数：节点和边进，坐标出） | domain |
 | `kb-graph` | 图算法：社区发现、多层枢纽、主题匹配（纯函数：id 和带权边进，分组出；用哪些边、阈值多少由 kb-ai 的整理定） | domain |
 | `kb-scene` | 快照 + 视口 + 主题 → 绘制清单（`DrawList`）；LOD 规则；皮肤装饰；铅笔笔触；组件注册表；命中检测 | domain、theme、motion、layout（组件里的布局） |
-| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_text::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion |
+| `kb-ui` | 自绘控件（按钮、菜单、列表、面板、聊天气泡）：taffy 排版、命中检测、状态（悬停 / 按下 / 选中 / 聚焦 / 禁用）→ `DrawList`。一帧一个 `Ui`：`Ui::new(..)` → 按层从下往上摆（`Ui::layer`）→ `finish()` 得到 `Output { list, events, animating }`；命中表在 kb-ui（hits.rs）：各层 `claim` 自己占的矩形，`top(p)` 取最上面一层，只有那一层的控件响应指针；用上一帧的表，弹出层是 `Layer::POPUP`；控件的值由调用方持有，控件只发事件。`Output.list` 的 background 是主题背景色，kb-app 合成时只取 items 叠在白板上。状态样式在 `[ui.state.*]`，不用节点的 `[state.*]`。要自己断行的控件（聊天消息）通过 `kb_ui::Measure` 量字宽，kb-app 用 `kb_text::Measurer` 实现；在哪断、哪些标点不放行首用 `kb_scene::measure` 同一份规则 | theme、scene 的 `DrawList` 类型、motion、text（只用 `Measurer` 量字宽：带图标的按钮要把图标 + 字整体居中） |
 | `kb-motion` | 动效：任何样式数值变化时按主题里的时长、缓动或弹簧过渡；纯函数 + 小状态表 | theme |
 | `kb-render` | `DrawList` → vello → wgpu 纹理 | scene 的 `DrawList` 类型、text（排好的字形，经 `kb_text::parley` 认识排版结果） |
 | `kb-text` | 排版和编辑状态：段落排版、量字（`Measurer`）、命中测试、光标和选区（`Field`）；parley 只在这里，纯 CPU | 无内部依赖 |
@@ -97,15 +98,17 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 | 线程 | 做什么 | 不许做什么 |
 |---|---|---|
-| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值）；盖层页的页底只由外壳 `layers::cover_back` 整窗铺并挡指针，页自己不铺不挡，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
+| UI / 渲染线程 | 事件、egui、组装 `DrawList`、提交 GPU；调度优先级提到最高（kb-render `urgent.rs`，main 开头调一次：机器忙时不被同级线程挤掉一个时间片）。外壳 `window.rs` 把事件和每帧交给当前页面（`page.rs`）；白板的每帧步骤只在 `stage.rs`（take_built → begin → 页面造 Ui → draw），窗口、截图、bench 共用；叠在白板上的 kb-ui 一帧只有一个 `Ui`，走 `layers::run`；盖在白板上的几页（闪卡、设置、主页、日程、收集盒、阅读）是 overlays.rs 的一张表：一个小接口 `Overlay`、共用一份 `PageIn`、要外壳做的事交回 `Effect`，白板页面对表循环，加一页 = 一个 impl + 登记一行；导航亮哪一行只由外壳 `route` 写；自建页面（主页、日程页等）走 `UserPages`，日程页没有自己的页面循环，用 `UserPages::fixed`；层序常量在 layers.rs（不同名字不取同一个值）；盖层页的页底只由外壳 `layers::cover_back` 整窗铺并挡指针，页自己不铺不挡，指针给不给白板只看 `top(p) == Layer::BASE` | 读写磁盘、等锁、等网络、做和数据量成正比的活 |
 | 位图解码（kb-render `images.rs`，一条） | 读图片文件、按 EXIF 摆正、短边缩到显示尺寸那一档（2 的幂，长边不超过 2048）；解好交回渲染器，叫窗口重画一帧；解码 panic 接住当解不开 | 碰 GPU、碰界面状态 |
+| 排字线程（kb-render `crew.rs`，全程序一组，半数逻辑核，线程名 kb-type-N） | 一帧里缓存没有的字一起排版、取字形轮廓、拼行（`text.rs` `prepare`），界面线程等它们做完再画这一帧；界面线程在等它们，所以优先级和界面线程一样（`urgent.rs`） | 碰 GPU、碰缓存（结果交回界面线程放进去）；把字留到下一帧（新字晚一帧冒出来不行） |
 | 小线程（一次性或一条，做完或丢掉句柄就退出） | kb-app：`books.rs` 书页位图转发（kb-book-pixels，收文档线程的回信、送进位图缓存）、`vault.rs` 打开后补取字扫描（kb-extract-scan，只排没取过的）、`image_pick.rs` 文件框（rfd 会阻塞）、`page_text.rs` 量字器预建、`themes.rs` 主题后台加载、`settings_page/mod.rs` 桌面色预算；kb-render `source.rs` 位图解码（kb-images，即上一行） | 碰窗口、写库；结果只经通道 / 回调交回界面线程 |
 | 后台计算（kb-app `background.rs`，每处一条） | 白板裁剪缓存重建（kb-scene `cull.rs` 的 `Job::run`）、聚焦排布、聊天里的白板预览；只算最新交来的一份，结果放 ArcSwap 给界面取；界面换下来的大块旧数据也送回这里释放 | 写库、碰窗口 |
-| 本机 Claude Code 一轮（kb-ai `claude_code/`） | 就在 AI 的轮次线程上跑；它另开三条短线程写标准输入、读标准输出、读标准错误，进程一结束就退出。子进程树（CLI + kb-mcp）装在一个 Job 里，一轮结束、取消、超时或软件退出时整棵结束 | 直接写库（只经 kb-mcp → 管道 → 命令线程） |
+| 本机 CLI 一轮（Claude Code / Codex，kb-ai `local/`） | 就在 AI 的轮次线程上跑；它另开三条短线程写标准输入、读标准输出、读标准错误，进程一结束就退出。子进程树（CLI + kb-mcp）装在一个 Job 里，一轮结束、取消、超时或软件退出时整棵结束 | 直接写库（只经 kb-mcp → 管道 → 命令线程） |
+| 本机 CLI 登录检测（kb-app `ai.rs` `check_logins`） | 启动时、每次点选连接时起一条短线程，问两个 CLI 登没登录（一次三四秒），结果经 `Request::Logins` 交回命令线程后退出 | 碰库 |
 | 命令线程（kb-app 一个） | 收界面的请求（拖动、建卡、编辑、撤销），在命令层规划后交给写入线程并等结果；做完回一个事件，界面换快照。关窗口时界面先停 AI 一轮，再发 `Quit` 并等它做完手上的请求退出，知识库随之关掉；按截止时刻看钟（每处理完一个请求或等到时刻都看），到点起整理线程跑每日整理（kb-app `organize_timer.rs`），期间照常处理请求；整理线程跑完经 `Request::Organized` 把整轮操作 id 交回，记成一次撤销；读不了设置不整理；持有唯一一份设置 | 碰窗口和 GPU |
 | 整理线程（kb-app `organize_timer.rs`，同时只有一条） | 跑 `kb_ai::organize`：写入和 AI 聊天一轮一样经命令层交给写入线程，结果 id 交回命令线程 | 碰窗口；kb-app 自己调 `exec` |
 | 文档线程（kb-reader `thread.rs`，一条，线程名 kb-reader） | 唯一持有 PDFium（由 kb-app `main.rs` 起，`Reader` 归 main；书页位图 `Books` 和取文字 `Extractor` 各取一个客户端）（绑 dll 约 0.5 秒也在这里）；一个优先队列：开书 > 看得见的页 > 预取 > 文字层 > 导入取字（最低档，一次一页）；每个客户端（阅读页、导入管线）交“现在还缺的全部活”，新的一份换掉旧的；回信寄给提活的客户端并调它的 wake；取文字的客户端（kb-reader extract 模块的 `Extractor`）没有自己的线程，就在这个 wake 里收信、排下一件，整份取完经 `Store::put_extract` 交给写入线程（不等落盘） | 碰 GPU、界面状态；直接写库（取字结果经存储接口） |
-| 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次由导入线程在 `ops.rs` 里直接调命令层 `exec`（同整理线程），写入仍只有一个写入线程；每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 经 `Request::Transfer` 回命令线程，记成一次撤销 | 碰窗口、直接写库 |
+| 导入线程（kb-import `run.rs` 的 `spawn`，一次导入一条，线程名 kb-import） | 读库外文件、解析 Obsidian 链接、经 `Store::import_file` 复制附件、拼每批的 `batch`；批次由导入线程在 `kb-app/src/ops/transfer.rs` 里直接调命令层 `exec`（同整理线程），写入仍只有一个写入线程；每批后报进度、看取消标志（停在当前批之后）；所有批次的操作 id 经 `Request::Transfer` 回命令线程，记成一次撤销 | 碰窗口、直接写库 |
 | 导出线程（kb-import 的 `export::spawn`，一次导出一条，线程名 kb-export） | 读快照和 `files/`，往库外的目标文件夹写笔记、附件、`.canvas`；每 `[export] chunk` 个单元报进度、看取消标志 | 写知识库、调 `exec`、碰窗口 |
 | 投递口线程（kb-import `drop_box.rs`，一条，线程名 kb-import-drop） | 一个 notify 监听 `inbox/` 和 `[import] drop_dirs`，启动时先扫一遍；每个文件一个 batch（操作 id 由文件名和内容哈希算，重收去重），交给命令线程，写成了删掉投递口里的那份 | 调 `exec`、碰窗口；监听 notes/（归 kb-store） |
 | 写入线程（一个） | 独占 SQLite 写连接和 Markdown 写入，从通道收操作；存储关掉时先停文件监听、再等它退出，之后库的文件没人拿着。空闲时分批归档 op_log；WAL 超过 `[store] wal_limit` 时 checkpoint；关库前空闲页超过 `vacuum_free_percent` 才 VACUUM（`kb-store/src/maintain.rs`） | — |
@@ -136,7 +139,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 安全：只收本机连接（PIPE_REJECT_REMOTE_CLIENTS），DACL 只有当前用户；FILE_FLAG_FIRST_PIPE_INSTANCE 防别人先占名字；客户端只给识别级身份。没有网络端口。
 - 程序（kb-app）：`kb_bridge::claim` 拿库——kb-mcp 开着就请它让（它先关管道再放锁），一次性的 kb 命令开着就等它做完，另一个程序窗口开着就报错退出；拿到后 `Ops::spawn` 用 `kb_bridge::serve` 开管道，调用排进命令线程（`Request::Remote`），写入记进撤销历史，Ctrl+Z 撤得掉。关窗口时先关管道再放库。
 - kb-cli、kb-mcp：`kb_bridge::Link`。有管道就转发；没有就自己开库（kb-mcp 同时开管道，别人转发给它、程序来了就让）；库被拿着又没管道（程序正在打开、一次性命令在跑）就等。kb-cli 的 chat、organize、pivots、import、export、usage 要本进程拿着库，程序开着时报一句请在程序里做。
-- 两条路回答出自同一个 `kb_bridge::answer`（MCP 要文字、CLI 要 JSON），工具表、禁用名单一样，actor 照旧是 mcp / cli；管道那头自称 user 一律不收。管道那头也不能自称 ai：软件内对话走本机 Claude Code 时，主人开一张本轮凭据（`Engine::grant`），调用里带令牌（`Call.turn`），身份和限制按凭据取，写入记在凭据里由那一轮整批记撤销（[design/chat-ai.md](design/chat-ai.md)「本机 Claude Code」）。
+- 两条路回答出自同一个 `kb_bridge::answer`（MCP 要文字、CLI 要 JSON），工具表、禁用名单一样，actor 照旧是 mcp / cli；管道那头自称 user 一律不收。管道那头也不能自称 ai：软件内对话走本机 CLI（Claude Code / Codex）时，主人开一张本轮凭据（`Engine::grant`），调用里带令牌（`Call.turn`），身份和限制按凭据取，写入记在凭据里由那一轮整批记撤销（[design/chat-ai.md](design/chat-ai.md)「本机 CLI」）。
 - 直接开 `Core` 的工具（崩溃演练、测试）不拿锁，`Core::sync` 的"每秒比一次版本号"留给它们。
 
 - 附件：`Store::import_file` 在调用方线程上跑（`attach` 在命令线程，导入的附件在导入线程；kb-store `files.rs`），先写临时文件再硬链接占名字，所以两处同时放同名文件也不互相覆盖。
@@ -166,6 +169,7 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 - 页面画法小件只有 kb-app `paint.rs`；点在矩形里只用 `kb_ui::geom::contains`；浮起菜单只有 `pop_menu.rs`；单行框按键只在 `egui_layer.rs`。
 - 组件数据按快照版本在后台解析一次（白板 kb-scene `space.rs`，页面 kb-app `comps.rs`，聊天卡在预览线程）；画和点出自同一次 `paint`。盖页派生数据（抽屉、卡版面、区域色、筛过的卡、补全标题表、`blocks.toml`）在数据到达或戳变时算一次，frame 只摆和画。
 - 主题重载、设置页三张小桌面在后台线程算，好了才换上；部件名登记在 kb-ui `parts.rs`，主题加载后核对。
+- 开发工具（离屏截图 `--shots`、基准 `--bench`、假数据 `--fake`，约七千行）在 kb-app 的 cargo 功能 `shots` 后面：`cargo build -p kb-app --features shots`，正式程序不编进去；命令行开关表在 `crates/kb-app/src/cli.rs`（不认识的 `--xxx` 报错），开发工具入口在 `crates/kb-app/src/tools.rs`。
 - 截图两遍一样：`--shots` 开库前调 `kb_command::fix_for_shots()`（id 按计数），假数据遍历散列表前先排序，日期时钟用 `shots::DAY` 和 `pin_clock`。
 - 命令层删除只有 `notes::remove` 一条规则；`Snapshot::removal` 只给 kb-store 的外部删除。
 - 操作日志：归档过的操作 id 再提交当成做过（返回原版本号），只有撤销、重做对已归档操作报错。
@@ -187,6 +191,6 @@ crate 划分、依赖方向、数据流、线程模型、技术选型。读者�
 
 以下两项架构决定均已落地，理由见 [decisions.md](decisions.md)：
 
-- **kb-text（排版和编辑）**：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measurer`（量字宽）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快，字距按同一个 `tracking` 加进去），编辑页里光标所在的块用真排版。字体只有一处来源：`kb_text::fonts::context()` 注册自带字体和 `kb_text::fonts::install` 装好的用户字体（kb-app 开窗前、建页面之前装一次）。
+- **kb-text（排版和编辑）**：叶子 crate，只放 parley 的排版和编辑状态：`Typesetter`（段落排版，画字、量字、编辑共用这一个排版函数）、`Measure`（量字宽和折行的唯一接口，实现只有 `Measurer`；kb-ui 的控件、kb-app 的各页都按它量，kb-ui 的取整规则在 measure.rs 的 `fit`，图标 + 字的钮宽问 `Ui::labelled_width`）、`Field`（一段字的光标、选区、输入法组字范围，命中测试和移动直接在 parley 的排版上走），纯 CPU，不碰 GPU 和窗口。kb-render 用它出字形（经 `kb_text::parley` 认识排版结果的类型），kb-app 用它量字和管编辑页的光标；光标、选区、组字下划线的矩形由 kb-app 算好交给 kb-scene 的编辑页版面画。egui 只交来键盘和输入法事件（kb-app `page_keys.rs`），并按光标位置放系统输入法的候选框。parley 只许 kb-text 依赖、源码里只有 kb-text 和 kb-render 写 `parley::`（`scripts/check-deps.ps1` 规则十一）。白板卡片的折行仍用 kb-scene 的估宽（每帧要快，字距按同一个 `tracking` 加进去），编辑页里光标所在的块用真排版。字体只有一处来源：`kb_text::fonts::context()` 注册自带字体和 `kb_text::fonts::install` 装好的用户字体（kb-app 开窗前、建页面之前装一次）。
 - **Markdown 块模型**：`kb-domain/src/markdown.rs` 是 Markdown 的唯一读法（pulldown-cmark 0.13，无默认特性，开任务项、公式、双链、表格扩展）：输出平的块列表（段落、标题、列表项（层级/序号/任务）、引用、代码（语言）、表格、单独成段的图片、分隔线），块里是行内片段（普通、强调、加粗、行内代码、公式、双链、链接），每块带原文字节范围；BOM、CRLF 在入口处理。检索分块、卡片内容槽、聊天、双链找和改名、图片路径都从它映射，不再各自解析。写回由 `kb-domain/src/markdown_write.rs` 负责，仅替换改动块的字节范围。
 - **崩溃日志、收盒命令与 PDF 批注持久化**：程序启动时挂载全局 panic hook，崩溃堆栈与环境信息落盘至 `<vault>/.kb/logs/crash-<timestamp>.log`；白板卡片或子白板拖回收集盒通过命令层 `unplace` 执行（子白板连同内部后代实例、组件与笔迹原子撤回，双向清理断链 `Contains` 边，保留笔记且支持一次撤销完整还原）；阅读页 PDF 荧光笔与画笔批注通过 `PageAnchor::At::Pdf { page }` 复用 `draw` / `erase` 命令与 SQLite `stroke` 表持久化并接入撤销栈。

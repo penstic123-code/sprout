@@ -27,11 +27,11 @@ pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
     let dir = crate::shots::scratch("chat");
-    let (vault, engine) = crate::vault::open(&dir, true);
+    let (vault, engine) = crate::vault::open(&dir, true).expect("打开临时库");
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
-    let ai = Arc::new(AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() });
+    let ai = Arc::new(AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), labels: settings.claude.conn.labels.clone(), fake: true, organize: "23:00".into(), ..AiInfo::default() });
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
     let chat = Arc::new(fake(Box::new(providers::Fake::demo_tagged(0))));
@@ -126,6 +126,29 @@ pub fn run(c: &crate::shots::Env) {
         shoot(s, &after_organize, theme, size, &format!("chat-organize-sessions-{tag}"), &mut list, &[]);
         list.history = false;
         shoot(s, &after_organize, theme, size, &format!("chat-organize-summary-{tag}"), &mut list, &[]);
+        // 结果小卡展开：列出动过的卡；撤销过的小卡图标灰着。
+        let result = messages.iter().find(|m| m.blocks.iter().any(|b| matches!(b, kb_domain::Block::Organized { .. }))).map(|m| m.id).expect("整理留下结果小卡");
+        list.result_open.insert(result);
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-result-{tag}"), &mut list, &[]);
+        list.reverted.insert(result);
+        shoot(s, &after_organize, theme, size, &format!("chat-organize-result-undone-{tag}"), &mut list, &[]);
+        list.result_open.clear();
+        list.reverted.clear();
+    }
+
+    // AI 出的待收闪卡（propose_card）：一组三张，其中一张收下了；另一组只有一张。状态来自快照（笔记的 flashcard 字段），所以直接在库里写。
+    let asks = ["〜ずに 和 〜ないで 的区别", "置身事内：地方政府的债务从哪来", "下面哪些是意符？"];
+    let ids: Vec<String> = asks.iter().map(|q| act(&engine, "propose_card", json!({ "question": q, "answer": "答案" }))["id"].as_str().expect("新卡 id").to_string()).collect();
+    let lone = act(&engine, "propose_card", json!({ "question": "反向传播在算什么", "answer": "每个参数对损失的影响" }));
+    assert!(lone["id"].is_string());
+    let proposed = feed.load_full();
+    act(&engine, "accept_card", json!({ "node": ids[1] }));
+    let one_accepted = feed.load_full();
+    for size in SIZES {
+        let tag = crate::shots::tag(size);
+        let mut pane = ChatPane { ai: ai.clone(), entries: vec![Entry::User("出几张卡".into()), Entry::Ai("出了三张，你看看要不要。".into()), Entry::Suggest(asks.map(String::from).to_vec()), Entry::Ai("再补一张：".into()), Entry::Suggest(vec!["反向传播在算什么".into()])], ..ChatPane::default() };
+        shoot(s, &proposed, theme, size, &format!("chat-suggest-{tag}"), &mut pane, &[]);
+        shoot(s, &one_accepted, theme, size, &format!("chat-suggest-one-accepted-{tag}"), &mut pane, &[]);
     }
 
     // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。
@@ -153,12 +176,13 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
     let idle = Input::default();
     let frames = (2 + steps.len()).max(inputs.len());
     let mut st = kb_ui::UiState::default();
+    // 窗口里规则来自白板的缓存；截图没有白板，现算一份（同一个 TitleLinks::refresh）。
+    pane.links.adopt(&kb_domain::TitleLinks::refresh(snap.nodes.values(), &crate::settings::default_link(), None));
     for k in 0..frames {
         if k >= 1 && k <= steps.len() {
             steps[k - 1](pane);
         }
-        // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
-        // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
+        // 嵌入的白板预览在后台线程里算：等它到了再补一帧，否则预览是空的。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
             let mut ui = Ui::new(theme, &mut st, inputs.get(k).unwrap_or(&idle), dpr, k as f64 * 2.0);
             pane.frame(&mut ui, snap, theme, win, dpr);
@@ -166,12 +190,11 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
             // 点了什么照窗口里一样处理（星芒菜单靠它开、选）；白板上的事（飞过去、打开板）截图里不做。
             _ = pane.handle(&out, false, [0.0; 4], || None);
             items = out.list.items;
-            if !pane.links.busy() && !pane.previews.busy() {
+            if !pane.previews.busy() {
                 break;
             }
-            while pane.links.busy() || pane.previews.busy() {
+            while pane.previews.busy() {
                 std::thread::sleep(std::time::Duration::from_millis(2));
-                pane.links.sync(snap);
                 pane.previews.poll();
             }
         }

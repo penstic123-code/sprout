@@ -4,15 +4,15 @@
 //! 这里只剩日程自己的三件事：
 //! - 顶行右边两档开关（四象限 / 本周）：切到哪档就藏掉另一档的块（`UserPages::hide`，按画法认）。
 //! - 点亮一串：块按位置排成一串，前面的看板栏各是一级，其余（四象限、周历、待安排）合成最后一级；点第 i 级的一张目标卡，
-//!   下一级只亮挂在它下面的（`Views::set_focus`），再往下的选择清掉；再点一次同一张取消。点最后一级的卡是点开它。
+//!   下一级只亮挂在它下面的（`Views::set_focus`），再往下的选择清掉；再点一次同一张取消。最后一级的卡点一下只是选中。
 //! - 拖卡换父、落点由 `UserPages` 按组件报的落点认（kb-scene `components::parent_in` / `drop_in`）。
-//! - 就地增删改（edit.rs）：点块里的空处或块右上的＋ = 在那里新写一项（属性取这块查询的 `Feed::fresh`，再压上点的位置的落点：
-//!   四象限按位置写重要 / 紧急、周历按格子写日期时刻）；点最后一级的卡的字 = 改它；右键菜单改名 / 打开 / 删除；四象限和待安排的圈点一下写 done。
-//!   写都经命令线程（create / patch / delete / set_property），快照回来画面才变。目标栏的卡点一下仍是点亮一串，改名走右键菜单。
+//! - 就地增删改（edit.rs）：顶行一颗＋，点开选单问加到哪一块（块名一列，`pop_menu`），选了就在那块标题下新写一项（属性只取这块查询的 `Feed::fresh`，不按点的位置写；四象限、周历的落点是拖卡时才认）；
+//!   双击卡 = 打开它（和白板一样）；右键菜单「改名」改它的标题，还有打开 / 删除；四象限和待安排的圈点一下写 done。点空白只取消选中、收起手上的编辑。
+//!   Esc、回车、点到外面都是存（空字不存）。写都经命令线程（create / patch / delete / set_property），快照回来画面才变。
 
 use kb_domain::{view::{Show, View}, Component, Id, Snapshot};
-use kb_scene::{components, draw::Rect};
-use kb_ui::{Event, Ui};
+use kb_scene::draw::Rect;
+use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::json;
 
 use crate::{
@@ -20,6 +20,7 @@ use crate::{
     ops::Request,
     overlays::{Effect, Overlay, PageIn},
     paint,
+    pop_menu::{column, PopMenu, Row},
     user_page::{self, touch::Touch, UserPages},
 };
 
@@ -44,10 +45,13 @@ pub struct PlanPage {
     picked: Vec<Option<Id>>,
     /// 顶行开关的矩形。
     mode_at: Option<Rect>,
+    /// 顶行＋的选单：加到哪一块（点了发块 id）；＋的屏幕矩形（截图按它指）。
+    add_menu: PopMenu<Id, ()>,
+    plus_at: Option<Rect>,
     /// 正在就地写的一项，和这一帧它那张纸的矩形（物理像素；egui 那一趟用）。
     edit: Option<ItemEdit>,
     edit_at: Option<Rect>,
-    /// 单击选中的卡；双击同一张才进入就地编辑。
+    /// 单击选中的卡；双击同一张就打开它。
     selected: Option<Id>,
     last_click: Option<(Id, f64, [f32; 2])>,
     measure: Measure,
@@ -57,7 +61,7 @@ pub struct PlanPage {
 
 impl Default for PlanPage {
     fn default() -> Self {
-        Self { open: false, pages: UserPages::fixed("plan"), week: false, picked: Vec::new(), mode_at: None, edit: None, edit_at: None, selected: None, last_click: None, measure: Measure::default(), out: Vec::new() }
+        Self { open: false, pages: UserPages::fixed("plan"), week: false, picked: Vec::new(), mode_at: None, add_menu: PopMenu::new("plan_add"), plus_at: None, edit: None, edit_at: None, selected: None, last_click: None, measure: Measure::default(), out: Vec::new() }
     }
 }
 
@@ -73,38 +77,45 @@ impl PlanPage {
     }
 
     /// 上一帧画出来的卡 node 的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn card(&self, node: Id) -> Option<Rect> {
         self.pages.card(node)
     }
 
-    /// 上一帧各块的屏幕矩形（按位置排：长期、中期、四象限 / 待安排 / 周历；截图按它指）。
-    pub fn blocks(&self) -> &[(Id, Rect)] {
-        self.pages.blocks()
+    /// 上一帧顶行＋的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn plus_rect(&self) -> Option<Rect> {
+        self.plus_at
     }
 
-    /// 上一帧块 block 右上的＋的屏幕矩形（截图按它指）。
-    pub fn plus_rect(&self, block: Id) -> Option<Rect> {
-        self.pages.plus_rect(block)
+    /// 上一帧＋选单的纸（截图按它点行）。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn add_menu_rect(&self) -> Option<Rect> {
+        self.add_menu.rect()
     }
 
     /// 截图用（离屏没有 egui）：往手上写着的那一项里放字。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn type_in(&mut self, text: &str) {
         if let Some(e) = &mut self.edit {
-            e.text = text.into();
+            e.line.text = text.into();
         }
     }
 
     /// 截图用：回车。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn enter(&mut self, row: f32) {
         self.ended(Ending::Save { next: self.edit.as_ref().is_some_and(ItemEdit::is_new) }, row);
     }
 
     /// 截图用：手上有没有在写的。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn editing(&self) -> bool {
         self.edit.is_some()
     }
 
     /// 上一帧顶行开关的屏幕矩形（截图按它指）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn mode_rect(&self) -> Option<Rect> {
         self.mode_at
     }
@@ -117,7 +128,7 @@ impl PlanPage {
         comps
     }
 
-    /// 单击选中（目标栏同时点亮一串），双击才进入就地编辑。
+    /// 单击选中（目标栏同时点亮一串），双击打开这张卡（和白板上一样）；改名在右键菜单。
     fn click(&mut self, f: &PageIn, block: Id, node: Id) {
         let pos = f.input.pointer.unwrap_or([0.0, 0.0]);
         let slop = (crate::interact::DOUBLE_SLOP * f.dpr as f64) as f32;
@@ -127,7 +138,7 @@ impl PlanPage {
         self.selected = Some(node);
         if is_double {
             self.last_click = None;
-            self.rename(f.snap, node);
+            self.out.push(Effect::Open(node, crate::page_view::Origin::Note));
             return;
         }
         self.last_click = Some((node, f.now, pos));
@@ -145,8 +156,8 @@ impl PlanPage {
     }
 
 
-    /// 就地改这张卡的标题（先把手上还没写完的存了）。
-    fn rename(&mut self, snap: &Snapshot, node: Id) {
+    /// 就地改这张卡的标题（先把手上还没写完的存了）。右键菜单「改名」走它，截图也直接调。
+    pub(crate) fn rename(&mut self, snap: &Snapshot, node: Id) {
         let was = snap.nodes.get(&node).map(|n| n.title.clone()).unwrap_or_default();
         self.begin(ItemEdit::new(Target::Old { node, was }));
     }
@@ -159,36 +170,16 @@ impl PlanPage {
         self.edit = Some(next);
     }
 
-    /// 在 block 里新写一项：点了空处（at，屏幕像素）就写在那里，点了＋就写在＋下面。属性 = 这块的 `fresh` 压上落点（点的位置的落点优先）。
-    fn add(&mut self, f: &PageIn, block: Id, at: Option<[f32; 2]>) {
+    /// 在 block 里新写一项，写在块标题下面。属性 = 这块的 `fresh`。新建只走顶行＋，点空白不新建（`touched`）。
+    fn add(&mut self, f: &PageIn, block: Id) {
         let Some(&(_, r)) = self.pages.blocks().iter().find(|(b, _)| *b == block) else { return };
-        let mut props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
-        if let Some(q) = at
-            && let Some(drop) = components::drop_in(self.pages.pills(), q)
-        {
-            for (k, v) in drop {
-                match props.iter_mut().find(|(o, _)| *o == k) {
-                    Some(slot) => slot.1 = v,
-                    None => props.push((k, v)),
-                }
-            }
-        }
-        let h = f.theme.ui_style("plan_item", &[]).size[1] * f.dpr;
-        let is_board = f.snap.components.get(&block).and_then(show_of) == Some(Show::Board);
-        let at = match at {
-            Some(q) => [q[0] - r[0], q[1] - r[1] - h / 2.0],
-            None if is_board => {
-                let st = f.theme.component_style(kb_domain::view::KIND, Show::Board.key());
-                let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
-                let k = (r[2] - r[0]) / comp_w;
-                let pad = st.padding * k;
-                [pad, pad + st.title.line(k) + pad / 2.0]
-            }
-            None => {
-                let plus = self.pages.plus_rect(block).unwrap_or(r);
-                [plus[0] - r[0], plus[3] - r[1]]
-            }
-        };
+        let Some(show) = f.snap.components.get(&block).and_then(show_of) else { return };
+        let props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
+        let st = f.theme.component_style(kb_domain::view::KIND, show.key());
+        let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
+        let k = (r[2] - r[0]) / comp_w;
+        let pad = st.padding * k;
+        let at = [pad, pad + st.title.line(k) + pad / 2.0];
         self.begin(ItemEdit::new(Target::New { block, at, props }));
     }
 
@@ -203,7 +194,6 @@ impl PlanPage {
                     self.out.extend(old.request().map(Effect::Send));
                 }
             }
-            Touch::Plus { block } => self.add(f, block, None),
             Touch::Rename { node } => self.rename(f.snap, node),
             Touch::Delete { node } => {
                 if self.selected == Some(node) {
@@ -266,6 +256,7 @@ impl Overlay for PlanPage {
             self.out.push(Effect::Send(req));
         }
         self.open = false;
+        self.add_menu.close();
         self.pages.close();
     }
 
@@ -273,13 +264,14 @@ impl Overlay for PlanPage {
         if let Some(req) = self.flush_edit() {
             self.out.push(Effect::Send(req));
         }
+        self.add_menu.close();
         self.pages.blur();
     }
 
     /// 画一帧；返回还要不要接着画（拖着时每帧都画）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.pages.hide = if self.week { vec![Show::Matrix] } else { vec![Show::Calendar, Show::Todo] };
-        let (week, mode_at) = (self.week, &mut self.mode_at);
+        let (week, mode_at, plus_at) = (self.week, &mut self.mode_at, &mut self.plus_at);
         let busy = self.pages.frame_with(ui, f, |ui, head| {
             // 顶行右边两档（页名由 UserPages 画在左边）。
             let mid = (head[1] + head[3]) / 2.0;
@@ -287,7 +279,16 @@ impl Overlay for PlanPage {
             let at = [head[2] - s[0], mid - s[1] / 2.0, head[2], mid + s[1] / 2.0];
             ui.segmented(id("mode"), at, &MODES, usize::from(week));
             *mode_at = Some(at);
+            // ＋在开关左边：点了问加到哪一块。
+            let p = f.theme.ui_style("user_page_plus", &[]);
+            let ps = p.size.map(|v| v * f.dpr);
+            let px = at[0] - p.padding * f.dpr - ps[0];
+            let plus = [px, mid - ps[1] / 2.0, px + ps[0], mid + ps[1] / 2.0];
+            ui.icon_button_as(id("plus"), plus, Icon::Plus, "user_page_plus", Flags::default());
+            ui.hover_tag(id("plus_tag"), plus, [(plus[0] + plus[2]) / 2.0, plus[3] + ui.size("toolbar_tag")[1]], "加一项", "toolbar_tag", &mut self.measure);
+            *plus_at = Some(plus);
         });
+        self.add_menu.frame(ui, f.theme, f.dpr, f.area);
         for t in self.pages.take_touch() {
             self.touched(f, t);
         }
@@ -314,7 +315,7 @@ impl Overlay for PlanPage {
             if let Some(e) = &self.edit {
                 let t = edit::text_rect(r, f.theme, f.dpr);
                 let mut out = Vec::new();
-                paint::text_line(&mut out, f.theme, &mut self.measure, [t[0], (t[1] + t[3] - st.title.line(f.dpr)) / 2.0], t[2] - t[0], &e.text, &st.title, f.dpr);
+                paint::text_line(&mut out, f.theme, &mut self.measure, [t[0], (t[1] + t[3] - st.title.line(f.dpr)) / 2.0], t[2] - t[0], &e.line.text, &st.title, f.dpr);
                 ui.prims(out);
             }
         }
@@ -326,11 +327,18 @@ impl Overlay for PlanPage {
         // 块上的＋、条目菜单的点击在 UserPages 里认。
         self.pages.handle(events, f);
         for e in events {
-            if let Event::Picked(i, n) = *e
-                && i == id("mode")
-            {
-                self.week = n == 1;
+            match *e {
+                Event::Picked(i, n) if i == id("mode") => self.week = n == 1,
+                Event::Clicked(i) if i == id("plus") => {
+                    let rows = self.pages.titled_blocks().into_iter().map(|(b, title)| Row { act: b, icon: None, label: title, selected: false }).collect();
+                    let at = self.plus_at.unwrap_or_default();
+                    self.add_menu.open([at[0], at[3], at[0], at[3]], column(rows), None, ());
+                }
+                _ => {}
             }
+        }
+        if let Some((block, ())) = self.add_menu.handle(events) {
+            self.add(f, block);
         }
     }
 
@@ -341,12 +349,16 @@ impl Overlay for PlanPage {
         self.ended(how, r[3] - r[1]);
     }
 
-    /// Esc：优先放弃手上行内编辑，否则收起卡片右键菜单。
-    fn back(&mut self) {
-        if self.edit.take().is_some() {
-            self.edit_at = None;
+    /// Esc：优先收口手上行内编辑（存，空字不存，同点到外面），否则收起卡片右键菜单。
+    fn back(&mut self) -> bool {
+        if self.add_menu.close() {
+            true
+        } else if self.edit.is_some() {
+            let req = self.flush_edit();
+            self.out.extend(req.map(Effect::Send));
+            true
         } else {
-            self.pages.back();
+            self.pages.back()
         }
     }
 

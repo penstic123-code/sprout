@@ -14,21 +14,21 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 - 撤销、审计、崩溃恢复只在 `Change` 这一层实现。每个 `Change` 自带逆操作。
 - 命令只负责把意图翻译成一组 `Change`。所以新命令自动拥有撤销、日志、CLI、MCP、AI 工具。
-- `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。
+- `batch` 把多个命令的 `Change` 合成一次操作，要么全成要么全不成。步骤参数里的 `"$N"` 只在 schema 标了 ID 的字段里换成第 N 步的 id，标题、正文里写 `$100` 就是 `$100`。
 
 整理的大改动（`merge`、`supersede`、`propose_topic`、`accept`、`decline`）的做法见 [organize.md](organize.md)。`Engine::preview` 只算 plan 不写入。
 
 ## 4.2 一次写入的流程
 
 1. 调用方带 `expected_revision`、`actor`（user / ai / cli / mcp / external）、`session_id`；`operation_id` 由命令层生成。
-2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。
+2. 写入线程核对版本。不一致就返回冲突和对象当前概要，不写。命令层的 `exec` 在调用方没钉 rev 时遇到冲突会按新快照重新规划，最多 3 次；钉了 rev 的调用方自己看到冲突。写之前还核对要改的笔记在磁盘上的内容哈希和名字簿记的是否一致：不一致说明外部改动还在等监听，先把它收成一次 external 操作（rev 前进，本次操作按冲突重来），不盖掉它。
 3. 在一个 SQLite 事务里写 `op_log`（状态 pending，含完整的正向改动；逆向撤销时现算）和 SQLite 侧的改动。改前改后都空的改动整个操作拒收。
-4. 写 Markdown：临时文件 + 重命名。
+4. 写 Markdown：临时文件（写完 `sync_all`）+ 重命名。
 5. 标记操作完成，更新索引，发布新快照。
 
 启动时发现 pending 操作就重做第 4、5 步（重做是幂等的）。每次写入前也先补完还 pending 的操作，补不完就拒收新操作（否则重启重放旧 pending 会盖掉新改动）；第 4、5 步失败时按磁盘和库重读快照，pending 留着下次补。重复的 `operation_id` 直接返回上次结果。关窗口时还没收到 Done 的聊天轮（`ChatPane.ending`），最后的改动已进库和操作日志，但不进界面的撤销历史。
 
-撤销是一次新的操作：应用目标操作的逆向改动。如果之后有别的操作改过同一对象，返回冲突，不强撤。`op_log` 里读不懂的行（别的版本写的、坏数据）原样留着：启动补做和列表跳过它；回放要读到它就报错（不知道怎么倒放）。撤销、重做的冲突检查只要求看得出后来的行改了哪些对象（`op_log::conflicts_after`）：状态认不出但改动列读得懂的，碰了同一对象就算冲突、没碰就不挡；改动列本身读不懂（不知道它改过什么）就拒撤，这种行依旧挡住它之前的撤销。绝不按读出的一部分去撤。
+撤销是一次新的操作：应用目标操作的逆向改动。`undo { ops }` / `redo { ops }` 收一组操作 id（一次动作 = 一组，如一整轮 AI、一次导入）：倒着取逆、同一对象折成一条（`kb_domain::fold_all`，和 batch 同一处），写成**一个**操作、一次事务，`Operation.undoes` 是列表（`op_log.undoes` 列存 id 用换行连起来，空 = NULL；旧库单个 id 的行照读）；组里任何一条撤不了（冲突、已撤销、已归档）整组不动，同组的操作互相不算冲突。重做同理，合成一个新操作。如果之后有别的操作改过同一对象，返回冲突，不强撤。`op_log` 里读不懂的行（别的版本写的、坏数据）原样留着：启动补做和列表跳过它；回放要读到它就报错（不知道怎么倒放）。撤销、重做的冲突检查只要求看得出后来的行改了哪些对象（`op_log::conflicts_after`）：状态认不出但改动列读得懂的，碰了同一对象就算冲突、没碰就不挡；改动列本身读不懂（不知道它改过什么）就拒撤，这种行依旧挡住它之前的撤销。绝不按读出的一部分去撤。
 
 用户在别的编辑器里改、建、删、改名了 `notes/` 下的 Markdown：`notify` 发现，200 ms 没有新事件后扫描，按内容哈希忽略自己写的，其余作为 `actor = external` 的操作走同一条写入路径（进日志，可以撤销）。改名靠 frontmatter 里的 id 认出，文件名成为新标题。启动时只重写戳（路径 + 内容哈希 + 双链解析结果）变了的笔记的索引。派生表带版本号，版本不符就整批重建。没有 id 的 `.md`（新建的，或者 frontmatter 里没写 id）在启动和扫描时补上 id，正文不动，作为 external 操作进日志，撤销即还原原文，并把原文哈希和当时补的 id 记进 `declined` 表（重启后也不再收编），只有同一个 id 重做时才写回原来的文件名，别的新卡不会盖掉原文；复制出来的同 id 文件换一个新 id、标题跟文件名，作为 external 操作进日志，重启时以索引里记的路径为正本；新标题出现时，指向它的悬空双链立刻连上。
 
@@ -44,7 +44,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
   - `reads_store`：读存储或历史回放、不读工作快照的命令，以各命令的 `Traits` 为准。
   - `compound`：`batch` 自己。
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
-- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 Claude Code 起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 Claude Code」）。
+- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 CLI（Claude Code / Codex）起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 CLI」）。
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。
 
 ## 4.4 样式和移动的字段
@@ -57,6 +57,16 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - `connect` 加 `remove`；新命令 `update_view`、`update_page { page?, name?, template?, add?, drop?, sync? }`（自建页面，删页面走 `delete { pages }`，[views.md](views.md)「页面」）。
 - `update_sheet`、`update_view` 新建时有 `parent`（放进哪个框）；`place`、`attach`、`excerpt` 不写 region 就放 `[space] default_board`。命令层设置：`[space] default_board = "main"`、`board_size = [4000, 3000]`；`[summary] max_items`（白板概要上限，唯一一份）。
 - `reparent { node, to, from? }`：换父，断开旧的目标父级（或只断 `from`）、挂到 `to` 下，一次操作（[views.md](views.md)「目标层级」）。
+
+## 4.4a 白板上的"复合命令"（W3-C，2026-12-01）
+
+界面只发意图，白板的读写规则在命令层，CLI、MCP、AI 和界面用同一份：
+
+- `new_card`（建卡 + 摆上去）、`new_frame`（收选中的进新子白板，不写标题）、`new_sheet`、`new_portal`：落点按 `here` / `into` 换坐标（`Spaces::convert`），根空间里按落点所在区域放，一块区域都没有就放 `[space] default_board`（`spot::at_args`，默认板只从设置读）。
+- `gather`（移到另一块白板 / 框）、`place_items`（拖文件、粘贴：媒体、笔记、表格、导入的卡，从落点往右排；只归用户）、`arrange`（力导向排一块空间，数据库重建后摆回笔记也走它）、`lock`、`set_pad`、`to_bottom`、`set_cover`（换封面图：选中里有传送门就只改传送门，否则给实例样式覆盖写 `cover` 键，合并走 `kb_settings::set_key`）、`discard_empty`（新卡还是空就删，"空"的定义只在这里）。
+- 它们都是 `compound`：内部展开成一串普通命令一次规划（`batch::run_steps`），一次操作、一次撤销，结果形状同 `batch`（`results[n]`），不能再放进别的 batch。
+- 选中集合里"祖先也选中的不单独挪"是 `kb_layout::space::lifted`，拖动预览、松手、`gather` 同一份。
+- 谓词在 kb-domain `board`：`is_frame`（有子项或枢纽卡是白板）、`is_map`（独立地图的根框）；收集盒按架子区域 id（`shelf::ID`）认，不看显示名。
 
 ## 4.4b 只读的统计（个人页，restyle-v3 S8）
 

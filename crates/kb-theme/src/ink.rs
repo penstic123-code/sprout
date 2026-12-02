@@ -42,6 +42,8 @@ pub struct Strokes {
     pub colors: Vec<String>,
     #[serde(default)]
     pub decos: Vec<String>,
+    /// 画笔小纸默认摆出的五个常用色（色板名，"ink" = 画笔自己的颜色）；其余颜色和取色器收在"更多颜色"里。
+    pub quick: Vec<String>,
     /// 贴纸小纸（kb-app ink_pop.rs）一排放几个，多了折行。
     pub deco_cols: f32,
     /// 贴纸小纸里：高宽比小于 deco_slant 的细长贴纸斜着放，长度取按钮短边的 deco_slant_len 倍；其余取按钮里放得下的 deco_fit 倍。
@@ -154,6 +156,9 @@ pub struct Deco {
     /// 一块一种颜色，所以和手绘贴纸同一套坐标、同一个入口（paint.rs `deco`），不另起一种"装饰"。
     #[serde(default)]
     pub shapes: Vec<DecoShape>,
+    /// 封面图裁剪窗（单位坐标 [x0, y0, x1, y1]，同贴纸坐标系）：传送门有封面图时铺在这一块圆角矩形里。
+    #[serde(default)]
+    pub window: Option<[f32; 4]>,
 }
 
 /// 贴纸里的一块平涂：color 写 "@soft" "@solid" "@line" 之类取色板的那一档（用户选的颜色优先，没选取贴纸的 palette），

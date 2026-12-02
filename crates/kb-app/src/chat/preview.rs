@@ -19,7 +19,7 @@ use kb_scene::{Board, Ui, Viewport, components::{self, BuildCx}, draw::Prim};
 use kb_theme::Theme;
 use serde_json::Value;
 
-use crate::background::Latest;
+use crate::{background::Latest, region_crop::{crop, fingerprint}};
 
 /// 历史快照 / 历史组件卡缓存上限，避免长对话反复滚动时内存无限增长。
 const PAST_CAP: usize = 64;
@@ -42,6 +42,8 @@ pub struct Previews {
     cards: HashMap<(Id, u64), (Option<Arc<Component>>, u64)>,
     cards_asked: HashSet<(Id, u64)>,
     cards_wanted: Vec<(Id, u64)>,
+    /// 区域最新版的裁剪：（整库 rev, 裁出的快照, 内容指纹）。
+    crops: HashMap<Id, (u64, Arc<Snapshot>, u64)>,
     /// 后台在画的那张（一次一张）和画好的结果。
     drawing: Option<Key>,
     work: Latest<(Key, Arc<Vec<Prim>>)>,
@@ -83,10 +85,32 @@ impl Previews {
             }
             return None;
         };
-        let snap = past.unwrap_or_else(|| live.clone());
-        let key = (region, snap.rev, theme.version, size.map(|v| v as u32));
+        // 最新版：先裁到这块区域（整库的画法和数据量成正比），按裁出来的内容指纹缓存，库里别处改了不重画。
+        let (snap, version) = match past {
+            Some(p) => {
+                let rev = p.rev;
+                (p, rev)
+            }
+            None => self.cropped(live, region),
+        };
+        let key = (region, version, theme.version, size.map(|v| v as u32));
         let space = self.space.unwrap_or_else(crate::vault::default_space);
         self.cached(key, theme, || move |theme: &Theme| draw(&snap, theme, space, region, size, margin, bottom, dpr))
+    }
+
+    /// 区域在界面手里这份快照里的裁剪和指纹；整库 rev 没变就不重裁。
+    fn cropped(&mut self, live: &Arc<Snapshot>, region: Id) -> (Arc<Snapshot>, u64) {
+        if self.crops.len() >= PAST_CAP {
+            self.crops.clear();
+        }
+        if self.crops.get(&region).is_none_or(|c| c.0 != live.rev) {
+            let sub = crop(live, region);
+            let fp = fingerprint(&sub);
+            // 内容指纹没变就沿用旧的那份（Arc 不换），上面的键也不变。
+            self.crops.insert(region, (live.rev, Arc::new(sub), fp));
+        }
+        let (_, sub, fp) = &self.crops[&region];
+        (sub.clone(), *fp)
     }
 
     /// 一块白板最新的样子：区域的根空间，或某个框里面（选白板弹层的大预览）。
@@ -134,7 +158,7 @@ impl Previews {
             };
             self.drawing = Some(key);
             let paint = job();
-            self.work.submit(move || (key, Arc::new(paint(&theme))));
+            self.work.submit_waking(move || (key, Arc::new(paint(&theme))), crate::background::ui_wake());
         }
         let (_, (art, used)) = self.cache.iter_mut().find(|(k, _)| k.0 == key.0 && k.3 == key.3)?;
         *used = true;
@@ -180,9 +204,9 @@ impl Previews {
         }
     }
 
-    /// 后台还在画一张。
+    /// 后台还在画一张，且得自己轮询（窗口里画好会叫醒重画）。
     pub fn busy(&self) -> bool {
-        self.drawing.is_some()
+        crate::background::polling() && self.drawing.is_some()
     }
 
     pub fn sweep(&mut self) {
@@ -262,7 +286,7 @@ pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size:
 fn draw_card(comp: &Component, theme: &Theme, size: [f32; 2], dpr: f32) -> Vec<Prim> {
     let mut out = Vec::new();
     if let Some(c) = components::parse(&comp.kind, &comp.data) {
-        let cx = BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: comp.id.seed(), id: comp.id, feed: None, lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
+        let cx = BuildCx { theme, rect: [0.0, 0.0, size[0], size[1]], k: dpr, dpr, seed: comp.id.seed(), id: comp.id, snap: None, feed: None, lift: None, grip: false, leave: &[], pointer: None, reserve: 0.0 };
         c.paint(&cx, &mut out, &mut Vec::new());
     }
     out

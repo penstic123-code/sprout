@@ -23,6 +23,8 @@ pub struct Span {
     pub color: Option<[u8; 4]>,
     /// 这段字背后的柔底色（如行内代码胶囊）。None = 无底色。
     pub bg: Option<[u8; 4]>,
+    /// 另用颜色的下划线（自动链接的淡墨一道）。None = 没有。
+    pub line: Option<[u8; 4]>,
 }
 
 /// 排版结果里每段字带的"笔"：另用的字色和背景底色，kb-render 画字形时取。
@@ -63,6 +65,12 @@ impl Default for Typesetter {
 }
 
 impl Typesetter {
+    /// 再要一个排版器给别的线程用（kb-render 把一帧里的新字分给几个线程一起排）。字体库照抄这一个，不重新扫系统字体；
+    /// 字体文件缓存改成各份共用：同一个字体文件只读一份，字体数据是同一个，按字体数据认字体的字形缓存（kb-render glyphs.rs）各线程能共用。
+    pub fn fork(&mut self) -> Typesetter {
+        self.fonts.source_cache.make_shared();
+        Self { fonts: self.fonts.clone(), layouts: LayoutContext::new() }
+    }
 
     pub fn layout(&mut self, s: &Style) -> Layout<Ink> {
         let mut b = self.layouts.ranged_builder(&mut self.fonts, s.text, 1.0, true);
@@ -85,8 +93,11 @@ impl Typesetter {
             if sp.italic {
                 b.push(StyleProperty::FontStyle(FontStyle::Italic), sp.range.clone());
             }
-            if sp.underline {
+            if sp.underline || sp.line.is_some() {
                 b.push(StyleProperty::Underline(true), sp.range.clone());
+            }
+            if sp.line.is_some() {
+                b.push(StyleProperty::UnderlineBrush(Some(Ink { fg: sp.line, bg: None })), sp.range.clone());
             }
             if sp.strike {
                 b.push(StyleProperty::Strikethrough(true), sp.range.clone());
@@ -109,10 +120,12 @@ impl Typesetter {
 const WIDTH_CACHE_CAP: usize = 8192;
 
 /// 一段字排出来的样子：高（空段落也占一行，和 Field::height 同一个算法）和每行的（上沿、下沿、字宽），排版单位。
+/// marks：带另色下划线（`Span::line`，自动链接）的每段字占的框（第几个这样的段，框），折到两行就是两个框；点了跳转按它。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lines {
     pub height: f32,
     pub rows: Arc<[[f32; 3]]>,
+    pub marks: Arc<[(usize, [f32; 4])]>,
 }
 
 /// 量字：和画字同一个排版函数、同一批字体，所以量出来的和画出来的一致。界面控件自己断行（kb-ui 的 flow）时量宽，
@@ -138,9 +151,17 @@ fn evict_lru<V>(map: &mut HashMap<u64, (V, u64)>) {
     map.retain(|_, (_, s)| *s >= cutoff);
 }
 
-impl Measurer {
+/// 量字的唯一接口（宽度和折行）：kb-ui 的控件、kb-app 的各页、编辑页都按它量，实现只有 `Measurer`，量的和画的是同一套排版。
+pub trait Measure {
+    /// 一行不断行时的宽度，排版单位（逻辑像素，未乘 dpr），含末尾空格和字距（tracking，em）。
+    fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32;
+    /// 一段字按 s 折行后的高和每行。
+    fn lines(&mut self, s: &Style) -> Lines;
+}
+
+impl Measure for Measurer {
     /// 一行不断行时的宽度（排版单位，含末尾空格和字距）。
-    pub fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
+    fn width(&mut self, text: &str, font: &str, size: f32, weight: f32, tracking: f32) -> f32 {
         let mut h = DefaultHasher::new();
         (text, font, [size, weight, tracking].map(f32::to_bits)).hash(&mut h);
         let key = h.finish();
@@ -160,7 +181,7 @@ impl Measurer {
     }
 
     /// 一段字按 s 折行后的高和每行。
-    pub fn lines(&mut self, s: &Style) -> Lines {
+    fn lines(&mut self, s: &Style) -> Lines {
         let mut h = DefaultHasher::new();
         (s.text, s.font, [s.size, s.weight, s.line_height, s.tracking, s.max_width].map(f32::to_bits), s.center, s.spans).hash(&mut h);
         let key = h.finish();
@@ -175,11 +196,21 @@ impl Measurer {
         }
         let layout = self.set.layout(s);
         let rows = layout.lines().map(|l| l.metrics()).map(|m| [m.block_min_coord, m.block_max_coord, m.advance - m.hanging_advance]).collect();
-        let l = Lines { height: layout.height().max(s.size * s.line_height), rows };
+        let at = |i| parley::Cursor::from_byte_index(&layout, i, parley::Affinity::Downstream);
+        let marks = s
+            .spans
+            .iter()
+            .filter(|sp| sp.line.is_some())
+            .enumerate()
+            .flat_map(|(k, sp)| parley::Selection::new(at(sp.range.start), at(sp.range.end)).geometry(&layout).into_iter().map(move |(b, _)| (k, [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32])))
+            .collect();
+        let l = Lines { height: layout.height().max(s.size * s.line_height), rows, marks };
         self.lines.insert(key, (l.clone(), stamp));
         l
     }
+}
 
+impl Measurer {
     /// 里面那个排版器：编辑页的光标、选区（Field）和量字用同一个，不再另建一份字体库。
     pub fn typesetter(&mut self) -> &mut Typesetter {
         &mut self.set
@@ -206,7 +237,7 @@ mod tests {
     fn bold_span_emboldens_pb_kai() {
         use parley::PositionedLayoutItem;
         let mut ts = Typesetter::default();
-        let sp = [Span { range: 0.."粗体".len(), bold: true, italic: false, underline: false, strike: false, mono: false, color: None, bg: None }];
+        let sp = [Span { range: 0.."粗体".len(), bold: true, italic: false, underline: false, strike: false, mono: false, color: None, bg: None, line: None }];
         let s = Style { text: "粗体", font: "PB Kai", size: 17.0, weight: 400.0, line_height: 1.9, tracking: 0.0, max_width: 300.0, center: false, spans: &sp };
         let l = ts.layout(&s);
         let emboldened = l.lines().flat_map(|ln| ln.items()).any(|it| match it {

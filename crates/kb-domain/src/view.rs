@@ -120,6 +120,8 @@ pub struct Pending {
     pub message: Id,
     pub index: usize,
     pub label: String,
+    /// 提议工具名（画图标用）。
+    pub tool: String,
 }
 
 /// 查什么：存好的名字（`view`，如 today）加上直接写的条件，规则同命令 `query`。
@@ -150,6 +152,9 @@ pub struct View {
     /// 排好序后只留前几行（主页"最近"）；不写就全留。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<usize>,
+    /// 待办画法不画行首的圈（主页"今天"：卡片不是待办，不该像清单；也就没有点圈写 done）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain: bool,
 }
 
 impl View {
@@ -188,6 +193,8 @@ pub struct Row {
     pub chip: Option<Chip>,
     /// 待确认提议在消息里是第几块（只给 `waiting` 来源出；`id` 是那条消息）。
     pub index: Option<usize>,
+    /// 待确认提议是哪种工具提的（merge / supersede / propose_topic；只给 `waiting` 来源出）。
+    pub tool: Option<String>,
 }
 
 impl Row {

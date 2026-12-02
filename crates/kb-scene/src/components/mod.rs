@@ -8,8 +8,9 @@ use kb_theme::Theme;
 
 use kb_domain::{view::Feed, Id};
 
-use crate::draw::{Prim, Rect};
+use crate::draw::{Prim, Rect, contains};
 
+pub mod portal;
 pub mod progress;
 pub mod relation_board;
 pub mod sheet;
@@ -25,6 +26,8 @@ pub struct BuildCx<'a> {
     pub seed: u64,
     /// 这个组件的 id：表格的格子、翻页钮、加行加列的落点都带它。
     pub id: Id,
+    /// 当前快照（白板上画传送门等需要现查目的地名称与色板时传入；聊天预览等无快照场景为 None）。
+    pub snap: Option<&'a kb_domain::Snapshot>,
     /// 后台算好的行（视图组件，kb-app views.rs），只读；还没算好、或这种组件不要行时是 None（视图只画纸和标题）。
     pub feed: Option<&'a Feed>,
     /// 正拖着的视图行（节点 id，屏幕上挪了多少）：画法把那张卡画在挪过去的地方、浮起来（kb-app 的行拖动，design/views.md）。
@@ -96,7 +99,7 @@ impl Hit {
 
 /// 屏幕点 p 下的那几处（后报的压在上面，所以从后往前）：白板、页面都按它找落点，规则只有这一份。
 pub fn hits_at(hits: &[(Rect, Hit)], p: [f32; 2]) -> impl Iterator<Item = &(Rect, Hit)> {
-    hits.iter().rev().filter(move |(r, _)| p[0] >= r[0] && p[0] <= r[2] && p[1] >= r[1] && p[1] <= r[3])
+    hits.iter().rev().filter(move |(r, _)| contains(*r, p))
 }
 
 /// 按在 p 能不能拖着翻页、翻哪个视图：从上往下看，只隔着收卡的底（拖卡才用它们）就碰到画面 = 空处；
@@ -134,7 +137,13 @@ pub trait Component: Send + Sync {
 /// 一种组件的解析：数据 JSON → 能画的东西。数据坏了是 None，不画（命令层写进去的总是合法的，坏数据只可能来自手改的库）。
 type Parse = fn(&str) -> Option<Arc<dyn Component>>;
 
-const ALL: &[(&str, Parse)] = &[(kb_domain::progress::KIND, progress::parse), (kb_domain::relation_board::KIND, relation_board::parse), (kb_domain::sheet::KIND, sheet::parse), (kb_domain::view::KIND, view::parse)];
+const ALL: &[(&str, Parse)] = &[
+    (kb_domain::portal::KIND, portal::parse),
+    (kb_domain::progress::KIND, progress::parse),
+    (kb_domain::relation_board::KIND, relation_board::parse),
+    (kb_domain::sheet::KIND, sheet::parse),
+    (kb_domain::view::KIND, view::parse),
+];
 
 /// 按种类名解析一个组件；不认识的种类、坏数据都是 None。
 pub fn parse(kind: &str, data: &str) -> Option<Arc<dyn Component>> {

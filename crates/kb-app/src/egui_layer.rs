@@ -77,28 +77,46 @@ fn style(ctx: &egui::Context) {
     });
 }
 
-/// egui 自带字体没有汉字，读系统的中文字体：Windows 是微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"），
+/// 输入框和画出来的字同一种：程序自带的楷体（kb_text::fonts::KAI，和主题 font_ui 的 "PB Kai" 同两份）。
+/// 普通字重用 Proportional，500 及以上用 MEDIUM 这一族；自带楷体只裁了常用字，缺的字按系统中文字体补：Windows 是微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"），
 /// macOS 是苹方（ttc 第 0 号），找不到苹方再试华文黑体。
 fn load_cjk_font(ctx: &egui::Context) {
+    let mut defs = FontDefinitions::default();
     let candidates: &[(&str, u32)] = if cfg!(windows) {
         &[(r"C:\Windows\Fonts\msyh.ttc", 1)]
     } else {
         &[("/System/Library/Fonts/PingFang.ttc", 0), ("/System/Library/Fonts/STHeiti Medium.ttc", 0), ("/Library/Fonts/Arial Unicode.ttf", 0)]
     };
-    let Some((bytes, index)) = candidates.iter().find_map(|(path, index)| std::fs::read(path).ok().map(|b| (b, *index))) else { return };
-    let mut data = FontData::from_owned(bytes);
-    data.index = index;
-    let mut defs = FontDefinitions::default();
-    defs.font_data.insert("yahei".into(), data.into());
-    for fam in [FontFamily::Proportional, FontFamily::Monospace] {
-        defs.families.entry(fam).or_default().insert(0, "yahei".into());
+    let fallback = candidates.iter().find_map(|(path, index)| std::fs::read(path).ok().map(|b| (b, *index))).map(|(bytes, index)| {
+        let mut data = FontData::from_owned(bytes);
+        data.index = index;
+        defs.font_data.insert("yahei".into(), data.into());
+        "yahei".to_string()
+    });
+    for (name, bytes) in [("kai", kb_text::fonts::KAI[0]), ("kai-medium", kb_text::fonts::KAI[1])] {
+        defs.font_data.insert(name.into(), FontData::from_static(bytes).into());
+    }
+    let chain = |first: &str| std::iter::once(first.to_string()).chain(fallback.clone());
+    for (fam, first) in [(FontFamily::Proportional, "kai"), (FontFamily::Monospace, "kai"), (FontFamily::Name(MEDIUM.into()), "kai-medium")] {
+        let list = defs.families.entry(fam).or_default();
+        for (i, f) in chain(first).enumerate() {
+            list.insert(i, f);
+        }
     }
     ctx.set_fonts(defs);
 }
 
-/// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）。
+const MEDIUM: &str = "medium";
+
+/// 字号 size（点）、字重 weight 对应的 egui 字体：和画出来的字同一份楷体、同一档字重。
+fn font(size: f32, weight: f32) -> egui::FontId {
+    let family = if weight >= 500.0 { FontFamily::Name(MEDIUM.into()) } else { FontFamily::Proportional };
+    egui::FontId::new(size, family)
+}
+
+/// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）、字重 weight 同画出来的那段字。
 /// 卡片编辑框（edit.rs）和一行高的输入框（line_field）共用：框都由别处画好，egui 只把字打在上面。
-pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
+pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, weight: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
     let ink = color32(ink);
     egui::Area::new(egui::Id::unique(name))
         .fixed_pos(egui::pos2(pos[0], pos[1]))
@@ -109,7 +127,7 @@ pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size
             v.text_cursor.stroke.color = ink;
             v.selection.bg_fill = ink.gamma_multiply(0.25);
             v.selection.stroke = Stroke::NONE;
-            ui.style_mut().override_font_id = Some(egui::FontId::proportional(size));
+            ui.style_mut().override_font_id = Some(font(size, weight));
             add(ui)
         })
         .inner
@@ -122,7 +140,7 @@ pub fn line_field(ctx: &egui::Context, name: &str, rect: kb_scene::draw::Rect, t
     let line = t.line(1.0);
     let r = rect.map(|v| v / dpr);
     let y = (r[1] + r[3] - line) / 2.0;
-    field(ctx, name, [r[0], y], t.color.0, t.size, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))
+    field(ctx, name, [r[0], y], t.color.0, t.size, t.weight, |ui| add(ui, [(r[2] - r[0]).max(1.0), line]))
 }
 
 /// 无框、无内边距的输入框：文字正好落在别处画好的位置上。
@@ -136,25 +154,70 @@ pub fn bare(t: egui::TextEdit<'_>) -> egui::TextEdit<'_> {
     t.frame(egui::Frame::NONE).margin(egui::Margin::ZERO)
 }
 
-/// 单行框怎么收尾：Commit = 存了收尾，Cancel = 放弃收尾。
+/// 单行框怎么收尾：Commit = 写完（存了收尾，打过的字不丢），Keep = 还在打。放弃的收尾没有：Esc、回车、Tab、点到外面都是存。
+#[derive(PartialEq)]
 pub enum Ending {
     Keep,
     Commit,
-    Cancel,
 }
 
-/// Esc 的意思，全程序只此一处：true = 存了收尾（打过的字不丢），false = 放弃。
+/// 这一帧按了 Esc（仅当当前输入框持有焦点或刚因按键失焦时生效，避免穿透）。
 /// 只管"写完就存"的框（卡片、批注、格子、页名、密钥）；搜索框的 Esc 是关浮层、闪卡搜索是清空，那是别的动作。
-const ESC_SAVES: bool = true;
-
-/// 这一帧按了 Esc（仅当当前输入框持有焦点或刚因按键失焦时生效，避免穿透）：按 `ESC_SAVES` 说收尾方式，没按是 None。
-pub fn esc_focused(ctx: &egui::Context, focused: bool) -> Option<Ending> {
-    (focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))).then_some(if ESC_SAVES { Ending::Commit } else { Ending::Cancel })
+pub fn esc_focused(ctx: &egui::Context, focused: bool) -> bool {
+    focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
-/// 单行框的收尾键规则：Esc 见 `esc_focused`；回车、Tab、点到外面（框失了焦）都是存。
+/// 单行框的收尾键规则（全程序只此一处）：Esc、回车、Tab、点到外面（框失了焦）都是存。
 pub fn ending(ctx: &egui::Context, resp: &egui::Response) -> Ending {
-    esc_focused(ctx, resp.has_focus() || resp.lost_focus()).unwrap_or(if resp.lost_focus() { Ending::Commit } else { Ending::Keep })
+    if esc_focused(ctx, resp.has_focus() || resp.lost_focus()) || resp.lost_focus() { Ending::Commit } else { Ending::Keep }
+}
+
+/// 就地改一行字的缓冲区：开始时的原文、此刻的字、"刚打开"标记。批注、区域名、表格格子、日程项共用，
+/// 调用方只管放哪（`field` / `line_field`）、字多大、写完变成什么请求。
+pub struct LineEdit {
+    pub was: String,
+    pub text: String,
+    /// 刚进入编辑：第一帧把光标放进去（`select` 时整段选中，直接打字就换掉原文）。
+    fresh: bool,
+    select: bool,
+}
+
+impl LineEdit {
+    pub fn new(was: impl Into<String>) -> Self {
+        let was = was.into();
+        Self { text: was.clone(), was, fresh: true, select: false }
+    }
+
+    /// 打开时整段选中原文。
+    pub fn selecting(mut self) -> Self {
+        self.select = true;
+        self
+    }
+
+    /// 放一个单行输入框（无框、无边距）占 size；style 给它加上这一处特有的样子（对齐、底色、提示字）。
+    pub fn edit(&mut self, ui: &mut egui::Ui, size: [f32; 2], name: &str, style: impl FnOnce(egui::TextEdit<'_>) -> egui::TextEdit<'_>) -> egui::Response {
+        ui.add_sized(size, style(bare(egui::TextEdit::singleline(&mut self.text))).id(egui::Id::unique(name)))
+    }
+
+    /// 抢焦点（只第一帧）并按收尾键规则（`ending`）说写完没有。刚进来那一帧不算收尾：
+    /// 焦点还没到手，上一项的回车、点下去的那一下还在这一帧里。
+    pub fn end(&mut self, ctx: &egui::Context, resp: &egui::Response) -> Ending {
+        let first = self.fresh;
+        if first && self.select {
+            use egui::text::{CCursor, CCursorRange};
+            let mut st = egui::TextEdit::load_state(ctx, resp.id).unwrap_or_default();
+            st.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(self.text.chars().count()))));
+            st.store(ctx, resp.id);
+        }
+        focus_once(resp, &mut self.fresh);
+        if first { Ending::Keep } else { ending(ctx, resp) }
+    }
+
+    /// 清空缓冲区并回到"刚打开"（日程页回车后接着写下一项）。
+    pub fn restart(&mut self) {
+        self.text.clear();
+        self.fresh = true;
+    }
 }
 
 /// 抢键盘焦点（全程序 `request_focus` 只在这里和 page_keys.rs，check-rules R29）。

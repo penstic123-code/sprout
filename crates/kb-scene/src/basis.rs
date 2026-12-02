@@ -3,7 +3,9 @@
 
 use std::collections::HashMap;
 
-use kb_domain::{Id, RelationKind, RelationStatus, Snapshot};
+use std::sync::Arc;
+
+use kb_domain::{Id, Mentions, RelationKind, RelationStatus, Snapshot};
 use kb_theme::{NodePatch, Theme, TreeRole};
 
 use crate::{
@@ -23,6 +25,8 @@ pub struct Basis {
     pub colors: Colors,
     /// 带批注的语义关系（按关系下标）：截断好的一行字和它的宽度（世界单位）。
     pub notes: HashMap<usize, Note>,
+    /// 自动链接和反链（kb-domain mention.rs）：卡面认关键词、编辑页和聚焦看列"被提到"、聊天栏的标题链接都取这一份。
+    pub mentions: Arc<Mentions>,
 }
 
 pub struct Note {
@@ -33,10 +37,10 @@ pub struct Note {
 }
 
 impl Basis {
-    pub fn new(snap: &Snapshot, theme: &Theme) -> Self {
+    pub fn new(snap: &Snapshot, theme: &Theme, mentions: Arc<Mentions>) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme), tree, colors, notes: notes(snap, theme) }
+        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme, &mentions), tree, colors, notes: notes(snap, theme), mentions }
     }
 }
 
@@ -48,7 +52,7 @@ fn notes(snap: &Snapshot, theme: &Theme) -> HashMap<usize, Note> {
     noted
         .map(|(i, text)| {
             let tr = theme.type_rule.tracking(s.note_size);
-            let row = measure::wrap(text, s.note_size, tr, s.note_width, 1).swap_remove(0);
+            let row = measure::wrap(text, s.note_size, tr, s.note_width, 1)[0].clone();
             (i, Note { width: measure::width(&row, s.note_size, tr), text: row, tracking: tr })
         })
         .collect()
@@ -87,7 +91,7 @@ fn colors(tree: &Tree, theme: &Theme) -> Colors {
 }
 
 /// 每个节点的内容槽。页上笔迹 = 这篇编辑页上画的（card_ink.rs）；数量 = 它包含的子节点数；链接数 = 两头都在的已确认关系线（不含包含，白板上画出来的那些线）。
-fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
+fn contents(snap: &Snapshot, theme: &Theme, mentions: &Mentions) -> HashMap<Id, Content> {
     let mut children: HashMap<Id, usize> = HashMap::new();
     for (from, _) in snap.member_edges() {
         *children.entry(from).or_default() += 1;
@@ -101,11 +105,41 @@ fn contents(snap: &Snapshot, theme: &Theme) -> HashMap<Id, Content> {
         }
     }
     let mut ink = crate::card_ink::gather(snap);
+    // 标题 / 别名索引：解析卡片正文双链 `[[...]]` 目标节点 Id（design/map.md 第 5 节）。
+    let mut by_title: HashMap<&str, Vec<Id>> = HashMap::new();
+    let mut by_alias: HashMap<&str, Vec<Id>> = HashMap::new();
+    for n in snap.nodes.values().filter(|n| !n.status.retired()) {
+        if !n.title.is_empty() {
+            by_title.entry(n.title.as_str()).or_default().push(n.id);
+        }
+        for a in &n.aliases {
+            if !a.is_empty() {
+                by_alias.entry(a.as_str()).or_default().push(n.id);
+            }
+        }
+    }
+    let resolve_link = |from: Id, target: &str| -> Option<Id> {
+        let pick = |ids: &[Id]| -> Option<Id> {
+            match ids {
+                [only] => Some(*only),
+                many => snap
+                    .relations
+                    .iter()
+                    .find(|r| r.from == from && r.kind == RelationKind::Reference && many.contains(&r.to))
+                    .map(|r| r.to),
+            }
+        };
+        by_title.get(target).and_then(|v| pick(v)).or_else(|| by_alias.get(target).and_then(|v| pick(v)))
+    };
     snap.nodes
         .values()
         .map(|n| {
-            let mut c = Content::parse(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0));
+            let mut c = Content::linked(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0), Some((mentions, n.id)));
+            for link in c.body_links.iter_mut().filter(|l| !l.auto) {
+                link.node = resolve_link(n.id, &link.target);
+            }
             c.locked = kb_domain::prop::flag(snap, n.id, kb_domain::prop::LOCKED);
+            c.flash = kb_domain::deck::mark(snap, n) == Some(kb_domain::deck::Mark::Card);
             c.links = links.get(&n.id).map(usize::to_string).unwrap_or_default();
             c.ink = ink.remove(&n.id).unwrap_or_default();
             if n.kind != kb_domain::node::NOTE {

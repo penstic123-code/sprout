@@ -18,8 +18,10 @@ fn assets_dir() -> PathBuf {
 
 #[derive(Clone)]
 pub struct Files {
-    /// [磁盘上的 default.toml, 用户 theme.toml]
-    pub layers: Vec<PathBuf>,
+    /// 磁盘上的 default.toml。
+    pub default: PathBuf,
+    /// 用户 theme.toml。
+    pub user: PathBuf,
     pub fonts: FontSettings,
     /// 桌面风格名（warm / cool / dark）。
     pub style: String,
@@ -29,12 +31,11 @@ impl Files {
     pub fn new(user: Option<PathBuf>, fonts: FontSettings, style: String) -> Self {
         let exe_dir: PathBuf = std::env::current_exe().ok().and_then(|p| p.parent().map(Into::into)).unwrap_or_default();
         let default = assets_dir().join("theme/default.toml");
-        Self { layers: vec![default, user.unwrap_or_else(|| exe_dir.join("theme.toml"))], fonts, style }
+        Self { default, user: user.unwrap_or_else(|| exe_dir.join("theme.toml")), fonts, style }
     }
 
     pub fn load(&self) -> Result<Theme, String> {
-        let [default, user] = &self.layers[..] else { unreachable!("两层：default.toml、用户 theme.toml") };
-        let theme = kb_theme::load_tweaked(&[default], &[kb_theme::style_layer(&self.style)], &|tokens| self.overlay(tokens), &[user])?;
+        let theme = kb_theme::load_tweaked(&[&self.default], &[kb_theme::style_layer(&self.style)], &|tokens| self.overlay(tokens), &[&self.user])?;
         kb_ui::parts::check_theme(&theme)?;
         Ok(theme)
     }
@@ -59,6 +60,17 @@ impl Files {
             }
         }
         Ok(tokens)
+    }
+
+    /// 同一份文件换一种桌面风格（截图看冷灰、深色用）。
+    #[cfg(feature = "shots")]
+    pub fn with_style(&self, style: &str) -> Self {
+        Self { style: style.into(), ..self.clone() }
+    }
+
+    /// 要盯着的文件（改了就热更新主题）。
+    pub fn watched(&self) -> Vec<PathBuf> {
+        vec![self.default.clone(), self.user.clone()]
     }
 
     /// 设置页改了字体或桌面（命令线程写完 settings.toml 发回的那一份）：换上新值，返回要不要重新加载。
@@ -94,7 +106,7 @@ mod tests {
     use super::*;
 
     fn fonts(title: &str, size: f64) -> FontSettings {
-        FontSettings { title: title.into(), body: String::new(), files: vec![], size, choices: vec![] }
+        FontSettings { title: title.into(), body: String::new(), files: vec![], size, choices: vec![], sizes: vec![] }
     }
 
     #[test]

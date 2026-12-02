@@ -6,10 +6,13 @@
 
 mod board_context;
 mod claude_code;
+mod codex;
 mod compact;
+mod connect;
 mod demo_step;
 mod event;
 pub mod instant_suggest;
+mod local;
 mod organize;
 mod organize_agenda;
 mod organize_ask;
@@ -26,9 +29,11 @@ mod session;
 mod settings;
 mod tools;
 
+pub use connect::{install_url, logins, Conns, Logins, State};
 pub use event::{SessionEvent, Status};
+pub use local::Local;
 pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest};
-pub use organize::{organize, OrganizeReport, SESSION_TITLE};
+pub use organize::{KICKOFF as ORGANIZE_KICKOFF, organize, organize_with, Models, OrganizeReport, SESSION_TITLE};
 pub use organize_agenda::HEAD as AGENDA_HEAD;
 pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};

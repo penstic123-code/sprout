@@ -11,6 +11,7 @@ use std::{
     },
     path::Path,
     ptr,
+    sync::mpsc,
     thread,
 };
 
@@ -22,12 +23,31 @@ use windows_sys::Win32::{
     },
     Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION},
     System::{
+        IO::CancelIoEx,
         Pipes::{ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_REJECT_REMOTE_CLIENTS},
         Threading::{GetCurrentProcess, OpenProcessToken},
     },
 };
 
-use super::{ReadWrite, CREATE_TRIES, RETRY};
+use super::{read_frame, ReadWrite, CREATE_TRIES, READ_TIMEOUT, RETRY};
+
+impl ReadWrite for &File {
+    fn read_frame_timed(&mut self) -> io::Result<serde_json::Value> {
+        let handle = self.as_raw_handle() as usize;
+        let (done, wait) = mpsc::channel::<()>();
+        thread::scope(|s| {
+            s.spawn(move || {
+                if wait.recv_timeout(READ_TIMEOUT) == Err(mpsc::RecvTimeoutError::Timeout) {
+                    // SAFETY：管道在 scope 结束前一直开着；取消这个句柄上挂着的同步读，读那边得到错误返回。
+                    unsafe { CancelIoEx(handle as HANDLE, ptr::null()) };
+                }
+            });
+            let r = read_frame(&**self);
+            drop(done);
+            r
+        })
+    }
+}
 
 /// 一个库的管道名：知识库文件夹的规范路径（小写，Windows 路径不分大小写）取 fnv64。同一个库不管怎么写路径都是同一个名字。
 pub(super) fn name(vault: &Path) -> io::Result<String> {

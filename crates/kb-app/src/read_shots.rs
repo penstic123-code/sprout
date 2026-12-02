@@ -38,7 +38,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let mut books = s.images(root.clone());
     // 第一页的文字层：摘录的矩形、拖选的起止点都按真字框算。
-    let (probe, replies, _) = books.reading();
+    let (probe, replies, _) = books.reading(|| {});
     probe.open(Arc::from(files.join("book0.pdf")));
     let size = replies.iter().find_map(|r| match r {
         Reply::Opened { sizes, .. } => Some(sizes.expect("测试 PDF 打得开")[0]),
@@ -130,7 +130,7 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
         let mut list = None;
         for _ in 0..600 {
             let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
-            p.frame(&mut ui, theme, d, win, None, &snap, crate::vault::default_space(), Mode::Demo, &current, None);
+            p.frame(&mut ui, theme, d, win, None, &snap, crate::vault::default_space(), Mode::Demo, &current, None, "main");
             list = Some(ui.finish().list);
             if !p.busy() {
                 break;
@@ -141,19 +141,49 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
     }
 }
 
-/// 演示白板弹窗：空的一张、装着一块白板的一张（纸面、画布裁剪看这两张）。
+/// 演示白板小窗：空的一张、装着一块白板的一张（纸面、淡紫点格底、画布裁剪看这两张）。
 fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
-        let mut p = crate::demo_popup::DemoPopup::default();
-        p.open(shown);
+    // 「记一笔」小窗（右上＋在主页、收集盒页点开的）：空白的一张；打字区是 egui 画的，离屏看不到字。
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board)), ("demo-full", Some(board)), ("memo", None)] {
+        let mut p = crate::float_window::FloatWindows::default();
+        // 放大的窗不盖工具条和最小化小条：再开一张卡、最小化它，窗放大，同帧画出工具条。
+        let full = name == "demo-full";
+        if name == "memo" {
+            p.open_memo();
+        } else {
+            p.open_demo(shown);
+        }
+        if full {
+            p.open_card(id(0), None);
+            p.shot_full_and_strip();
+        }
         let (mut state, input) = (UiState::default(), Input::default());
         let mut list = None;
         for _ in 0..3 {
             let mut ui = kb_ui::Ui::new(theme, &mut state, &input, d, 0.0);
             let area = [0.0, 0.0, win[0], win[1]];
-            let cx = crate::demo_popup::In { theme, snap, area, win, input: &input, dpr: d, now: 0.0, reduced: true, target: kb_ai::Target::NewDemo, space_cfg: crate::vault::default_space() };
+            let cx = crate::float_window::In {
+                theme,
+                snap,
+                area,
+                win,
+                input: &input,
+                root: None,
+                dpr: d,
+                now: 0.0,
+                reduced: true,
+                target: kb_ai::Target::NewDemo,
+                space_cfg: crate::vault::default_space(),
+                main_board: "main",
+                sounds: kb_scene::skins::Sounds::default(),
+                window: None,
+            };
             p.frame(&mut ui, &cx);
+            if full {
+                let sk = crate::sketch::Sketcher::default();
+                crate::toolbar::Toolbar::default().frame(&mut ui, &crate::toolbar::In { theme, area, d, sk: &sk, rise: 0.0, dragging: false });
+            }
             list = Some(ui.finish().list);
         }
         s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
@@ -197,7 +227,7 @@ struct Shot<'a> {
 
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, root: &'a Path, books: &mut Books) -> Self {
-        let mut read = ReadPage::new(books.reading());
+        let mut read = ReadPage::new(books.reading(|| {}));
         read.show();
         let mut nav = Nav::new();
         nav.mark(Opens::Read);
@@ -243,11 +273,12 @@ impl<'a> Shot<'a> {
         let mut stage = Shooter::stage(view);
         let board = stage.draw(&self.snap, theme, &plain(None), self.now).list;
         let zen = self.read.zen();
-        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen };
+        let pass = Pass { theme, input: &input, dpr: d, now: self.now, reduced: false, win, search: None, zen, peek: false };
         let f = PageIn { area: layers::board_area(theme, None, win, d), now: self.now, root: Some(self.root), ..crate::shots::page_in(theme, &self.snap, &input, self.size) };
         let read = &mut self.read;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(read.layer(), |ui| read.frame(ui, &f)));
+        busy |= read.pending();
         self.read.handle(&out.events, &f);
         self.read.take();
         self.now += 1.0 / 60.0;

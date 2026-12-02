@@ -17,7 +17,7 @@ use std::{
 };
 
 use chrono::{Datelike, Local, Timelike};
-use kb_ai::{secret, Task};
+use kb_ai::{secret, ChatBackend, Conns, Logins, Models, Task};
 use kb_command::Engine;
 
 use crate::{ai::make_provider, settings::Settings};
@@ -32,6 +32,8 @@ struct Running {
 }
 
 pub struct Timer {
+    /// 用户点了「现在整理」：下一次看钟不看时刻，直接起一轮。
+    force: bool,
     /// 下一次看钟的时刻。
     next: Instant,
     running: Option<Running>,
@@ -39,7 +41,7 @@ pub struct Timer {
 
 impl Timer {
     pub fn new() -> Self {
-        Self { next: Instant::now() + TICK, running: None }
+        Self { force: false, next: Instant::now() + TICK, running: None }
     }
 
     /// 命令线程等请求最多等多久：到下一次看钟为止。
@@ -49,29 +51,44 @@ impl Timer {
 
     /// 到了看钟的时刻就看一眼：到点、没有在跑的整理、设置读到了，就起整理线程。
     /// settings 为 None：设置读不了（原因已经给界面），这次不整理。done 在整理线程上调，带整轮的操作 id（失败是空的）。
-    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, done: impl FnOnce(Vec<String>) + Send + 'static) {
+    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, logins: Logins, done: impl FnOnce(Vec<String>) + Send + 'static) {
         let now = Instant::now();
         if now < self.next {
             return;
         }
         self.next = now + TICK;
+        let force = std::mem::take(&mut self.force);
         let Some(settings) = settings else { return };
         if self.running.is_some() {
             return;
         }
         let clock = Local::now();
         let today = i64::from(clock.date_naive().num_days_from_ce());
-        if !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
+        if !force && !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
-        // 先记下今天跑过：失败（离线、模型出错）也不在同一天里每半分钟重试。
-        if let Err(e) = kb_ai::mark_run(vault, today) {
-            return eprintln!("记不下整理日期：{e}");
-        }
+        // 一条能用的连接都没有就不整理，也不记今天跑过：不拿假模型去改真库。「现在整理」那一下会先问 `backend`，没有就在状态条说（ops/mod.rs），这里只是不起。
+        let Some(using) = backend(&settings.ai, logins).using() else { return };
         let cancel = Arc::new(AtomicBool::new(false));
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
-        let handle = thread::spawn(move || done(run(engine, &settings.ai, &vault, &stop).unwrap_or_default()));
+        let handle = thread::spawn(move || {
+            let ops = run(engine, &settings.ai, using, &vault, &stop);
+            // 跑完（成功或失败）才记今天跑过：失败（离线、模型出错）不在同一天里每半分钟重试；
+            // 被关窗口打断或进程崩了不记，下次启动还会补上。
+            if !stop.load(Ordering::Relaxed) {
+                if let Err(e) = kb_ai::mark_run(&vault, today) {
+                    eprintln!("记不下整理日期：{e}");
+                }
+            }
+            done(ops.unwrap_or_default())
+        });
         self.running = Some(Running { handle, cancel });
+    }
+
+    /// 「现在整理」：立刻看一次钟，并且这一次不管到没到点。
+    pub fn now(&mut self) {
+        self.force = true;
+        self.next = Instant::now();
     }
 
     /// 整理线程送回结果之后调：它已经做完，收掉句柄，下次到点可以再起。
@@ -90,9 +107,17 @@ impl Timer {
     }
 }
 
+/// 整理按哪条连接走：和聊天同一个选择、同一个退路（kb_ai::Conns）；`using()` 是 None 就是一条都用不了。
+pub fn backend(settings: &kb_ai::Settings, logins: Logins) -> Conns {
+    Conns::now(settings, secret::get().ok().flatten().is_some(), logins)
+}
+
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。
-fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
-    let has_key = secret::get().ok().flatten().is_some();
-    let make = |task| make_provider(settings, has_key, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
-    kb_ai::organize(engine, make(Task::Routine)?, make(Task::Hard)?, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
+fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, using: ChatBackend, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
+    let make = |task| make_provider(settings, true, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
+    let models = match using.local() {
+        Some(kind) => Models::Local(kind),
+        None => Models::Api { routine: make(Task::Routine)?, hard: make(Task::Hard)? },
+    };
+    kb_ai::organize_with(engine, models, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

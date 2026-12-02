@@ -5,7 +5,7 @@
 
 use kb_scene::draw::{Align, Prim, Rect, Text};
 
-use crate::{Event, Flags, Id, Key, Layer, flow, geom, markdown::Mark, measure::Measure, ui::Ui};
+use crate::{Event, Flags, Id, Layer, flow, geom, markdown::Mark, Measure, ui::Ui};
 
 impl Ui<'_> {
     /// from 是被点的那段链接文字的位置，面板贴在它下面（放不下就放上面）；bounds 是面板不能越出的范围。物理像素。
@@ -31,7 +31,7 @@ impl Ui<'_> {
         let rect = [x, y, x + width, y + height];
 
         let inside = self.input.pointer.is_some_and(|p| geom::contains(rect, p));
-        if (self.input.pressed && !inside) || self.input.key(Key::Escape) {
+        if (self.input.pressed && !inside) || self.take_escape() {
             self.emit(Event::Picked(id.part("away"), 0));
         }
         self.claim(rect);

@@ -5,18 +5,40 @@
 //! 快照里标题集合没变就不重建（`fingerprint`）。规则：
 //! - 取最左、最长的匹配，匹配之间不重叠；
 //! - 中文没有词边界，按字匹配；标题全是 ASCII 字母数字的，前后必须不是字母数字（不在单词中间链）；
-//! - 短于 `min_chars` 个字的不链（太短到处是）；已被合并 / 取代的卡不链；
+//! - 太短的不链（到处都是）：含中文等非 ASCII 字的短于 `min_chars` 个字，纯 ASCII 的短于 `min_latin` 个字母；
+//!   空标题自然不够长，永远不是关键词；已被合并 / 取代的卡不链；
 //! - 同一个字符串属于多张卡就不链（和双链"同名不解析"同一条规矩）；
 //! - 不给卡片自己链自己（`skip`）。
 
 use std::{
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
+    sync::Arc,
 };
 
 use aho_corasick::{AhoCorasick, MatchKind};
 
 use crate::{Id, Node};
+
+/// 关键词的长度门槛（设置 `[link]`，kb-app 读 `assets/link/defaults.toml` 叠知识库 settings.toml）；
+/// common 不在这里用，是 mention.rs 的"太常见"门槛，放一处好一起传。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LinkRule {
+    /// 含非 ASCII 字（中文）的关键词至少几个字。
+    pub min_chars: usize,
+    /// 纯 ASCII 的关键词至少几个字符：两个字母的缩写在英文里太多歧义。
+    pub min_latin: usize,
+    /// 被多于这么多张卡提到的关键词当普通词，不链（mention.rs）。
+    pub common: usize,
+}
+
+impl LinkRule {
+    /// 这个词够不够长：中文按字，纯 ASCII 按字符。
+    fn long_enough(&self, t: &str) -> bool {
+        let n = t.chars().count();
+        n >= if t.is_ascii() { self.min_latin } else { self.min_chars }.max(1)
+    }
+}
 
 /// 文字里的一处链接：字节范围和指向的卡片在 `TitleLinks::card` 里的序号。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,9 +60,9 @@ pub struct TitleLinks {
 }
 
 impl TitleLinks {
-    /// 标题集合的指纹：id、标题、别名、状态是否退役、最短字数任一变了就变。
+    /// 标题集合的指纹：id、标题、别名、状态是否退役、长度门槛任一变了就变。
     /// 快照每次改动（拖一下卡片）版本都变，但标题没变时不该重建自动机。
-    pub fn fingerprint<'a>(nodes: impl Iterator<Item = &'a Node>, min_chars: usize) -> u64 {
+    pub fn fingerprint<'a>(nodes: impl Iterator<Item = &'a Node>, rule: &LinkRule) -> u64 {
         // 求和而不是顺序哈希：HashMap 的遍历顺序不固定。
         let sum = nodes
             .map(|n| {
@@ -49,17 +71,19 @@ impl TitleLinks {
                 h.finish()
             })
             .fold(0u64, u64::wrapping_add);
-        sum ^ min_chars as u64
+        let mut h = DefaultHasher::new();
+        (rule.min_chars, rule.min_latin).hash(&mut h);
+        sum ^ h.finish()
     }
 
-    pub fn build<'a>(nodes: impl Iterator<Item = &'a Node> + Clone, min_chars: usize) -> Self {
-        let print = Self::fingerprint(nodes.clone(), min_chars);
+    pub fn build<'a>(nodes: impl Iterator<Item = &'a Node> + Clone, rule: &LinkRule) -> Self {
+        let print = Self::fingerprint(nodes.clone(), rule);
         // 字符串 → 卡片；同一个字符串属于不同的卡就记成 None（不链）。
         let mut by_text: HashMap<String, Option<Id>> = HashMap::new();
         for n in nodes.filter(|n| !n.status.retired()) {
             for t in std::iter::once(&n.title).chain(&n.aliases) {
                 let t = t.trim();
-                if t.chars().count() < min_chars.max(1) {
+                if !rule.long_enough(t) {
                     continue;
                 }
                 by_text.entry(t.to_ascii_lowercase()).and_modify(|o| *o = o.filter(|id| *id == n.id)).or_insert(Some(n.id));
@@ -73,6 +97,14 @@ impl TitleLinks {
         let word = texts.iter().map(|(t, _)| t.chars().all(|c| c.is_ascii_alphanumeric())).collect();
         let ac = (!texts.is_empty()).then(|| AhoCorasick::builder().match_kind(MatchKind::LeftmostLongest).ascii_case_insensitive(true).build(texts.iter().map(|(t, _)| t)).expect("模式是普通字符串，自动机必能建"));
         Self { ac, owner, cards, word, print }
+    }
+
+    /// 标题集合没变（指纹相同）就沿用上一份，变了才重建：白板的缓存（mention.rs）和聊天栏（kb-app chat/links.rs）都从这一处取，各自不重写这一步。
+    pub fn refresh<'a>(nodes: impl Iterator<Item = &'a Node> + Clone, rule: &LinkRule, prev: Option<&Arc<Self>>) -> Arc<Self> {
+        match prev {
+            Some(p) if Self::fingerprint(nodes.clone(), rule) == p.print => p.clone(),
+            _ => Arc::new(Self::build(nodes, rule)),
+        }
     }
 
     pub fn print(&self) -> u64 {
@@ -126,10 +158,12 @@ mod tests {
         l.find(text, skip).iter().map(|k| (&text[k.start..k.end], l.card(k.card))).collect()
     }
 
+    const RULE: LinkRule = LinkRule { min_chars: 2, min_latin: 2, common: usize::MAX };
+
     #[test]
     fn matching_rules() {
         let nodes = [node(1, "知识图谱", &["KG"]), node(2, "图谱", &[]), node(3, "Rust", &["锈语言"]), node(4, "我", &[])];
-        let l = TitleLinks::build(nodes.iter(), 2);
+        let l = TitleLinks::build(nodes.iter(), &RULE);
         // 最长优先：「知识图谱」不被「图谱」抢走；别名也认；一个字的标题不链。
         assert_eq!(found(&l, "我想学知识图谱，也想看图谱和锈语言", None), [("知识图谱", Id(1)), ("图谱", Id(2)), ("锈语言", Id(3))]);
         // 别名 KG 是 ASCII：夹在字母里不链，独立出现才链（不分大小写），中文紧挨着算边界。
@@ -142,15 +176,18 @@ mod tests {
         let mut dup = nodes.to_vec();
         dup.push(node(5, "图谱", &[]));
         dup.push(Node { status: Status::Merged { into: Id(1) }, ..node(6, "旧卡片", &[]) });
-        let l = TitleLinks::build(dup.iter(), 2);
+        let l = TitleLinks::build(dup.iter(), &RULE);
         assert_eq!(found(&l, "图谱 旧卡片 知识图谱", None), [("知识图谱", Id(1))]);
+        // 纯 ASCII 另有门槛：min_latin 3 时两个字母的别名 KG 不链，中文两个字照链。
+        let l = TitleLinks::build(nodes.iter(), &LinkRule { min_latin: 3, ..RULE });
+        assert_eq!(found(&l, "kg 和图谱", None), [("图谱", Id(2))]);
     }
 
     /// 退出标准：一万个标题下匹配一段正文不超过 1 ms（这里在 debug 构建下量，发布版更快）。
     #[test]
     fn ten_thousand_titles_one_paragraph() {
         let nodes: Vec<Node> = (0..10_000u128).map(|i| node(i, &format!("卡片主题{i}号笔记"), &[])).collect();
-        let l = TitleLinks::build(nodes.iter(), 2);
+        let l = TitleLinks::build(nodes.iter(), &RULE);
         let para = "今天整理了卡片主题42号笔记和卡片主题9999号笔记，顺便读了 Rust 的所有权，想起之前写的卡片主题7号笔记。".repeat(3);
         assert_eq!(l.find(&para, None).len(), 9);
         let t = Instant::now();

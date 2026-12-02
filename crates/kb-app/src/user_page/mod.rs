@@ -1,19 +1,19 @@
 //! 自建页面（design/views.md「页面」，restyle-v3.md 第 5 节主人定）：主页就是第一张；盖住白板露出来的那块（同闪卡页，聊天面板留着）。
 //! 页面是带 `page` 标记的区域，块是组件表里的行（视图……），画法和白板上同一个 kb-scene 组件，只是相机固定比例、竖着滚。
-//! 拖一块换位置（日历、时间线画面空处的拖动是翻页，挪块靠标题行，见 views.md VW5）、拉右下角改大小：吸格子、压到的往下推（arrange.rs），松手发一个 batch 的 move；加块、拿掉块、新页面、删页面走 update_page。
+//! 拖一块换位置（日历、时间线画面空处的拖动是翻页，挪块靠标题行，见 views.md VW5）、拉右下角改大小：吸格子、压到的往下推（arrange.rs），松手发一个 batch 的 move；加块、拿掉块走 update_page。
 //! 第一次打开主页、库里还没有照 home 模板建的页面，就发一次 update_page { template: "home" }（默认页是数据，assets/pages/home.toml）。
 //! 数据只经命令写、只从快照读；摆放在 place.rs（唯一的函数）。
 //! 版面固定的系统页（日程 `plan`，`UserPages::fixed`）走同一个循环：块不拖不改大小不加不删、没有页底一行，
 //! 改成按住一块里的卡拖（卡跟手浮起，松手落在别的卡的目标上 = 挂到它下面，落在自己那块里 = 那块的落点，落点的认法同白板）；
 //! 点卡不直接打开，交给页面自己的规则（`take_clicked`，日程的点亮一串在 plan_page/）。
-//! 自建页（非固定）：页底“加一块”开选面板弹窗（picker.rs）；指着一块右上的 ⋯ 开块菜单（menu.rs：切换内容（同一个弹窗）、拿掉）；非主页的页名点一下就地改名（rename.rs）；
+//! 自建页（非固定）：页底“加一块”开选面板弹窗（picker.rs）；指着一块右上的 ⋯ 开块菜单（menu.rs：切换内容（同一个弹窗）、拿掉）；
+//! 多页（我的页面 / 新页面 / 页名改名 / 删页）2026-12-01 主人定归档（用处不大），代码在 git 标签 `archive/user-pages`；库里已有的别的页面区域留在数据里、界面进不去（design/views.md「页面」）。
 //! 点进度行 = 聚焦那个组件（交 `Effect::Go`，白板镜头去它所在的区域）；点待确认行的确认 / 不要 = 那行先往右淡出（theme `[motion] row_leave`）、淡完才发命令。
 
 mod arrange;
 mod menu;
 mod picker;
 pub(crate) mod place;
-mod rename;
 pub(crate) mod touch;
 
 use kb_ui::geom::contains;
@@ -35,7 +35,6 @@ use menu::{BlockMenu, Chosen};
 use picker::{Picked, Picker};
 use place::Places;
 use crate::panel_rows::{self, Material};
-use rename::Rename;
 use touch::{is_blank, ItemMenu, Touch};
 
 use crate::{comps::Parsed, layers::COVER, measure::Measure, ops::Request, overlays::{Effect, Overlay, PageIn}, paint};
@@ -64,13 +63,11 @@ impl Leaving {
 struct Drag {
     block: Id,
     mode: Mode,
-    /// 按下时的指针（物理像素）和那块的页面矩形。
-    from: [f32; 2],
+    /// 按下时的指针（物理像素）和有没有拖动（超过 [edit] slop）。
+    press: crate::press::Press,
     /// 固定页拖卡时：卡片中心减去按下处（松手按卡中心算落点，不跳）。
     grab: [f32; 2],
     start: Box4,
-    /// 动过 [edit] slop 才算拖，否则松手是一下点击。
-    moved: bool,
     /// 按下时指着的组件里的地方（列表的方框、一行卡）：没拖就当点了它。
     hit: Option<Hit>,
     /// 按在日历、时间线的画面空处（视图组件 id）：拖动是翻页（`components::pager_at`），块和卡都不跟着走。
@@ -80,7 +77,7 @@ struct Drag {
 impl Drag {
     /// 手里正拖着东西（块、卡）：翻页的拖动手里什么也没有。
     fn carrying(&self) -> bool {
-        self.moved && self.turn.is_none()
+        self.press.moved && self.turn.is_none()
     }
 }
 
@@ -95,9 +92,6 @@ pub struct UserPages {
     touches: Vec<Touch>,
     /// 条目右键菜单、上一帧画出来的各块右上的＋钮（块 id，下标 = 钮的 id 序号）。
     item_menu: ItemMenu,
-    pluses: Vec<(Id, Rect)>,
-    /// 看的是哪张页面；None = 主页。
-    current: Option<Id>,
     scroll: f32,
     drag: Option<Drag>,
     /// 松手后、新快照回来之前按落点画（版本号 = 发出时的快照），免得弹回去一帧。
@@ -106,18 +100,15 @@ pub struct UserPages {
     card_settle: Option<(Id, usize, Id, [f32; 2], u64)>,
     /// 主页还没有、已经要过一次了（重开主页时清掉，删了主页再点就再建一次）。
     asked_home: bool,
-    /// 点了"新页面"：那时已有的页面；新快照里多出来的那张就打开它。
-    asked_new: Option<Vec<Id>>,
     /// “加一块”和“切换内容”共用的选面板弹窗（picker.rs）。
     picker: Picker,
     /// “闪卡待复习”“最近在读”的原料，和上次要它时的（快照版本、今天）：回到页面、库或日期变了才重新要。
     pub material: Material,
     asked_material: Option<(u64, String)>,
-    /// 上一帧画出来的：各块的屏幕矩形、指着的那块、组件里点得到的地方、页底各页的 id（点击按它认）。
+    /// 上一帧画出来的：各块的屏幕矩形、指着的那块、组件里点得到的地方、。
     blocks: Vec<(Id, Rect)>,
     hover: Option<Id>,
     pills: Vec<(Rect, Hit)>,
-    chips: Vec<Id>,
     /// 页底各钮（名字、矩形）：截图按它点。
     buttons: Vec<(&'static str, Rect)>,
     asks: Vec<Request>,
@@ -126,9 +117,6 @@ pub struct UserPages {
     /// 各视图块的画法（按快照版本解析一次，每帧判藏不藏不再解析 JSON）。
     shows: Option<(u64, HashMap<Id, (Show, String)>)>,
     menu: BlockMenu,
-    /// 正在改名的页名；`title` 是上一帧页名的矩形（改名时是输入框，egui 那一趟用；主页和固定页没有）。
-    rename: Option<Rename>,
-    title: Option<Rect>,
     /// 指着的那块右上 ⋯ 钮的左下角（菜单开在那里）。
     more_at: [f32; 2],
     leaving: Vec<Leaving>,
@@ -145,18 +133,8 @@ impl UserPages {
     /// 导航的"主页"。
     pub fn show_home(&mut self) {
         self.open = true;
-        self.current = None;
         self.asked_home = false;
         self.scroll = 0.0;
-    }
-
-    fn end_rename(&mut self, commit: bool) {
-        if let Some(r) = self.rename.take()
-            && commit
-            && let Some(req) = r.commit()
-        {
-            self.asks.push(req);
-        }
     }
 
     /// 固定页里这一帧的点按（点了哪块里的哪张卡、哪处空地、块上的＋、条目菜单的改名和删除）。
@@ -184,26 +162,25 @@ impl UserPages {
         self.drag.as_ref().is_some_and(|d| d.carrying() && self.fixed.is_some()) || self.card_settle.is_some()
     }
 
-    /// 上一帧页名（点它改名）的矩形。
-    pub fn title_rect(&self) -> Option<Rect> {
-        self.title
-    }
-
-    /// 上一帧页底叫 name 的钮（"add"、"new"、"page" 是第一张别的页面）。
+    /// 上一帧页底叫 name 的钮（"add"）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn row_button(&self, name: &str) -> Option<Rect> {
         self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
     }
 
     /// 开着的块菜单那张纸（截图按它点“切换内容”）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn menu_paper(&self) -> Option<Rect> {
         self.menu.rect()
     }
 
     /// 选面板弹窗上一帧第 i 种那一行（截图按它点）、预览是否还在出。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn picker_item(&self, i: usize) -> Option<Rect> {
         self.picker.item_rect(i)
     }
 
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn picker_pending(&self) -> bool {
         self.picker.pending()
     }
@@ -239,23 +216,12 @@ impl UserPages {
         self.asks.push(Request::Page(args));
     }
 
-    /// 正看着的页面（没有就是 None：主页还没建好，或看的那张被删了）。
-    fn region<'s>(&mut self, snap: &'s Snapshot) -> Option<&'s Region> {
+    /// 正看着的页面（没有就是 None：主页还没建好）。
+    fn region<'s>(&self, snap: &'s Snapshot) -> Option<&'s Region> {
         if let Some(name) = self.fixed {
             return snap.page_from(name);
         }
-        if let Some(before) = &self.asked_new
-            && let Some(new) = snap.pages().into_iter().find(|r| !before.contains(&r.id))
-        {
-            (self.current, self.asked_new, self.scroll) = (Some(new.id), None, 0.0);
-        }
-        match self.current.and_then(|id| snap.regions.get(&id)) {
-            Some(r) => Some(r),
-            None => {
-                self.current = None;
-                snap.page_from("home")
-            }
-        }
+        snap.page_from("home")
     }
 
     /// 同 `frame`；`head` 在顶行里画页面自己的控件（收到顶行的屏幕矩形，物理像素）。
@@ -279,6 +245,16 @@ impl UserPages {
         match &self.settle {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
+        }
+        // 主页上内容是空的列表块收成一行矮条（只改画出来的高度，真拖着东西时恢复原样，免得把矮条写进页面）。
+        // 只按下没拖（点日历的一格）不算拖：否则一按下空块就弹回整高、松手又收回去，邻块跟着跳。
+        if home && !self.drag.as_ref().is_some_and(Drag::carrying) {
+            let empty = |id: Id| match (self.shows.as_ref().and_then(|(_, m)| m.get(&id)), f.feeds.get(&id)) {
+                (Some((Show::Heatmap, _)), Some(feed)) => feed.heat.as_ref().is_none_or(|h| h.days.iter().all(|n| *n == 0)),
+                (Some((Show::List | Show::Todo | Show::Proposals | Show::Bars | Show::Gallery, _)), Some(feed)) => feed.rows.is_empty(),
+                _ => false,
+            };
+            arrange::squeeze(&mut rects, &empty, f64::from(theme.ui_style("user_page_empty", &[]).size[1]));
         }
         if let Some((block, ptr, _, _, rev)) = self.card_settle {
             let cur = f.feeds.get(&block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
@@ -304,7 +280,7 @@ impl UserPages {
         if let Some(dr) = self.drag.as_ref().filter(|dr| dr.carrying() && self.fixed.is_none())
             && let Some(q) = f.input.pointer
         {
-            let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.from[0]) / p.k) as f64, ((q[1] - dr.from[1]) / p.k) as f64]);
+            let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.press.from[0]) / p.k) as f64, ((q[1] - dr.press.from[1]) / p.k) as f64]);
             let target = arrange::snap(held, f.cfg);
             let others: Vec<(Id, Box4)> = rects.iter().filter(|(id, _)| *id != dr.block).copied().collect();
             let pushed = arrange::settle(target, &others);
@@ -325,13 +301,12 @@ impl UserPages {
         p = geo(self.scroll, content);
 
         let leave = self.leave(f);
-        let pages = f.snap.pages();
         ui.clipped(f.area, 0.0, |ui| {
             self.head(ui, f, &p, region, home);
             head(ui, p.head);
             self.draw_blocks(ui, f, &p, &rects, ghost, over, &leave);
             if self.fixed.is_none() {
-                self.row(ui, f, &p, region, home, &pages);
+                self.row(ui, f, &p);
             }
         });
         self.menu.frame(ui, theme, d, f.area);
@@ -341,7 +316,7 @@ impl UserPages {
         }
         self.ask_material(f);
         let previewing = self.picker.frame(ui, f, &self.material);
-        previewing || self.drag.as_ref().is_some_and(|dr| dr.moved) || self.fade.sweep()
+        previewing || self.drag.as_ref().is_some_and(|dr| dr.press.moved) || self.fade.sweep()
     }
 
     /// 往右淡出的待确认行此刻走了多少；走完的这一帧发命令；行已经不在来源里（命令回来了）的收掉。
@@ -353,6 +328,8 @@ impl UserPages {
             let t = self.fade.drive_from(l.key(), 0.0, 1.0, spec, f.now);
             if t >= 1.0 && !std::mem::replace(&mut l.sent, true) {
                 self.asks.push(Request::resolve((l.message, l.index), l.accept));
+                // 确认和忽略都能撤（accept / decline 同在撤销栈里）：状态条给撤销图标。
+                self.out.push(Effect::Notice(if l.accept { "已确认" } else { "已忽略" }.into()));
             }
             out.push((l.message, l.index, t));
         }
@@ -366,7 +343,7 @@ impl UserPages {
         match self.drag.as_ref() {
             Some(dr) if dr.turn.is_some() => ui.cursor_hold(Cursor::Grabbing),
             Some(dr) if matches!(dr.mode, Mode::Resize) => ui.cursor_hold(Cursor::ResizeNwSe),
-            Some(dr) if dr.moved => ui.cursor_hold(Cursor::Grabbing),
+            Some(dr) if dr.press.moved => ui.cursor_hold(Cursor::Grabbing),
             _ => {}
         }
         if self.fixed.is_none()
@@ -390,10 +367,7 @@ impl UserPages {
     /// 这一帧的按下、拖动、松手（按上一帧画出来的块和组件里的点按处认）。
     fn pointer(&mut self, f: &PageIn, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
         let input = f.input;
-        // 改名时点输入框外面 = 写下去；块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
-        if input.pressed && self.rename.is_some() && over.is_some_and(|q| self.title.is_none_or(|t| !contains(t, q))) {
-            self.end_rename(true);
-        }
+        // 块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
         if input.pressed
             && let Some(q) = over
             && !self.menu.eat(q)
@@ -401,9 +375,7 @@ impl UserPages {
         {
             if self.fixed.is_some() {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
-                // ＋钮自己收点击（handle），不当成点在空处。
-                if self.pluses.iter().any(|(_, r)| contains(*r, q)) {
-                } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
+                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                     let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
                     self.press(b, Mode::Move, q, rects, hit);
                 }
@@ -429,14 +401,14 @@ impl UserPages {
             self.item_menu.show(node, q);
         }
         if let (Some(dr), Some(q)) = (self.drag.as_mut(), input.pointer) {
-            dr.moved |= ((q[0] - dr.from[0]).hypot(q[1] - dr.from[1]) as f64) > f.theme.edit.slop * f.dpr as f64;
+            dr.press.track(q, f.theme, f.dpr);
         }
         if input.released
             && let Some(dr) = self.drag.take()
         {
-            match (dr.moved, input.pointer) {
+            match (dr.press.moved, input.pointer) {
                 (true, Some(q)) if dr.turn.is_some() => {
-                    let by = [q[0] - dr.from[0], q[1] - dr.from[1]];
+                    let by = [q[0] - dr.press.from[0], q[1] - dr.press.from[1]];
                     if let (Some(view), Some(nav)) = (dr.turn, components::view::turn(by, f.theme.week.turn * f.dpr)) {
                         self.out.push(Effect::Page(view, nav));
                     }
@@ -446,14 +418,14 @@ impl UserPages {
                         let at = [q[0] + dr.grab[0], q[1] + dr.grab[1]];
                         if self.drop_card(f.snap, node, dr.block, at) {
                             let ptr = f.feeds.get(&dr.block).map_or(0, |x| std::sync::Arc::as_ptr(x) as usize);
-                            self.card_settle = Some((dr.block, ptr, node, [q[0] - dr.from[0], q[1] - dr.from[1]], f.snap.rev));
+                            self.card_settle = Some((dr.block, ptr, node, [q[0] - dr.press.from[0], q[1] - dr.press.from[1]], f.snap.rev));
                         }
                     } else if let Some(Hit::Grip(node)) = dr.hit {
                         self.drop_card(f.snap, node, dr.block, q);
                     }
                 }
                 (true, Some(q)) => {
-                    let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.from[0]) / p.k) as f64, ((q[1] - dr.from[1]) / p.k) as f64]);
+                    let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.press.from[0]) / p.k) as f64, ((q[1] - dr.press.from[1]) / p.k) as f64]);
                     let target = arrange::snap(held, f.cfg);
                     let others: Vec<(Id, Box4)> = rects.iter().filter(|(id, _)| *id != dr.block).copied().collect();
                     let after: Vec<(Id, Box4)> = arrange::settle(target, &others).into_iter().chain([(dr.block, target)]).collect();
@@ -513,20 +485,10 @@ impl UserPages {
         }
     }
 
-    /// 块 block（屏幕矩形 r，页面缩放 k）的＋钮：紧跟在标题和张数后面（右边常有翻页钮、开关，不抢）；样式 `[ui.user_page_plus]`，张数留三位的宽。
-    fn plus_at(&mut self, theme: &Theme, block: Id, r: Rect, k: f32, d: f32) -> Rect {
-        let Some((show, title)) = self.shows.as_ref().and_then(|(_, m)| m.get(&block)) else { return corner_button(theme, r, d) };
-        let st = theme.component_style(kb_domain::view::KIND, show.key());
-        let (pad, s) = (st.padding * k, theme.ui_style("user_page_plus", &[]).size.map(|v| v * d));
-        let words = crate::paint::width(&mut self.measure, theme, title, &st.title) + crate::paint::width(&mut self.measure, theme, "000", &st.tag);
-        let x = r[0] + pad + words * k + pad;
-        let mid = r[1] + pad + st.title.line(k) / 2.0;
-        [x, mid - s[1] / 2.0, x + s[0], mid + s[1] / 2.0]
-    }
-
-    /// 上一帧块 block 的＋钮（截图按它指）。
-    pub fn plus_rect(&self, block: Id) -> Option<Rect> {
-        self.pluses.iter().find(|(b, _)| *b == block).map(|(_, r)| *r)
+    /// 这一帧画着的各块和块名（按位置排）：日程页顶行"＋"问加到哪一块。
+    pub fn titled_blocks(&self) -> Vec<(Id, String)> {
+        let titles = self.shows.as_ref().map(|(_, m)| m);
+        self.blocks.iter().filter_map(|(b, _)| titles?.get(b).filter(|(show, _)| !self.hide.contains(show)).map(|(_, t)| (*b, t.clone()))).collect()
     }
 
     /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
@@ -543,48 +505,25 @@ impl UserPages {
             self.card_settle = None;
             // 拉改大小角照旧；别的按下落在能翻页的画面空处就是翻页（挪块靠标题行）。
             let turn = matches!(mode, Mode::Move).then(|| components::pager_at(&self.pills, q)).flatten();
-            self.drag = Some(Drag { block, mode, from: q, grab, start, moved: false, hit, turn });
+            self.drag = Some(Drag { block, mode, press: crate::press::Press::at(q), grab, start, hit, turn });
         }
     }
 
-    /// 顶行：主页是日期 + 周几，别的页是页名 + 右边一颗删页面的钮。
+    /// 顶行：主页是日期 + 周几，固定页是页名。
     fn head(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, region: &Region, home: bool) {
         let (theme, d) = (f.theme, f.dpr);
         let st = theme.ui_style("user_page", &[]);
         let mut out = Vec::new();
         let line = |t: &kb_theme::TextStyle| t.line(d);
         let base = (p.head[1] + p.head[3]) / 2.0;
-        let title = match (home, &self.rename) {
-            (true, _) => date_words(f.today).0,
-            (false, Some(r)) => r.text.clone(),
-            (false, None) => region.name.clone(),
-        };
+        let title = if home { crate::dates::words(f.today).0 } else { region.name.clone() };
         let w = paint::text_line(&mut out, theme, &mut self.measure, [p.head[0], base - line(&st.title) / 2.0], p.head[2] - p.head[0], &title, &st.title, d);
         if home {
-            let day = date_words(f.today).1;
+            let day = crate::dates::words(f.today).1;
             let gap = st.padding * d / 4.0;
             paint::text_line(&mut out, theme, &mut self.measure, [p.head[0] + w + gap, base - line(&st.minor) / 2.0], p.head[2] - p.head[0] - w - gap, &day, &st.minor, d);
         }
         ui.prims(out);
-        self.title = None;
-        if !home && self.fixed.is_none() {
-            let s = theme.ui_style("user_page_close", &[]).size.map(|v| v * d);
-            let r = [p.head[2] - s[0], base - s[1] / 2.0, p.head[2], base + s[1] / 2.0];
-            ui.icon_button_as(id("delete"), r, Icon::Close, "user_page_close", Flags::default());
-            // 页名：点它改名（悬停垫一块底）；改名时名字下面一条线，输入框占到删页钮左边。
-            let tp = theme.ui_style("user_page_title", &[]);
-            let pad = tp.padding * d;
-            let (top, bottom) = (base - line(&st.title) / 2.0 - pad / 2.0, base + line(&st.title) / 2.0 + pad / 2.0);
-            if self.rename.is_some() {
-                let right = r[0] - pad;
-                ui.prims([Prim::Line { points: vec![[p.head[0], bottom], [right, bottom]], color: tp.stroke.color.0, width: tp.stroke.width * d }]);
-                self.title = Some([p.head[0], top, right, bottom]);
-            } else {
-                let btn = [p.head[0] - pad, top, (p.head[0] + w + pad).min(r[0] - pad), bottom];
-                ui.button_as(id("title"), btn, None, "", "user_page_title", Flags::default());
-                self.title = Some(btn);
-            }
-        }
     }
 
     /// 各块：组件照白板上的画法画进格子里；指着的那块右上一颗拿掉钮、右下一个改大小的角标；拖着时落点垫一块淡底。
@@ -605,8 +544,8 @@ impl UserPages {
             .filter(|dr| dr.carrying() && self.fixed.is_some())
             .zip(f.input.pointer)
             .and_then(|(dr, q)| match dr.hit {
-                Some(Hit::Card(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], false)),
-                Some(Hit::Grip(node)) => Some((node, [q[0] - dr.from[0], q[1] - dr.from[1]], true)),
+                Some(Hit::Card(node)) => Some((node, [q[0] - dr.press.from[0], q[1] - dr.press.from[1]], false)),
+                Some(Hit::Grip(node)) => Some((node, [q[0] - dr.press.from[0], q[1] - dr.press.from[1]], true)),
                 _ => None,
             })
             .or_else(|| self.card_settle.map(|(_, _, node, by, _)| (node, by, false)));
@@ -625,18 +564,16 @@ impl UserPages {
             // 自建页指着的块右上有 ⋯ 钮：标题行右边的字一直给它留着位置（指上去时字不跳）。
             let reserve = if self.fixed.is_none() { r[2] - corner_button(theme, r, d)[0] } else { 0.0 };
             let pointer = over.filter(|_| self.drag.is_none());
-            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave, pointer, reserve };
+            let cx = BuildCx { theme, rect: r, k: p.k, dpr: d, seed: bid.seed(), id: *bid, snap: None, feed, lift: lift.map(|(n, by, _)| (n, by)), grip: lift.is_some_and(|l| l.2), leave, pointer, reserve };
             comp.paint(&cx, &mut out, &mut self.pills);
         }
         ui.prims(out);
-        // 固定页每块右上一颗安静的＋（在这块里新写一项）；系统页没有块菜单，这个角是空的。
-        self.pluses.clear();
-        if self.fixed.is_some() {
-            let seen: Vec<(Id, Rect)> = self.blocks.iter().filter(|(_, r)| r[3] >= f.area[1] && r[1] <= f.area[3]).copied().collect();
-            for (bid, r) in seen {
-                let at = self.plus_at(theme, bid, r, p.k, d);
-                ui.icon_button_as(id("plus").child(self.pluses.len()), at, Icon::Plus, "user_page_plus", Flags::default());
-                self.pluses.push((bid, at));
+        // 待确认行的 ✓ ✗：名字悬停才出，落在钮下面。
+        let tag = ui.size("toolbar_tag")[1];
+        for (n, (r, h)) in self.pills.iter().enumerate() {
+            if let Hit::Answer(.., accept) = h {
+                let name = theme.toolbar.tag(if *accept { "accept" } else { "reject" });
+                ui.hover_tag(id("answer").child(n), *r, [(r[0] + r[2]) / 2.0, r[3] + tag], name, "toolbar_tag", &mut self.measure);
             }
         }
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
@@ -658,39 +595,16 @@ impl UserPages {
         }
     }
 
-    /// 页底一行：主页左边"我的页面" + 别的页面 + 新页面；右边"加一块"（开选面板弹窗）。
-    fn row(&mut self, ui: &mut Ui, f: &PageIn, p: &Places, region: &Region, home: bool, pages: &[&Region]) {
-        let (theme, d) = (f.theme, f.dpr);
-        let row = p.row;
+    /// 页底一行：右边"加一块"（开选面板弹窗）。
+    fn row(&mut self, ui: &mut Ui, f: &PageIn, p: &Places) {
         self.buttons.clear();
-        if home {
-            let st = theme.ui_style("user_page_row", &[]);
-            let mut out = Vec::new();
-            let line = st.title.line(d);
-            let w = paint::text_line(&mut out, theme, &mut self.measure, [row[0], (row[1] + row[3] - line) / 2.0], row[2] - row[0], "我的页面", &st.title, d);
-            ui.prims(out);
-            let others: Vec<&&Region> = pages.iter().filter(|r| r.id != region.id).collect();
-            self.chips = others.iter().map(|r| r.id).collect();
-            let mut labels: Vec<(&str, bool)> = others.iter().map(|r| (r.name.as_str(), false)).collect();
-            labels.push(("新页面", true));
-            let gap = st.size[0] * d * 2.0;
-            let rs = place::flow(theme, &mut self.measure, row, row[0] + w + gap, &labels, false, d);
-            for (i, r) in rs.iter().enumerate().take(others.len()) {
-                ui.button(id("page").child(i), *r, None, labels[i].0, Flags::default());
-                self.buttons.push(("page", *r));
-            }
-            if let Some(r) = rs.last() {
-                ui.button(id("new"), *r, Some(Icon::Plus), "新页面", Flags::default());
-                self.buttons.push(("new", *r));
-            }
-        }
-        if let Some(r) = place::flow(theme, &mut self.measure, row, row[2], &[("加一块", true)], true, d).first() {
+        if let Some(r) = place::flow(f.theme, &mut self.measure, p.row, p.row[2], &[("加一块", true)], true, f.dpr).first() {
             ui.button(id("add"), *r, Some(Icon::Plus), "加一块", Flags::default());
             self.buttons.push(("add", *r));
         }
     }
 
-    /// 这一帧的点击：各页、新页面、加一块、拿掉块、删页面。
+    /// 这一帧的点击：加一块、块菜单、拿掉块。
     fn clicks(&mut self, events: &[Event], snap: &Snapshot, cfg: &kb_command::PageSettings) {
         let Some(region) = self.region(snap).map(|r| r.id) else { return };
         // 弹窗开着时点击全归它（底下的钮收不到）。
@@ -702,33 +616,10 @@ impl UserPages {
         }
         for e in events {
             match *e {
-                Event::Clicked(i) if i == id("new") => {
-                    self.asked_new = Some(snap.pages().iter().map(|r| r.id).collect());
-                    self.asks.push(Request::Page(json!({})));
-                }
-                Event::Clicked(i) if (0..self.pluses.len()).any(|n| i == id("plus").child(n)) => {
-                    if let Some(&(block, _)) = (0..self.pluses.len()).find(|n| i == id("plus").child(*n)).and_then(|n| self.pluses.get(n)) {
-                        self.touches.push(Touch::Plus { block });
-                    }
-                }
                 Event::Clicked(i) if i == id("add") => self.picker.add(),
                 Event::Clicked(i) if i == id("more") => {
                     if let Some(b) = self.hover {
                         self.menu.show(b, self.more_at);
-                    }
-                }
-                Event::Clicked(i) if i == id("title") => {
-                    if let Some(r) = snap.regions.get(&region) {
-                        self.rename = Some(Rename::new(region, &r.name));
-                    }
-                }
-                Event::Clicked(i) if i == id("delete") => {
-                    self.asks.push(Request::Act("delete", json!({ "pages": [region] })));
-                    (self.current, self.scroll) = (None, 0.0);
-                }
-                Event::Clicked(i) => {
-                    if let Some(n) = (0..self.chips.len()).find(|n| i == id("page").child(*n)) {
-                        (self.current, self.scroll) = (Some(self.chips[n]), 0.0);
                     }
                 }
                 _ => {}
@@ -756,7 +647,6 @@ impl Overlay for UserPages {
     }
 
     fn close(&mut self) {
-        self.end_rename(true);
         self.open = false;
         self.drag = None;
         self.card_settle = None;
@@ -766,17 +656,8 @@ impl Overlay for UserPages {
         self.item_menu.close();
     }
 
-    fn blur(&mut self) {
-        if self.rename.is_some() {
-            self.end_rename(true);
-        }
-    }
-
-    fn back(&mut self) {
-        if self.item_menu.close() || self.menu.close() || self.picker.close() {
-        } else if self.rename.is_some() {
-            self.end_rename(false);
-        }
+    fn back(&mut self) -> bool {
+        self.item_menu.close() || self.menu.close() || self.picker.close()
     }
 
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
@@ -785,14 +666,6 @@ impl Overlay for UserPages {
 
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         self.clicks(events, f.snap, f.cfg);
-    }
-
-    /// egui 那一趟：改名的输入框。
-    fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
-        let (Some(r), Some(rect)) = (self.rename.as_mut(), self.title) else { return };
-        if let Some(commit) = rename::show(ctx, r, rect, f.theme, f.dpr) {
-            self.end_rename(commit);
-        }
     }
 
     fn take(&mut self) -> Vec<Effect> {
@@ -807,7 +680,7 @@ impl Overlay for UserPages {
 
     fn reply(&mut self, name: &str, v: &serde_json::Value, tag: u64) {
         match name {
-            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::Decks::read(v)),
+            "decks" if tag == DECKS_TAG => self.material.set_decks(crate::recall_page::DeckList::read(v)),
             "readings" => self.material.set_reading(panel_rows::read_marks(v)),
             _ => {}
         }
@@ -845,17 +718,5 @@ pub(crate) fn grip_rect(theme: &Theme, r: Rect, d: f32) -> Rect {
     let s = theme.ui_style("user_page_grip", &[]);
     let ([w, h], m) = (s.size.map(|v| v * d), s.padding * d);
     [r[2] - m - w, r[3] - m - h, r[2] - m, r[3] - m]
-}
-
-/// "2026-11-25" → ("11 月 25 日", "周三")；读不懂就原样、不写周几。
-fn date_words(today: &str) -> (String, String) {
-    use chrono::Datelike;
-    match chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") {
-        Ok(day) => {
-            const WEEK: [&str; 7] = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
-            (format!("{} 月 {} 日", day.month(), day.day()), WEEK[day.weekday().num_days_from_monday() as usize].to_string())
-        }
-        Err(_) => (today.to_string(), String::new()),
-    }
 }
 

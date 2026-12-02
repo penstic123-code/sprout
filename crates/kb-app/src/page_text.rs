@@ -6,7 +6,7 @@ use std::{sync::Arc, thread::{self, JoinHandle}};
 
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::Wrap};
-use kb_text::{Measurer, Typesetter};
+use kb_text::{Measure, Measurer, Typesetter};
 
 pub struct PageText {
     ready: Option<Measurer>,
@@ -36,5 +36,10 @@ impl Wrap for PageText {
         let sp = spans(t);
         let l = self.get().lines(&style(t, &sp));
         (l.height, l.rows)
+    }
+
+    fn marks(&mut self, t: &Text) -> Arc<[(usize, [f32; 4])]> {
+        let sp = spans(t);
+        self.get().lines(&style(t, &sp)).marks
     }
 }

@@ -29,7 +29,7 @@ fn rows_in(snap: &Snapshot, view: &View, settings: &Settings, today: &str, given
             rows_of(snap, view, settings, &q, today)
         }
         Source::Progress => Ok(progress_rows(snap, view, settings)),
-        Source::Waiting => Ok(limit(given.waiting.iter().map(|w| Row { id: w.message, title: w.label.clone(), index: Some(w.index), ..Row::default() }).collect(), view)),
+        Source::Waiting => Ok(limit(given.waiting.iter().map(|w| Row { id: w.message, title: w.label.clone(), index: Some(w.index), tool: Some(w.tool.clone()), ..Row::default() }).collect(), view)),
         Source::Decks => Ok(limit(given.due.to_vec(), view)),
         Source::Reading => Ok(limit(given.reading.to_vec(), view)),
     }
@@ -159,7 +159,7 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
                     mapped.push(key);
                 }
             }
-            let columns: Vec<&String> = if view.columns.is_empty() { mine.iter().map(|(k, _)| k).collect() } else { view.columns.iter().collect() };
+            let columns: Vec<&String> = if view.columns.is_empty() { mine.iter().map(|(k, _)| k).filter(|k| !prop::internal(k)).collect() } else { view.columns.iter().collect() };
             for key in columns.into_iter().chain(extra.clone()) {
                 if !mapped.contains(&key.as_str()) && !props.iter().any(|(k, _)| k == key) {
                     if let Some(raw) = prop::get(mine, key) {
@@ -169,7 +169,7 @@ fn rows_of(snap: &Snapshot, view: &View, settings: &Settings, q: &Query, today: 
             }
             let cover = (view.show == Show::Gallery).then(|| cover(&node.body)).flatten();
             let chip = chips.as_ref().and_then(|c| c.get(&id).cloned());
-            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, done_key), chip, index: None })
+            Some(Row { id, title: node.title.clone(), props, cover, goal: goals.goal(id), parent, level: goals.level(id, done_key), chip, index: None, tool: None })
         })
         .collect();
     Ok(limit(rows, view))

@@ -44,7 +44,7 @@ pub enum Grade {
     Good,
 }
 
-pub const GRADES: [(Grade, &str, &str, Icon); 3] = [(Grade::Again, "again", "忘了", Icon::Reset), (Grade::Hard, "hard", "模糊", Icon::Wave), (Grade::Good, "good", "记得", Icon::Check)];
+pub const GRADES: [(Grade, &str, &str, Icon); 3] = [(Grade::Again, "again", "忘了", Icon::Back), (Grade::Hard, "hard", "模糊", Icon::Wave), (Grade::Good, "good", "记得", Icon::Check)];
 
 impl Grade {
     pub fn index(self) -> usize {
@@ -114,6 +114,8 @@ pub struct Study {
     queue_tag: u64,
     cards_waiting: HashMap<u64, usize>,
     reviews_waiting: HashMap<u64, usize>,
+    /// 评过分的卡（按评的先后，改评不重复入栈）：Ctrl+Z 一张张退回去。
+    graded: Vec<usize>,
     motion: Motion<f32>,
     measure: Measure,
     /// 弹回、升起每次用新的轨道（`drive_from` 只在新 key 上从起点出发）。
@@ -169,6 +171,7 @@ impl Study {
             queue_tag,
             cards_waiting: HashMap::new(),
             reviews_waiting: HashMap::new(),
+            graded: Vec::new(),
             motion: Motion::default(),
             measure: Measure::default(),
             serial: 0,
@@ -177,6 +180,7 @@ impl Study {
     }
 
     /// 截图用：直接装上队列和每张的答案（截图没有命令线程）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn fill(&mut self, cards: Vec<(Ask, Face)>) {
         self.asks.clear();
         self.items = cards.into_iter().map(|(a, f)| Self::item(a, Some(f))).collect();
@@ -280,7 +284,10 @@ impl Study {
             return;
         }
         if let Some(op) = it.op.take() {
-            self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
+            self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
+        }
+        if it.grade.is_none() {
+            self.graded.push(self.at);
         }
         it.grade = Some(g);
         let t = next_tag();
@@ -288,6 +295,19 @@ impl Study {
         self.asks.push(Request::ActTagged("review", study_data::ask_review(&it.ask, GRADES[g.index()].1), t));
         self.judged_at = None;
         self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
+    }
+
+    /// Ctrl+Z：撤掉最近评的那一张的分（`undo` 它的 review 操作），回到那张、还原成没评过的样子。返回有没有撤成；
+    /// 飞走中、没有评过、评分的回包还没到（还没有操作 id）都不撤。
+    pub fn undo_last(&mut self) -> bool {
+        let Some(&i) = self.graded.last() else { return false };
+        let Some(op) = self.items[i].op.take().filter(|_| self.fly.is_none()) else { return false };
+        self.graded.pop();
+        self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
+        let it = &mut self.items[i];
+        *it = Self::item(it.ask.clone(), it.face.take());
+        (self.at, self.ended, self.judged_at, self.grab) = (i, None, None, true);
+        true
     }
 
     /// ‹ 上一张（已评的亮出原评分，可以改评）；› 跳过，去下一张没评的。
@@ -330,24 +350,26 @@ impl Study {
             blanks: fc.blanks.len(),
         });
         let p = study_place::places(theme, f.win, d, &shape);
-        ui.icon_button_as(id("back"), p.back, Icon::ChevronLeft, "round_button", Flags::default());
+        crate::page_head::back(ui, theme, id("back"), p.back, &mut self.measure);
         let names = crumbs(&self.path, theme.recall.study.crumbs as usize);
         ui.path(p.path, &names, false, &mut self.measure);
         if self.finished() {
             let t = *self.ended.get_or_insert(f.now);
             let counts = GRADES.map(|g| self.items.iter().filter(|i| i.grade == Some(g.0)).count());
-            let minutes = ((t - self.started.unwrap_or(t)) / 60.0).round() as usize;
+            let minutes = ((t - self.started.unwrap_or(t)) / 60.0) as usize;
             study_end::end(ui, theme, &mut self.motion, &p, counts, minutes, f.now, d);
             ui.button_as(id("done"), p.done, Some(Icon::Check), "完成", "recall_start", Flags::default());
             return self.motion.sweep();
         }
         let mut out = Vec::new();
-        study_end::dots(&mut out, theme, &p, &self.items, self.at, d);
+        study_end::progress(&mut out, theme, &mut self.measure, &p, &self.items, d);
         let done = self.items.iter().filter(|i| i.grade.is_some()).count();
         study_end::pile(&mut out, theme, &mut self.measure, &p, done, d);
         ui.prims(out);
         ui.icon_button_as(id("prev"), p.prev, Icon::ChevronLeft, "round_button", Flags::default());
-        ui.icon_button_as(id("next"), p.next, Icon::ChevronRight, "round_button", Flags::default());
+        // 没有别的没评的卡可去时 › 变灰（跳过的卡留在队里，不是被丢掉）。
+        let can_skip = self.next_open(self.at + 1).is_some_and(|i| i != self.at);
+        ui.icon_button_as(id("next"), p.next, Icon::ChevronRight, "round_button", Flags { disabled: !can_skip, ..Flags::default() });
         self.gesture(ui, f, &p);
         self.draw_card(ui, f, &p);
         self.motion.sweep() | self.judged_at.is_some() | self.drag.is_some()

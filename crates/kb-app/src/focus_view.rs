@@ -12,7 +12,7 @@ use kb_domain::{Id, Snapshot, media::Media};
 use kb_motion::{Motion, Springs, ease::lerp};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, ui::InkTool};
 use kb_theme::{FocusRule, Theme};
-use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Measure as _, Ui, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, id::Id as UiId};
 
 use crate::{
     float_bar::enter,
@@ -93,7 +93,7 @@ struct Open {
     launched: bool,
     /// 是否翻到背面查看相连卡片。
     flipped: bool,
-    /// 背面画出来的相连卡片名字热区（点了切过去看那张卡）。
+    /// 点了切过去看那张卡的热区：背面是相连卡片的名字，正面是正文里认出的别的卡的标题（自动链接）。
     links: Vec<(Rect, Id)>,
     /// 背面连接展示区域底边屏幕 y（用于在其下方放置「添加连接」按钮）。
     back_bottom: f32,
@@ -122,6 +122,8 @@ pub struct In<'a> {
     pub sk: &'a Sketcher,
     /// 音频波形与当前播放进度状态。
     pub sounds: kb_scene::skins::Sounds<'a>,
+    /// 自动链接和反链（白板后台缓存那份，`Board::drawn().basis.mentions`；还没建好是 None）：页上画关键词、"被提到"列反链。
+    pub mentions: Option<&'a Arc<kb_domain::Mentions>>,
 }
 
 fn id() -> UiId {
@@ -247,6 +249,13 @@ impl FocusView {
         self.out.push(Request::Insert { node, files, after });
     }
 
+    /// 切页：没写回的交出来，聚焦看原样留着。
+    pub fn flush(&mut self) -> Vec<Request> {
+        let mut out = self.typing.flush();
+        out.append(&mut self.out);
+        out
+    }
+
     pub fn quit(&mut self) -> Vec<Request> {
         let mut out = self.typing.quit();
         out.append(&mut self.out);
@@ -255,6 +264,10 @@ impl FocusView {
 
     pub fn rewrote(&mut self, node: Id, ok: bool) {
         self.typing.rewrote(node, ok);
+    }
+
+    pub fn set_focused(&mut self, focused: bool) {
+        self.typing.set_focused(focused);
     }
 
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
@@ -345,9 +358,9 @@ impl FocusView {
             self.insert(files);
         }
         let Some(o) = self.open.as_mut() else { return false };
-        if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.root) {
+        if !self.fetch.poll(o.node, Origin::Card(o.inst), f.snap, f.theme, f.mentions, f.root) {
             // 笔记被删了：直接收掉。
-            self.typing.forget();
+            self.typing.gone();
             self.tool = InkTool::Select;
             self.pen.close_pop();
             self.pen.clear_hits();
@@ -390,7 +403,7 @@ impl FocusView {
             o.launched = true;
             1.0 / 60.0
         } else {
-            self.last_now.map_or(1.0 / 60.0, |p| (f.now - p).clamp(1.0 / 240.0, 0.05)) as f32
+            self.last_now.map_or(1.0 / 60.0, |p| (f.now - p).max(1.0 / 240.0)) as f32
         };
         self.last_now = Some(f.now);
         let t = self.open_spring.drive(0, if o.closing { 0.0 } else { 1.0 }, f.theme.spring("open"), dt);
@@ -428,10 +441,7 @@ impl FocusView {
         // 返回按钮摆在卡片左边框外侧一点点，避免遮住卡片左上角标题。
         let off = f.theme.ui_style("enter_btn", &[]).padding * d;
         let bsz = ui.size("enter_btn");
-        let add_style = f.theme.ui_style("button", &[]);
-        let add_pad = add_style.padding * d;
-        let add_tw = (self.measure.width("添加连接", kb_ui::font_of(&add_style.title, &f.theme.global.font), add_style.title.size, add_style.title.weight, add_style.title.tracking) * d).ceil();
-        let add_w = ui.size("button")[0].max(add_pad * 2.5 + ui.size("icon")[0] + add_tw);
+        let add_w = ui.size("button")[0].max(ui.labelled_width("button", "添加连接"));
         let add_sz = [add_w, ui.size("button")[1]];
         let (col_left, col_w) = page::layout::column(f.theme, settled[2] - settled[0], Mode::Focus, d);
         let col = [settled[0] + col_left, col_w];
@@ -486,10 +496,15 @@ impl FocusView {
                     self.typing.end();
                     self.pen.close_pop();
                 }
-                self.typing.pointer(&doc, f.input, canvas.filter(|_| !drawing));
+                // 正面的 links 是正文里认出的别的卡的标题（自动链接）：点了切到那张卡（同背面点相连卡片），不放光标。
+                let mark = |p: [f32; 2]| o.links.iter().find(|(lr, _)| contains(*lr, p)).map(|&(_, n)| n);
+                if !drawing && f.input.released {
+                    jump_node = canvas.and_then(mark);
+                }
+                self.typing.pointer(&doc, f.input, canvas.filter(|&p| !drawing && mark(p).is_none()));
                 if drawing || self.ink.busy() {
                     let (ts, slots) = self.typing.layout();
-                    let frame = page_ink::Frame { doc: &doc, edit: None, slots, photos: &self.photos, col, top: settled[1] - o.scroll, d };
+                    let frame = page_ink::Frame::new(&doc, None, slots, &self.photos, page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                     self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
                 }
             }
@@ -497,7 +512,7 @@ impl FocusView {
         let overlay = (!back && !switching && !sliding).then(|| self.typing.overlay(f.theme)).flatten();
 
         // 指针：背面指着相连卡片是手；正面指着音视频块是手，能打字是 I 形，拿着笔是十字。
-        let on_link = |p: [f32; 2]| if back { o.links.iter().any(|(r, _)| contains(*r, p)) } else { self.typing.on_media(p) };
+        let on_link = |p: [f32; 2]| o.links.iter().any(|(r, _)| contains(*r, p)) || (!back && self.typing.on_media(p));
         let paper = match self.tool {
             _ if f.input.pointer.is_some_and(on_link) => Cursor::Hand,
             _ if back => Cursor::Arrow,
@@ -551,7 +566,8 @@ impl FocusView {
                         } else {
                             let folded = typing.folded().clone();
                             let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, None, None) }, typing.text(), photos);
-                            let frame = page_ink::Frame { doc: &doc, edit: None, slots: &drawn.slots, photos: photos.as_slice(), col, top: settled[1] - o.scroll, d };
+                            o.links = drawn.marks.clone();
+                            let frame = page_ink::Frame::new(&doc, None, &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                             ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                             o.height = drawn.height;
                         }
@@ -583,7 +599,8 @@ impl FocusView {
                 } else {
                     let folded = typing.folded().clone();
                     let drawn = page::paint(items, f.theme, &doc, &Sheet { folded: Some(&folded), ..sheet(settled, o.scroll, overlay.as_ref(), over) }, typing.text(), photos);
-                    let frame = page_ink::Frame { doc: &doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: settled[1] - o.scroll, d };
+                    o.links = drawn.marks.clone();
+                    let frame = page_ink::Frame::new(&doc, overlay.as_ref(), &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, &doc, Mode::Focus, settled, settled[2] - settled[0], o.scroll, d));
                     ink.paint(items, f.theme, f.snap, &frame, typing.text().ts(), settled, 1.0, f.win);
                     if rest {
                         last_card.clone_from(items);
@@ -596,12 +613,12 @@ impl FocusView {
                         railed = ui.rail(id().part("rail"), settled, drawn.height, o.scroll, &drawn.heads, measure);
                     }
                     o.height = drawn.height;
-                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
+                    typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.hits, [0.0, 0.0, f.win[0], f.win[1]], d);
                 }
             }
             if rest {
                 if has_history {
-                    ui.icon_button_as(id().part("back"), back_rect, Icon::ChevronLeft, "enter_btn", Flags::default());
+                    crate::page_head::back_as(ui, f.theme, id().part("back"), back_rect, "enter_btn", measure);
                     ui.claim(back_rect);
                     ui.icon_button_as(id().part("jump"), jump_rect, Icon::Enter, "enter_btn", Flags::default());
                     ui.claim(jump_rect);
@@ -681,7 +698,7 @@ impl FocusView {
         self.flip = Motion::default();
         o.history.push((o.inst, o.node, o.from));
         o.node = target;
-        if let Some(inst) = snap.instances.iter().find(|i| i.node == target).map(|i| i.id) {
+        if let Some(inst) = kb_domain::board::placed(snap, target).next().map(|i| i.id) {
             o.inst = inst;
         }
         (o.flipped, o.scroll) = (false, 0.0);

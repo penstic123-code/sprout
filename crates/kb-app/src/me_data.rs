@@ -5,9 +5,9 @@
 use kb_domain::view::Heat;
 use serde_json::Value;
 
-/// 一个区域：色是数据到达时按 `Theme::region_solid` 算好的（每帧不再解析样式），名字和张数照命令。
+/// 一个区域：id、名字和张数照命令；色画的时候才按当前主题查（region_color.rs），换主题不用重读。
 pub struct RegionCount {
-    pub color: Option<kb_theme::Rgba>,
+    pub id: Option<kb_domain::Id>,
     pub name: String,
     pub count: u64,
 }
@@ -16,7 +16,6 @@ pub struct RegionCount {
 #[derive(Default)]
 pub struct TaskSum {
     pub requests: u64,
-    pub tokens: u64,
     pub cost: f64,
 }
 
@@ -42,14 +41,14 @@ fn kind(task: &str) -> usize {
 }
 
 impl MeData {
-    pub fn read(notes: &Value, usage: &Value, theme: &kb_theme::Theme, snap: &kb_domain::Snapshot) -> MeData {
+    pub fn read(notes: &Value, usage: &Value) -> MeData {
         let n = |v: &Value| v.as_u64().unwrap_or(0);
         let today = notes["today"].as_str().unwrap_or_default().to_string();
         let regions = notes["regions"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|r| RegionCount { color: r["id"].as_str().and_then(|s| s.parse().ok()).and_then(|id| theme.region_solid(snap.regions.get(&id)?.style.as_deref())), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
+            .map(|r| RegionCount { id: r["id"].as_str().and_then(|s| s.parse().ok()), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
             .collect();
         let (spend, tasks) = month_usage(&today, usage);
         MeData {
@@ -103,19 +102,9 @@ fn month_usage(today: &str, usage: &Value) -> (Vec<Option<[f64; 2]>>, [TaskSum; 
         }
         let t = &mut tasks[k];
         t.requests += u["requests"].as_u64().unwrap_or(0);
-        t.tokens += ["input", "cache_write", "cache_read", "output"].iter().map(|f| u[*f].as_u64().unwrap_or(0)).sum::<u64>();
         t.cost += cost;
     }
     (spend, tasks)
-}
-
-/// token 数写短：1.9M、820K。
-pub fn short(n: u64) -> String {
-    match n {
-        n if n >= 1_000_000 => format!("{:.1}M", n as f64 / 1e6),
-        n if n >= 1_000 => format!("{}K", n / 1_000),
-        n => n.to_string(),
-    }
 }
 
 /// 千位分隔：1,284。

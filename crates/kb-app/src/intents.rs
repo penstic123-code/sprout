@@ -46,6 +46,22 @@ impl BoardPage {
                     self.cover_pick.1 = self.float.targets();
                     self.cover_pick.0.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
                 }
+                float_bar::Out::PortalLook(look) => {
+                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "look": look } })).collect();
+                    if steps.len() == 1 {
+                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                    } else if !steps.is_empty() {
+                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                    }
+                }
+                float_bar::Out::PortalClearCover => {
+                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "cover": "" } })).collect();
+                    if steps.len() == 1 {
+                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                    } else if !steps.is_empty() {
+                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                    }
+                }
             }
         }
         if let Some(it) = self.menu.handle(events) {
@@ -59,36 +75,33 @@ impl BoardPage {
                 None
             }
             toolbar::Intent::Board(act) => Some(act),
+            toolbar::Intent::Layout(keys) => {
+                out.send(Request::SetLook(&["toolbar", "bar"], toml::Value::Array(keys.into_iter().map(toml::Value::String).collect())));
+                None
+            }
+            toolbar::Intent::Keep(tool) => {
+                self.sketch.tool = tool;
+                self.sketch.keep = Some(tool);
+                None
+            }
         }
     }
 
     /// 工具条上点的托盘 / 撤销等（文字、卡片、白板是工具，在白板上点一下才建，canvas.rs `release`）：表格直接建在视野正中，附件开选文件框（选完在 `intents` 开头放到当前白板），收集盒同快捷键 I。
     fn tool(&mut self, cx: &mut Cx, it: toolbar::Act) {
         match it {
-            toolbar::Act::Sheet => self.create_sheet(cx),
+            toolbar::Act::Portal => {
+                if self.sketch.tool == kb_scene::ui::InkTool::Portal {
+                    self.sketch.tool = kb_scene::ui::InkTool::Select;
+                    self.portal_target = None;
+                } else {
+                    self.portal_picker.toggle();
+                }
+            }
             toolbar::Act::Tray => self.tray.toggle(),
             toolbar::Act::Attach => self.files.open(),
             toolbar::Act::Undo => self.undo(cx.snap, cx.out, Request::Undo),
         }
-    }
-
-    /// 在当前白板视野正中新建一个可编辑表格组件（3 列 × 2 行，点格子即改、点 + 加行列）。
-    fn create_sheet(&self, cx: &mut Cx) {
-        let Some(l) = cx.live.as_deref() else { return };
-        let area = self.board_area(cx);
-        let at = l.stage.view.to_world([(area[0] + area[2]) / 2.0, (area[1] + area[3]) / 2.0]);
-        let here = l.stage.camera.here();
-        let mut args = serde_json::json!({
-            "title": "新表格",
-            "pos": at,
-            "add_cols": [{ "label": "列 1" }, { "label": "列 2" }, { "label": "列 3" }],
-            "add_rows": [{ "cells": {} }, { "cells": {} }],
-        });
-        match here {
-            Some(f) => args["parent"] = serde_json::json!(f),
-            None => args["region"] = cx.snap.region_at(None, at).map_or_else(|| serde_json::json!("main"), |r| serde_json::json!(r)),
-        }
-        cx.out.send(Request::Act("update_sheet", args));
     }
 
     /// 这一帧画完后：建议线、提议、位置栏、新建卡、工具条、搜索、要预览的历史版本、聊天栏。
@@ -109,7 +122,7 @@ impl BoardPage {
                 edge_bar::Intent::Confirm(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: true }),
                 edge_bar::Intent::Reject(s) => _ = cx.out.send(Request::Restate { from: s.from, to: s.to, ty: s.ty, confirm: false }),
                 edge_bar::Intent::Jump(node) => {
-                    self.gesture.selected_edge = None;
+                    self.gesture.sel.clear();
                     self.jump(cx, node);
                 }
                 edge_bar::Intent::Note(key) => {
@@ -117,16 +130,42 @@ impl BoardPage {
                     self.editing = Some(crate::edit::Editing::Note(crate::note_edit::NoteEdit::new(key, was)));
                 }
                 edge_bar::Intent::Delete(key) => {
-                    self.gesture.selected_edge = None;
+                    self.gesture.sel.clear();
                     cx.out.send(Request::Connect { from: key.from, to: key.to, ty: Some(key.ty), note: None, remove: true });
                 }
+            }
+        }
+        if let Some(dest) = cx.live.as_deref().and_then(|l| self.edge_tags.handle(&out.events, &l.stage.board.hits().edge_tags)) {
+            if dest.is_frame
+                && let Some(frame) = dest.inst
+            {
+                self.jump_area(cx, frame);
+            } else if let Some(inst) = dest.inst {
+                self.jump_to_inst(cx, inst);
+            } else {
+                self.jump(cx, dest.node);
             }
         }
         if let Some((key, accept)) = self.props.handle(&out.events) {
             cx.out.send(Request::resolve(key, accept));
         }
-        if let Some(level) = self.crumbs.handle(&out.events, self.place.len()) {
-            self.crumb_go(cx, level, &self.place.clone());
+        let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
+        if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == crate::board_status::zoom_id())) {
+            self.reset_zoom(cx);
+        }
+        if let Some(act) = self.crumbs.handle(&out.events, cx.theme, cx.snap, here, &self.map_ord) {
+            match act {
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Main) => self.switch_map(cx, None),
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Map(id)) => self.switch_map(cx, Some(id)),
+                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::NewMap) => {
+                    let tag = crate::ops::next_tag();
+                    self.new_map_tag = Some(tag);
+                    cx.out.send(Request::ActTagged("map", serde_json::json!({ "new": true }), tag));
+                }
+                crate::crumbs::Action::Region(r) => self.fit_region_crumb(cx, r),
+                crate::crumbs::Action::Frame(f) => self.fit(cx, f),
+                crate::crumbs::Action::Back => _ = self.go_back(cx),
+            }
         }
         if let Some(it) = tool {
             self.tool(cx, it);
@@ -139,6 +178,10 @@ impl BoardPage {
             cx.out.send(Request::Draft);
         }
         search_overlay::handle(&out.events, &mut self.search);
+        if let Some(node) = self.search.picked_area.take() {
+            self.jump(cx, node);
+            self.search.close();
+        }
         if let Some(node) = self.search.picked.take() {
             if let Some(from) = self.search.connect_from {
                 cx.out.send(Request::Connect { from, to: node, ty: None, note: None, remove: false });
@@ -193,15 +236,16 @@ impl BoardPage {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
                 Intent::Demo(board) => {
-                    if crate::demo_popup::is_demo_board(cx.snap, board) {
-                        self.demo_popup.open(Some(board));
+                    if kb_domain::demo::is_board(cx.snap, board) {
+                        self.float_windows.open_frame(cx.snap, board);
                     } else {
-                        self.demo_popup.close();
+                        self.float_windows.close_demo();
                         _ = self.open_board(cx, board);
                     }
                 }
                 Intent::OpenTarget(target) => self.open_target(cx, target),
                 Intent::Step { board, cards } => self.show_step(cx, board, &cards),
+                Intent::Said(text) => cx.nav.notice.show(text, true),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

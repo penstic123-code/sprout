@@ -67,6 +67,8 @@ pub struct PageIn<'a> {
 pub enum Effect {
     /// 发给命令线程。
     Send(Request),
+    /// 回上一页（返回钮；和 Esc 退到头同一件事，escape.rs）。
+    Back,
     /// 沉浸打开一张笔记（从哪打开的，关上时回哪）。
     Open(Id, Origin),
     /// 去一个地方（白板上的一张卡、一块区域、收集盒、一本书……）：外壳 `route` 路由，导航跟着亮。
@@ -81,10 +83,16 @@ pub enum Effect {
     Light(Id, Option<Id>),
     /// 点了表格组件的一个格子（组件、行、列）：外壳照它开输入框。
     Cell(Id, String, String),
-    /// 点掉导入出错提示（收集盒与书架共用状态，统一清回 Idle）。
+    /// 收掉导入那一行（取消确认、点掉结果和出错；收集盒与书架共用状态，统一清回 Idle）。
     ClearImport,
-    /// 目录视图：把这些实例搬到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
-    Gather(HashSet<Id>, kb_domain::board::Space),
+    /// 导入结果的"查看"：进目录，停在"导入的资料"里装得下这些卡的那一层。
+    ShowImported(std::sync::Arc<[Id]>),
+    /// 目录视图：把这些实例搬到、这些还没上板的卡摆到另一块白板上，一次撤销（board_steps.rs `gather_steps`）。
+    Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
+    /// 全局状态条说一句"已…"加撤销图标（notice.rs；点撤销等于 Ctrl+Z，所以只跟在刚发出去的那一个动作后面）。
+    Notice(String),
+    /// 状态条说一句，尾巴自选（失败 `Plain`、"已加入　跳过去" `Jump`；notice.rs）。
+    Say(String, crate::notice::Tail),
 }
 
 impl Effect {
@@ -124,10 +132,16 @@ pub trait Overlay {
     fn take(&mut self) -> Vec<Effect>;
     /// 命令线程的只读回答（`Reply::Read`，附带单调请求标签用于代际校验）。
     fn reply(&mut self, _name: &str, _v: &Value, _tag: u64) {}
-    /// Esc：页里退一步（键盘只给最上面开着的那页，白板的快捷键一个都不管）。
-    fn back(&mut self) {}
+    /// Esc：页里退一步（先收这页的弹层，再退页内一级）；退了返回 true，没得退返回 false（escape.rs 接着回上一页）。
+    fn back(&mut self) -> bool {
+        false
+    }
     /// 开着时 Ctrl+Z / Ctrl+Y 照常撤销重做（页上的改动能撤）。
     fn undo(&self) -> bool {
+        false
+    }
+    /// Ctrl+Z 页自己先接（复习里撤上一次评分）：接了返回 true，外壳就不再发全局撤销。
+    fn undo_own(&mut self) -> bool {
         false
     }
 }

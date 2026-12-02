@@ -12,7 +12,6 @@ use kb_theme::{NodeStyle, Theme};
 use crate::{
     components::{BuildCx, Component, Hit},
     draw::{Align, Prim, Rect},
-    measure,
     painter::Painter,
     sheet,
 };
@@ -69,10 +68,6 @@ pub trait Drawing: Sync {
     /// 同一种 `show` 有几种跨度（日历的周 / 日 / 月）时各占一行，写它管哪一种；不分跨度的是 None。
     fn span(&self) -> Option<Span> {
         None
-    }
-    /// 块名旁边的张数：默认是行数，待办只数没做完的。
-    fn count(&self, feed: &Feed) -> usize {
-        feed.rows.len()
     }
 }
 
@@ -136,11 +131,6 @@ impl Component for View {
         if readable(&st, cx)
             && let Some(d) = drawing(v)
         {
-            // 块名后面的张数（tag 色小字，和标题同一条基线）。
-            let pad = st.padding * k;
-            let x = r[0] + pad + measure::width(&v.title, st.title.size, st.title.tracking) * k + pad / 2.0;
-            let dy = (st.title.size * st.title.line_height - st.tag.size * st.tag.line_height) * k / 2.0;
-            p.text(&d.count(feed).to_string(), &st.tag, x, r[1] + pad + dy, (r[2] - x - pad).max(0.0), Align::Start, 1.0);
             d.paint(&Vx { view: v, feed, body: body(r, &st, k), st: &st, cx }, &mut p, hits);
         }
     }

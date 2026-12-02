@@ -146,15 +146,13 @@ pub fn run(c: &Env) {
 }
 
 /// 就地增删改（主人 2026-11-27）：离屏没有命令线程和 egui，写请求由 `Shot::apply` 当场改快照、重出行；字用 `type_in` 放进去。
-/// 依次：四象限点空处新写（光标处的位置换成重要 / 紧急）→ 回车接着写 → 长期栏点＋写一个目标 → 勾一张卡 → 改一张卡的字 → 右键菜单 → 删除 → 本周档点周历空格子新写。
+/// 依次：四象限块的＋新写 → 回车接着写 → 长期栏点＋写一个目标 → 勾一张卡 → 改一张卡的字 → 右键菜单 → 删除 → 本周档待安排的＋新写。
 fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_command::Settings, size: (u32, u32, f64), s: &mut Shooter, tag: &str) {
     let mut sh = Shot::new(theme, snap, feeds, settings, size);
-    let block = |sh: &Shot, i: usize| sh.page.blocks()[i];
-    // 点四象限左上（排时间）的空处：新写一项就在点的地方。
-    let (bid, r) = block(&sh, 2);
-    let at = [r[0] + (r[2] - r[0]) * 0.18, r[1] + (r[3] - r[1]) * 0.30];
-    sh.click(at);
-    assert!(sh.page.editing(), "点空处没开始新写");
+    // 四象限块的＋：新写一项（点空白不新建）。
+    sh.open_add(s, &format!("{tag}-add-menu"));
+    sh.pick_add(2);
+    assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("给妈妈打电话");
     sh.shoot(s, &format!("{tag}-add-quad"), Input::default());
     // 回车：存了，纸往下挪一行接着写。
@@ -164,11 +162,8 @@ fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_comma
     sh.enter();
     sh.page.back();
     // 长期栏的＋：写一个目标。
-    let (long, _) = block(&sh, 0);
-    let plus = sh.page.plus_rect(long).expect("块有＋");
-    sh.click(mid(plus));
-    // 钮的点击事件晚一帧到，再走一帧页面才收到。
-    sh.step(Input::default());
+    sh.open_add(s, &format!("{tag}-add-menu-long"));
+    sh.pick_add(0);
     assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("学会游泳");
     sh.shoot(s, &format!("{tag}-add-long"), Input::default());
@@ -178,10 +173,10 @@ fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_comma
     let r = sh.page.card(Id(0x9a9e_1006)).expect("卡在画面里");
     sh.click([r[0] + 12.0 * size.2 as f32, (r[1] + r[3]) / 2.0]);
     sh.shoot(s, &format!("{tag}-tick"), Input::default());
-    // 改字：点"换灯泡"的字。
-    let r = sh.page.card(Id(0x9a9e_100c)).expect("卡在画面里");
-    sh.click([r[2] - 16.0 * size.2 as f32, (r[1] + r[3]) / 2.0]);
-    assert!(sh.page.editing(), "点字没进入改");
+    // 改字：改名只在右键菜单里（单击是选中），截图直接走它。
+    sh.page.rename(&sh.snap, Id(0x9a9e_100c));
+    sh.step(Input::default());
+    assert!(sh.page.editing(), "改名没进入改");
     sh.page.type_in("换走廊的灯泡");
     sh.shoot(s, &format!("{tag}-edit"), Input::default());
     sh.enter();
@@ -191,22 +186,11 @@ fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_comma
     sh.step(hover(p));
     sh.step(Input { pointer: Some(p), context: true, ..Input::default() });
     sh.shoot(s, &format!("{tag}-menu"), hover(p));
-    let _ = bid;
-    // 本周档：点周历的空格子新写（日期时刻取点的格子）、待安排的＋。
+    // 本周档：待安排的＋。
     let mut sh = Shot::new(theme, snap, feeds, settings, size);
     sh.click_week();
-    let (cal, r) = block(&sh, 3);
-    sh.click([r[0] + (r[2] - r[0]) * 0.55, r[1] + (r[3] - r[1]) * 0.45]);
-    sh.page.type_in("和房东签合同");
-    sh.shoot(s, &format!("{tag}-add-week"), Input::default());
-    sh.enter();
-    sh.page.back();
-    let _ = cal;
-    let (todo, _) = block(&sh, 2);
-    let plus = sh.page.plus_rect(todo).expect("块有＋");
-    sh.click(mid(plus));
-    // 钮的点击事件晚一帧到，再走一帧页面才收到。
-    sh.step(Input::default());
+    sh.open_add(s, &format!("{tag}-add-menu-week"));
+    sh.pick_add(2);
     assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("买一盏台灯");
     sh.shoot(s, &format!("{tag}-add-todo"), Input::default());
@@ -350,6 +334,22 @@ impl<'a> Shot<'a> {
         let at = self.center(node);
         let area = layers::board_area(self.theme, layers::chat_open(self.theme), [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32);
         self.step(Input { pointer: Some(at), wheel: at[1] - area[1] - 90.0 * self.size.2 as f32, ..Input::default() });
+        self.step(Input::default());
+    }
+
+    /// 点顶行＋，选单开着存一张。
+    fn open_add(&mut self, s: &mut Shooter, name: &str) {
+        let plus = self.page.plus_rect().expect("顶行有＋");
+        self.click(mid(plus));
+        self.shoot(s, name, Input::default());
+    }
+
+    /// 在开着的选单里点第 k 行（块名），事件晚一帧到，再走一帧页面才收到。
+    fn pick_add(&mut self, k: usize) {
+        let m = self.page.add_menu_rect().expect("选单开着");
+        let (pad, ih) = (self.theme.ui_style("board_menu", &[]).padding, self.theme.ui_style("board_item", &[]).size[1]);
+        let d = self.size.2 as f32;
+        self.click([(m[0] + m[2]) / 2.0, m[1] + (pad + (k as f32 + 0.5) * ih) * d]);
         self.step(Input::default());
     }
 

@@ -67,7 +67,7 @@ pub struct Drawn {
 }
 
 /// 带图标的钮多宽：字 + 图标位 + 左右内边距，不窄于部件最小宽（物理像素）。
-fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str, d: f32) -> f32 {
+pub(super) fn button_width(ui: &Ui, theme: &Theme, m: &mut Measure, part: &str, label: &str, d: f32) -> f32 {
     let s = theme.ui_style(part, &[]);
     (width(m, theme, label, &s.title).ceil() * d + ui.size("icon")[0] * 2.0 + s.padding * 2.0 * d).max(s.size[0] * d)
 }
@@ -102,7 +102,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
 
     // 顶行左侧：返回钮 + 卡包色小签 + 名字（普通卡包点名字改名）。
     let back = theme.ui_style("recall_plus", &[]).size.map(|v| v * d);
-    ui.icon_button_as(id("back"), [p.head[0], mid - back[1] / 2.0, p.head[0] + back[0], mid + back[1] / 2.0], Icon::ChevronLeft, "recall_plus", Flags::default());
+    crate::page_head::back_as(ui, theme, id("back"), [p.head[0], mid - back[1] / 2.0, p.head[0] + back[0], mid + back[1] / 2.0], "recall_plus", m);
     let key = paint::style(theme, &["recall_key"], Some(&v.deck.color));
     let [kw, kh] = [key.size[0] * d * 2.0, key.size[1] * d * 2.0];
     let kx = p.head[0] + back[0] + gap * 2.0;
@@ -132,12 +132,10 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, v: &View, p: &Places, d
     let mut right_card = None;
     let right_hit = v.input.context.then_some(v.pointer).flatten().filter(|&q| contains(p.grid, q));
     if v.cards.is_empty() {
-        let mut out = Vec::new();
-        let hint = if v.deck.total == 0 { "这个卡包还没有闪卡，点右上角 ＋ 新建或从笔记选卡" } else { "当前筛选下没有闪卡" };
-        let side = theme.ui_style("recall_side", &[]);
-        let cy = (p.grid[1] + p.grid[3]) / 2.0 - side.minor.line(d);
-        text(&mut out, theme, [p.head[0], cy], p.head[2] - p.head[0], hint, &side.minor, d, Align::Center);
-        ui.prims(out);
+        // 卡包本来就空时不写字；只有筛选筛光了才写一个词。
+        if v.deck.total > 0 {
+            ui.empty(p.grid, "无");
+        }
     } else {
         ui.scroll(id("grid").child(v.deck.key.map_or(0, |k| k.seed() as usize)), p.grid, p.grid_content(v.cards.len()), |ui, top| {
             let mut out = Vec::new();
@@ -170,7 +168,7 @@ fn card(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, deck: &Deck, c: &Ca
     let row_h = s.minor.line(d);
     let row_y = r[3] - pad - row_h;
     let dot_size = theme.ui_style("recall_dot", &[]).size[0] * d;
-    dot(out, theme, &deck.color, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
+    dot(out, theme, c, [r[0] + pad + dot_size, row_y + (row_h - dot_size) / 2.0], now, s.fill.0, d);
     let nx = r[0] + pad + dot_size * 2.0;
     text(out, theme, [nx, row_y], r[2] - nx - pad, &next(c, now), &s.minor, d, Align::Start);
     // 问题在页签和底行之间居中。

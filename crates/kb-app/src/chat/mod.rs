@@ -2,6 +2,7 @@
 //! 写入和读盘都发给命令线程（ops.rs），这里只持有界面要的东西。
 //! 选取模式：每轮（一句用户的话 + 跟着的回答）可选，选好后"做成白板" / "放进收集盒"报成 `Intent::Keep`。
 
+mod derived;
 pub mod input;
 pub mod links;
 mod looking;
@@ -44,6 +45,8 @@ pub struct ChatPane {
     pub waiting: Option<Request>,
     pub draft: String,
     pub folded: bool,
+    /// 上一帧窗口是不是窄到该自动收起（`fit`）；只在由宽变窄的那一帧收。
+    pub narrow: bool,
     /// 用户拖过的宽（逻辑像素；None = 主题默认）。拖完存进设置 `[chat] width`，开机从设置读回。
     pub width: Option<f32>,
     /// 内边缘的抓手这一帧刚松手（`handle` 把宽存盘）。
@@ -87,9 +90,20 @@ pub struct ChatPane {
     pub inbox_count: Option<u32>,
     /// 整理会话里还没点的提议：命令线程每次改完从库里读回来，白板的虚线框和聊天栏的按钮都读这一份。
     pub proposals: Vec<Proposed>,
+    /// 状态点被点了：外壳这一帧之后打开设置页（`take_settings`）。
+    pub settings: bool,
     /// 最近一轮 AI 在用户白板上改的（「AI 改了 N 张」，turn_changes.rs）：收在聊天栏（外壳的），回复到的时候开着哪一页都不丢；
     /// 白板页在被改的那块板上出那条（ai_board_view.rs），保留或撤回时清掉。
     pub changed: Option<crate::turn_changes::Changed>,
+    /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的（这一次打开期间的）、整轮已撤掉的（每次打开会话从操作日志读回）。
+    pub result_open: HashSet<Id>,
+    /// 列表里从快照派生的表（derived.rs），版本没变就沿用。
+    pub derived: Option<derived::Derived>,
+    pub reverted: HashSet<Id>,
+    /// 待收卡的条目（`Entry::Suggest`）上一帧画出的卡：按条目序号，（笔记 id，收下了没有），点钮时按它找卡。
+    pub suggested: Vec<Vec<(Id, bool)>>,
+    /// 整理刚跑完而正开着"整理"会话：下一次 `pump` 重新打开它，新的结果小卡才会出现。
+    pub reload: bool,
     /// 同一份提议给视图出数用（`proposals` 每次换都要同步，所以只经 `set_proposals` 改）。
     pub pending: crate::views::Waiting,
 }
@@ -133,6 +147,8 @@ pub enum Intent {
     Jump(Id),
     /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
     Keep(Keep, Vec<usize>),
+    /// 一次可撤销的操作已发出：页面在全局状态条说这句，带撤销图标（点了等于 Ctrl+Z）。
+    Said(String),
 }
 
 impl ChatPane {
@@ -161,6 +177,11 @@ impl ChatPane {
         self.selection.iter().copied().filter(|i| !self.dismissed.contains(i)).collect()
     }
 
+    /// 状态点是不是刚被点（取走）：点了就去设置页。
+    pub fn take_settings(&mut self) -> bool {
+        std::mem::take(&mut self.settings)
+    }
+
     /// 取走拖宽累计的宽度变化（逻辑像素）。
     pub fn take_shift(&mut self) -> f32 {
         std::mem::take(&mut self.shift)
@@ -173,6 +194,13 @@ impl ChatPane {
         self.history = false;
         self.status = None;
         Request::Open(Some(s))
+    }
+
+    /// 每帧一次、排版之前：窗口刚变窄（或开机就窄）就把面板收起，白板整宽、内容居中；用户之后再展开不再被收回去。
+    pub fn fit(&mut self, theme: &kb_theme::Theme, win: [f32; 2], dpr: f32) {
+        let narrow = crate::layers::chat_auto_fold(theme, win, dpr);
+        self.folded |= narrow && !self.narrow;
+        self.narrow = narrow;
     }
 
     /// 展开聊天面板（搜索浮层里点了一个会话时用）。
@@ -216,7 +244,8 @@ impl ChatPane {
     /// 不是聊天的原样还回去给当前页面；`Opened` 两边都要（设置给白板），聊天只取自己的几样。
     pub fn reply(&mut self, mut r: Reply) -> Option<Reply> {
         match &mut r {
-            Reply::Opened { session, messages, sessions, ai, proposals, settings } => {
+            Reply::Opened { session, messages, sessions, ai, proposals, settings, undone } => {
+                self.reverted = undone.drain(..).collect();
                 self.links.set(&settings.link);
                 self.opened(session.take(), messages, std::mem::take(sessions), ai.clone());
                 self.set_proposals(std::mem::take(proposals));
@@ -227,6 +256,7 @@ impl ChatPane {
         }
         match r {
             Reply::Sessions(list, proposals) => {
+                self.reload = self.session.as_ref().is_some_and(|s| s.title == kb_domain::ORGANIZE_SESSION);
                 self.sessions = list;
                 self.set_proposals(proposals);
             }
@@ -235,7 +265,7 @@ impl ChatPane {
             Reply::Ai(info) => self.ai = info,
             Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.previews.loaded_card(id, rev, comp),
-            Reply::AiChanged(c) => self.changed = Some(c),
+            Reply::AiChanged(c) => self.changed = c,
             _ => unreachable!("上面已经筛过"),
         }
         None
@@ -250,11 +280,6 @@ impl ChatPane {
             .find(|&b| kb_domain::demo::frame(snap, b).is_some())
     }
 
-    /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。
-    pub fn busy(&self) -> bool {
-        self.previews.busy() || self.links.busy()
-    }
-
     /// 每帧页面画之前外壳替聊天做的事（`window.rs` 调，和开着哪一页无关）：取走流式事件发给命令线程，预览取 `[space]`，
     /// 上一帧画出来缺的历史预览发请求。
     pub fn pump(&mut self, out: &mut crate::page::Outbox, space: kb_scene::space::Config) {
@@ -262,6 +287,9 @@ impl ChatPane {
         self.board = None;
         for r in self.poll() {
             out.send(r);
+        }
+        if std::mem::take(&mut self.reload) && let Some(s) = &self.session {
+            out.send(Request::Open(Some(s.id)));
         }
         self.previews.poll();
         self.previews.set_space(space);
@@ -324,7 +352,9 @@ impl ChatPane {
     /// 离开这个会话（新对话、换会话）：还在排队的那句没发出去，放回草稿框，不丢。
     fn unqueue(&mut self) {
         if let Some(Request::Say { text, .. }) = self.waiting.take() {
-            self.draft = text;
+            // 排队的那句接在用户这会儿新打的草稿前面，不盖掉它。
+            self.draft = if self.draft.is_empty() { text } else { format!("{text}
+{}", self.draft) };
         }
     }
 
@@ -362,11 +392,10 @@ impl ChatPane {
                 _ => None,
             })
             .collect();
-        self.links.sync(snap);
         let latest = self.latest.clone();
         let chat_canvas = theme.ui_style("chat_canvas", &[]);
         let margin = chat_canvas.size[0] * dpr;
-        let bottom = (chat_canvas.tag.size * chat_canvas.tag.line_height + chat_canvas.padding) * dpr;
+        let bottom = chat_canvas.padding * dpr;
         let mut previews = std::mem::take(&mut self.previews);
         let mut art = |i: usize, size: [f32; 2]| match refs.get(i) {
             Some(Some((true, region, rev))) => previews.art(snap, theme, *region, *rev, latest.contains(&i), size, margin, bottom, dpr as f64),
@@ -387,6 +416,14 @@ impl ChatPane {
             (send, self.draft_rows) = input::draft(ctx, &mut self.draft, r, theme, dpr, focus);
         }
         send
+    }
+
+    /// 收下 / 不要这几张待收卡：一次 batch（一次撤销），再让页面说一句带撤销的话。
+    fn card_verdict(&self, nodes: &[Id], accept: bool) -> Vec<Intent> {
+        let name = if accept { "accept_card" } else { "reject_card" };
+        let commands: Vec<_> = nodes.iter().map(|n| serde_json::json!({ "name": name, "args": { "node": n } })).collect();
+        let said = if accept { "已收下" } else { "已删除" };
+        vec![Intent::Send(Request::Act("batch", serde_json::json!({ "commands": commands }))), Intent::Said(said.into())]
     }
 
     /// 一帧的收尾（每个画聊天面板的页面各调一次）：`handle` 的结果里发请求的（Send、Keep）当场发给命令线程，
@@ -439,6 +476,14 @@ impl ChatPane {
                 && let Some(k) = (0..self.shown.len()).find(|&k| c == view::id("chips").child(k).part("x"))
             {
                 self.dismissed.insert(self.shown[k]);
+            } else if is(e, "status") || crate::notice::Notice::settings_clicked(std::slice::from_ref(e)) {
+                self.settings = true;
+            } else if is(e, "organize") {
+                todo.push(Intent::Send(Request::OrganizeNow));
+            } else if is(e, "mine") {
+                if let Some(s) = model::system_session(&self.sessions).map(|s| s.id) {
+                    todo.push(Intent::Send(self.open_session(s)));
+                }
             } else if is(e, "pick") {
                 self.set_picking(!self.picking);
             } else if is(e, "keep-board") || is(e, "keep-inbox") {
@@ -460,8 +505,8 @@ impl ChatPane {
                 } else if id == view::id("link-preview").part("title") {
                     todo.extend(self.links.close().map(Intent::Jump));
                 } else if id == view::id("sessions") {
-                    // 列表是新的在上；点一个就打开它，面板收起。
-                    if let Some(s) = self.sessions.iter().rev().nth(i).map(|s| s.id) {
+                    // 列表是新的在上（不含系统会话）；点一个就打开它，面板收起。
+                    if let Some(s) = model::user_sessions(&self.sessions).get(i).map(|s| s.id) {
                         todo.push(Intent::Send(self.open_session(s)));
                     }
                 } else if id == view::id("list").part("now") {
@@ -469,6 +514,24 @@ impl ChatPane {
                     if !self.latest.remove(&i) {
                         self.latest.insert(i);
                     }
+                } else if id == view::id("list").part("undo") {
+                    if let Some(Entry::Result { ops, .. }) = self.entries.get(i) {
+                        // 撤没撤以操作日志为准：撤完重开会话读回来（`Reply::Opened::undone`）。
+                        self.reload = true;
+                        todo.push(Intent::Send(Request::Revert(ops.clone())));
+                    }
+                } else if let Some(Entry::Result { cards, .. }) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("row")).and_then(|n| self.entries.get(n)) {
+                    todo.extend(cards.get(i).map(|&c| Intent::Jump(c)));
+                } else if let (true, Some(Entry::Result { message, .. })) = (id == view::id("list"), self.entries.get(i)) {
+                    if !self.result_open.remove(message) {
+                        self.result_open.insert(*message);
+                    }
+                } else if let Some((n, verb)) = (0..self.entries.len()).find_map(|n| [("yes", true), ("no", false)].into_iter().find(|(p, _)| id == view::id("list").child(n).part(p)).map(|(_, v)| (n, v))) {
+                    // 待收卡：一张，点哪张按哪张。
+                    todo.extend(self.suggested.get(n).and_then(|v| v.get(i)).map(|&(node, _)| self.card_verdict(&[node], verb)).into_iter().flatten());
+                } else if let Some(n) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("all")) {
+                    let nodes: Vec<Id> = self.suggested.get(n).into_iter().flatten().filter(|(_, done)| !done).map(|(node, _)| *node).collect();
+                    todo.extend(self.card_verdict(&nodes, true));
                 } else if id == view::id("list").part("accept") {
                     if let Some(Entry::Proposal { message, index, .. }) = self.entries.get(i) {
                         todo.push(Intent::Send(Request::resolve((*message, *index), true)));

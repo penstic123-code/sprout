@@ -4,7 +4,7 @@
 //! 2. 去重、过时、主题：代码挑出候选（organize_agenda.rs），AI 判断后调 merge / supersede / propose_topic。
 //! 低风险的（草稿转正、建议、放置）立即执行；`[organize] confirm` 里的大改动只记成"待确认"，
 //! 整轮最后作为一条消息（`Block::Proposal`）写进"整理"会话，用户点确认才由 `accept` 执行。
-//! 整轮立即执行的操作 id 放在报告里，界面按顺序倒着撤销就是"一键撤销"。摘要是这轮 AI 说的话。
+//! 整轮立即执行的操作 id 放在报告里，也随一块 `Block::Organized`（结果小卡）写进同一条消息，界面一钮整体撤销（`Request::Revert`）。摘要是这轮 AI 说的话。
 
 use std::{path::Path, sync::{atomic::AtomicBool, Arc}};
 
@@ -13,19 +13,20 @@ use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeSt
 use serde_json::json;
 
 use crate::{
+    local::{Local, LocalCli},
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
     organize_concepts, organize_due, organize_hidden,
     provider::ModelProvider,
     session::Chat,
-    settings::{Settings, Task},
+    settings::{AiSettings, Settings, Task},
 };
 
 const PROMPT: &str = include_str!("../../../assets/prompts/organize.md");
 /// 固定的会话标题：每次整理都写进同一个会话。
 pub const SESSION_TITLE: &str = kb_domain::ORGANIZE_SESSION;
 /// 第 ① 步开场白的第一行；下面接今天要处理的卡（上次整理之后新建或改过的草稿）。
-const KICKOFF: &str = "开始今天的整理。";
+pub const KICKOFF: &str = "开始今天的整理。";
 const NOTHING: &str = "没有要整理的。";
 
 #[derive(Debug)]
@@ -50,18 +51,22 @@ fn session(engine: &Engine) -> Result<Id, String> {
     out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
 }
 
-/// 从操作记录数：草稿转正几张、新提议几条关系。
-fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
-    let (mut confirmed, mut suggested) = (0, 0);
+/// 从操作记录数：草稿转正几张、新提议几条关系，和这轮动过的卡（节点 id，先后顺序、不重复）。
+fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Vec<Id>) {
+    let (mut confirmed, mut suggested, mut cards) = (0, 0, Vec::new());
     for rec in ops.iter().filter_map(|id| engine.store().op(id).ok().flatten()) {
         for ch in &rec.op.changes {
-            let Change::Note { before: Some(b), after: Some(a) } = ch else { continue };
+            let Change::Note { before, after: Some(a) } = ch else { continue };
+            if !cards.contains(&a.node.id) {
+                cards.push(a.node.id);
+            }
+            let Some(b) = before else { continue };
             confirmed += (b.node.status == NodeStatus::Draft && a.node.status == NodeStatus::Confirmed) as usize;
             let was = |r: &kb_domain::Relation| b.relations.iter().any(|o| o.same_edge(r.from, r.to, &r.kind) && o.status == RelationStatus::Suggested);
             suggested += a.relations.iter().filter(|r| r.status == RelationStatus::Suggested && !was(r)).count();
         }
     }
-    (confirmed, suggested)
+    (confirmed, suggested, cards)
 }
 
 /// 跑一次整理，阻塞到模型说完。第 ① 步用 `routine` 模型、第 ② 步用 `hard` 模型（design/tokens.md 第 5 节）。
@@ -69,6 +74,28 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize) {
 /// 出发集合只有一个：上次整理（`vault` 里记的快照版本号）之后新建或改过的草稿；没处理完留作草稿的，第二天不再送。整理完整跑完才推进版本号。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
 pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+    organize_with(engine, Models::Api { routine, hard }, settings, vault, cancel)
+}
+
+/// 谁来答整理：密钥走的接口（两步各一个模型），或一种本机 CLI（模型按设置里 routine / hard 两种任务；Codex 共用一个）。
+/// 几条路里带工具的步骤都是同一套会话循环、同一份提示和限制（工具排除、上限、待确认），只是工具循环由谁跑不同（chat-ai.md「本机 CLI」）。
+pub enum Models {
+    Api { routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider> },
+    Local(Local),
+}
+
+pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+    // 带工具的步骤用的会话；不带工具的问答（写概念、隐藏联系）用 routine 那个 provider。
+    let (routine, chat_for): (Arc<dyn ModelProvider>, Box<dyn Fn(Task, &AiSettings) -> Result<Chat, String>>) = match models {
+        Models::Api { routine, hard } => {
+            let (r, e) = (routine.clone(), engine.clone());
+            (routine, Box::new(move |task, ai| Chat::with(e.clone(), if task == Task::Hard { hard.clone() } else { r.clone() }, ai.clone(), PROMPT, task)))
+        }
+        Models::Local(kind) => {
+            let (e, v, st) = (engine.clone(), vault.to_path_buf(), settings.clone());
+            (Arc::new(LocalCli::text(kind, vault, settings, Task::Routine)?), Box::new(move |task, ai| Chat::local_with(kind, e.clone(), &v, &st, ai.clone(), PROMPT, task)))
+        }
+    };
     let s = &settings.organize;
     let mut ai = settings.ai.clone();
     ai.max_tool_calls = s.max_tool_calls;
@@ -97,7 +124,7 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     let history = engine.store().messages(session).map_err(|e| e.to_string())?;
     let start = history.last().map_or(0, |m| m.seq);
     // 请求只带这次整理的消息：前几天的整理记录对今天没用（design/tokens.md 第 2 节"整理会话"）。
-    let connect = Chat::with(engine.clone(), routine, ai.clone(), PROMPT, Task::Routine)?.since(start);
+    let connect = chat_for(Task::Routine, &ai)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
 
     let step = |chat: &Chat, text: &str, ops: &mut Vec<String>| {
@@ -118,7 +145,7 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     {
         // ② 步只看自己的开场白（材料全在里面）：不带 ① 步的消息，那里有 routine 模型签名的 Thinking，换模型重放会被拒（session.rs 头注释）。
         let seen = engine.store().messages(session).map_err(|e| e.to_string())?.last().map_or(start, |m| m.seq);
-        judge = Some(Chat::with(engine.clone(), hard, ai, PROMPT, Task::Hard)?.since(seen));
+        judge = Some(chat_for(Task::Hard, &ai)?.since(seen));
         (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops), true);
     }
     // 版本号取整理结束时的：整理自己改的卡不会在明天又算成"新"；没跑完（取消、出错提前返回）不推进，下次接着做。
@@ -130,12 +157,17 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     }
     let mut held = connect.take_held();
     held.extend(judge.iter().flat_map(|j| j.take_held()));
-    if !held.is_empty() {
-        connect.append(session, &[(Role::Assistant, &held[..])], Actor::Ai)?;
+    let (confirmed, suggested, cards) = count(&engine, &ops);
+    // 待确认和结果小卡一起作为这轮最后一条消息；小卡带着整轮的操作 id，界面一钮整体撤销。
+    let mut tail = held.clone();
+    if !ops.is_empty() {
+        tail.push(Block::Organized { ops: ops.clone(), added: confirmed as u32, linked: suggested as u32, cards });
+    }
+    if !tail.is_empty() {
+        connect.append(session, &[(Role::Assistant, &tail[..])], Actor::Ai)?;
     }
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);
     let summary = said.filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join("\n");
-    let (confirmed, suggested) = count(&engine, &ops);
     Ok(OrganizeReport { status, ops, confirmed, suggested, held: held.len(), summary })
 }

@@ -71,7 +71,7 @@ fn block(b: &Block) -> Option<Value> {
         Block::ToolResult { id, output, is_error } => json!({ "type": "tool_result", "tool_use_id": id, "content": output, "is_error": is_error }),
         Block::Thinking { raw } => serde_json::from_str(raw).ok()?,
         // 白板嵌入、待确认、演示步骤、本机 CLI 的会话记号以及未知块不发给模型。
-        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } | Block::DemoStep { .. } | Block::ClaudeSession { .. } | Block::Other(_) => return None,
+        Block::CanvasRef { .. } | Block::ComponentRef { .. } | Block::Proposal { .. } | Block::DemoStep { .. } | Block::CliSession { .. } | Block::Organized { .. } | Block::Other(_) => return None,
     })
 }
 

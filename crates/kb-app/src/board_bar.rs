@@ -1,4 +1,4 @@
-//! 白板右上角的状态句，聚焦时下面多一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。
+//! 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。
 //! 树状图、聚焦的按钮已经搬进浮条"⋯"（board_act.rs）。只摆控件、把点了什么变成意图；聚焦的状态归白板页面（board_page.rs），这里每帧只读（`Tools`），不存当前空间。
 //! 搜索不在这里：导航上的放大镜叫出整窗浮层（search_overlay.rs）。
 
@@ -7,9 +7,6 @@ use kb_theme::Theme;
 use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
 use crate::{board_status::Status, spotlight::{FILTERS, Spotlight}};
-
-/// 状态句显示多久。
-const NOTICE_SHOWN: std::time::Duration = std::time::Duration::from_secs(12);
 
 pub enum Intent {
     Back,
@@ -24,10 +21,10 @@ pub struct Tools<'a> {
 
 #[derive(Default)]
 pub struct Bar {
-    /// 一句安静的状态（例如数据库重建后"白板位置已丢失"）和显示开始的时刻；过一会儿自己消失。
-    pub notice: Option<(String, std::time::Instant)>,
     /// 右上缩放百分比、左下张数（board_status.rs）。
     pub status: Status,
+    /// 右上"白板 | 目录"钮的悬停名字签量字用（board_list::switch）。
+    pub measure: crate::measure::Measure,
 }
 
 fn id(name: &str) -> UiId {
@@ -43,15 +40,8 @@ impl Bar {
         // ui.size 已经是物理像素，不再乘 dpr。
         let btn = ui.size("icon_button");
         let (right, top) = (area[2] - gap, area[1] + gap);
-        // 状态句和聚焦那一行：右上角一块 w 宽的空。
+        // 聚焦那一行：右上角一块 w 宽的空。
         let frame = [right - w, top, right, top + h];
-        if let Some((text, since)) = &self.notice {
-            if since.elapsed() < NOTICE_SHOWN {
-                ui.label([frame[0], frame[3] + gap / 2.0, frame[2], frame[3] + gap / 2.0 + h], text, "input_hint");
-            } else {
-                self.notice = None;
-            }
-        }
         let active = t.spot.active();
         let below = frame[3] + gap;
         if active {
@@ -63,7 +53,7 @@ impl Bar {
             ui.segmented(id("depth"), tabs, &["1", "2"], t.spot.depth.saturating_sub(1));
             let menu = [tabs[2] + gap, row[1], row[2], row[3]];
             let names: Vec<&str> = FILTERS.iter().map(|(n, _)| *n).collect();
-            ui.menu(id("filter"), menu, &names, Some(t.spot.filter), false);
+            ui.menu(id("filter"), menu, area, &names, Some(t.spot.filter), false);
             ui.claim(row);
         }
     }

@@ -6,7 +6,7 @@
 //! 闪卡（recall_page/）、主页（user_page/）、日程（plan_page/）、收集盒（inbox_page/）、阅读（read_page/）盖在白板页面里（`Opens::Cards`、`Opens::Home`、`Opens::Plan`、`Opens::Inbox`、`Opens::Read`，表在 overlays.rs），
 //! 它们和白板共用白板露出来的那块地方（阅读页的一半还要露出活的白板）；
 //! 聊天面板已归外壳（chatroute），以后可改成 `Opens::Page`。搜索、设置先打开白板页面里已有的搜索框、设置面板；＋ 开一张沉浸空白纸（收集盒里的草稿，page_view.rs）。
-//! 用户自建页面从主页最下面一行"我的页面"进，不加行（restyle-v3.md 第 5 节主人定）。
+//! 多页自建页面已归档（git 标签 `archive/user-pages`），导航只有主页和日程。
 //! 页面拿到的共用部分（快照、主题、发给命令线程的口子、窗口那一份）由外壳持有，每次调用借给页面（`Cx`）。
 
 use std::sync::Arc;
@@ -22,6 +22,7 @@ use crate::{
     chat::ChatPane,
     me_page::MePage,
     measure::Measure,
+    notice::Notice,
     read_page::ReadPage,
     ops::{Ops, Reply, Request},
     window::Live,
@@ -67,6 +68,8 @@ pub trait Page {
     /// 打开自己里面的东西。`Opens::Page` 由外壳切页面，切到之后也告诉那个页面（回到它自己的首屏，比如白板页面收起闪卡页）。
     /// 返回 false = 这页没有它，外壳换回开机页再交给那一页（搜索、设置、＋现在都住在白板页面里，个人页上点它们就回白板做）。
     fn open(&mut self, what: Opens, theme: &Theme, snap: &Snapshot) -> bool;
+    /// 外壳要切到别的页面了：这一页还没发出去的写入（白板卡里正编辑的字）现在发，不然离开的页面不再画帧、自动保存停摆。
+    fn leave(&mut self, _cx: &mut Cx) {}
     /// 关窗口前收尾：还没发出去的写入（编辑页没写回的字）交出来，外壳发给命令线程、等它做完再退出。
     fn quit(&mut self, theme: &Theme, snap: &Snapshot) -> Vec<Request>;
     /// 当前页面是否有自绘文字编辑器接管键盘（避免 Space / Enter / Tab 漏进 kb-ui 误触已聚焦按钮）。
@@ -86,6 +89,8 @@ pub enum Opens {
     Settings,
     /// 新建一张空纸（＋、Ctrl+Alt+N）：建一张不摆上白板的草稿（就在收集盒里），沉浸打开它。
     New,
+    /// 主页、收集盒页上的＋（`Nav::clicked` 换的）：就地开「记一笔」小浮窗，不跳页。
+    Memo,
     /// 闪卡首页：盖在白板露出来的那块上（同编辑页），聊天面板留着。
     Cards,
     /// 主页（第一张自建页面，user_page/）：同闪卡页盖在白板露出来的那块上。
@@ -98,6 +103,8 @@ pub enum Opens {
     Study(Option<Id>),
     /// 聊天里点的白板上的一张卡（预览标题）：回白板、镜头跳到它。
     Jump(Id),
+    /// 目录视图里点的"在白板上看"：回白板、镜头跳到这个具体实例。
+    JumpInst(Id),
     /// 聊天里点的嵌入白板（一块区域）：回白板、镜头对准它。
     Focus(Id),
     /// 书架（read_page/）：同收集盒盖在白板露出来的那块上；打开一本书是沉浸的阅读页。
@@ -113,7 +120,7 @@ pub enum Opens {
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        !matches!(self, Opens::Search | Opens::New)
+        !matches!(self, Opens::Search | Opens::New | Opens::Memo)
     }
 }
 
@@ -130,12 +137,17 @@ pub struct Nav {
     pub rows: Vec<Row>,
     pub current: usize,
     pub measure: Measure,
+    /// 全局状态条（notice.rs）：和导航一样由外壳持有、画在每页的那个 Ui 里；页面从 `Cx::nav` 取。
+    pub notice: Notice,
     /// 导航每帧交给 kb-ui 的那串项：留着复用，不每帧分配。
     pub items: Vec<kb_ui::NavItem<'static>>,
 }
 
 /// 收集盒的名字：导航那一行、收集盒新纸的路径共用。
 pub const INBOX: &str = "收集盒";
+
+/// 右上"＋"在主页和收集盒页的名字：点了就地开一张小浮窗写一笔（落进收集盒），不跳页；别的页（白板……）还是"新建"。
+pub const MEMO: &str = "记一笔";
 
 /// 打开程序时亮的那一行（也就打开它的东西）：主人定先看主页（restyle-v3.md 第 5 节）。
 pub const START: &str = "主页";
@@ -144,7 +156,7 @@ impl Nav {
     pub fn new() -> Self {
         let rows = rows();
         let current = rows.iter().position(|r| r.name == START).expect("START 是页面表里的一行");
-        Nav { rows, current, measure: Measure::default(), items: Vec::new() }
+        Nav { rows, current, measure: Measure::default(), notice: Notice::default(), items: Vec::new() }
     }
 
     /// 打开程序时打开什么（START 那一行）：外壳从第 0 个页面起，照常路由它（`App::route`）。
@@ -156,7 +168,7 @@ impl Nav {
     /// 只有外壳 `route` 调它（截图取景也用：整窗截图拍的是白板，导航要亮"白板"）。
     pub fn mark(&mut self, what: Opens) {
         let row = match what {
-            Opens::Jump(_) | Opens::Focus(_) | Opens::Demo(_) | Opens::List(_) => Opens::Page(BOARD),
+            Opens::Jump(_) | Opens::JumpInst(_) | Opens::Focus(_) | Opens::Demo(_) | Opens::List(_) => Opens::Page(BOARD),
             Opens::Book(_) => Opens::Read,
             Opens::Study(_) => Opens::Cards,
             w if w.is_place() => w,
@@ -165,10 +177,18 @@ impl Nav {
         self.current = self.rows.iter().position(|r| r.opens == row).expect("每个去处在页面表里有一行");
     }
 
+    /// 现在亮着的页面里，右上"＋"是不是"记一笔"（主页、收集盒）。导航上的名字和点了打开什么都问这一处。
+    pub fn memo_here(&self) -> bool {
+        matches!(self.rows[self.current].opens, Opens::Home | Opens::Inbox)
+    }
+
     /// 这一帧事件里点了页面表的哪一行，打开什么。
     pub fn clicked(&self, events: &[kb_ui::Event]) -> Option<Opens> {
         events.iter().find_map(|e| match *e {
-            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(self.rows[i].opens),
+            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(match self.rows[i].opens {
+                Opens::New if self.memo_here() => Opens::Memo,
+                o => o,
+            }),
             _ => None,
         })
     }
@@ -187,17 +207,29 @@ pub fn rows() -> Vec<Row> {
         row("搜索", Some(Icon::Search), Opens::Search, true),
         row("新建", Some(Icon::Plus), Opens::New, true),
         row("设置", Some(Icon::Settings), Opens::Settings, true),
-        row("我", None, Opens::Page(1), true),
+        row("我", Some(Icon::Person), Opens::Page(ME), true),
     ]
 }
 
 /// 白板页面在页面列表里的下标：盖层页、搜索、＋都住在它里面，别的页面没有的东西外壳换到它再交给它。
 pub const BOARD: usize = 0;
 
-/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好。notice：打开时的一句状态。
+/// 个人页"我"在页面列表里的下标。
+pub const ME: usize = 1;
+
+/// 命令线程的回复该送到哪一页：只有个人页的数（`Stats`）归它，其余都是白板页面发的请求（盖层页也住在白板页面里）。
+/// 不管此刻开着哪一页：按 N 新建后立刻切去"我"，`Created` 照样回到白板，空卡不会丢。
+pub fn owner(r: &Reply) -> usize {
+    match r {
+        Reply::Stats { .. } => ME,
+        _ => BOARD,
+    }
+}
+
+/// 页面列表（`Opens::Page(i)` 指的就是它）：打开时建好。
 /// read：阅读页（要文档线程的口子，外壳从 `Books::reading` 拿了交进来）。
-pub fn pages(notice: Option<String>, read: ReadPage) -> Vec<Box<dyn Page>> {
-    vec![Box::new(BoardPage::new(notice, read)), Box::new(MePage::default())]
+pub fn pages(read: ReadPage) -> Vec<Box<dyn Page>> {
+    vec![Box::new(BoardPage::new(read)), Box::new(MePage::default())]
 }
 
 /// 发给命令线程的口子；假数据（没有知识库）时 ops 是 None，什么也不发。

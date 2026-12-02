@@ -162,9 +162,9 @@ fn frame_style_pad_and_size_undo() {
     let changed = |v: &Vault| v.snapshot().instance(id).map(|i| (i.style.clone(), i.pad, i.size)).unwrap();
     let want = (Some("frame = \"rule\"".to_string()), Some(1), Some([300.0, 200.0]));
     assert_eq!(changed(&vault), want);
-    e.exec("undo", json!({ "op": op_id }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [op_id] }), &ctx).unwrap();
     assert_eq!(changed(&vault), (None, None, None));
-    e.exec("redo", json!({ "op": op_id }), &ctx).unwrap();
+    e.exec("redo", json!({ "ops": [op_id] }), &ctx).unwrap();
     drop(e);
     drop(vault);
     let reopened = Vault::open(&dir).unwrap();

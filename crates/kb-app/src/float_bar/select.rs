@@ -14,6 +14,7 @@ pub enum Mode {
     Cards,
     Frames,
     Mixed,
+    Portal,
 }
 
 /// 一个键此刻的值：选中的几张都一样就是 Some(那个值，没写 = None)，不一样就是 None（钮上不标）。
@@ -32,20 +33,22 @@ pub struct Sel {
     pub mode: Mode,
     pub tint: Value,
     pub face: Value,
-    pub border: Value,
     pub heading: Value,
     pub hl_tint: Value,
     pub skin: Value,
     pub text: Value,
     pub frame: Value,
     pub cover: Value,
-    /// 留白档：选中的都一样就是 Some(档，None = 标准)，不一样就是 None。
-    pub pad: Option<Option<u8>>,
     /// 选中的卡都锁着 / 都是闪卡。
     pub locked: bool,
     pub flash: bool,
     /// 只选了一个时它是谁（连线、聚焦要）。
     pub single: Option<Id>,
+    /// 选中的卡有没有和同一层的别的卡叠在一起（"放到底层"只在叠着时才有用）。
+    pub overlaps: bool,
+    /// 选中传送门时的当前样式和封面（全相同才是 Some）。
+    pub portal_look: Option<String>,
+    pub portal_cover: Value,
 }
 
 /// 几个值都一样就是它，不一样（或一个都没有）就是 None。
@@ -67,6 +70,21 @@ impl Sel {
         self.selected.clone_from(selected);
         // 只看选中的几张（按 id 二分），框不框读白板缓存，不扫全部实例。
         let picked: Vec<_> = selected.iter().filter_map(|&id| snap.instance(id)).collect();
+        if picked.is_empty() {
+            let portals: Vec<_> = selected.iter().filter_map(|id| snap.components.get(id).filter(|c| c.kind == kb_domain::portal::KIND)).collect();
+            if !portals.is_empty() && portals.len() == selected.len() {
+                self.targets = portals.iter().map(|c| c.id).collect();
+                self.styles.clear();
+                self.mode = Mode::Portal;
+                let parsed: Vec<kb_domain::portal::Portal> = portals.iter().filter_map(|c| serde_json::from_str(&c.data).ok()).collect();
+                self.portal_look = same(parsed.iter().map(|p| p.look.clone()));
+                self.portal_cover = same(parsed.iter().map(|p| p.cover.clone()));
+                self.single = (portals.len() == 1).then(|| portals[0].id);
+                return moved;
+            }
+        }
+        self.portal_look = None;
+        self.portal_cover = None;
         self.targets = picked.iter().map(|i| i.id).collect();
         self.styles = picked.iter().map(|i| (i.id, i.style.clone())).collect();
         let frames = picked.iter().filter(|i| board.is_frame(i.id)).count();
@@ -79,7 +97,6 @@ impl Sel {
         let pick = |f: fn(&NodePatch) -> &Option<String>| same(patches.iter().map(|p| f(p).clone()));
         self.tint = pick(|p| &p.tint);
         self.face = pick(|p| &p.face);
-        self.border = pick(|p| &p.border);
         self.heading = pick(|p| &p.heading);
         self.hl_tint = pick(|p| &p.hl_tint);
         // 皮肤装饰：优先读实例样式覆盖，没写时回退到节点 kind 的默认皮肤（如历史 quote / code / todo 卡），统一把 "card" 归一为 None。
@@ -91,10 +108,13 @@ impl Sel {
         self.text = pick(|p| &p.text);
         self.frame = pick(|p| &p.frame);
         self.cover = pick(|p| &p.cover);
-        self.pad = same(picked.iter().map(|i| i.pad));
         self.locked = !picked.is_empty() && picked.iter().all(|i| prop::flag(snap, i.node, prop::LOCKED));
         self.flash = !picked.is_empty() && picked.iter().all(|i| snap.nodes.get(&i.node).is_some_and(|n| deck::mark(snap, n) == Some(deck::Mark::Card)));
         self.single = (picked.len() == 1).then(|| picked[0].id);
+        let parents: Vec<_> = picked.iter().map(|i| i.parent).collect();
+        self.overlaps = picked.iter().filter_map(|i| board.index().rect(i.id)).any(|r| {
+            board.index().cards().any(|(o, or)| !selected.contains(&o) && parents.contains(&snap.instance(o).and_then(|x| x.parent)) && kb_scene::draw::overlaps(r, or, 0.0))
+        });
         moved
     }
 }

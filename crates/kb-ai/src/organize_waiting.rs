@@ -13,6 +13,8 @@ pub struct Waiting {
     /// 白板要圈的卡（只有 propose_topic 有，见 `topic_circle`）。
     pub circle: Vec<Id>,
     /// 给人看的一句话（提议块的 label）。
+    /// 提议是哪种工具（merge / supersede / propose_topic）：主页那一行按它换图标。
+    pub tool: String,
     pub label: String,
 }
 
@@ -26,7 +28,7 @@ pub fn waiting(engine: &Engine) -> Vec<Waiting> {
         for (index, b) in m.blocks.iter().enumerate() {
             if let Block::Proposal { tool, input, label, accepted: false, declined: false } = b {
                 let circle = if tool == "propose_topic" { topic_circle(&serde_json::from_str(input).unwrap_or_default(), &snap) } else { Vec::new() };
-                out.push(Waiting { message: m.id, index, circle, label: label.clone() });
+                out.push(Waiting { message: m.id, index, circle, label: label.clone(), tool: tool.clone() });
             }
         }
     }

@@ -15,6 +15,7 @@ mod numeral;
 mod quote_mark;
 pub mod wave;
 
+pub use band::fit as band_fit;
 pub use wave::{Shape, Shapes, Sound, Sounds};
 
 use kb_theme::{Decor, Doodles, NodeStyle, Part, WaveRule};
@@ -59,6 +60,10 @@ pub trait Decoration: Sync {
     }
 }
 
+struct Noop;
+
+impl Decoration for Noop {}
+
 pub fn of(d: Decor) -> &'static dyn Decoration {
     match d {
         Decor::Backs => &backs::Backs,
@@ -67,5 +72,6 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::QuoteMark => &quote_mark::QuoteMark,
         Decor::Numeral => &numeral::Numeral,
         Decor::Wave => &wave::Wave,
+        Decor::TitleFill => &Noop,
     }
 }

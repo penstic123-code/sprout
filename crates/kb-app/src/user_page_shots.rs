@@ -1,7 +1,7 @@
 //! 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）：
-//! 假白板的卡写上 due / done（fake::with_views），再照 assets/pages/home.toml 建主页（和 update_page 同一个换算函数），另加一张"规划"页；
+//! 假白板的卡写上 due / done（fake::with_views），再照 assets/pages/home.toml 建主页（和 update_page 同一个换算函数）；
 //! 行由 views.rs 同一个出数函数当场算好。静止、指着一块（拿掉钮 + 改大小角标）、拖着一块（跟手 + 落点淡底 + 下面的被推开）、
-//! 拉角改大小、"规划"页；热力图、闪卡待复习、最近在读那一页（有数据、空的各一张）、它上面的选面板弹窗（加一块、切换内容），两种窗口。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 页面那一层 + 导航。
+//! 拉角改大小；热力图、闪卡待复习、最近在读那一页（有数据、空的各一张）、它上面的选面板弹窗（加一块、切换内容），两种窗口。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 页面那一层 + 导航。
 
 use std::sync::Arc;
 
@@ -14,9 +14,9 @@ use crate::{
     chat::ChatPane,
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
-    shots::{Rig, DAY, Env, SIZES, Shooter},
+    shots::{NARROW, Rig, DAY, Env, SIZES, Shooter},
     panel_rows::Material,
-    recall_page::Decks,
+    recall_page::DeckList,
     user_page::UserPages,
 };
 
@@ -35,12 +35,10 @@ fn world() -> World {
     crate::fake::with_views(&mut snap, [0.0, 0.0], today);
     crate::fake::with_home(&mut snap, today);
     add_page(&mut snap, &settings.page, 0x9a9e_0001, "主页", "home", None);
-    let plan = r#"{ "kind": "view", "at": [0, 0], "size": [12, 8], "data": { "title": "目标", "show": "table", "query": { "filter": [{ "key": "due", "op": "exists" }] }, "columns": ["due", "area"] } }"#;
-    add_page(&mut snap, &settings.page, 0x9a9e_0002, "规划", "", Some(plan));
     snap.rev = 1;
     let snap = Arc::new(snap);
     // 待确认的提议在库里的聊天消息里，快照里没有：照样张手写四条。
-    let waiting: Vec<_> = ["周六去旧书市 → 灵感", "雨后的梧桐 + 梧桐叶的颜色", "债务与风险 — 土地财政是发动机", "可供性与意图 → 课程"].into_iter().enumerate().map(|(i, label)| kb_domain::view::Pending { message: Id(7), index: i, label: label.into() }).collect();
+    let waiting: Vec<_> = [("归入「灵感」2 张卡", "propose_topic"), ("合并「雨后的梧桐」到「梧桐叶的颜色」", "merge"), ("「债务与风险」被「土地财政是发动机」取代", "supersede"), ("主题「课程」：3 张卡", "propose_topic")].into_iter().enumerate().map(|(i, (label, tool))| kb_domain::view::Pending { message: Id(7), index: i, label: label.into(), tool: tool.into() }).collect();
     let given = kb_domain::view::Given { waiting: waiting.into(), ..Default::default() };
     let mut feeds = crate::views::run(&snap, &settings, day, &given, &Default::default());
     crate::shots::pin_clock(feeds.values_mut());
@@ -76,7 +74,7 @@ fn panels_world(base: &World, filled: bool) -> (Arc<Snapshot>, Material, Feeds) 
         }
         material.set_reading(books.into_iter().zip([42, 7, 183]).collect());
         let deck = |n: u128, title: &str, color: &str, due: u64| serde_json::json!({ "id": Id(n).to_string(), "title": title, "color": color, "due": due, "total": 30 });
-        material.set_decks(Decks::read(&serde_json::json!({
+        material.set_decks(DeckList::read(&serde_json::json!({
             "decks": [deck(0xdec1, "认知心理学", "sun", 12), deck(0xdec2, "日语单词", "sage", 5), deck(0xdec3, "经济学原理", "sky", 3), deck(0xdec4, "今天没有到期", "coral", 0)],
             "inbox": { "color": "coral", "due": 2, "total": 4 },
             "due_total": 22,
@@ -114,7 +112,7 @@ pub fn run(c: &Env) {
     let (snap, with_sheet, feeds, settings) = (&base.snap, &base.with_sheet, &base.feeds, &base.settings);
     let day = DAY;
     let mut s = Shooter::new(&snap, c.dir);
-    for size in SIZES {
+    for size in SIZES.into_iter().chain([NARROW]) {
         let tag = crate::shots::tag(size);
         // 每个场景一份新的页面状态：截图没有命令线程，上一场松手留下的落点预览不带进下一场。
         let new = || Shot::new(&theme, &snap, &feeds, &settings.page, &day, size);
@@ -156,18 +154,10 @@ pub fn run(c: &Env) {
             sh.pick_kind(page_template::presets().len() - 1);
             sh.shoot(&mut s, &format!("{tag}-{state}-switch-picked"), Input::default());
         }
-        let mut sh = new();
-        sh.open_plan();
-        sh.shoot(&mut s, &format!("{tag}-plan"), Input::default());
         // 块的 ⋯ 菜单：指着第一块、点右上的 ⋯。
         let mut sh = new();
         sh.open_menu(0);
         sh.shoot(&mut s, &format!("{tag}-block-menu"), Input::default());
-        // 改名：去规划页、点页名（截图没有 egui，字是 kb-ui 铺的）。
-        let mut sh = new();
-        sh.open_plan();
-        sh.click_title();
-        sh.shoot(&mut s, &format!("{tag}-rename"), Input::default());
     }
 }
 
@@ -275,12 +265,6 @@ impl<'a> Shot<'a> {
         }
     }
 
-    /// 点页底"我的页面"里的第一张（规划）。
-    fn open_plan(&mut self) {
-        let r = self.pages.row_button("page").expect("页底有规划");
-        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
-    }
-
     /// 块菜单开着时点第一项“切换内容”（纸上两行：它和“拿掉”）。
     fn click_switch(&mut self) {
         let r = self.pages.menu_paper().expect("块菜单开着");
@@ -298,12 +282,6 @@ impl<'a> Shot<'a> {
         self.step(hover([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]));
         let b = crate::user_page::corner_button(self.theme, r, self.size.2 as f32);
         self.click([(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0]);
-    }
-
-    /// 点页名。
-    fn click_title(&mut self) {
-        let r = self.pages.title_rect().expect("非主页有页名");
-        self.click([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]);
     }
 
     fn click(&mut self, p: [f32; 2]) {

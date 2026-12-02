@@ -10,7 +10,13 @@ kb-scene.workspace = true
 wgpu.workspace = true
 vello.workspace = true
 kb-text.workspace = true
+# 一帧里冒出的一批新字分给几个线程一起排（crew.rs）
+rayon.workspace = true
+# 字形轮廓（glyphs.rs）：和 vello、parley 用的是同一版，不多编译
+skrifa.workspace = true
 pollster.workspace = true
 png.workspace = true
 # 卡片上的位图（png、jpeg），后台解码、缩小（images.rs）
 image.workspace = true
+# 一帧等着的线程提调度优先级（urgent.rs）
+windows-sys.workspace = true

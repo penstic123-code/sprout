@@ -91,7 +91,7 @@ const FAR_SPOTS: [(&str, &str); 3] = [("a", "写作"), ("b", "甲午战争"), ("
 pub fn farlook(c: &Env) {
     use kb_scene::cull::Job;
     let theme = c.files.load().expect("主题有错");
-    let cull = Job { key: (theme.version, c.snap.rev), snap: c.snap.clone(), theme: std::sync::Arc::new(theme.clone()), config: crate::vault::default_space() }.run();
+    let cull = Job { key: (theme.version, c.snap.rev), snap: c.snap.clone(), theme: std::sync::Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run();
     let mut s = Shooter::new(&c.snap, c.dir);
     if let Some(f) = c.folder.clone() {
         s.images(f);

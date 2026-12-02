@@ -74,7 +74,9 @@ impl NodeView<'_> {
         let r = self.rect();
         let (b, decors) = self.geometry(s, k);
         let info = self.info(0.0);
-        let mut area = b.rect;
+        // 和画字（paint_near）同一个内容区：先让出圆角吃掉的角上空间，再让出装饰；少了这一步光标就比画出来的字高一截。
+        let inset = slots::inset(b.r);
+        let mut area = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
         for d in &decors {
             area = d.area(area, &b, s, &info);
         }
@@ -103,8 +105,8 @@ impl NodeView<'_> {
         };
         EditBox {
             card: r,
-            title: Slot { rect: title_rect, size: s.title.size * k, color: color(&s.title) },
-            body: Slot { rect: body_rect, size: s.body.size * k, color: color(&s.body) },
+            title: Slot { rect: title_rect, size: s.title.size * k, weight: s.title.weight, color: color(&s.title) },
+            body: Slot { rect: body_rect, size: s.body.size * k, weight: s.body.weight, color: color(&s.body) },
         }
     }
 
@@ -117,6 +119,9 @@ impl NodeView<'_> {
             b.rect = d.rect(b.rect, &b);
         }
         b.r = sheet::radius(s, k, b.rect);
+        if self.skin.decor.contains(&kb_theme::Decor::Band) {
+            b.band = skins::band_fit(&b, s, &self.content.title);
+        }
         (b, decors)
     }
 
@@ -154,7 +159,8 @@ impl NodeView<'_> {
         }
         // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
         if slots::shown(&s.body) {
-            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), &card, self.dpr, p.opacity);
+            let unit = s.body.line(k) / self.theme.ui.page_text.body.line(1.0);
+            card_ink::paint(p.out, self.theme, &self.content.ink, slots::text_box(s, area, k), unit, &card, self.dpr, p.opacity);
         }
         hits
     }
@@ -196,6 +202,18 @@ impl NodeView<'_> {
         (b.rect, [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], area)
     }
 
+    /// 只画纸面、卡面纹理、边框、页签、装饰与角标（不画内容槽和页脚），返回装饰让过后的内容区（物理像素）。
+    /// 供收集盒、白板托盘与目录视图复用白板卡的同一套外观。
+    pub fn paint_shell(&self, out: &mut Vec<Prim>) -> Rect {
+        let k = self.k();
+        let s = self.style;
+        let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
+        let info = self.info(0.0);
+        let (b, decors) = self.geometry(s, k);
+        self.draw_paper(&mut p, s, k, &info, &b, &decors, true);
+        decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info))
+    }
+
     /// 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
     fn narrowed(&self) -> NodeStyle {
         let mut narrow = *self.style;
@@ -209,16 +227,42 @@ impl NodeView<'_> {
         Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave, text_alpha }
     }
 
+    /// 正文排出来的字占的外框（屏幕像素）：起点和折行同 `slots::layout`（圆角缩进、字栏、`measure::wrap`），没有字就是 None。
+    fn ink_rect(&self, s: &NodeStyle, k: f32, rect: Rect) -> Option<Rect> {
+        let inset = slots::inset(sheet::radius(s, k, rect));
+        let tb = slots::text_box(s, [rect[0] + inset, rect[1] + inset, rect[2] - inset, rect[3] - inset], k);
+        let lines = crate::measure::wrap(&self.content.body, s.body.size, s.body.tracking, (tb[2] - tb[0]) / k, s.body.max_lines.round() as usize);
+        let wide = lines.iter().map(|l| crate::measure::width(l, s.body.size, s.body.tracking)).fold(0.0, f32::max) * k;
+        (wide > 0.0).then(|| [tb[0], tb[1], tb[0] + wide, tb[1] + lines.len() as f32 * s.body.line(k)])
+    }
+
     /// 纸和纸上的装饰（近看、远看同一段）：背卡、闪卡露出的卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；
-    /// 栏目条、行号槽压在纸上；边框；引号、大数字；功能记号（mark = false 不画：远看纸小到只剩纸面）；选中框。
+    /// 栏目条、行号槽压在纸上；边框；引号、大数字；功能记号（mark = false 不画：远看纸小到只剩纸面）；选中光晕（垫在最底下）。
     #[allow(clippy::too_many_arguments)]
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
+        // 选中光晕垫在最底下（柔光是阴影，画在纸上会把纸盖灰）：纸四周一圈，圆角跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中）；平时透明，不画。
+        // 没有纸（底色透明，自由文字）：光晕是纸的柔影，中间本该被纸盖住，没纸盖就成了整框的灰；改成只贴着排好的字、用淡的一档（faint）、模糊小一些，像字周围一圈柔光。
+        // 正在打字时不画：输入框里的光标就是"在这儿"。
+        if s.fill.0[3] > 0.0 {
+            crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        } else if !self.editing && let Some(ink) = self.ink_rect(s, k, b.rect) {
+            let g = kb_theme::GlowStyle { blur: s.glow.bare_blur, spread: s.glow.bare_pad, color: s.glow.faint, ..s.glow };
+            crate::marks::glow(&mut *p.out, ink, g.spread * self.dpr, &g, false, &self.theme.doodle, self.dpr, s.opacity);
+        }
         decors.iter().for_each(|d| d.under(p, &b, s));
+        // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。
+        if self.content.flash && mark && s.fill.0[3] > 0.0 {
+            let [edge, inset] = self.theme.recall.board_edge.map(|v| v * k);
+            if edge >= 0.5 && x1 - x0 > inset * 2.0 {
+                let back = [x0 + inset, y0 + edge, x1 - inset, y1 + edge];
+                sheet::paint(p, back, s, s.fill);
+            }
+        }
         tab(p, s, b.rect, k);
         sheet::paint(p, b.rect, s, s.fill);
         decors.iter().for_each(|d| d.inside(p, &b, s, info));
-        // 边框（细线 / 粗线、草稿的虚线）往卡里收半个线宽：不改卡的尺寸（ui-redesign.md 边框）。
+        // 线框皮肤的细边、草稿的虚线：往卡里收半个线宽，不改卡的尺寸。
         let w = s.stroke.width * k;
         if w > 0.0 {
             let h = w / 2.0;
@@ -228,9 +272,9 @@ impl NodeView<'_> {
         if let Some(m) = self.skin.mark.as_ref().filter(|_| mark) {
             skins::mark::paint(p, b, m);
         }
-        // 选中框：离纸边一圈墨线，圆角和角形跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中框）；平时透明，不画。
-        let corner = sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr);
-        crate::marks::outline(&mut *p.out, b.rect, b.r, corner, &s.outline, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        if self.content.locked && mark && s.glow.blur <= 0.0 {
+            crate::marks::lock_badge(&mut *p.out, b.rect, &self.theme.edit, &self.theme.doodle, self.dpr, s.opacity);
+        }
     }
 }
 

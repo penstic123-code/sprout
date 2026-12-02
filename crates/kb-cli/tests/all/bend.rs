@@ -52,9 +52,9 @@ fn bend_undoes() {
     let e = engine(&dir);
     let ctx = Ctx::new(Actor::Cli);
     let op = bent(&e, &ctx);
-    e.exec("undo", json!({ "op": op }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [op] }), &ctx).unwrap();
     assert!(e.store().snapshot().bends.is_empty());
-    e.exec("redo", json!({ "op": op }), &ctx).unwrap();
+    e.exec("redo", json!({ "ops": [op] }), &ctx).unwrap();
     assert_eq!(e.store().snapshot().bends.len(), 1);
     drop(e);
     remove(dir);

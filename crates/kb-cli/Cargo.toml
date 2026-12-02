@@ -17,7 +17,9 @@ kb-bridge.workspace = true
 kb-ai.workspace = true
 kb-graph.workspace = true
 kb-import.workspace = true
+serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 
 [dev-dependencies]
 # 测试里直接改库里的行，模拟别的版本（paperdesk）写的数据。

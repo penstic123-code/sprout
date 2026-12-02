@@ -10,7 +10,15 @@ use std::{
     thread,
 };
 
-use super::{ReadWrite, CREATE_TRIES, RETRY};
+use super::{read_frame, ReadWrite, CREATE_TRIES, READ_TIMEOUT, RETRY};
+
+impl ReadWrite for UnixStream {
+    fn read_frame_timed(&mut self) -> io::Result<serde_json::Value> {
+        // 套接字自带读超时：超时读返回错误，和 Windows 那边取消读一样。
+        self.set_read_timeout(Some(READ_TIMEOUT))?;
+        read_frame(&*self)
+    }
+}
 
 pub(super) fn name(vault: &Path) -> io::Result<String> {
     let full = fs::canonicalize(vault)?;

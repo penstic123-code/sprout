@@ -38,7 +38,7 @@ pub fn run(c: &Env) {
     let other = snap.instances.iter().find(|i| i.node != inst.node && snap.nodes.get(&i.node).is_some_and(|n| !n.body.is_empty())).map(|i| i.node);
     let frame = inst.parent.expect("框里的卡");
     let mut s = Shooter::new(snap, c.dir);
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     let half = |name: &str| theme.transition(name).ms as f64 / 2000.0;
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -49,6 +49,10 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-flip"));
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-open"));
+        // 翻到背面：关系一列，「被提到」含反链（正文里写到这张卡标题的卡）。
+        sh.flip();
+        sh.shoot(&mut s, &format!("{tag}-back"));
+        sh.flip();
         if let Some(next_node) = other {
             sh.focus.navigate(next_node, snap);
             // 等新文档回来起跑滑入淡出，截中段与停稳后带左外返回钮两张。
@@ -66,6 +70,8 @@ impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, snap: &'a Arc<Snapshot>, cull: &Arc<Cull>, (w, h, dpr): (u32, u32, f64)) -> Self {
         let view = stage::start_view(theme, snap, dpr, [w as f64, h as f64]);
         let mut stage = Stage::new(kb_scene::Board::new(cull.spaces.config).background(), view);
+        // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
+        stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
         Shot { theme, snap, stage, ui: UiState::default(), nav: Nav::new(), focus: FocusView::default(), sketch: Default::default(), selected: HashSet::new(), now: 0.0 }
     }
@@ -104,9 +110,9 @@ impl<'a> Shot<'a> {
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
-        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false };
+        let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false, peek: false };
         let card = self.focus.inst().and_then(|i| self.stage.board.index().rect(i));
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER, sk: &self.sketch, sounds: Default::default() };
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER, sk: &self.sketch, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };
         let mut busy = false;
         let focus = &mut self.focus;
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = focus.frame(ui, &f));
@@ -121,6 +127,13 @@ impl<'a> Shot<'a> {
         let (_, busy) = self.step();
         std::thread::sleep(Duration::from_millis(4));
         busy
+    }
+
+    /// 点角上的翻面钮（和窗口里同一个事件），画到静下来。
+    fn flip(&mut self) {
+        let flip = kb_ui::Event::Clicked(kb_ui::id::Id::new("focus_view").part("flip"));
+        self.focus.handle(&[flip], self.theme, &mut self.sketch);
+        self.settle();
     }
 
     fn run_for(&mut self, secs: f64) {

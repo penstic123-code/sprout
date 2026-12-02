@@ -37,6 +37,8 @@ pub struct Output {
     pub cursor: Cursor,
     /// 正拖着东西：这时指针连输入框的 I 形也不让。
     pub cursor_held: bool,
+    /// 这一帧按了 Esc、而且没有部件用掉它：外壳接着处理（escape.rs）。一次 Esc 只有一个消费者。
+    pub escape: bool,
 }
 
 pub struct Ui<'a> {
@@ -69,6 +71,7 @@ impl<'a> Ui<'a> {
         if input.pressed {
             st.focus = None;
         }
+        st.esc_taken = false;
         if st.looks_of != theme.version {
             st.looks.clear();
             st.looks_of = theme.version;
@@ -102,7 +105,15 @@ impl<'a> Ui<'a> {
         self.st.hits.flip();
         self.items.append(&mut self.overlay);
         let cursor = self.held.or(self.cursor).unwrap_or_default();
-        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating, cursor, cursor_held: self.held.is_some() }
+        let escape = self.input.key(Key::Escape) && !self.st.esc_taken;
+        Output { list: DrawList { background: self.theme.global.background.0, items: self.items }, events: self.events, animating, cursor, cursor_held: self.held.is_some(), escape }
+    }
+
+    /// 部件要用这一帧的 Esc（收起自己）：按了且还没人用就返回 true 并记下，后面的部件和外壳都看不到它。
+    pub(crate) fn take_escape(&mut self) -> bool {
+        let hit = self.input.key(Key::Escape) && !self.st.esc_taken;
+        self.st.esc_taken |= hit;
+        hit
     }
 
     /// 在 layer 这一层里摆 f 的内容。层要从下往上摆：后摆的画在上面；谁拿到指针看命中表，和摆的先后无关。
@@ -111,6 +122,11 @@ impl<'a> Ui<'a> {
         let out = f(self);
         self.layer = outer;
         out
+    }
+
+    /// 这一帧的输入（拖动排序等要自己跟指针的调用方用）。
+    pub fn input(&self) -> &Input {
+        self.input
     }
 
     /// 当前这一层盖住 rect：落在里面的指针归这一层（及更高的层），不再给下面的。
@@ -154,16 +170,21 @@ impl<'a> Ui<'a> {
     }
 
     pub(crate) fn sink(&mut self) -> &mut Vec<Prim> {
-        if self.popup() { &mut self.overlay } else { &mut self.items }
+        if self.in_popup() { &mut self.overlay } else { &mut self.items }
     }
 
-    pub(crate) fn popup(&self) -> bool {
+    pub(crate) fn in_popup(&self) -> bool {
         self.layer == Layer::POPUP
+    }
+
+    /// 这一帧左键按下、或右键点了一下，而且落在 rect 外面（弹出菜单"点外面就收起"用）。
+    pub fn pressed_outside(&self, rect: Rect) -> bool {
+        (self.input.pressed || self.input.context) && self.input.pointer.is_some_and(|p| !geom::contains(rect, p))
     }
 
     /// 指针在 rect 里、归当前这一层、也没被裁掉。弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
     pub(crate) fn reaches(&self, rect: Rect) -> bool {
-        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
+        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.in_popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
         self.input.pointer.is_some_and(inside)
     }
 

@@ -32,7 +32,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 视图和规划：一条查询 × 一种画法（列表、表格、看板、画廊、四象限、时间线、日历、目标树）、页面由组件摆成、主页和规划页 | [design/views.md](design/views.md) |
 | 手动弯线：把手、存法（布局表 bend）、弦上的坐标规则 | [design/line-bend.md](design/line-bend.md) |
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
-| 〔另一版本，paperdesk 分支〕纸桌面：3D 纸卡原型搬进程序（渲染路、交互对照、性能预算、退役清单；取代白板的平面样子和缩放进框） | [design/paper-desk.md](design/paper-desk.md) |
+| 〔另一个产品，paperdesk 分支〕3D 纸桌面：设计和状态只在那个分支的 docs 里，本页只放指向 | [design/paper-desk.md](design/paper-desk.md) |
 | macOS 版：在 GitHub 上编和打包、各处怎么分平台、只能在真 Mac 上看的 | [design/macos.md](design/macos.md) |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
@@ -40,6 +40,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 导航和编辑页 | [design/editor.md](design/editor.md) |
 | 记录页、收集盒（没摆上白板的卡）、导入管线（Obsidian / Markdown / 图片 / PDF、取文字、进检索） | [design/inbox.md](design/inbox.md) |
 | 导出：干净的 Markdown 文件夹（附件、双链）+ 每块白板一份 JSON Canvas | [design/export.md](design/export.md) |
+| 教程库：边做边学的白板，内容数据、生成命令 `kb <空文件夹> tutorial`、截图 | [design/tutorial.md](design/tutorial.md) |
 | 备份、多设备同步（加密操作日志段经同步盘中转）、手机快速记录 | [design/sync.md](design/sync.md) |
 | 闪卡复习：记忆曲线、复习记录、写回进度 | [design/recall.md](design/recall.md) |
 | 阅读和摘录：PDF、EPUB 阅读页，摘录卡的出处和回跳；导入见 inbox.md | [design/reading.md](design/reading.md) |
@@ -53,7 +54,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 
 ## 一页结论
 
-- 左边 AI 聊天，右边空间白板。一张大地图，远近分档过渡，区域永远在原位（细则见 [design/map.md](design/map.md)，施工中）。
+- 左边 AI 聊天，右边空间白板。一张大地图，远近分档过渡，区域永远在原位（细则见 [design/map.md](design/map.md)，M1–M9 已合入 `main`）。
 - 正文是 Markdown 文件，只存一份；位置、笔迹、会话、操作日志在一个 SQLite 文件里。两者都在你电脑上的知识库文件夹里。
 - 外观全部写在一个主题文件里（`assets/theme/default.toml`），改了立刻生效，不用重新编译。
 - 用户、AI、命令行、MCP 走同一套命令，每一步都能撤销、能查是谁改的；同一时刻一个知识库只有一个主人进程（`kb-bridge` 命名管道转发）。

@@ -74,6 +74,24 @@ impl Change {
     }
 }
 
+/// 同一个对象的几条改动折成一条（取第一次的改前、最后一次的改后）；改前改后相同（建了又删）的整条去掉。按 Key 查位置，大批量也是线性。
+/// batch 合步骤、成组撤销 / 重做合并几次操作都走这里，保持"一次操作每个对象一条"。
+pub fn fold_all(changes: Vec<Change>) -> Vec<Change> {
+    let mut out: Vec<Change> = Vec::new();
+    let mut at: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
+    for ch in changes {
+        match at.entry(ch.key()) {
+            std::collections::hash_map::Entry::Occupied(e) => out[*e.get()] = out[*e.get()].span(ch),
+            std::collections::hash_map::Entry::Vacant(e) => {
+                e.insert(out.len());
+                out.push(ch);
+            }
+        }
+    }
+    out.retain(|c| *c != c.inverse());
+    out
+}
+
 /// 一组改动的整体逆操作：逆序，每条取逆。
 pub fn invert_all(changes: &[Change]) -> Vec<Change> {
     changes.iter().rev().map(Change::inverse).collect()

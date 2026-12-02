@@ -13,7 +13,8 @@ hover   = "#FFF8EB0D"   # 暖白 5%
 sink    = "#151412"     # oklch(0.19 0.004 85)：暗处的浅槽比桌面再沉一档
 ink     = "#ECE6DB"     # 象牙白，不用纯白
 ink2    = "#B5AEA3"
-ink3    = "#847E75"
+ink3    = "#9A948A"
+select  = "mix($ink2, $clear, 0.84)"
 ink4    = "mix($ink, $clear, 0.78)"
 shade   = "#000000"
 hair    = "#FFF8EB14"   # 暖白 8%
@@ -24,7 +25,7 @@ ink_sticky = "mix($paper_ink, $clear, 0.38)"
 paper      = "#EDE8DF"
 paper_ink  = "#24211D"
 paper_ink2 = "#4B463F"
-paper_ink3 = "#857E73"
+paper_ink3 = "#6F6963"
 # ── 外壳的影：暗处只要一点
 sh_e1l_near = { blur = 2,  dy = 1,  spread = 0,   color = "#00000080" }
 sh_e1l_far  = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }

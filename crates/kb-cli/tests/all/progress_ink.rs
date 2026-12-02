@@ -30,10 +30,10 @@ fn progress_update_undoes() {
 
     // 撤销只归用户（命令 traits 的 user_only）。
     let user = Ctx::new(Actor::User);
-    e.exec("undo", json!({ "op": up["op"] }), &user).unwrap();
+    e.exec("undo", json!({ "ops": [up["op"]] }), &user).unwrap();
     let p = state(&e).unwrap();
     assert_eq!((p.done, p.evidence.len()), (None, 1));
-    e.exec("undo", json!({ "op": made["op"] }), &user).unwrap();
+    e.exec("undo", json!({ "ops": [made["op"]] }), &user).unwrap();
     assert!(state(&e).is_none());
     drop(e);
     remove(dir);
@@ -56,9 +56,9 @@ fn strokes_undo() {
 
     let erased = run("erase", json!({ "strokes": [id] })).unwrap();
     assert!(!has(&e));
-    run("undo", json!({ "op": erased["op"] })).unwrap();
+    run("undo", json!({ "ops": [erased["op"]] })).unwrap();
     assert!(has(&e));
-    run("undo", json!({ "op": drawn["op"] })).unwrap();
+    run("undo", json!({ "ops": [drawn["op"]] })).unwrap();
     assert!(!has(&e));
     drop(e);
     // 重新打开：撤销后的状态落在库里。

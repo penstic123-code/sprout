@@ -74,7 +74,8 @@ pub struct NodeIn {
     pub all: bool,
     /// 节点展开了几成（1 全开，0 折起）。
     pub reveal: f32,
-    pub boxes: usize,
+    /// 每个小格的宽（物理像素，已按名字量过）。
+    pub boxes: Vec<f32>,
     pub cards: Option<CardsIn>,
 }
 
@@ -115,8 +116,8 @@ pub struct Counts {
     /// 有没有昨晚整理那一行；展开时清单几行（收起是 0）。
     pub last: bool,
     pub last_rows: usize,
-    /// 主题视图几格抽屉面；时间视图是 0。
-    pub faces: usize,
+    /// 主题视图每格抽屉面的宽（物理像素，已按名字量过）；时间视图是空。
+    pub faces: Vec<f32>,
     /// 导入正在跑（或刚出错）：顶行下面留一行放进度。
     pub progress: bool,
     pub nodes: Vec<NodeIn>,
@@ -127,7 +128,7 @@ pub struct Counts {
 pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl FnMut(usize, Range<usize>, f32) -> Vec<f32>) -> Places {
     let part = |p: &str| theme.ui_style(p, &[]);
     let (page, switch, last, row, cab, face, drawer, all, cols) =
-        (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_face"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
+        (part("inbox"), part("inbox_switch"), part("inbox_last"), part("inbox_last_row"), part("inbox_cab"), part("inbox_box"), part("inbox_drawer"), part("inbox_all"), part("inbox_cols"));
     let m = page.padding * d;
     let band = page.band * d;
     // 内容一栏：最宽 size[0]，在露出来的那块里居中。
@@ -176,21 +177,12 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
     let right = |y: f32, h: f32| [ix1 - aw, y + (h - ah) / 2.0, ix1, y + (h + ah) / 2.0];
     // 主题视图的"都照建议放好"在头一行右端。
     let mut head_all = [0.0; 4];
-    if n.faces > 0 {
+    if !n.faces.is_empty() {
         let fg = face.padding * d;
-        let [fw, fh] = face.size.map(|v| v * d);
-        let most = (((iw + fg) / (fw + fg)).floor() as usize).clamp(1, n.faces);
-        let rows = n.faces.div_ceil(most);
-        let per = n.faces.div_ceil(rows);
-        let cw = (iw - fg * (per - 1) as f32) / per as f32;
-        p.faces = (0..n.faces)
-            .map(|i| {
-                let (c, r) = ((i % per) as f32, (i / per) as f32);
-                let (fx, fy) = (ix0 + c * (cw + fg), y + r * (fh + fg));
-                [fx, fy, fx + cw, fy + fh]
-            })
-            .collect();
-        y += rows as f32 * fh + (rows - 1) as f32 * fg + pad;
+        let fh = face.size[1] * d;
+        // 和节点里的周小格同一副：高一样，宽跟名字走，从左往右排，放不下换排。
+        p.faces = flow(&n.faces, ix0, ix0 + iw, y, fh, fg);
+        y = p.faces.last().map_or(y, |r| r[3]) + pad;
         p.sep = y;
         // 拉开那格的头一行，下面卡列。
         let hh = drawer.size[1] * d;
@@ -212,8 +204,9 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
         let mut np = NodePlace { drawer: node.drawer, settled: node.reveal >= 1.0, ..NodePlace::default() };
         if node.titled {
             np.title = [cx, y, ix1, y + th];
-            let [rx, ry] = dot.size.map(|v| v * d / 2.0);
-            np.dot = [lx - rx, y + th / 2.0 - ry, lx + rx, y + th / 2.0 + ry];
+            // 圆点跟着节点名缩进：在节点名左边让出的那一栏正中。
+            let (dx, [rx, ry]) = (cx - gutter / 2.0, dot.size.map(|v| v * d / 2.0));
+            np.dot = [dx - rx, y + th / 2.0 - ry, dx + rx, y + th / 2.0 + ry];
         }
         if node.all {
             np.all = if node.titled { right(y, th) } else { head_all };
@@ -226,23 +219,15 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
             // 节点名下面、下一个节点名上面留一点空，跟着一起收放。
             let (above, below) = if node.titled { (line.padding * d, line.band * d) } else { (0.0, 0.0) };
             let mut at = y + above;
-            if node.boxes > 0 {
-                // 小格一样大，从左往右排，放不下换排。
-                let [bw, bh] = boxed.size.map(|v| v * d);
-                let gap = boxed.padding * d;
-                let per = (((ix1 - cx + gap) / (bw + gap)).floor() as usize).max(1);
-                np.boxes = (0..node.boxes)
-                    .map(|i| {
-                        let (fx, fy) = (cx + (i % per) as f32 * (bw + gap), at + (i / per) as f32 * (bh + gap));
-                        [fx, fy, fx + bw, fy + bh]
-                    })
-                    .collect();
+            if !node.boxes.is_empty() {
+                // 小格高一样、宽跟名字走，从左往右排，放不下换排。
+                np.boxes = flow(&node.boxes, cx, ix1, at, boxed.size[1] * d, boxed.padding * d);
                 at = np.boxes.last().map_or(at, |r| r[3]);
             }
             if let Some(cards) = &node.cards {
                 np.settled &= cards.reveal >= 1.0;
                 let top = at;
-                if node.boxes > 0 {
+                if !node.boxes.is_empty() {
                     at += boxed.band * d;
                 }
                 for (k, (headed, range)) in cards.days.iter().enumerate() {
@@ -277,3 +262,20 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
     p.content = p.cab[3] + m - area[1];
     p
 }
+
+/// 一排排小格：宽各自给定，高一样，从 x0 往右排，放不下（越过 x1）换排；每排之间、格之间都隔 gap。
+fn flow(widths: &[f32], x0: f32, x1: f32, y: f32, h: f32, gap: f32) -> Vec<Rect> {
+    let (mut x, mut top) = (x0, y);
+    widths
+        .iter()
+        .map(|&w| {
+            if x > x0 && x + w > x1 {
+                (x, top) = (x0, top + h + gap);
+            }
+            let r = [x, top, x + w, top + h];
+            x += w + gap;
+            r
+        })
+        .collect()
+}
+

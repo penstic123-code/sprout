@@ -23,6 +23,11 @@ impl Ui<'_> {
     }
 
     /// 一行字，在 rect 里居中（播放的"3 / 12"：字宽随数字变，不靠调用方量）。
+    /// 空状态：一个词，在 rect 里居中（样式 [ui.empty]）。屏上不写说明句。
+    pub fn empty(&mut self, rect: Rect, text: &str) {
+        self.label_centered(rect, text, "empty");
+    }
+
     pub fn label_centered(&mut self, rect: Rect, text: &str, part: &str) {
         let s = self.look(part, 0);
         self.draw_text(rect, 0.0, text, &s.title, s.opacity, Align::Center);

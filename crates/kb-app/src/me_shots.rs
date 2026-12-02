@@ -1,4 +1,4 @@
-//! 个人页的离屏截图（`--shots me`）：`me/<尺寸>-me.png`，两种窗口，左边是（空的）聊天面板。
+//! 个人页的离屏截图（`--shots me`）：`me/<尺寸>-me.png`（另有 `-me-notice`、`-me-notice-undo`：全局状态条两种），两种窗口，左边是（空的）聊天面板。
 //! 窗口里的数来自命令线程（`note_stats`、`usage_days`）；截图不开库，按命令回答的样子编一份有来历的数（近一年天天记、前面三成的天空着、
 //! 最近 37 天连续，本月每天对话起伏、整理每晚一次），区域名和色板取打开的快照（`--fake` 的六个区域），同走 me_data.rs 读进来。
 
@@ -11,7 +11,7 @@ use crate::{
     me_data::MeData,
     measure::Measure,
     page::{Nav, Opens},
-    shots::{SIZES, Shooter},
+    shots::{NARROW, SIZES, Shooter},
 };
 
 /// 编数用的今天（和样张同一天，截图可复现）。
@@ -21,8 +21,8 @@ const STREAK: usize = 37;
 pub fn run(c: &crate::shots::Env) {
     let theme = &c.files.load().expect("主题有错");
     let s = &mut Shooter::new(&c.snap, c.dir);
-    let data = MeData::read(&notes(&c.snap), &usage(), theme, &c.snap);
-    for (w, h, dpr) in SIZES {
+    let data = MeData::read(&notes(&c.snap), &usage());
+    for (w, h, dpr) in SIZES.into_iter().chain([NARROW]) {
         let win = [w as f32, h as f32];
         let mut nav = Nav::new();
         nav.mark(Opens::Page(1));
@@ -33,14 +33,24 @@ pub fn run(c: &crate::shots::Env) {
         // 画几秒，让导航"我"拿起来的过渡走完，只存最后一帧。
         let mut list = None;
         for k in 0..120 {
-            let pass = Pass { theme, input: &input, dpr: dpr as f32, now: k as f64 / 60.0, reduced: false, win, search: None, zen: false };
+            let pass = Pass { theme, input: &input, dpr: dpr as f32, now: k as f64 / 60.0, reduced: false, win, search: None, zen: false, peek: false };
             let (_, out) = layers::run(&pass, &mut st, &mut nav, |ui| {
-                crate::me_page::draw(ui, theme, &data, area, win, dpr as f32, &mut m);
+                crate::me_page::draw(ui, theme, &c.snap, &data, area, win, dpr as f32, &mut m);
                 layers::chat(ui, &mut pane, &c.snap, theme, win, dpr as f32)
             });
             list = Some(out.list);
         }
         s.save(&format!("{w}x{h}-me"), &list.expect("画过"), [w, h]);
+        // 全局状态条（notice.rs）：一句话、"已…"加撤销图标各一张。
+        for (name, undo) in [("notice", false), ("notice-undo", true)] {
+            nav.notice.show("已移到收集盒", undo);
+            let pass = Pass { theme, input: &input, dpr: dpr as f32, now: 3.0, reduced: false, win, search: None, zen: false, peek: false };
+            let (_, out) = layers::run(&pass, &mut st, &mut nav, |ui| {
+                crate::me_page::draw(ui, theme, &c.snap, &data, area, win, dpr as f32, &mut m);
+                layers::chat(ui, &mut pane, &c.snap, theme, win, dpr as f32)
+            });
+            s.save(&format!("{w}x{h}-me-{name}"), &out.list, [w, h]);
+        }
     }
 }
 

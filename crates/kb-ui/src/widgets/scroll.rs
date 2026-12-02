@@ -51,6 +51,11 @@ impl Ui<'_> {
         self.draw_box(id.part("scroll"), [x1 - w, y, x1, y + h], &shown);
     }
 
+    /// 把 id 那块滚到 top（物理像素，下一次 `scroll` 照它夹）：截图翻到指定位置用。
+    pub fn set_scroll(&mut self, id: Id, top: f32) {
+        self.st.scroll.insert(id, top);
+    }
+
     /// content：内容总高（物理像素）。f 拿到往上挪的量（物理像素，0 = 顶）。
     pub fn scroll<R>(&mut self, id: Id, rect: Rect, content: f32, f: impl FnOnce(&mut Self, f32) -> R) -> R {
         let max = (content - geom::height(rect)).max(0.0);

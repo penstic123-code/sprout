@@ -59,7 +59,7 @@ fn auto(cx: &Cx, a: &Args) -> Result<([f64; 2], Vec<Change>), String> {
 }
 
 /// 摆一个实例（place、attach、excerpt 共用）：放进框（parent）就跟框在同一块白板上，region 不看；没写 region 放默认白板，区域不存在就新建。
-/// 返回改动、新实例 id、区域 id。
+/// 返回改动、实例 id（新建的，或从架子搬回的）、区域 id。
 pub fn put(cx: &Cx, node: Id, region: Option<&str>, pos: [f64; 2], size: Option<[f64; 2]>, parent: Option<&str>, style: Option<String>) -> Result<(Vec<Change>, Id, Id), String> {
     let pos = super::check_pos(pos)?;
     let size = size.map(super::check_size).transpose()?;
@@ -79,6 +79,12 @@ pub fn put(cx: &Cx, node: Id, region: Option<&str>, pos: [f64; 2], size: Option<
         changes.push(Change::Region { before: None, after: Some(r.clone()) });
         r.id
     };
+    // 卡在收集盒的架子上留着实例（board::shelved_card）：把同一个实例搬回白板，样式、大小调用方没给就用原来的；一次撤销。
+    if let Some(old) = kb_domain::board::shelved_card(snap, node) {
+        let after = Instance { region, parent: frame.map(|f| f.id), pos, size: size.or(old.size), style: style.or_else(|| old.style.clone()), ..old.clone() };
+        changes.extend(super::move_::relocate(snap, old, after));
+        return Ok((changes, old.id, region));
+    }
     let id = new_id();
     changes.push(Change::Instance { before: None, after: Some(Instance { id, node, region, parent: frame.map(|f| f.id), pos, size, style, pad: None, z: None }) });
     Ok((changes, id, region))

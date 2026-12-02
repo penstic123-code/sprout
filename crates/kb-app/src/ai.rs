@@ -4,7 +4,7 @@
 
 use std::{path::PathBuf, sync::Arc};
 
-use kb_ai::{Chat, ChatBackend, ModelProvider, Settings, Task, TurnHandle, providers, secret};
+use kb_ai::{Chat, ChatBackend, Conns, Logins, ModelProvider, Settings, Task, TurnHandle, providers, secret};
 
 use crate::settings::Settings as AppSettings;
 use kb_command::Engine;
@@ -19,36 +19,46 @@ pub struct AiInfo {
     /// 例行活模型（整理第一步、压缩、要点）。
     pub routine: String,
     pub choices: Vec<String>,
+    /// 模型 ID → 界面上的名字（`label`）。
+    pub labels: std::collections::BTreeMap<String, String>,
     /// 用的是假模型（没有密钥，或设置里写了 fake）。
     pub fake: bool,
-    /// 聊天走哪条路。
-    pub backend: ChatBackend,
+    /// 三条连接（密钥、本机 Claude Code、本机 Codex）此刻的样子和设置里选的那条；聊天、整理都按它的 `using` 走。
+    pub conns: Conns,
+    /// 两个本机 CLI 的官方安装页（Claude Code、Codex 的顺序），设置页"去安装"打开。
+    pub install: [String; 2],
     /// 存着的密钥的末四位；界面只显示这个。
     pub key_tail: Option<String>,
     /// 设置读不了、模型造不出来时的原因。
     pub error: Option<String>,
     /// 每日整理的时刻 "HH:MM"，空 = 关。
     pub organize: String,
+    /// 设置页能选的整理时刻（`[organize] times`）。
+    pub times: Vec<String>,
 }
 
-/// 设置面板里整理时间的选项（空 = 关闭）；设置文件里手写了别的时刻就把它也放进去。
-pub fn organize_choices(current: &str) -> Vec<String> {
-    let mut v: Vec<String> = ["", "07:00", "09:00", "12:00", "18:00", "22:00"].map(String::from).into();
-    if !v.iter().any(|t| t == current) {
+impl AiInfo {
+    /// 模型在界面上叫什么：有名字用名字，没有才显示 ID。
+    pub fn label<'a>(&'a self, model: &'a str) -> &'a str {
+        self.labels.get(model).map_or(model, String::as_str)
+    }
+}
+
+/// 设置面板里整理时间的选项（开关管开关，这里没有"关闭"）；设置文件里手写了别的时刻就把它也放进去。
+pub fn organize_choices(times: &[String], current: &str) -> Vec<String> {
+    let mut v = times.to_vec();
+    if !current.is_empty() && !v.iter().any(|t| t == current) {
         v.push(current.to_string());
     }
     v
 }
 
-/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网）；整理会话（hard / routine）用会真的转正草稿的假模型。
+/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网，只演不改库）。
+/// 会真的转正草稿、合并卡的 fake-organize 只给 `--fake` 和测试，这里绝不造：定时整理没有密钥就不跑（organize_timer.rs）。
 /// 返回（模型, 是不是假的）。
 pub fn make_provider(settings: &Settings, has_key: bool, task: Task) -> Result<(Arc<dyn ModelProvider>, bool), String> {
     let fake = settings.ai.provider == "claude" && !has_key;
-    let name = match (fake, task != Task::Chat) {
-        (true, true) => "fake-organize",
-        (true, false) => "fake",
-        _ => settings.ai.provider.as_str(),
-    };
+    let name = if fake { "fake" } else { settings.ai.provider.as_str() };
     let provider = providers::make(name, settings, task).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
     Ok((Arc::from(provider), fake || name.starts_with("fake")))
 }
@@ -64,6 +74,8 @@ pub struct Ai {
     unread: Option<String>,
     chat: Option<Arc<Chat>>,
     info: Arc<AiInfo>,
+    /// 两个本机 CLI 登没登录：后台查（`check_logins`，一次三四秒），回来前当登录了。
+    logins: Logins,
 }
 
 /// 新会话的标题取第一句话的前这么多个字。
@@ -72,7 +84,7 @@ const TITLE_CHARS: usize = 20;
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
-        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default() };
+        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default(), logins: None };
         ai.rebuild();
         ai
     }
@@ -108,29 +120,66 @@ impl Ai {
             None
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
+        let logins = self.logins;
         let built = self.reload().and_then(|s| {
-            let backend = s.ai.ai.chat_backend;
-            let (chat, fake) = match backend {
-                ChatBackend::Api => {
+            // 选的那条用不了就退到下一条能用的（kb_ai::Conns）；一条都用不了时聊天用假模型（不联网，角上标"假模型"）。
+            let conns = Conns::now(&s.ai, key.is_some(), logins);
+            let (chat, fake) = match conns.using().and_then(ChatBackend::local) {
+                Some(kind) => (Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)?, false),
+                None => {
                     let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
                     let (compactor, _) = make_provider(&s.ai, key.is_some(), Task::Routine)?;
                     (Chat::new(self.engine.clone(), provider, compactor, &s.ai)?, fake)
                 }
-                ChatBackend::ClaudeCode => (Chat::claude_code(self.engine.clone(), &self.vault, &s.ai)?, false),
             };
             let c = &s.ai.claude;
-            Ok((chat, fake, backend, c.task.chat.model.clone(), c.task.routine.model.clone(), c.conn.choices.clone(), s.ai.organize.time.clone()))
+            let install = [kb_ai::Local::ClaudeCode, kb_ai::Local::Codex].map(|l| kb_ai::install_url(&s.ai, l).to_string());
+            let info = AiInfo {
+                model: c.task.chat.model.clone(),
+                routine: c.task.routine.model.clone(),
+                choices: c.conn.choices.clone(),
+                labels: c.conn.labels.clone(),
+                fake,
+                conns,
+                install,
+                key_tail: key_tail.clone(),
+                error: None,
+                organize: s.ai.organize.time.clone(),
+                times: s.ai.organize.times.clone(),
+            };
+            Ok((chat, info))
         });
         self.info = Arc::new(match built {
-            Ok((chat, fake, backend, model, routine, choices, organize)) => {
+            Ok((chat, info)) => {
                 self.chat = Some(Arc::new(chat));
-                AiInfo { model, routine, choices, fake, backend, key_tail, error: None, organize }
+                info
             }
             Err(e) => {
                 self.chat = None;
                 AiInfo { key_tail, error: Some(e), ..AiInfo::default() }
             }
         });
+    }
+
+    /// 在后台问两个本机 CLI 登没登录（一次三四秒，不能卡命令线程）；查完 `done` 在那条线程上调，命令线程收到后 `set_logins`。
+    pub fn check_logins(&self, done: impl FnOnce([bool; 2]) + Send + 'static) {
+        let settings = self.settings.clone();
+        std::thread::spawn(move || done(kb_ai::logins(&settings.ai)));
+    }
+
+    /// 后台查到的登录情况：变了才重建（聊天可能要换一条连接）；返回给界面的新状态，没变是 None。
+    pub fn set_logins(&mut self, logins: [bool; 2]) -> Option<Arc<AiInfo>> {
+        if self.logins == Some(logins) {
+            return None;
+        }
+        self.logins = Some(logins);
+        self.rebuild();
+        Some(self.info())
+    }
+
+    /// 上次查到的登录情况（定时整理挑连接用）。
+    pub fn logins(&self) -> Logins {
+        self.logins
     }
 
     /// 所有会话，从旧到新。
@@ -145,9 +194,17 @@ impl Ai {
         (session, messages)
     }
 
+    /// 这些消息里整理结果小卡（`Block::Organized`）已经整轮撤掉的：它的操作在操作日志里都不再是 Done（撤销记在库里，重开也在）。
+    pub fn undone(&self, messages: &[Message]) -> Vec<Id> {
+        let store = self.engine.store();
+        let live = |op: &String| store.op(op).ok().flatten().is_some_and(|r| r.status == kb_domain::OpStatus::Done);
+        let round = |m: &&Message| m.blocks.iter().any(|b| matches!(b, kb_domain::Block::Organized { ops, .. } if !ops.iter().any(live)));
+        messages.iter().filter(round).map(|m| m.id).collect()
+    }
+
     /// 整理会话里还没点的提议（读法在 kb_ai::waiting，状态以库为准）：白板和聊天栏共用这一份。
     pub fn proposals(&self) -> Vec<Proposed> {
-        kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle, label: w.label }).collect()
+        kb_ai::waiting(&self.engine).into_iter().map(|w| Proposed { key: (w.message, w.index), members: w.circle, label: w.label, tool: w.tool }).collect()
     }
 
     /// 整理时间写进知识库的 settings.toml 后重读；定时器用的就是这份，不用重建聊天。
@@ -200,10 +257,10 @@ impl Ai {
         self.info()
     }
 
-    /// 换聊天走哪条路；下一句话起生效。
+    /// 换 AI 走哪条连接（聊天和整理共用）；下一句话起生效。
     pub fn set_backend(&mut self, backend: ChatBackend) -> Arc<AiInfo> {
         if let Err(e) = Settings::save_backend(&self.vault, backend) {
-            eprintln!("存不了聊天接法：{e}");
+            eprintln!("存不了 AI 连接：{e}");
         }
         self.rebuild();
         self.info()

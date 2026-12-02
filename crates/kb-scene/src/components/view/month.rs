@@ -100,9 +100,9 @@ impl Drawing for Month {
         let due = vx.feed.field("due");
         hits.extend(c.days.iter().enumerate().map(|(i, d)| (g.cell(i), Hit::Drop(vec![(due.to_string(), d.date.clone())]))));
         nav::paint(vx, c, p, hits);
-        let (today, month) = (&c.now[..10], &c.anchor[..7]);
+        let (today, month) = (parts::today(c), c.anchor.get(..7).unwrap_or_default());
         // 星期行：七个周几，取窗口第一周的名字。
-        for (i, d) in c.days[..WEEK].iter().enumerate() {
+        for (i, d) in c.days.iter().take(WEEK).enumerate() {
             p.text(d.name, &st.tag, g.area[0] + i as f32 * g.col + gap * 2.0, vx.body[1], g.col, Align::Start, 1.0);
         }
         // 周与周之间一道细线。
@@ -119,15 +119,12 @@ impl Drawing for Month {
         let side = line_h(&st.body, k) + gap;
         for cell in &all {
             let (d, rect) = (&c.days[cell.day], g.cell(cell.day));
-            let now = d.date == today;
+            let now = Some(cell.day) == today;
+            // 今天：整格垫亮一点的桌面（同周历、时间线），日子用 body。
             if now {
-                card::pill(p, [rect[0] + gap, rect[1] + gap, rect[0] + gap + side, rect[1] + gap + side], side / 2.0, st.accent);
+                parts::paint_today(p, st, [rect[0] + gap / 2.0, rect[1] + gap / 2.0, rect[2] - gap / 2.0, rect[3] - gap / 2.0], theme.week.col_radius * k);
             }
-            let ts = match (now, d.date.starts_with(month)) {
-                (true, _) => kb_theme::TextStyle { color: st.fill, ..st.body },
-                (false, true) => st.body,
-                (false, false) => st.tag,
-            };
+            let ts = if now || d.date.starts_with(month) { st.body } else { st.tag };
             let num = d.date[8..].trim_start_matches('0');
             let w = width(num, &ts, k);
             p.text(num, &ts, rect[0] + gap + (side - w) / 2.0, rect[1] + gap + (side - line_h(&ts, k)) / 2.0, w + 1.0, Align::Start, 1.0);

@@ -23,6 +23,8 @@ pub struct Look {
     pub reveal: String,
     /// `[chat] width`：聊天面板拖出来的宽（逻辑像素），没拖过是 None（chat/mod.rs `side`）。
     pub chat_width: Option<f32>,
+    /// `[toolbar] bar`：白板工具条上放哪些工具、什么顺序；没写过是 None（用默认，toolbar_set.rs）。
+    pub toolbar: Option<Vec<String>>,
 }
 
 impl Look {
@@ -32,7 +34,8 @@ impl Look {
         let styles = pairs(all.get("look").and_then(|t| t.get("choices")), "[look] choices")?;
         let reveal = all.get("recall").and_then(|t| t.get("reveal")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[recall] reveal 要写文字")?;
         let chat_width = all.get("chat").and_then(|t| t.get("width")).and_then(|v| v.as_float()).map(|w| w as f32);
-        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width })
+        let toolbar = all.get("toolbar").and_then(|t| t.get("bar")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect());
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width, toolbar })
     }
 
     /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。
@@ -66,10 +69,10 @@ impl PenSettings {
     }
 }
 
-/// 标题自动链接 `[link]`（chat/links.rs 用）。
+/// 标题自动链接 `[link]`：门槛给白板的后台缓存（卡面、编辑页、聚焦看、聊天栏都用那一份，kb-domain mention.rs），预览行数给聊天栏（chat/links.rs）。
 #[derive(Clone, Debug)]
 pub struct LinkSettings {
-    pub min_chars: usize,
+    pub rule: kb_domain::LinkRule,
     pub preview_lines: usize,
 }
 
@@ -82,6 +85,8 @@ pub struct FontSettings {
     pub size: f64,
     /// 设置页列的字体：[族名, 名字]；第一项当"没选"。
     pub choices: Vec<[String; 2]>,
+    /// 设置页的字号几档：（显示名, 倍数）。
+    pub sizes: Vec<(String, f64)>,
 }
 
 /// 设置里的 `[[名, 显示名], ...]` 列表（设置页的选项）。
@@ -101,7 +106,12 @@ impl FontSettings {
         let files = f.get("files").and_then(|v| v.as_array()).ok_or("[fonts] files 要写列表")?;
         let files = files.iter().map(|v| v.as_str().map(str::to_string).ok_or("[fonts] files 里要写文件名")).collect::<Result<_, _>>()?;
         let size = f.get("size").and_then(|v| v.as_float().or(v.as_integer().map(|i| i as f64))).filter(|s| *s > 0.0).ok_or("[fonts] size 要写大于 0 的数")?;
-        Ok(Self { title: text("title")?, body: text("body")?, files, size, choices: pairs(f.get("choices"), "[fonts] choices")? })
+        let bad = || "[fonts] sizes 要写 [[显示名, 倍数], ...]".to_string();
+        let sizes = f.get("sizes").and_then(|v| v.as_array()).ok_or_else(bad)?.iter().map(|p| match p.as_array().map(Vec::as_slice) {
+            Some([name, step]) => name.as_str().zip(step.as_float().or(step.as_integer().map(|i| i as f64))).map(|(n, s)| (n.to_string(), s)).ok_or_else(bad),
+            _ => Err(bad()),
+        }).collect::<Result<_, _>>()?;
+        Ok(Self { title: text("title")?, body: text("body")?, files, size, choices: pairs(f.get("choices"), "[fonts] choices")?, sizes })
     }
 
     /// 读用户加的字体文件（`<知识库>/.kb/fonts/` 下）。读不了的跳过并写日志：文件是用户手放的，不能因为一个坏文件起不来。
@@ -146,12 +156,19 @@ pub struct Settings {
     pub look: Look,
 }
 
+/// 没有知识库时的自动链接门槛（离屏截图、测速）：和打开知识库时同一个默认文件。
+#[cfg(feature = "shots")] // 只有截图用
+pub fn default_link() -> kb_domain::LinkRule {
+    Settings::load(None).expect("[link] 默认设置").link.rule
+}
+
 impl Settings {
     /// 知识库文件夹里的 `settings.toml` 叠在默认值上；vault 为 None 只用默认。
     pub fn load(vault: Option<&Path>) -> Result<Self, String> {
         let all = kb_settings::load(LINK_DEFAULTS, vault)?;
         let get = |k: &str| all.get("link").and_then(|t| t.get(k)).and_then(|v| v.as_integer()).unwrap_or(1).max(1) as usize;
-        let link = LinkSettings { min_chars: get("min_chars"), preview_lines: get("preview_lines") };
+        let rule = kb_domain::LinkRule { min_chars: get("min_chars"), min_latin: get("min_latin"), common: get("common") };
+        let link = LinkSettings { rule, preview_lines: get("preview_lines") };
         Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all), look: Look::load_or_default(vault) })
     }
 }

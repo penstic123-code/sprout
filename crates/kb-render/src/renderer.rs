@@ -185,6 +185,11 @@ impl Renderer {
     fn render_with_cap(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, list: &DrawList, target: &wgpu::TextureView, size: [u32; 2], cap: u32) -> usize {
         self.scene.reset();
         self.turns.clear();
+        self.text.begin(size);
+        self.text.prepare(list.items.iter().filter_map(|p| match p {
+            Prim::Text(t) => Some(t),
+            _ => None,
+        }));
         let view = [0.0, 0.0, size[0] as f32, size[1] as f32];
         if let Some(i) = &mut self.images {
             i.begin(&mut self.scene);

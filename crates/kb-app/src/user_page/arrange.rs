@@ -49,3 +49,25 @@ pub fn settle(target: Box4, others: &[(Id, Box4)]) -> Vec<(Id, Box4)> {
         })
         .collect()
 }
+
+/// 内容是空的块收成一行矮条：`low` 里的块高度改成 `row`，再把它们下面（横向有重叠）的块整体上移同样的距离，
+/// 块之间原来的间隔不变。只改画出来的版面，不写回页面（块一有内容就回到原来的高度）。
+pub fn squeeze(rects: &mut [(Id, Box4)], low: &dyn Fn(Id) -> bool, row: f64) {
+    let orig: Vec<Box4> = rects.iter().map(|(_, b)| *b).collect();
+    let mut order: Vec<usize> = (0..rects.len()).collect();
+    order.sort_by(|a, b| orig[*a][1].total_cmp(&orig[*b][1]));
+    let mut done: Vec<usize> = Vec::new();
+    for i in order {
+        let o = orig[i];
+        // 上面（原先整个在它上头、横向有重叠）的每块挪了 s，它就该挪 s 才保住原来的间隔；取挪得最少的那份，才不会压到哪一块。
+        let top = done
+            .iter()
+            .filter(|&&j| orig[j][3] <= o[1] && orig[j][0] < o[2] && o[0] < orig[j][2])
+            .map(|&j| rects[j].1[3] + (o[1] - orig[j][3]))
+            .fold(f64::NEG_INFINITY, f64::max);
+        let top = if top.is_finite() { top } else { o[1] };
+        let h = if low(rects[i].0) { row.min(o[3] - o[1]) } else { o[3] - o[1] };
+        rects[i].1 = [o[0], top, o[2], top + h];
+        done.push(i);
+    }
+}

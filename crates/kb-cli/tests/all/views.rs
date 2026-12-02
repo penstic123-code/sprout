@@ -40,7 +40,7 @@ fn view_round_trip_move_size_and_undo() {
     assert!(canvas_summary(&snap, e.settings(), Some(region), 10).iter().any(|l| l.contains("「本周」board 1 张卡")));
 
     for op in [&edit, &moved] {
-        e.exec("undo", json!({ "op": op["op"] }), &Ctx::new(Actor::User)).unwrap();
+        e.exec("undo", json!({ "ops": [op["op"]] }), &Ctx::new(Actor::User)).unwrap();
     }
     let c = e.store().snapshot().components[&id].clone();
     assert_eq!((c.pos, c.size), ([0.0, 0.0], None));

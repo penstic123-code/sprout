@@ -1,4 +1,4 @@
-//! 命令的形状（plan.md 4.1、6）：意图进，一组 Change 出，不写入。
+﻿//! 命令的形状（plan.md 4.1、6）：意图进，一组 Change 出，不写入。
 
 use kb_domain::{Change, Id, Snapshot, Store};
 use serde::de::DeserializeOwned;
@@ -30,13 +30,13 @@ pub struct Plan {
     pub changes: Vec<Change>,
     /// 给调用方看的结果：新建的 id、读到的内容……
     pub output: Value,
-    /// 这是对哪个操作的撤销。
-    pub undoes: Option<String>,
+    /// 这是对哪些操作的撤销（空 = 不是撤销）。
+    pub undoes: Vec<String>,
 }
 
 impl Plan {
     pub fn write(changes: Vec<Change>, output: Value) -> Plan {
-        Plan { changes, output, undoes: None }
+        Plan { changes, output, undoes: Vec::new() }
     }
 
     pub fn read(output: Value) -> Plan {

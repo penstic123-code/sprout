@@ -7,9 +7,8 @@ use kb_scene::draw::Rect;
 use kb_theme::Theme;
 
 pub struct Geo {
-    /// 顶行：名字、右边"设置"钮。
+    /// 顶行：名字。
     pub name: Rect,
-    pub settings: Rect,
     pub rec: Card,
     pub ai: Card,
     /// 内容总高（含上下留白）。
@@ -53,9 +52,7 @@ pub fn place(theme: &Theme, area: Rect, regions: usize, d: f32) -> Geo {
     let x0 = (area[0] + area[2] - width) / 2.0;
     let x1 = x0 + width;
     let mut y = area[1] + px(m.top);
-    let button = theme.ui_style("button", &[]).size.map(px);
-    let name = [x0, y, x1 - button[0], y + px(m.head)];
-    let settings = [x1 - button[0], y + (px(m.head) - button[1]) / 2.0, x1, y + (px(m.head) + button[1]) / 2.0];
+    let name = [x0, y, x1, y + px(m.head)];
     y += px(m.head + m.head_gap);
 
     // 记录卡：数（大数字 + 下面的名字）、月份、格子、分段条、图例。
@@ -79,7 +76,7 @@ pub fn place(theme: &Theme, area: Rect, regions: usize, d: f32) -> Geo {
     let gap = px(m.card_gap);
     let ai = stack([x0, y, x1], pad, &[(head, 0.0), (num, gap), (px(m.bar_min), gap), (2.0 * px(m.row) + px(m.row_gap), gap)]);
     let height = ai.frame[3] + px(m.bottom) - area[1];
-    Geo { name, settings, rec, ai, height }
+    Geo { name, rec, ai, height }
 }
 
 /// 一张卡：从顶往下排各行（高, 和上一行的距离），四周留 pad。x：[左, 顶, 右]。

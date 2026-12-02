@@ -1,5 +1,5 @@
 //! decks（只读）：闪卡首页和卡包一叠要的数（design/recall.md「卡包命令」）。
-//! 每个卡包的张数、到期、新 / 学习中 / 记住了、待收都**含子卡包**；收集盒有卡或待收卡才给。
+//! 每个卡包的张数、到期、新 / 学习中 / 记住了、待收都**含子卡包**；未分类有卡或待收卡才给。
 //! 数的是卡，不是笔记：一篇笔记几张卡由 kb-domain card.rs 定（`flashcards::all` 已经按卡展开）。
 
 use std::collections::HashMap;
@@ -56,7 +56,7 @@ impl Command for DecksCmd {
     }
 
     fn schema(&self) -> Value {
-        obj("闪卡卡包列表和每包的数：张数、到期、新 / 学习中 / 记住了、待收（都含子卡包），以及收集盒。", &[], &[])
+        obj("闪卡卡包列表和每包的数：张数、到期、新 / 学习中 / 记住了、待收（都含子卡包），以及未分类。", &[], &[])
     }
 
     fn plan(&self, cx: &Cx, _args: Value) -> Result<Plan, String> {
@@ -93,11 +93,13 @@ impl Command for DecksCmd {
                 v
             })
             .collect();
-        let inbox = (inbox.total + inbox.suggested > 0).then(|| {
+        // 「未分类」一直给（没有卡也给），页面不必自己兜底；名字和颜色也在这里定。
+        let inbox = {
             let mut v = inbox.json();
+            v["title"] = json!("未分类");
             v["color"] = json!(cx.settings.recall.inbox_color);
             v
-        });
+        };
         Ok(Plan::read(json!({ "decks": list, "inbox": inbox, "due_total": all.due, "new_total": all.new })))
     }
 }

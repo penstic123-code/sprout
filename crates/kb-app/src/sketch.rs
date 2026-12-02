@@ -27,6 +27,8 @@ pub enum Done {
 
 pub struct Sketcher {
     pub tool: InkTool,
+    /// 连放：双击"卡片""文字""白板"钮后记下这个工具，建完不退回选取；工具换了（Esc、点别的钮）它就不再算数，工条上再点任何钮（`pick`）都清掉。
+    pub keep: Option<InkTool>,
     /// 当前画笔、贴纸、颜色（色板名或 "#rrggbb"；None = 画笔自己的颜色）。
     pub brush: String,
     pub deco: String,
@@ -40,28 +42,47 @@ pub struct Sketcher {
 
 impl Default for Sketcher {
     fn default() -> Self {
-        Sketcher { tool: InkTool::Select, brush: "pen".into(), deco: "star".into(), color: None, pen: Pen::default(), live: None, still: Instant::now() }
+        Sketcher { tool: InkTool::Select, keep: None, brush: "pen".into(), deco: "star".into(), color: None, pen: Pen::default(), live: None, still: Instant::now() }
     }
 }
 
 impl Sketcher {
     /// 左键现在归手绘（不是选择，也不是"放一个"的卡片 / 文字：它们按下照走选择的手势，见 `InkTool::places`）。
+    /// 放一个之后还拿着这个工具（连放中）。
+    pub fn keeping(&self) -> bool {
+        self.keep == Some(self.tool)
+    }
+
     pub fn active(&self) -> bool {
         self.tool != InkTool::Select && !self.tool.places()
+    }
+
+    /// 小纸里选的画笔、颜色就是开机默认（设置 `[pen] default_brush / default_color`；颜色 None = 画笔自己的墨色，存 "ink"）。
+    fn default_brush(&self) -> Save {
+        (vec!["default_brush".into()], toml::Value::String(self.brush.clone()))
+    }
+
+    fn default_color(&self) -> Save {
+        (vec!["default_color".into()], toml::Value::String(self.color.clone().unwrap_or_else(|| "ink".into())))
     }
 
     /// 工具条上点了工具、画笔、贴纸、颜色，拖了滑杆，点了收藏。选画笔就切到画笔工具，选贴纸就切到贴纸工具。
     /// 返回要写回设置的几项（滑杆只在松手那一帧写，拖动中只改这里的值）。
     pub fn pick(&mut self, i: Pick, theme: &Theme) -> Vec<Save> {
         let done = |d: bool, s: Save| if d { vec![s] } else { Vec::new() };
+        self.keep = None;
         match i {
             Pick::Tool(t) => self.tool = t,
-            Pick::Brush(b) => (self.brush, self.tool) = (b, InkTool::Brush),
+            Pick::Brush(b) => {
+                (self.brush, self.tool) = (b, InkTool::Brush);
+                return vec![self.default_brush()];
+            }
             Pick::Deco(d) => (self.deco, self.tool) = (d, InkTool::Deco),
             Pick::Color(c, d) => {
                 let save = c.as_deref().filter(|_| d).and_then(|c| self.pen.used(c, theme.stroke.recent as usize));
                 self.color = c;
-                return save.into_iter().collect();
+                // 选定的颜色就是开机默认颜色（拖自选色的中途不写）。
+                return save.into_iter().chain(d.then(|| self.default_color())).collect();
             }
             Pick::Size(v, d) => return done(d, self.pen.set_size(&self.brush.clone(), v)),
             Pick::Alpha(v, d) => return done(d, self.pen.set_alpha(&self.brush.clone(), v)),
@@ -70,7 +91,7 @@ impl Sketcher {
                 let Some(f) = self.pen.favorites.get(k).cloned() else { return Vec::new() };
                 // 换成收藏的笔：这支画笔的粗细、透明度也一起回到收藏时的值（写回设置，下次选这支画笔还是这样）。
                 (self.brush, self.color, self.tool) = (f.brush.clone(), f.color, InkTool::Brush);
-                return vec![self.pen.set_size(&f.brush, f.size), self.pen.set_alpha(&f.brush, f.alpha)];
+                return vec![self.pen.set_size(&f.brush, f.size), self.pen.set_alpha(&f.brush, f.alpha), self.default_brush(), self.default_color()];
             }
             Pick::AddFavorite => {
                 let f = favorite_of(theme, self);

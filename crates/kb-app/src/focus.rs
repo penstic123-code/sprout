@@ -15,6 +15,7 @@ pub fn home(snap: &Snapshot) -> [f64; 2] {
 
 /// 截图取景，逐个方向定：整块白板在这个方向上放得进窗口（屏幕像素 screen），这个方向就对准总览的中心，
 /// 放不进就对准一个中心主题。不按一个固定的缩放分界：分界写死时窗口大小一变，内容就偏到一边、另一边空着。
+#[cfg(feature = "shots")] // 只有截图用
 pub fn frame(snap: &Snapshot, zoom: f64, dpr: f64, screen: [f64; 2]) -> [f64; 2] {
     let b = bounds(snap.instances.iter());
     let (all, home) = (overview(snap), home(snap));

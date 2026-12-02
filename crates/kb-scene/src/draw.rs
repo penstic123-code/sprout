@@ -22,6 +22,29 @@ pub fn overlaps(a: Rect, b: Rect, gap: f32) -> bool {
     a[0] < b[2] + gap && a[2] > b[0] - gap && a[1] < b[3] + gap && a[3] > b[1] - gap
 }
 
+pub fn width(r: Rect) -> f32 {
+    r[2] - r[0]
+}
+
+pub fn height(r: Rect) -> f32 {
+    r[3] - r[1]
+}
+
+/// 两个矩形的公共部分（不相交时宽或高为负）。
+pub fn intersect(a: Rect, b: Rect) -> Rect {
+    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
+}
+
+/// 四边各往里缩 d（负数往外放）。
+pub fn inset(r: Rect, d: f32) -> Rect {
+    [r[0] + d, r[1] + d, r[2] - d, r[3] - d]
+}
+
+/// 把拖出来的对角两点整理成左上、右下。
+pub fn norm(r: Rect) -> Rect {
+    [r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])]
+}
+
 /// 盖住两个矩形的最小矩形。
 pub fn union(a: Rect, b: Rect) -> Rect {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
@@ -95,6 +118,8 @@ pub struct Span {
     pub color: Option<[u8; 4]>,
     /// 这段字背后的柔底色（sRGB 8 位，含透明度）：行内代码胶囊。None = 无底色。
     pub bg: Option<[u8; 4]>,
+    /// 另一种颜色的下划线（sRGB 8 位，含透明度）：自动认出的关键词，字色本身不变、只在下面一道很淡的墨。None = 没有。
+    pub line: Option<[u8; 4]>,
 }
 
 #[derive(Clone, Debug)]

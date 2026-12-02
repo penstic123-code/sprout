@@ -77,6 +77,8 @@ pub struct Proposed {
     pub members: Vec<Id>,
     /// 给人看的一句话（主页的待确认读它）。
     pub label: String,
+    /// 哪种工具提的（主页的待确认按它换图标）。
+    pub tool: String,
 }
 
 /// 聚焦的临时位置：实例 id → 当前空间的坐标。只在内存里，不写库；退出就回到快照里的位置。
@@ -107,12 +109,14 @@ pub enum InkTool {
     Card,
     Text,
     Board,
+    Sheet,
+    Portal,
 }
 
 impl InkTool {
-    /// 放一个的工具（卡片、文字、白板）：按下走平移手势、不触发选中，只有点一下才建，建完回到选取。
+    /// 放一个的工具（卡片、文字、白板、表格、传送门）：按下走平移手势、不触发选中，只有点一下才建，建完回到选取。
     pub fn places(self) -> bool {
-        matches!(self, InkTool::Card | InkTool::Text | InkTool::Board)
+        matches!(self, InkTool::Card | InkTool::Text | InkTool::Board | InkTool::Sheet | InkTool::Portal)
     }
 }
 
@@ -134,6 +138,7 @@ pub struct Sketch {
 pub struct Slot {
     pub rect: Rect,
     pub size: f32,
+    pub weight: f32,
     pub color: Color,
 }
 

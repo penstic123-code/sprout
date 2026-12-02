@@ -37,7 +37,7 @@ fn delete_card_takes_its_edges_and_region_keeps_cards() {
     let snap = e.store().snapshot();
     assert!(snap.relations.is_empty(), "指向被删卡的线一起拿掉");
     assert!(snap.nodes.values().all(|n| n.title != "甲"));
-    run("undo", json!({ "op": done["op"] })).unwrap();
+    run("undo", json!({ "ops": [done["op"]] })).unwrap();
     assert_eq!(e.store().snapshot().relations.len(), 1, "撤销后线回来");
 
     // 把甲放进框里，再删框：甲留在原处（挂到上一层），框没了。
@@ -71,7 +71,7 @@ fn duplicate_region_copies_its_cards() {
     assert_eq!(inside.len(), 1);
     assert_eq!(inside[0].pos, [5.0, 5.0], "里面的卡用框里的局部坐标，不挪");
     assert_ne!(inside[0].id, a);
-    run("undo", json!({ "op": done["op"] })).unwrap();
+    run("undo", json!({ "ops": [done["op"]] })).unwrap();
     assert_eq!(e.store().snapshot().instances.len(), before);
     drop(e);
     remove(dir);

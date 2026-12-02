@@ -50,6 +50,8 @@ pub struct PlayView {
     photos: Vec<(usize, [f32; 2])>,
     items: Vec<Prim>,
     last: Option<f64>,
+    /// 左上返回钮的悬停名要量字宽。
+    measure: crate::measure::Measure,
 }
 
 struct Open {
@@ -226,6 +228,7 @@ impl PlayView {
                 Event::Clicked(i) if i == id().part("next") => self.step(1),
                 Event::Clicked(i) if i == id().part("enter") => self.open_current(snap, theme),
                 Event::Clicked(i) if i == id().part("up") => _ = self.up(),
+                Event::Clicked(i) if i == id().part("back") => _ = self.escape(),
                 _ => {}
             }
         }
@@ -235,7 +238,7 @@ impl PlayView {
     pub fn frame(&mut self, ui: &mut Ui, f: &In) -> bool {
         let Some(o) = self.open.as_mut() else { return false };
         let (d, r, fr) = (f.dpr, &f.theme.ui.play, &f.theme.ui.focus);
-        let dt = self.last.map_or(0.0, |l| (f.now - l).clamp(0.0, 0.1)) as f32;
+        let dt = self.last.map_or(0.0, |l| (f.now - l).max(0.0)) as f32;
         self.last = Some(f.now);
         let n = o.levels.last().expect("至少一层").cards.len();
 
@@ -256,7 +259,7 @@ impl PlayView {
         let mut busy = false;
         for c in &want {
             let fetch = self.docs.entry(c.node).or_default();
-            fetch.poll(c.node, Origin::Card(c.inst), f.snap, f.theme, f.root);
+            fetch.poll(c.node, Origin::Card(c.inst), f.snap, f.theme, None, f.root);
             busy |= fetch.busy();
         }
 
@@ -385,6 +388,7 @@ impl PlayView {
             ui.icon_button(id().part("prev"), prev, Icon::ChevronLeft, Flags { disabled: at == 0, ..Flags::default() });
             ui.icon_button(id().part("next"), next, Icon::ChevronRight, Flags { disabled: at + 1 == n, ..Flags::default() });
             ui.label_centered([prev[2], bar[1], next[0], bar[3]], &format!("{} / {}", at + 1, n), "play_count");
+            crate::page_head::back(ui, f.theme, id().part("back"), crate::page_shell::back(f.theme, d), &mut self.measure);
             if nested {
                 let [rw, rh] = ui.size("round_button");
                 let cy = (bar[1] + bar[3]) / 2.0;

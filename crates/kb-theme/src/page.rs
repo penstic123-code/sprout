@@ -25,6 +25,10 @@ pub struct PageRule {
     pub fade: [f32; 2],
     /// 打开时纸从下面 rise 浮上来、桌面淡入；关上反过来（[motion.page]）。
     pub rise: f32,
+    /// 深色卡面（字比底亮）上，代码块、表头这些"比纸深一点"的底从纸色往墨色推多少（0–1）。
+    pub dark_shade: f32,
+    /// 深色卡面上选区底从纸色往墨色推多少（0–1，浅色选区底配浅字看不清）。
+    pub dark_select: f32,
     /// 纸外的钮：返回、"⋯" 离窗口 [左右, 上]；返回和路径之间 bar_gap。状态行底离窗口底 foot，记录钮之间 foot_gap。
     pub bar: [f32; 2],
     pub bar_gap: f32,
@@ -158,6 +162,8 @@ pub struct PageEdit {
     pub complete_rows: f32,
     /// 光标一闪：亮多久、灭多久（毫秒）；打字、挪光标时先常亮，停手后从亮开始闪。egui 的输入框也取这一份（kb-app egui_layer.rs）。
     pub blink: [f32; 2],
+    /// 停手多久（毫秒）后光标不再闪、常亮：静止的窗口不再每秒醒两次。窗口没焦点时同样常亮。
+    pub blink_idle: f32,
     /// 打字时光标离纸的上沿、淡出带至少留多远（逻辑像素）：靠近了页就滑过去（[motion] page_scroll）。
     pub follow: f32,
 }

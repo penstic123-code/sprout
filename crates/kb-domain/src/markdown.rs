@@ -133,6 +133,29 @@ pub fn parse(src: &str) -> Vec<Block> {
     r.out
 }
 
+/// 卡面摘要用的正文开头：非空、`keep` 要的行，行首尾去空白，标题只留字（`##` 这类记号不上卡面）；
+/// 攒够 chars 个字所需的行就停。只解析开头这一段：对话卡正文可以很长，取卡面有的在界面线程上。
+pub fn lead_lines(src: &str, chars: usize, keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let (mut end, mut got) = (0, 0);
+    for line in src.split_inclusive('\n') {
+        end += line.len();
+        let t = line.trim();
+        if !t.is_empty() && keep(t) {
+            // 标题记号去掉后字会变少，多取一倍。
+            got += t.chars().count();
+            if got >= chars.saturating_mul(2) {
+                break;
+            }
+        }
+    }
+    let mut head = src[..end].to_string();
+    // 从后往前换，前面各块的范围才不动。哪几行算标题只听解析器的（代码块里的 `#` 不是）。
+    for b in parse(&head).iter().rev().filter(|b| matches!(b.kind, Kind::Heading(_))) {
+        head.replace_range(b.src.clone(), &format!("{}\n", b.plain()));
+    }
+    head.lines().map(str::trim).filter(|l| !l.is_empty() && keep(l)).map(str::to_string).collect()
+}
+
 /// 一行是不是 GFM 表格分隔行（如 `| --- | :---: |` 或 `--- | ---`）。
 pub fn is_table_sep(line: &str) -> bool {
     let t = line.trim();

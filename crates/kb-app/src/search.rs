@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use kb_domain::{Id, Snapshot, deck::Decks};
+use kb_domain::{Id, Snapshot, deck::Decks, markdown::lead_lines, media};
 use kb_theme::Theme;
 
 /// 一条结果：卡的 id、标题和命中处的摘要（一行）。
@@ -17,6 +17,21 @@ pub struct Hit {
     pub region_id: Option<Id>,
     /// 区域色签的颜色：结果回来时按 `Theme::region_solid` 算一次（`Search::found`），画的时候直接用。
     pub tag_color: Option<[f32; 4]>,
+}
+
+/// `search` 命令的回答 → 浮层里的结果行。命令给的片段是原文（AI 也读它），上屏的这份按卡面同一套取法去掉标题记号和附件链接代码。
+pub fn hits(out: &serde_json::Value) -> Vec<Hit> {
+    let one_line = |s: &str| {
+        let (text, file) = kb_command::card_face(s, usize::MAX);
+        let shown = if !text.is_empty() { text } else { file.unwrap_or_default() };
+        shown.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    out["hits"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| Some(Hit { id: h["id"].as_str()?.parse().ok()?, title: h["title"].as_str()?.to_string(), snippet: one_line(h["snippet"].as_str().unwrap_or("")), kind: h["kind"].as_str().unwrap_or("note").to_string(), region: h["region"].as_str().map(String::from), region_id: h["region_id"].as_str().and_then(|s| s.parse().ok()), tag_color: None }))
+        .collect()
 }
 
 /// 一个搜到的对话：id、标题、命中处的摘要。
@@ -36,11 +51,15 @@ pub struct Search {
     waiting: Option<String>,
     /// 结果对应的查询，和结果。
     shown: String,
+    /// "区域"组（design/map.md 第 5 节）：有框实例的枢纽卡（kind = group 等），排在卡片前；上下键统一纳入选择列表。
+    pub areas: Vec<Hit>,
     pub hits: Vec<Hit>,
-    /// "会话"组（search_chat），排在卡片后面；上下键、当前条把两组当一列。
+    /// "会话"组（search_chat），排在卡片后面；上下键、当前条把三组当一列。
     pub chats: Vec<ChatHit>,
     /// 当前条（上下键）。
     pub sel: usize,
+    /// 选定要飞过去的区域（枢纽卡节点 id）；intents.rs 取走先压返回栈再 fit。
+    pub picked_area: Option<Id>,
     /// 选定要跳去的卡（回车或点了一条）；intents.rs 取走去跳。
     pub picked: Option<Id>,
     /// 选定要打开的对话；intents.rs 取走，交给聊天栏。
@@ -68,6 +87,7 @@ impl Search {
     pub fn due(&mut self) -> Option<String> {
         let q = self.query.trim().to_string();
         if q.is_empty() {
+            self.areas.clear();
             self.hits.clear();
             self.shown.clear();
             self.chats.clear();
@@ -80,7 +100,7 @@ impl Search {
         Some(q)
     }
 
-    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme) {
+    pub fn found(&mut self, query: String, mut hits: Vec<Hit>, mut chats: Vec<ChatHit>, snap: &Snapshot, theme: &Theme, current_map: Option<Id>) {
         if self.flashcards_only {
             hits.retain(|h| snap.nodes.get(&h.id).is_some_and(|n| kb_domain::deck::mark(snap, n).is_some()));
             chats.clear();
@@ -90,10 +110,37 @@ impl Search {
             chats.clear();
         }
         for h in &mut hits {
-            h.tag_color = h.region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+            h.tag_color = h.region_id.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0);
+            // 多张地图（design/map.md 第 9 节）：优先取当前地图上的实例，非当前地图时在行尾标明所在地图名。
+            let inst = kb_domain::board::placed(snap, h.id)
+                .find(|i| kb_domain::board::map_of(snap, i) == current_map)
+                .or_else(|| kb_domain::board::placed(snap, h.id).next());
+            if let Some(inst) = inst {
+                let target_map = kb_domain::board::map_of(snap, inst);
+                if target_map != current_map {
+                    h.region = Some(crate::crumbs::map_title(theme, snap, target_map));
+                    h.tag_color = None;
+                } else if h.region_id == Some(kb_domain::shelf::ID) {
+                    h.region = None;
+                    h.tag_color = None;
+                }
+            }
+        }
+        let mut areas = Vec::new();
+        if !self.flashcards_only && self.connect_from.is_none() {
+            let mut cards = Vec::with_capacity(hits.len());
+            for h in hits {
+                if area_frame(snap, h.id).is_some() {
+                    areas.push(h);
+                } else {
+                    cards.push(h);
+                }
+            }
+            hits = cards;
         }
         self.waiting = None;
         self.shown = query;
+        self.areas = areas;
         self.hits = hits;
         self.chats = chats;
         self.sel = 0;
@@ -109,10 +156,10 @@ impl Search {
             .filter(|n| !n.status.retired() && kb_domain::deck::mark(snap, n).is_some())
             .filter_map(|n| {
                 let score = fuzzy_score(&n.title, &n.body, &query)?;
-                let inst = snap.instances.iter().find(|i| i.node == n.id);
+                let inst = kb_domain::board::placed(snap, n.id).next();
                 let region_id = inst.map(|i| i.region);
                 let region = region_id.and_then(|r| snap.regions.get(&r)).map(|r| r.name.clone());
-                let tag_color = region_id.and_then(|r| theme.region_solid(snap.regions.get(&r)?.style.as_deref())).map(|c| c.0);
+                let tag_color = region_id.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0);
                 let path = decks.home(snap, n.id).map(|d| decks.path(d));
                 let snippet = [path.unwrap_or_default(), body_snippet(&n.body, &query)].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join("  ·  ");
                 Some((score, Hit { id: n.id, title: n.title.clone(), snippet, kind: n.kind.clone(), region, region_id, tag_color }))
@@ -128,6 +175,7 @@ impl Search {
         scored.truncate(40);
         self.waiting = None;
         self.shown = query;
+        self.areas.clear();
         self.hits = scored.into_iter().map(|(_, h)| h).collect();
         self.chats.clear();
         self.sel = 0;
@@ -144,6 +192,11 @@ impl Search {
     pub fn close(&mut self) {
         *self = Self::default();
     }
+}
+
+/// 节点对应的区域框实例（枢纽卡 `is_board` 或有子项的实例），用于搜索「区域」组和点击链接飞到区域。
+pub fn area_frame(snap: &Snapshot, node: Id) -> Option<Id> {
+    kb_domain::board::placed(snap, node).find(|i| kb_domain::board::is_frame(snap, i)).map(|i| i.id)
 }
 
 /// 子序列模糊匹配（不分大小写）：`needle` 的每个字符按顺序出现在 `hay` 中即命中。
@@ -181,17 +234,19 @@ pub fn fuzzy_score(title: &str, body: &str, query: &str) -> Option<u32> {
     Some(total)
 }
 
-/// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行，否则取第一行非空正文。
+/// 闪卡搜索结果的正文摘要：优先取命中词所在的那一行（清洗附件链接），否则回退到卡面摘要 / 附件名。
 fn body_snippet(body: &str, query: &str) -> String {
+    const CHARS: usize = 60;
     let first_tok = query.split_whitespace().next().unwrap_or("").to_lowercase();
-    let picked = body
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .find(|l| !first_tok.is_empty() && l.to_lowercase().contains(&first_tok))
-        .or_else(|| body.lines().map(str::trim).find(|l| !l.is_empty()))
-        .unwrap_or("");
-    picked.chars().take(60).collect()
+    // 标题记号和附件链接代码都不上屏；先清洗再认命中词，挑出来的行里一定还看得见它。
+    let hit = lead_lines(body, CHARS, |l| !first_tok.is_empty() && media::own_words(l).is_some_and(|w| w.to_lowercase().contains(&first_tok)))
+        .into_iter()
+        .find_map(|l| media::own_words(&l));
+    let picked = hit.unwrap_or_else(|| {
+        let (text, file) = kb_command::card_face(body, CHARS);
+        if !text.is_empty() { text } else { file.unwrap_or_default() }
+    });
+    picked.chars().take(CHARS).collect()
 }
 
 /// text 里命中查询词（按空白分词、不分大小写；子串未命中时回退到按序字符高亮）的字节范围，已合并、从左到右。
@@ -237,7 +292,9 @@ pub fn marks(text: &str, query: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{fuzzy_score, marks};
+    use serde_json::json;
+
+    use super::{body_snippet, fuzzy_score, hits, marks};
 
     #[test]
     fn marks_merge_and_ignore_case() {
@@ -253,5 +310,41 @@ mod tests {
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯降").is_some());
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "梯度 方向").is_some());
         assert!(fuzzy_score("梯度下降", "沿着负梯度方向走", "不存在").is_none());
+    }
+
+    #[test]
+    fn search_snippets_strip_attachment_links() {
+        let out = json!({
+            "hits": [
+                {
+                    "id": kb_domain::Id(1).to_string(),
+                    "title": "带附件笔记",
+                    "snippet": "## 结论\n数据见 [土壤表](<../files/土壤 记录 (三月).pdf>) 第二页\n![](<../files/图.png>)",
+                    "kind": "note"
+                },
+                {
+                    "id": kb_domain::Id(2).to_string(),
+                    "title": "纯附件卡",
+                    "snippet": "[土壤表](<../files/土壤 记录 (三月).pdf>)",
+                    "kind": "note"
+                }
+            ]
+        });
+        let got = hits(&out);
+        assert_eq!(got.len(), 2);
+        assert!(!got[0].snippet.contains("../files/"), "全局搜索摘要不应露出链接代码：{}", got[0].snippet);
+        assert_eq!(got[0].snippet, "结论 数据见 土壤表 第二页");
+        assert!(!got[1].snippet.contains("../files/"), "纯附件卡搜索摘要不应露出链接代码：{}", got[1].snippet);
+        assert_eq!(got[1].snippet, "土壤 记录 (三月).pdf");
+
+        let body = "## 1 · 我\n\n数据见 [土壤表](<../files/土壤 记录 (三月).pdf>) 第二页\n\n![](<../files/图.png>)\n";
+        let s1 = body_snippet(body, "土壤表");
+        assert!(!s1.contains("../files/"), "闪卡搜索命中行不应露出链接代码：{s1}");
+        assert_eq!(s1, "数据见 土壤表 第二页");
+        let s2 = body_snippet(body, "未命中正文");
+        assert!(!s2.contains("../files/"), "闪卡搜索回退摘要不应露出链接代码：{s2}");
+        assert!(s2.starts_with("1 · 我 数据见 土壤表"));
+        let only = "![](<../files/阳台 照片 (1).png>)\n";
+        assert_eq!(body_snippet(only, "阳台"), "阳台 照片 (1).png");
     }
 }

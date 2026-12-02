@@ -44,7 +44,7 @@ enum Changed {
     Data,
     /// 命令线程做完了一个请求（快照已经发布）。
     Applied(Reply),
-    /// AI 一轮里来了新事件：醒来重画时取走。
+    /// 只叫醒重画：AI 一轮里来了新事件、文档线程回了信（醒来重画时取走）。
     Ai,
 }
 
@@ -64,9 +64,17 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     let folder = engine.as_ref().map(|(_, f)| f.clone());
     // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
     kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
-    let mut books = Books::start(folder.as_deref(), reader);
-    let pages = page::pages(notice, crate::read_page::ReadPage::new(books.reading()));
-    let nav = Nav::new();
+    let mut books = Books::start(reader);
+    let pages = page::pages(crate::read_page::ReadPage::new({
+        let wake = proxy.clone();
+        books.reading(move || {
+            let _ = wake.send_event(Changed::Ai);
+        })
+    }));
+    let mut nav = Nav::new();
+    if let Some(n) = notice {
+        nav.notice.show(n, false);
+    }
     // 白板的 `[space]` 设置：和命令层同一份，打开时读一次（改了要重开，design/space-build.md「框的几何」）。
     let cmd = Arc::new(engine.as_ref().map_or_else(crate::vault::default_settings, |(e, _)| e.settings().clone()));
     let space = crate::vault::space(&cmd);
@@ -144,9 +152,34 @@ pub struct Live {
     pub alt: bool,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     pub next_repaint: Option<Instant>,
+    /// 窗口有没有焦点（没焦点光标不闪，page_typing.rs）。
+    pub focused: bool,
+    /// 窗口被盖住（Occluded 事件）：和最小化一样不画、不定时醒（取不到下一张图时 16ms 重试会满帧空转重建场景）。
+    pub occluded: bool,
+    /// 连着几帧没取到下一张图（`retry`）。
+    present_fails: u32,
     /// 待合并的窗口尺寸：拖改大小或最大化/还原连发多次 Resized 时，只在真正画那一帧前重建一次交换链。
     pending_size: Option<[u32; 2]>,
     pub start: Instant,
+}
+
+impl Live {
+    /// 最小化或被盖住：不画、不定时醒。
+    fn hidden(&self) -> bool {
+        self.occluded || self.window.is_minimized() == Some(true)
+    }
+
+    /// 这一帧没取到下一张图（被盖住、交换链过期）时多久后再试：16ms 起每连败一次翻倍，到约 1 秒封顶，
+    /// 免得盖住的窗口满帧重建场景空转；画上了就清零、不再试。
+    pub fn retry(&mut self, presented: bool) -> Option<std::time::Duration> {
+        if presented {
+            self.present_fails = 0;
+            return None;
+        }
+        let wait = std::time::Duration::from_millis(16 << self.present_fails.min(6));
+        self.present_fails += 1;
+        Some(wait)
+    }
 }
 
 impl ApplicationHandler<Changed> for App {
@@ -154,13 +187,19 @@ impl ApplicationHandler<Changed> for App {
         if self.live.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(1280.0, 800.0));
+        // 起始大小和最小大小是主题数（窄到最小还要排得下：聊天面板自动收起、导航只留图标，见 `[ui.narrow]`）。
+        let [(w, h), (mw, mh)] = ["app_window", "app_window_min"].map(|n| {
+            let [w, h] = self.theme.ui_style(n, &[]).size;
+            (w as f64, h as f64)
+        });
+        let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
+        crate::background::set_ui_wake(window.clone());
         let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
         let proxy = self.proxy.clone();
-        kb_theme::watch(self.files.layers.clone(), move || {
+        kb_theme::watch(self.files.watched(), move || {
             let _ = proxy.send_event(Changed::Theme);
         });
         let wake_win = window.clone();
@@ -175,6 +214,9 @@ impl ApplicationHandler<Changed> for App {
             ctrl: false,
             alt: false,
             next_repaint: None,
+            focused: true,
+            occluded: false,
+            present_fails: 0,
             pending_size: None,
             start: Instant::now(),
         });
@@ -189,7 +231,7 @@ impl ApplicationHandler<Changed> for App {
                 if let Some(l) = &self.live {
                     l.egui.look(&self.theme);
                 }
-                self.to_page(Event::Theme);
+                self.to_all(|| Event::Theme);
                 self.theme_busy = false;
                 if std::mem::take(&mut self.theme_again) {
                     self.reload_theme();
@@ -199,8 +241,8 @@ impl ApplicationHandler<Changed> for App {
             Changed::Data => redraw = false,
             Changed::Ai => {}
             // 后台整理主动推来的会话列表：不是哪个请求的回复，不占 pending，也不换快照（数据变了 Changed::Data 会来）。
-            // 导入、导出线程推来的进度同理。
-            Changed::Applied(r @ (Reply::Sessions(..) | Reply::Transfer(..))) => self.reply(r),
+            // 导入、导出线程推来的进度、撤出撤销栈的通知同理（`Reply::is_push`）。
+            Changed::Applied(r) if r.is_push() => self.reply(r),
             Changed::Applied(r) => {
                 self.out.pending -= 1;
                 self.take_snap();
@@ -214,7 +256,7 @@ impl ApplicationHandler<Changed> for App {
             }
         }
         if let (true, Some(l)) = (redraw, &self.live)
-            && l.window.is_minimized() != Some(true)
+            && !l.hidden()
         {
             l.window.request_redraw();
         }
@@ -225,7 +267,7 @@ impl ApplicationHandler<Changed> for App {
         // RedrawRequested 必须早于 egui_winit 处理：egui_winit 对 RedrawRequested 固定返回 repaint = true，
         // 若喂给 egui 并落入下方 `redraw || egui_resp.repaint`，会每画一帧立刻请求下一帧，静止时吃满 CPU/GPU。
         if matches!(event, WindowEvent::RedrawRequested) {
-            if l.window.is_minimized() == Some(true) {
+            if l.hidden() {
                 l.next_repaint = None;
             } else {
                 self.redraw();
@@ -240,6 +282,9 @@ impl ApplicationHandler<Changed> for App {
             el.exit();
             return;
         }
+        if let WindowEvent::Occluded(o) = event {
+            l.occluded = o;
+        }
         let egui_resp = l.egui.on_event(&l.window, &event);
         let consumed = egui_resp.consumed;
         let typing = l.egui.ctx().egui_wants_keyboard_input() || self.pages[self.page].wants_text_input();
@@ -247,6 +292,7 @@ impl ApplicationHandler<Changed> for App {
         let suppress_repaint = matches!(event, WindowEvent::Occluded(true) | WindowEvent::Destroyed);
         let redraw = match event {
             WindowEvent::Focused(false) => {
+                l.focused = false;
                 l.shift = false;
                 l.ctrl = false;
                 l.alt = false;
@@ -274,11 +320,16 @@ impl ApplicationHandler<Changed> for App {
                 l.cursor = None;
                 true
             }
-            e => self.to_page(Event::Window(&e, consumed)),
+            e => {
+                if let WindowEvent::Focused(true) = e {
+                    l.focused = true;
+                }
+                self.to_page(Event::Window(&e, consumed))
+            }
         };
         if !suppress_repaint
             && let (true, Some(l)) = (redraw || egui_resp.repaint, &self.live)
-            && l.window.is_minimized() != Some(true)
+            && !l.hidden()
         {
             l.window.request_redraw();
         }
@@ -289,7 +340,7 @@ impl ApplicationHandler<Changed> for App {
             return el.exit();
         }
         // 最小化时不跑闪烁定时器，否则 RedrawRequested 被挡掉、next_repaint 永远不清，事件循环会空转吃满 CPU。
-        let minimized = self.live.as_ref().is_some_and(|l| l.window.is_minimized() == Some(true));
+        let minimized = self.live.as_ref().is_some_and(|l| l.hidden());
         let blink = if minimized { None } else { self.live.as_ref().and_then(|l| l.next_repaint) };
         if let (Some(t), Some(l)) = (blink, &self.live)
             && Instant::now() >= t
@@ -316,17 +367,43 @@ impl App {
     }
 
     fn to_page(&mut self, e: Event) -> bool {
+        self.to_page_at(self.page, e)
+    }
+
+    /// 交给第 i 页一个事件（不一定是当前页：回复、换主题都要送到管它的那一页）。
+    fn to_page_at(&mut self, i: usize, e: Event) -> bool {
         let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
-        let redraw = self.pages[self.page].event(&mut cx, e);
+        let redraw = self.pages[i].event(&mut cx, e);
         let open = cx.open;
         self.route(open);
         redraw
     }
 
-    /// 命令线程的回复：聊天的那部分先收进聊天面板（不管开着哪一页），其余交给当前页面。
+    /// 每一页都收到的事件（主题、快照变了）：没开着的页面回来时不能还拿着旧的算结果（"我"页的区域颜色）。
+    fn to_all(&mut self, e: impl Fn() -> Event<'static>) {
+        for i in 0..self.pages.len() {
+            self.to_page_at(i, e());
+        }
+    }
+
+    /// 命令线程的回复：失败的一句话进全局状态条，聊天的那部分收进聊天面板（不管开着哪一页），其余交给管它的那一页（`page::owner`）。
     fn reply(&mut self, r: Reply) {
+        match &r {
+            Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
+            // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
+            Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),
+            // 选的 AI 连接用不了（没密钥、没装、没登录）：缺的是什么变了才说一句（这时用的是别的连接或假模型），带"去设置"。
+            Reply::Ai(ai) | Reply::Opened { ai, .. } => {
+                let problem = ai.conns.problem();
+                if problem.is_some() && problem != self.chat.ai.conns.problem() {
+                    self.nav.notice.say(problem.map(|p| p.to_string()).unwrap_or_default(), crate::notice::Tail::Settings);
+                }
+            }
+            _ => {}
+        }
         if let Some(r) = self.chat.reply(r) {
-            self.to_page(Event::Reply(r));
+            self.to_page_at(page::owner(&r), Event::Reply(r));
         }
     }
 
@@ -336,7 +413,7 @@ impl App {
         if let Some(l) = &mut self.live {
             l.surface.retry_images();
         }
-        self.to_page(Event::Snap);
+        self.to_all(|| Event::Snap);
     }
 
     fn redraw(&mut self) {
@@ -352,12 +429,8 @@ impl App {
         self.chat.pump(&mut self.out, self.space);
         let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: Some(l), nav: &mut self.nav, open: None };
         page.frame(&mut cx);
-        let open = cx.open;
+        let open = cx.open.or(self.chat.take_settings().then_some(Opens::Settings));
         self.chat.report_view(&self.out);
-        // 预览、链接匹配在后台算着时继续画，算好那帧换上。
-        if let (true, Some(l)) = (self.chat.busy(), &self.live) {
-            l.window.request_redraw();
-        }
         self.route(open);
     }
 
@@ -368,18 +441,27 @@ impl App {
         self.nav.mark(what);
         match what {
             Opens::Page(i) => {
-                self.page = i;
+                self.leave_for(i);
                 self.pages[i].open(what, &self.theme, &self.snap);
             }
             _ if self.pages[self.page].open(what, &self.theme, &self.snap) => {}
             _ => {
-                self.page = BOARD;
+                self.leave_for(BOARD);
                 self.pages[BOARD].open(what, &self.theme, &self.snap);
             }
         }
         if let Some(l) = &self.live {
             l.window.request_redraw();
         }
+    }
+
+    /// 换到第 i 页：真换页时先让离开的那页交出没发的写入（`Page::leave`）。
+    fn leave_for(&mut self, i: usize) {
+        if i != self.page {
+            let mut cx = Cx { snap: &self.snap, theme: &self.theme, space: self.space, cmd: &self.cmd, out: &mut self.out, chat: &mut self.chat, live: self.live.as_mut(), nav: &mut self.nav, open: None };
+            self.pages[self.page].leave(&mut cx);
+        }
+        self.page = i;
     }
 }
 

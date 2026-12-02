@@ -121,15 +121,15 @@ selection = "#3b6cf633"
 
 - **功能（kind）**：内容是什么、能做什么。决定数据格式、内容槽（标题、正文、清单项、图片、来源、公式……）、交互（勾选、展开）、给 AI 的概要。例如 note、concept、question、todo、quote、definition、image、photo（照片）、text（画布上的自由文字）、formula、topic、group、progress。功能写在 `kb-domain` 和组件注册表里。
 - **皮肤（skin）**：长什么样。决定装饰（`decor`：`backs band gutter quote-mark numeral wave`；B1 退役了 `say qmark rule-stub rule-tick`，皮肤 `idea` `question` 在 `[skin_alias]` 指回 `card`）、内容槽的顺序（`slots`）和对齐（`align`），以及在两级缩放下的样子。主体永远是标准圆角矩形，圆角超过短边一半就是胶囊或圆，所以没有单独的形状字段。皮肤**全部是主题数据**：`[skin.<名>]`。只有出现一种新装饰图元时，才在 `kb-scene/src/skins/`（和 `lab/archive/old-canvas/skins/`）各加一个文件。
-- 内容槽：标题、副标题、正文、清单、图片、来源、公式、数量、`rule`（粗墨横线）、`foot`（页脚，替掉 `tag`；页脚一行排皮肤 `foot` 写的几样，kb-theme `FootPart`）。笔记只有标题和正文，其余的槽从正文 Markdown 里认（`- [ ]` 清单、`$$…$$` 公式、Markdown 图片语法 → 图片、`— ` 来源、`*一行斜体*` 副标题；标题以问号结尾带问号章；数量 = 包含的子节点数），规则在 `kb-scene/src/content.rs`。装饰钩子 area / claims / title_mark 现在都拿得到内容（Info：内容 + 线描图）。折行在场景里按字号估宽度做（`measure.rs`），排版高度两边一致。
+- 内容槽：标题、副标题、正文、清单、图片、来源、公式、数量、`rule`（粗墨横线）、`foot`（页脚，替掉 `tag`；页脚一行排皮肤 `foot` 写的几样，kb-theme `FootPart`）。笔记只有标题和正文，其余的槽从正文 Markdown 里认（`- [ ]` 清单、`$$…$$` 公式、Markdown 图片语法 → 图片、`— ` 来源、`*一行斜体*` 副标题；标题以问号结尾带问号章；数量 = 包含的子节点数），规则在 `kb-scene/src/content.rs`。装饰钩子 area / claims / title_mark 现在都拿得到内容（Info：内容 + 线描图）。折行在场景里按字号估宽度做（`measure.rs`），排版高度两边一致；折好的行按（字、字号、字距、宽去掉浮点尾数低位、行数）跨帧记住（`memo.rs`，每条线程一份、两代换着丢），白板每帧重画时不再重折。
 - 任何功能都能穿任何皮肤。皮肤声明自己能放哪些内容槽；功能的内容槽放不下时，按皮肤规定的顺序截断，不报错。
-- **卡面、边框、标题装饰**（样张 j，B1）不是皮肤，是三组可选的覆盖：`[face.<名>]`（plain 纯白 / tint 淡色底 / sticky 便利贴 / stock 卡纸 / dark 深色）、`[border.<名>]`（none / thin / thick）、`[heading.<名>]`（none / mark 荧光笔，默认 / line 下划线 / tab 页签）。样式（实例覆盖、皮肤、功能都行）里写 `face = "sticky"` 之类选一份，`Theme::resolve` 在那一层先盖上（顺序：标题装饰 → 边框 → 卡面，便利贴因此能去掉荧光笔）。浮条只写这三个名字（`PatchEdit::{Face, Border, Heading}`）。区域色跟框走：卡没选色时取所在框实例覆盖的 `tint`（kb-scene `looks.rs`）；不在区域里的卡取 `[global] tint`。
+- **卡面、标题装饰**（样张 j，B1）不是皮肤，是两组可选的覆盖：`[face.<名>]`（plain 纯白 / tint 淡色底 / sticky 便利贴 / stock 卡纸 / dark 深色）、`[heading.<名>]`（none / mark 荧光笔，默认 / line 下划线 / tab 页签）。样式（实例覆盖、皮肤、功能都行）里写 `face = "sticky"` 之类选一份，`Theme::resolve` 在那一层先盖上（顺序：标题装饰 → 卡面，便利贴因此能去掉荧光笔）。浮条只写这两个名字（`PatchEdit::{Face, Heading}`）。卡没有"边框"选项（主人 2026-12-01 去掉，卡不描边）：旧库覆盖里存过的 `border = "…"` 读到就忽略；只有"线框"皮肤自带一圈细边。区域色跟框走：卡没选色时取所在框实例覆盖的 `tint`（kb-scene `looks.rs`）；不在区域里的卡取 `[global] tint`。
 - 选皮肤也走 5.2 的分层：主题里每个功能有默认皮肤 `[kind.<名>] skin = "..."` → 区域 → 实例（`style` 命令写 `skin`）。样式层：`[node.<级>]` → 皮肤 → 功能 → 区域 → 实例 → 状态。同一个功能在不同区域、不同风格里可以穿不同皮肤。
 - 风格（一整份主题）= 一组皮肤加调色、字体、笔触。换风格不改任何功能。
 
-## 5.2b 浮条（换卡面、边框、标题装饰、字号）
+## 5.2b 浮条（换卡面、标题装饰、字号）
 
-- 选中卡后换样子的唯一入口是白板浮条（原调色盘，上下两排已拆掉），样子和选项见 [ui-redesign.md](ui-redesign.md)「白板编辑规矩」，代码在 kb-app `float_bar/`。浮条只写实例覆盖里 `face` `border` `heading` `text` 这几个"选哪一份"的名字和 `tint`，不写颜色、线宽；一次撤销。
+- 选中卡后换样子的唯一入口是白板浮条（原调色盘，上下两排已拆掉），样子和选项见 [ui-redesign.md](ui-redesign.md)「白板编辑规矩」，代码在 kb-app `float_bar/`。浮条只写实例覆盖里 `face` `heading` `text` 这几个"选哪一份"的名字和 `tint`，不写颜色、线宽；一次撤销。
 - 色板是七个 OKLCH 区域色（加别名，数据不动），见 [restyle-v3.md](restyle-v3.md) 1.6。已手写别的 `fill` 的只换 `tint`；手写覆盖解析不了的卡不改，状态句说明有几张没改（`kb_theme::PatchEdit`）。
 
 ## 5.2c 框的皮肤和背景

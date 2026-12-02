@@ -37,8 +37,8 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 ## 2. 阅读页
 
 - 是 [extending.md](extending.md) 说的一个页面：导航里的"阅读"（书架），点一本进阅读页。页面文件在 kb-app（和编辑页同级），版面在 kb-ui。
-- **样子**以 [ui-redesign.md](ui-redesign.md)「阅读规矩」为准：书架是书脊一排加转身；读书时沉浸（其余都退下），默认一半——书在左、右边是活的白板，一个钮切铺满（"一半"只留给阅读页）；一页一张纸，竖着连续滚，不歪。摘录时眼睛不离开书，拖到右边就上板，这是 MarginNote 的核心手感。
-- **加书**：书架顶行的加书钮（没书时中央虚线空书位）走 `Request::Import`，书卡由导入建（[inbox.md](inbox.md) 5.1）。
+- **样子**以 [ui-redesign.md](ui-redesign.md)「阅读规矩」为准：书架是书脊一排加转身（顶行不写本数、转身的书下面不写页数和提示，主人 2026-12-02）；读书时沉浸（其余都退下），默认一半——书在左、右边是活的白板，一个钮切铺满（"一半"只留给阅读页）；一页一张纸，竖着连续滚，不歪。摘录时眼睛不离开书，拖到右边就上板，这是 MarginNote 的核心手感。
+- **加书**：书架顶行的加书钮（没书时中央一块凹下去的空书位（不描边），点它也加书）走 `Request::Import`，书卡由导入建（[inbox.md](inbox.md) 5.1）。
 - **读书白板（主人 2026-11-26 定）**：阅读页右边那块活的白板，每本书一块，名字就是书名，第一次打开这本书时建。拖到右边的摘录落在这块白板上。右边也可以换成别的白板（顶栏里选），摘录就落到选中的那块；同一本书读几次都用同一块读书白板。这块白板本身默认在收集盒里，等整理或用户把它放进别的白板（成为一张文件夹卡 / 子白板）才离开收集盒。数据（S7 定）：读书白板 = 名字是书名的区域，第一次摘的时候建（空区域不在收集盒里，建早了也看不见）；"摘"把卡放进它的空位（`excerpt` 的 `board`），所以摘录都落在这块白板上、它全是草稿时整块在收集盒；`inbox` 的白板项带 `book`，收集盒点它回这本书的阅读页。落地情况见 restyle-v3.md 1.24。
 - **读书时叫出 AI（主人 2026-11-26 定）**：沉浸阅读页左下角一枚小圆钮（同聊天栏收起后左下角那枚），点开浮出聊天面板，对话可以问正在读的这本书和这一页；再点收起。
 - **摘的手势，不切模式**：在字上拖 = 选字；在空白处或按住一个键拖 = 框区域（键在设置里）。松手后选区旁出一个小按钮"摘"，点它（或回车）进收集盒；直接把选区拖到右边白板 = 摘录并放在落点。
@@ -52,7 +52,7 @@ PDFium 不能多线程并发（绑定层串行），所以**kb-reader 的一条�
 | 摘录 | 普通笔记，`status: draft`；正文是引用 `> 原文`（自动成引文皮肤），框的区域是一行图片；一条语义关系 `excerpt_of` 指向书卡；出处在 `excerpt_at` 字段 | 否 |
 | 框选截图 | `<vault>/files/<摘录 id>.png`（附件文件夹统一是 `files/`，[inbox.md](inbox.md) 5.2；`import_file` 不分子文件夹），经 `Store::import_file` 以卡 id 命名写入，正文里普通的 Markdown 图片引用，走已有的图片管线 | 否 |
 | 高亮 | 不单独存：就是摘录卡。SQLite 派生表 `excerpt_index(node, book, page, cfi, rects)` 从 Markdown 解析（`Store::excerpts(book)` 读），书上画标记时查它 | 是 |
-| 读到哪 | SQLite 一张小表 `reading(book, position, at)`（`position` 是页码或 CFI 的文本，现在只记 PDF 页码）；阅读页页码一变就经命令线程记（kb-app `Request::Reading` → `Store::set_reading`，写入线程落盘；回 `Store::readings`），进书先等回上次那页再开始记、滚到那页页顶（回跳摘录盖过它）。不进操作日志、不可撤销。主页“最近在读”读它（[views.md](views.md)「主页面板」） | 否（丢了只是回到第一页） |
+| 读到哪 | SQLite 一张小表 `reading(book, position, at)`（`position` 是页码或 CFI 的文本，现在只记 PDF 页码）；进书等回上次那页滚到页顶（回跳摘录盖过它）后立即记一次当前页、刷新 `at`（只看第 1 页不翻页也算读过），之后页码一变就经命令线程记（kb-app `Request::Reading` → `Store::set_reading`，写入线程落盘；回 `Store::readings`）。不进操作日志、不可撤销。书架按它排最近读的在前（未读的按最近摘录或书卡新旧），主页“最近在读”读它（[views.md](views.md)「主页面板」） | 否（丢了只是回到第一页） |
 | PDF 批注笔迹 | SQLite `stroke` 表（`PageAnchor::At::Pdf { page }`，点为 PDF 页面坐标 pt），复用 `draw` / `erase` 命令落盘并天然接入撤销/重做栈；白板书卡渲染自动过滤 `At::Pdf` 不串画；分屏顶栏切换右侧目标白板经专用镜头通道不关闭阅读页 | 否 |
 
 `excerpt_at` 是 frontmatter 里的一个字段（不叫 `source`：Obsidian 常用它。写成单行 JSON，躺在笔记的属性里原文写回，类型只由 `crates/kb-domain/src/excerpt.rs` 的 `Excerpt` 认），只记**位置**，书是谁由 `excerpt_of` 关系说（不存两遍）：
@@ -69,6 +69,8 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 - 书卡被多张摘录指着，按 [space.md](space.md) 规则 1 自然成为一个枢纽：一本书的摘录收在书卡下面。
 
 ## 4. 回跳
+
+双击白板上的摘录卡（认得出处时）：这本书没开着就先打开它，再滚到原文；不认得出处的照常聚焦打开。
 
 摘录卡底部的出处（"《书名》 p.12"，引文皮肤本来就有出处行）是一个可点的地方，按组件 `paint` 报点按处同样的路子由 kb-scene 报矩形。点它：打开阅读页（已开就切过去）→ 滚到那一页、让那几个矩形落在视野上三分之一 → 标记重画一遍（朱红那一笔从头写到尾，`[motion] excerpt_flash`），像有人重新划了一下。EPUB 先解 CFI，解不开按 `quote` 找；都找不到就停在那一章开头，元信息行出处变淡。对于来自导入对话的摘录卡，在编辑页点击它指向的对话时，页面自动滑到摘录对应的那一轮（`PageView::open_turn`）。
 
@@ -117,7 +119,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | 包 | 内容 | 文件范围 | 先后 |
 |---|---|---|---|
 | RD1 PDFium 打底（已合 ecc154e；kb-reader 测试和打包前要先跑 `scripts/fetch-pdfium.ps1`） | 先做一个小实验：中文 PDF（内嵌字体 / 不内嵌 / 扫描版各一份）渲染和取字对不对、dll 加载和打包；再建 kb-reader：打开、页尺寸、文档线程和优先队列（留好最低一档给导入取字）、按档渲染、文字层、选字模块 | `crates/kb-reader/`、根 `Cargo.toml`、`scripts/check-deps.ps1`、`scripts/package.ps1`（`pdfium.dll` 进便携包和安装包）、`NOTICE` | 第一 |
-| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；`[reader] tile_from / tile_side` 在 `assets/reader/defaults.toml`，`[render] image_cache_mb` 在 `assets/render/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
+| RD2 位图来源 | `images.rs` 按前缀分发像素来源；分块渲染。已合（b4a9904）；分块的 `[reader] tile_from / tile_side` 设置没人用，已删（要分块时再加）；`[render] image_cache_mb` 在 `assets/render/defaults.toml`；`prefetch`、视野中心优先、`Books::paths` 登记归 RD4 | `crates/kb-render/src/images.rs`、kb-app 注册处 | RD1 后，和 RD3 并行 |
 | RD3 数据和命令 | `excerpt_at` 字段、`excerpt_index` 和 `reading` 两张表、`excerpt`；截图写文件 | `crates/kb-store/`（md.rs、schema、索引）、kb-command 新增 `excerpt` 命令、`crates/kb-domain/`（Excerpt 类型） | RD1 后，和 RD2 并行 |
 | RD4 阅读页 | 导航一项、书架、阅读页（一半 / 铺满）、滚动缩放、选字、框区域、"摘"按钮、书上标记、回跳和闪一下；主题 `[reader.*]`、`[ui.reader]`、`[motion] excerpt_flash` | kb-app 页面文件、`crates/kb-ui/` 版面、`crates/kb-scene/` 书页和标记、`assets/theme/default.toml`、`settings.toml` 默认 | RD2、RD3 后；施工前先出离屏样张给负责人看 |
 | RD5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | RD4 后，并且要等编辑页（P11）和块模型合入 |
@@ -126,3 +128,12 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 包名带 `RD` 前缀，免得和 recursive-expand.md、restyle-build.md 的包撞名。导入管线的 IN2（取字）在 RD1 之后才能开；IN2 和 RD3 都给 kb-store 加表（`schema.rs`、schema 版本），排先后。
 
 退出条件（给 roadmap）：一本几百页的中文 PDF 和一本 EPUB，摘一段字、框一块图，卡片出现在收集盒；点出处回到原位并闪一下；perf-gate 绿；负责人确认样子。
+
+## 阅读页代码分工与摘录反馈（W6-B，2026-12-01）
+
+- 阅读页 `read_page/book/` 一份职责一个文件：`state.rs`（数据）、`place.rs`（书页几何）、`view.rs`（画）、`input.rs`（点击、橡皮擦命中）、`excerpt.rs`（摘录参数、书页上的标注画法）、`field.rs`（egui 输入框：书内搜索、T 文字标注）。
+- 顶栏全是图标钮（返回、本书白板、目录、书内搜索），名字悬停才出；本书白板钮的名字是当前目标白板的名字。
+- 框选摘录的框是淡填充加柔影，不描边（`[ui.read] mark_box`）。
+- 框选截图的 PNG 在文档线程编好（`Reply::Cropped.png`），界面线程只转发；保存失败走全局状态条（`Reply::Failed`），不只打日志。
+- 摘完（不是"注"）状态条说"已加入"加一枚"跳过去"（`Tail::Jump`），点它把镜头再带到那张卡。
+- T 文字标注框的收尾键同全程序（`egui_layer::ending`：回车、Esc、点到外面都是存）。

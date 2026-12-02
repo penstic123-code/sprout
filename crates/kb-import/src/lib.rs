@@ -17,13 +17,22 @@ pub mod export;
 mod links;
 mod note;
 mod pipeline;
+mod provenance;
 mod run;
+mod scan;
 mod settings;
 mod tree;
+mod twin;
 
 pub use drop_box::{watch, DropBox};
-pub use run::{run, spawn, Cancel, Event, Handle, Job, Report};
+pub use run::{bring, run, spawn, Brought, Cancel, Event, Failure, Handle, Job, Report};
+pub use scan::{scan, Counts};
 pub use settings::Settings;
+
+/// 按文件名认得出是 Markdown 或文本（拖到白板上时这两种走导入的内容处理）。
+pub fn is_text(name: &str) -> bool {
+    matches!(tree::Kind::of(name), Some(tree::Kind::Markdown | tree::Kind::Text))
+}
 
 /// 执行一批：参数是 `batch` 命令的参数 `{ "commands": [...] }`，第二个是指定的操作 id（投递口用，见 `Ctx::op`）；
 /// 返回 `batch` 的结果（含 `op`）。界面接到命令线程上，命令行接到 `Engine::exec("batch", ..)`。

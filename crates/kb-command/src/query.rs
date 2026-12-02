@@ -26,7 +26,8 @@ impl<'a> Fields<'a> {
         let uses = |key: &str| q.filter.iter().map(|c| &c.key).chain(q.sort.iter().map(|o| &o.key)).chain(&q.group).any(|k| k == key);
         let mut boards: HashMap<Id, Vec<String>> = HashMap::new();
         if uses("boards") {
-            for i in &snap.instances {
+            // 收回收集盒的单张卡不算在任何白板上（它的架子实例只记样式），收集盒才认得出它。
+            for i in snap.instances.iter().filter(|i| !kb_domain::board::is_shelved_card(snap, i)) {
                 let name = snap.regions.get(&i.region).map_or("", |r| r.name.as_str());
                 let list = boards.entry(i.node).or_default();
                 if !list.iter().any(|n| n == name) {

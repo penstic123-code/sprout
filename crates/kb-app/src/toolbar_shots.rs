@@ -35,6 +35,13 @@ enum Look {
     Hover,
     Cards,
     Tray,
+    /// 自定义编辑态（默认摆法 / 换过的摆法）。
+    Edit,
+    EditCustom,
+    /// 换过的摆法（没在编辑）。
+    Custom,
+    /// 正拖着白板卡：条角上出落点小胶囊。
+    Drag,
 }
 
 pub fn run(c: &Env) {
@@ -53,6 +60,10 @@ pub fn run(c: &Env) {
         case("cards", InkTool::Select, "pen", None, "", false, false, false, Look::Cards),
         case("armed", InkTool::Card, "pen", None, "", false, false, false, Look::Plain),
         case("tray", InkTool::Select, "pen", None, "", false, false, false, Look::Tray),
+        case("edit", InkTool::Select, "pen", None, "", false, false, false, Look::Edit),
+        case("edit-custom", InkTool::Select, "pen", None, "", false, false, false, Look::EditCustom),
+        case("custom", InkTool::Lasso, "pen", None, "", false, false, false, Look::Custom),
+        case("drag", InkTool::Select, "pen", None, "", false, false, false, Look::Drag),
         case("more", InkTool::Eraser, "pen", None, "", false, false, true, Look::Plain),
         case("brush", InkTool::Brush, "marker", None, "", true, false, false, Look::Plain),
         case("brush-color", InkTool::Brush, "highlighter", Some("coral"), tuned, true, false, false, Look::Plain),
@@ -87,10 +98,17 @@ pub fn run(c: &Env) {
             if c.expand {
                 bar.expand(&theme, &sk);
             }
+            let custom = ["lasso".to_string(), "brush".into(), "eraser".into(), "card".into(), "undo".into()];
+            if matches!(c.look, Look::EditCustom | Look::Custom) {
+                bar.set_layout(Some(&custom));
+            }
+            if matches!(c.look, Look::Edit | Look::EditCustom) {
+                bar.show_edit();
+            }
             if c.more {
                 bar.show_more();
             }
-            let a = In { theme: &theme, area, d, sk: &sk, waiting: 3, tray: c.look == Look::Tray, rise: f32::from(c.look == Look::Tray) };
+            let a = In { theme: &theme, area, d, sk: &sk, rise: f32::from(c.look == Look::Tray), dragging: c.look == Look::Drag };
             shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a, c.look);
         }
     }
@@ -105,9 +123,9 @@ fn shoot(sh: &mut Shooter, theme: &Theme, size: (u32, u32, f64), name: &str, bas
     for (k, now) in [0.0, 0.0, 1.0].into_iter().enumerate() {
         if k == 1 {
             match look {
-                Look::Hover => input.pointer = Some(geom::center(bar.card_at())),
+                Look::Hover => input.pointer = Some(geom::centre(bar.card_at())),
                 Look::Cards => bar.show_cards(theme, Some("sticky")),
-                Look::Plain | Look::Tray => {}
+                _ => {}
             }
         }
         let mut ui = Ui::new(theme, &mut st, &input, size.2 as f32, now);

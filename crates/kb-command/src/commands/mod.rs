@@ -3,6 +3,17 @@
 use crate::command::Command;
 
 mod accept;
+mod arrange;
+mod discard_empty;
+mod gather;
+mod lock;
+mod new_card;
+mod new_frame;
+mod new_portal;
+mod new_sheet;
+mod place_items;
+mod set_pad;
+mod to_bottom;
 mod accept_card;
 mod attach;
 mod batch;
@@ -30,6 +41,7 @@ mod flashcard;
 mod keep;
 mod list;
 mod make_room;
+mod map;
 mod merge;
 mod move_;
 mod nest_board;
@@ -53,6 +65,7 @@ mod note_stats;
 mod usage_days;
 mod search;
 mod search_chat;
+mod set_cover;
 mod set_property;
 mod settle;
 mod style;
@@ -61,6 +74,7 @@ mod supersede;
 mod undo;
 mod unplace;
 mod update_page;
+mod update_portal;
 mod update_progress;
 mod update_relation_board;
 mod update_sheet;
@@ -112,6 +126,7 @@ pub const ALL: &[&dyn Command] = &[
     &update_sheet::UpdateSheet,
     &update_view::UpdateView,
     &update_page::UpdatePage,
+    &update_portal::UpdatePortal,
     &draw::Draw,
     &erase::Erase,
     &delete::Delete,
@@ -125,13 +140,26 @@ pub const ALL: &[&dyn Command] = &[
     &settle::Settle,
     &batch::Batch,
     &make_room::MakeRoom,
+    &arrange::Arrange,
+    &discard_empty::DiscardEmpty,
+    &gather::Gather,
+    &lock::Lock,
+    &new_card::NewCard,
+    &new_frame::NewFrame,
+    &new_portal::NewPortal,
+    &new_sheet::NewSheet,
+    &place_items::PlaceItems,
+    &set_pad::SetPad,
+    &to_bottom::ToBottom,
+    &set_cover::SetCover,
+    &map::MapCmd,
     &undo::Undo,
     &redo::Redo,
     &chat_session::ChatSession,
     &chat_append::ChatAppend,
 ];
 
-pub use connect::reaches;
+pub use connect::reaches_over;
 pub(crate) use move_::relocate;
 use move_::frame;
 

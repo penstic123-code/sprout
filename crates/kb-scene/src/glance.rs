@@ -21,18 +21,29 @@ use crate::{
 };
 
 /// 标题排好的版面，每个实例一份（卡和封面一处、打开的框名另一处，board/cards.rs）。键是可写的宽高（物件自己的单位）、
-/// 留给小签张数的宽、字号上限和字样式指纹，缩放不变就一直用。宽高丢掉 f32 尾数的低 10 位再当键（相对差约 1/8000）：
-/// 纸的屏上大小换回纸的单位只差浮点误差，按原值当键几乎每帧都不中。
+/// 留给小签张数的宽、字号上限和字样式指纹，缩放不变就一直用。宽高按"差不到 `TOLERANCE` 个最小单位就算同一个"比（`same`）：
+/// 纸的屏上大小换回纸的单位只差浮点误差，按原值比几乎每帧都不中；按丢掉尾数低位分格比，落在格边上的值每帧在两格间跳，
+/// 一屏几百张卡总有一两成每帧重排（量过：缩放时每帧一两百次 `fit`）。和存着的那份比差多少，没有格边。
 /// 标题的字来自后台缓存、字号规则来自主题：白板和样式缓存同一把钥匙清（board/cards.rs）。
 #[derive(Default)]
 pub struct Titles(HashMap<Id, Title>);
 
 struct Title {
-    key: (u32, u32, u32, u32, u64),
+    /// 可写的宽高（比的时候容浮点误差，`same`）和精确比的那几样（小签张数的宽、字号上限、字样式指纹）。
+    room: [f32; 2],
+    key: (u32, u32, u64),
     size: f32,
-    rows: Vec<String>,
-    /// 停在屏上最小字号时按屏上可写的宽高折的行（键同样抹掉浮点尾数）：只有这一段缩放时会重折。
-    small: Option<((u32, u32, u64), Vec<String>)>,
+    rows: measure::Lines,
+    /// 停在屏上最小字号时按屏上可写的宽高（同样容浮点误差）折的行：只有这一段缩放时会重折。
+    small: Option<([f32; 2], u64, measure::Lines)>,
+}
+
+/// 两个宽高差不到多少个 f32 最小单位（ulp）算同一个：1024 个约是相对 1/8000，屏上看不出。
+const TOLERANCE: u32 = 1024;
+
+/// 两个正的宽高是不是同一个（容浮点误差）。正的 f32 按位当整数比就是按大小比，差多少位就是差多少个最小单位。
+fn same(a: [f32; 2], b: [f32; 2]) -> bool {
+    a.iter().zip(&b).all(|(x, y)| x.to_bits().abs_diff(y.to_bits()) <= TOLERANCE)
 }
 
 impl Titles {
@@ -46,17 +57,16 @@ impl Titles {
         if text.is_empty() || rw <= 0.0 || rh <= 0.0 {
             return None;
         }
-        let (w, h) = key(rw, rh);
-        let key = (w, h, side.to_bits(), cap.to_bits(), style_fp(t));
+        let key = (side.to_bits(), cap.to_bits(), style_fp(t));
         let fresh = || {
             let size = crate::lod::title_size(text, t, [rw, rh], side, cap);
-            Title { key, size, rows: measure::balanced(text, size, t.tracking, rw - side * size, usize::MAX), small: None }
+            Title { room: [rw, rh], key, size, rows: measure::balanced(text, size, t.tracking, rw - side * size, usize::MAX), small: None }
         };
         let e = self.0.entry(id).or_insert_with(fresh);
-        if e.key != key {
+        if e.key != key || !same(e.room, [rw, rh]) {
             *e = fresh();
         }
-        (e.size > 0.0).then_some((e.size, e.rows.as_slice()))
+        (e.size > 0.0).then_some((e.size, &e.rows[..]))
     }
 
     /// 卡和封面的标题：(字号, 一个字号单位几个逻辑像素, 行)。room、cap 是纸的单位，z 是纸的一个单位几个逻辑像素。
@@ -72,12 +82,11 @@ impl Titles {
         if lines == 0 {
             return None;
         }
-        let (w, h) = key(rw, rh);
-        let k = (w, h, style_fp(t));
-        if e.small.as_ref().is_none_or(|s| s.0 != k) {
-            e.small = Some((k, measure::balanced(text, min, t.tracking, rw, lines)));
+        let fp = style_fp(t);
+        if e.small.as_ref().is_none_or(|s| s.1 != fp || !same(s.0, [rw, rh])) {
+            e.small = Some(([rw, rh], fp, measure::balanced(text, min, t.tracking, rw, lines)));
         }
-        e.small.as_ref().map(|s| (min, 1.0, s.1.as_slice()))
+        e.small.as_ref().map(|s| (min, 1.0, &s.2[..]))
     }
 }
 
@@ -85,10 +94,6 @@ impl Titles {
 /// 画封面（frame.rs `index_card`）和判框收不收（space.rs `titles`）同一个数。
 pub fn cover_unit(frame: [f32; 2], paper: [f32; 2]) -> f32 {
     (frame[0] / paper[0]).min(frame[1] / paper[1])
-}
-
-fn key(a: f32, b: f32) -> (u32, u32) {
-    (a.to_bits() >> 10, b.to_bits() >> 10)
 }
 
 fn style_fp(t: &TextStyle) -> u64 {
@@ -147,10 +152,27 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     let cap = crate::lod::title_cap(s.body.size, lod);
     let Some((size, px, rows)) = titles.on_paper(id, title, t, room, cap, z, lod.title_min) else { return };
     let unit = px * p.dpr;
-    let ts = kb_theme::TextStyle { size, weight: lod.title_weight, ..t.clone() };
+    draw_rows(p, area, s, size, unit, rows, lod.mark, lod.title_weight);
+}
+
+/// 近看卡片的“标题占满”（T7，无正文卡默认 / 装饰主动选大标题）：复用 `Titles::layout` 的同一套居中放大排版。
+pub(crate) fn paint_big_title(p: &mut Painter, area: Rect, s: &NodeStyle, title: &str, lod: &LodRule) {
+    let k = p.k;
+    let room = crate::lod::title_room([(area[2] - area[0]) / k, (area[3] - area[1]) / k], lod);
+    let cap = crate::lod::title_cap(s.body.size, lod);
+    let mut one = Titles::default();
+    let Some((size, rows)) = one.layout(Id(0), title, &s.title, room, 0.0, cap) else { return };
+    draw_rows(p, area, s, size, k, rows, 1.0, lod.title_weight);
+    p.k = k;
+}
+
+/// 把排好的多行居中大标题（含底下的荧光笔 / 下划线）画进 area。
+#[allow(clippy::too_many_arguments)]
+fn draw_rows(p: &mut Painter, area: Rect, s: &NodeStyle, size: f32, unit: f32, rows: &[String], mark_alpha: f32, weight: f32) {
+    let t = &s.title;
+    let ts = kb_theme::TextStyle { size, weight, ..t.clone() };
     // 整组在内容区里横竖居中、各行左齐（近看标题是左齐的）；每行底下压同样的标题装饰（荧光笔 / 下划线，decor.rs，同近看），
-    // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看，颜色淡到 [lod] mark 成。每行一段字、不给宽度上限：
-    // 渲染器按（字、字号、宽度上限）缓存排版、缩放只改变换，宽度随缩放差一点浮点误差就会每帧不中。
+    // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看。每行一段字、不给宽度上限。
     let lh = size * t.line_height * unit;
     let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, size, t.tracking) * unit).collect();
     let block = widths.iter().copied().fold(0.0, f32::max);
@@ -158,7 +180,7 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     let top = (area[1] + area[3]) / 2.0 - lh * rows.len() as f32 / 2.0;
     let hk = size / t.size * unit;
     for (i, w) in widths.iter().enumerate() {
-        decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * lod.mark);
+        decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * mark_alpha);
     }
     p.k = unit;
     for (i, row) in rows.iter().enumerate() {

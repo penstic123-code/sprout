@@ -13,6 +13,9 @@ pub enum Entry {
     Faint(String),
     /// 工具调用：命令名 + 参数里最能认出是哪张卡的那个值（原样存，id 在画的时候按最新快照换成标题：事件到的时候快照还没有刚建的卡）。
     Tool { name: String, brief: Option<String> },
+    /// AI 出的待收闪卡（`propose_card`）：这一轮提的几张的问题（标题）。同一轮连着提的并进一条；
+    /// 在不在、收没收下一概按标题从快照找（`suggest_rows`），不另存状态。
+    Suggest(Vec<String>),
     Canvas { region: Id, rev: u64 },
     /// 一轮里的演示（design/ai-demo.md）：那块板（步骤块的 board）+ 按先后的步骤 + AI 报的一共几步。同一轮同一块板的 DemoStep 并进第一条（`demo`）。
     Demo { board: Id, steps: Vec<DemoStep>, total: Option<u32> },
@@ -20,6 +23,8 @@ pub enum Entry {
     Component { component: Id, rev: u64, kind: String },
     /// 整理留下的待确认（消息 id、第几块）：一句话 + 确认按钮。点过没有以库为准（`Reply::Proposals`），这里不记。
     Proposal { message: Id, index: usize, label: String },
+    /// 每日整理的结果小卡（`Block::Organized`）：所在消息 id（展开、撤销过的记号按它记）、整轮操作 id、新增几张、关联几条、动过的卡。
+    Result { message: Id, ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
     /// 日期分隔（"今天 · 11月26日"）：换了一天的第一句话之前插一条。消息没有存时间，所以只有这一次打开期间发的话才有（`day_mark`）。
     Day(String),
     /// 上一句用户的话附着的选中（实例 / 区域 id，画成小片一排）：存下来的 `Block::Picks` 和当场发出的都变成它。
@@ -39,16 +44,17 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
     for m in messages {
         for (index, b) in m.blocks.iter().enumerate() {
             match (m.role, b) {
-                // 整理第二步的材料是程序生成的：只显示第一行。
-                (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) => out.push(Entry::Faint(kb_ai::AGENDA_HEAD.into())),
+                // 整理两步的开场是程序生成的提示和卡片表，给 AI 看的：不显示，用户只看 AI 的结果。
+                (Role::User, Block::Text { text }) if text.starts_with(kb_ai::AGENDA_HEAD) || text.starts_with(kb_ai::ORGANIZE_KICKOFF) => {}
                 (Role::User, Block::Text { text }) => out.push(Entry::User(text.clone())),
                 (Role::User, Block::Picks { ids, .. }) if !ids.is_empty() => out.push(Entry::Picks(ids.clone())),
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
-                (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(tool(name, input)),
+                (Role::Assistant, Block::ToolUse { name, input, .. }) => push_tool(&mut out, name, input),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
                 (_, Block::DemoStep { board, title, cards, total }) => demo(&mut out, *board, title, cards, *total),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
                 (_, Block::Proposal { label, .. }) => out.push(Entry::Proposal { message: m.id, index, label: label.clone() }),
+                (_, Block::Organized { ops, added, linked, cards }) => out.push(Entry::Result { message: m.id, ops: ops.clone(), added: *added, linked: *linked, cards: cards.clone() }),
                 _ => {}
             }
         }
@@ -63,7 +69,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
             Some(Entry::Ai(s)) => s.push_str(&t),
             _ => entries.push(Entry::Ai(t)),
         },
-        SessionEvent::ToolCall { name, input, .. } => entries.push(tool(&name, &input)),
+        SessionEvent::ToolCall { name, input, .. } => push_tool(entries, &name, &input),
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
         SessionEvent::Component { component_id, rev, kind } => entries.push(Entry::Component { component: component_id, rev, kind }),
@@ -105,6 +111,32 @@ pub fn step_marks(done: usize, total: Option<u32>, running: bool) -> Vec<kb_ui::
         .collect()
 }
 
+/// 工具调用并进条目：`propose_card` 是待收卡（同一轮里连着的、中间只隔着收起的工具日志的并成一条），别的是 `tool`。
+fn push_tool(entries: &mut Vec<Entry>, name: &str, input: &str) {
+    if name != "propose_card" {
+        return entries.push(tool(name, input));
+    }
+    let args: Value = serde_json::from_str(input).unwrap_or(Value::Null);
+    let Some(q) = args["question"].as_str().map(String::from) else { return entries.push(tool(name, input)) };
+    match entries.iter_mut().rev().find(|e| !matches!(e, Entry::Tool { name, .. } if name != "create")) {
+        Some(Entry::Suggest(list)) => list.push(q),
+        _ => entries.push(Entry::Suggest(vec![q])),
+    }
+}
+
+/// 待收卡的问题 → 现在快照里的样子（`all` 是 `deck::cards(snap)`，调用方算一遍给各条共用）：（笔记 id，收下了没有）。还没有的（被不要了、删了、改了标题）不在里面；同名的优先取还待收的。
+pub fn suggest_rows(titles: &[String], all: &[(Id, kb_domain::deck::Mark)], snap: &Snapshot) -> Vec<(Id, bool)> {
+    use kb_domain::deck::Mark;
+    titles
+        .iter()
+        .filter_map(|t| {
+            let mut same = all.iter().filter(|(id, _)| snap.nodes.get(id).is_some_and(|n| n.title == *t));
+            let first = same.clone().find(|(_, m)| *m == Mark::Suggested).or_else(|| same.next())?;
+            Some((first.0, first.1 == Mark::Card))
+        })
+        .collect()
+}
+
 /// 工具调用 → 条目：参数里最能认出是哪张卡的那个值（标题、节点、查询词、白板）。
 fn tool(name: &str, input: &str) -> Entry {
     let args: Value = serde_json::from_str(input).unwrap_or(Value::Null);
@@ -117,7 +149,7 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
     let b = brief.unwrap_or_default();
     let node = b.parse::<Id>().ok().and_then(|id| snap.nodes.get(&id)).or_else(|| snap.nodes.values().find(|n| n.title == b));
     let title = node.map_or_else(|| b.to_string(), |n| n.title.clone());
-    let region = node.and_then(|n| snap.instances.iter().find(|i| i.node == n.id)).map(|i| i.region);
+    let region = node.and_then(|n| kb_domain::board::placed(snap, n.id).next()).map(|i| i.region);
     (title, region)
 }
 
@@ -125,18 +157,26 @@ pub fn card_ref(brief: Option<&str>, snap: &Snapshot) -> (String, Option<Id>) {
 /// 卡取它所在区域的色；框取名字、没有颜色（缩影是托盘）。
 pub fn chip_of(id: Id, snap: &Snapshot, theme: &kb_theme::Theme) -> Option<(String, bool, Option<[f32; 4]>)> {
     if let Some(r) = snap.regions.get(&id) {
-        return Some((r.name.clone(), true, None));
+        return Some((crate::board_picker::shown(&r.name).into(), true, None));
     }
     let inst = snap.instance(id)?;
     let region = snap.regions.get(&inst.region)?;
     Some((snap.nodes.get(&inst.node)?.title.clone(), false, theme.region_solid(region.style.as_deref()).map(|c| c.0)))
 }
 
+/// 会话列表里用户自己的对话（新的在前）：系统会话（整理）单独成组，不混在里面（`system_session`）。
+pub fn user_sessions(sessions: &[kb_domain::Session]) -> Vec<&kb_domain::Session> {
+    sessions.iter().rev().filter(|s| s.title != kb_domain::ORGANIZE_SESSION).collect()
+}
+
+/// 每日整理写的那个系统会话。
+pub fn system_session(sessions: &[kb_domain::Session]) -> Option<&kb_domain::Session> {
+    sessions.iter().find(|s| s.title == kb_domain::ORGANIZE_SESSION)
+}
+
 /// 今天的日期分隔文字。
 pub fn day_mark() -> String {
-    use chrono::Datelike;
-    let t = chrono::Local::now();
-    format!("今天 · {}月{}日", t.month(), t.day())
+    format!("今天 · {}", crate::dates::md(chrono::Local::now().date_naive()))
 }
 
 /// 选中的几轮（每轮开头的下标）→ keep 命令的 turns：问 = 那句用户的话，答 = 到下一句用户的话之前所有 AI 文字，空行隔开。

@@ -1,5 +1,5 @@
 //! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
-//! 小节：字体、外观、画笔、AI。控件只四种：样张块、分段、拨钮、"名字 …… 值"。改了立即生效，没有保存钮：
+//! 小节：字体、外观、AI、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
 //! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
@@ -10,11 +10,10 @@ mod place;
 mod view;
 
 use kb_scene::draw::{Color, Rect};
-use kb_theme::Theme;
 use kb_ui::{Event, Ui};
 use toml::Value;
 
-use crate::{ai, ops::Request, overlays::{Effect, Overlay, PageIn}, settings::Look};
+use crate::{ai, background::Keyed, ops::Request, overlays::{Effect, Overlay, PageIn}, settings::Look};
 
 pub use export::Export;
 
@@ -30,10 +29,10 @@ enum Ctl {
     FontBody,
     Size,
     Desk,
-    Brush,
-    Ink,
-    Backend,
+    /// 一条 AI 连接（`CONNS` 里第几条）。
+    Conn(usize),
     Chat,
+    RoutineModel,
     Routine,
     Organize,
     Key,
@@ -49,10 +48,9 @@ impl Ctl {
             Ctl::FontBody => "font_body",
             Ctl::Size => "size",
             Ctl::Desk => "desk",
-            Ctl::Brush => "brush",
-            Ctl::Ink => "ink",
             Ctl::Chat => "chat",
-            Ctl::Backend => "backend",
+            Ctl::Conn(_) => "conn",
+            Ctl::RoutineModel => "routine_model",
             Ctl::Routine => "routine",
             Ctl::Organize => "organize",
             Ctl::Key => "key",
@@ -75,35 +73,25 @@ struct Section {
     blocks: Vec<Block>,
 }
 
-/// 字号三档：分段上的字和写进 `[fonts] size` 的倍数。
-const SIZES: [(&str, f64); 3] = [("小", 0.9), ("中", 1.0), ("大", 1.15)];
-
-/// 聊天的两条路：菜单里的字和它的值。
-const BACKENDS: [(&str, kb_ai::ChatBackend); 2] = [("API 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode)];
-
-/// 画笔块底下的名字（画笔的键 → 显示名）；新加的画笔没写在这里就先用键当名字。
-const BRUSH_NAMES: [(&str, &str); 7] = [("pen", "钢笔"), ("pencil", "铅笔"), ("marker", "马克笔"), ("highlighter", "荧光笔"), ("watercolor", "水彩"), ("crayon", "蜡笔"), ("dashed", "虚线")];
+/// AI 的三条连接：行名和它的值，顺序同 `ChatBackend::ALL`（聊天和整理共用这一个选择，design/chat-ai.md「连接」）。
+const CONNS: [(&str, kb_ai::ChatBackend); 3] = [("Claude 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode), ("本机 Codex", kb_ai::ChatBackend::Codex)];
 
 /// 小节表：摆放和画都按它走，加一项只改这里。
-fn sections(look: &Look, theme: &Theme) -> Vec<Section> {
+fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
     let fonts = look.fonts.choices.len();
     vec![
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
-        Section { name: "画笔", blocks: vec![Block::Tiles(Ctl::Brush, theme.stroke.brushes.len()), Block::Row("墨色", Ctl::Ink)] },
-        Section { name: "AI", blocks: vec![Block::Row("连接", Ctl::Backend), Block::Row("聊天", Ctl::Chat), Block::Row("每日整理", Ctl::Routine), Block::Row("整理时间", Ctl::Organize), Block::Row("密钥", Ctl::Key)] },
+        Section { name: "AI", blocks: ai_blocks(ai) },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
     ]
 }
 
-/// 小桌面颜色的后台计算：第一次画页时起线程（合三份主题要几十毫秒，不能卡界面线程），好了换上。
-/// 只读内置默认 + styles/ 那几份，和用户的主题文件、主题版本无关，所以不用重算。
-#[derive(Default)]
-enum Desks {
-    #[default]
-    Idle,
-    Pending(std::sync::mpsc::Receiver<Vec<[Color; 3]>>),
-    Ready(Vec<[Color; 3]>),
+/// AI 一节：连接三行（小字"连接"下面），模型，每日整理（开关，开了才出时间），密钥。
+fn ai_blocks(ai: &ai::AiInfo) -> Vec<Block> {
+    let conns = CONNS.iter().enumerate().map(|(k, (name, _))| Block::Row(name, Ctl::Conn(k)));
+    let organize = (!ai.organize.is_empty()).then_some(Block::Row("整理时间", Ctl::Organize));
+    [Block::Sub("连接")].into_iter().chain(conns).chain([Block::Row("聊天", Ctl::Chat), Block::Row("整理用", Ctl::RoutineModel), Block::Row("每日整理", Ctl::Routine)]).chain(organize).chain([Block::Row("密钥", Ctl::Key)]).collect()
 }
 
 #[derive(Default)]
@@ -112,10 +100,16 @@ pub struct SettingsPage {
     pub open: bool,
     /// 设置页写的几项，此刻显示的那一份：点了先改这里，命令线程写完回来的再盖上（`set_look`）。没收到之前是 None，页上不画。
     pub look: Option<Look>,
-    /// 往下翻了多少（物理像素）。
-    scroll: f32,
-    /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来；只算一次、在后台算。
-    desks: Desks,
+    /// 截图要翻到的位置（物理像素），下一帧交给 ui.scroll。
+    scroll_to: Option<f32>,
+    /// 点了返回钮，这一帧交给外壳回上一页。
+    back_asked: bool,
+    measure: crate::measure::Measure,
+    /// 三张小桌面各自的颜色（桌面、卡、便签），按 styles/ 各合一份主题读出来。
+    /// 合三份主题要几十毫秒，不能卡界面线程：第一次画页时交给后台（`work`），好了存进 `desks`。
+    /// 只读内置默认 + styles/ 那几份，和用户的主题文件、主题版本无关，所以只算一次。
+    desks: Option<Vec<[Color; 3]>>,
+    work: Keyed<(), Vec<[Color; 3]>>,
     /// 密钥：在换（输入框开着）、刚打开待聚焦、打的字、框在哪（egui 打在上面）。
     pub key_open: bool,
     key_fresh: bool,
@@ -137,14 +131,16 @@ impl SettingsPage {
     }
 
     /// 截图用：小桌面颜色现算好（离屏截图只有两帧，等不了后台线程）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn desks_now(&mut self) {
         let names: Vec<String> = self.look.iter().flat_map(|l| l.styles.iter().map(|[name, _]| name.clone())).collect();
-        self.desks = Desks::Ready(desk_colors(&names));
+        self.desks = Some(desk_colors(&names));
     }
 
     /// 截图用：翻到哪。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn scroll_to(&mut self, y: f32) {
-        self.scroll = y;
+        self.scroll_to = Some(y);
     }
 
 }
@@ -167,52 +163,52 @@ impl Overlay for SettingsPage {
         self.key_draft.clear();
     }
 
-    fn back(&mut self) {
-        if self.key_open {
-            self.key_open = false;
-            self.key_fresh = false;
-            self.key_draft.clear();
+    fn back(&mut self) -> bool {
+        if !self.key_open {
+            return false;
         }
+        self.key_open = false;
+        self.key_fresh = false;
+        self.key_draft.clear();
+        true
     }
 
-    /// 画一帧（滚动跟着滚轮一帧到位，没有动画）。
+    /// 画一帧（滚动是 `ui.scroll`：跟着滚轮一帧到位，没有动画）。
     fn frame(&mut self, ui: &mut Ui, p: &PageIn) -> bool {
         ui.surface(id("page"), p.area, "settings");
         ui.claim(p.area);
         let Some(look) = &self.look else { return false };
-        let secs = sections(look, p.theme);
-        let over = p.input.pointer.is_some_and(|q| q[0] >= p.area[0] && q[0] < p.area[2] && q[1] >= p.area[1] && q[1] < p.area[3]);
+        let secs = sections(look, p.ai);
         let laid = place::places(p.theme, p.area, p.dpr, &secs);
-        self.scroll = (self.scroll + if over { p.input.wheel } else { 0.0 }).clamp(0.0, (laid.height - (p.area[3] - p.area[1])).max(0.0));
-        let places = laid.scrolled(self.scroll);
-        if let Desks::Idle = self.desks {
-            let names: Vec<String> = look.styles.iter().map(|[name, _]| name.clone()).collect();
-            let (tx, rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || _ = tx.send(desk_colors(&names)));
-            self.desks = Desks::Pending(rx);
+        let (scroll, height) = (id("scroll"), laid.height);
+        if let Some(y) = self.scroll_to.take() {
+            ui.set_scroll(scroll, y);
         }
-        if let Desks::Pending(rx) = &self.desks
-            && let Ok(done) = rx.try_recv()
-        {
-            self.desks = Desks::Ready(done);
-        }
-        let desks = match &self.desks {
-            Desks::Ready(c) => c.as_slice(),
-            _ => &[],
-        };
-        self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export);
-        matches!(self.desks, Desks::Pending(_))
+        ui.scroll(scroll, p.area, height, |ui, top| {
+            let places = laid.scrolled(top);
+            if self.desks.is_none() && !self.work.busy() {
+                let names: Vec<String> = look.styles.iter().map(|[name, _]| name.clone()).collect();
+                self.work.submit((), move || desk_colors(&names));
+            }
+            if let Some(done) = self.work.take(&()) {
+                self.desks = Some(done);
+            }
+            let desks = self.desks.as_deref().unwrap_or(&[]);
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &mut self.measure);
+        });
+        self.work.busy()
     }
 
     /// 这一帧的事件 → 改本地那一份、发请求。
     fn handle(&mut self, events: &[Event], f: &PageIn) {
-        let (theme, ai) = (f.theme, f.ai);
+        let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
         for e in events {
             match *e {
+                Event::Clicked(i) if i == id("back") => self.back_asked = true,
                 Event::Clicked(i) => {
                     let picked = |ctl: Ctl, n: usize| (0..n).find(|k| i == id(&format!("{}:{k}", ctl.name())));
                     let fonts = &look.fonts.choices;
@@ -225,12 +221,15 @@ impl Overlay for SettingsPage {
                     } else if let Some(k) = picked(Ctl::Desk, look.styles.len()) {
                         look.style = look.styles[k][0].clone();
                         out.push(text(&["look", "style"], &look.style));
-                    } else if let Some(k) = picked(Ctl::Brush, theme.stroke.brushes.len()) {
-                        look.pen.brush = theme.stroke.brushes[k].clone();
-                        out.push(text(&["pen", "default_brush"], &look.pen.brush));
-                    } else if let Some(c) = theme.stroke.colors.iter().find(|c| i == id(&format!("ink:{c}"))) {
-                        look.pen.color = c.clone();
-                        out.push(text(&["pen", "default_color"], c));
+                    } else if let Some(k) = picked(Ctl::Conn(0), CONNS.len()) {
+                        out.push(Request::SetBackend(CONNS[k].1));
+                    } else if let Some(url) = (0..CONNS.len()).find(|k| i == id(&format!("install:{k}"))).and_then(|k| CONNS[k].1.local()).map(|l| ai.install[l as usize].clone()) {
+                        // 官方安装页交给系统浏览器（ShellExecute 可能要一会儿，不在界面线程上等）。
+                        std::thread::spawn(move || opener::open_browser(&url).inspect_err(|e| eprintln!("打不开安装页：{e}")));
+                    } else if i == id(Ctl::Routine.name()) {
+                        // 开：先用时刻表第一个；关：空。
+                        let time = if ai.organize.is_empty() { ai.times.first().cloned().unwrap_or_default() } else { String::new() };
+                        out.push(Request::SetOrganize(time));
                     } else if i == id("key-change") {
                         self.key_open = true;
                         self.key_fresh = true;
@@ -245,20 +244,18 @@ impl Overlay for SettingsPage {
                     }
                 }
                 Event::Picked(i, k) if i == id(Ctl::Size.name()) => {
-                    if let Some((_, f)) = SIZES.get(k) {
-                        look.fonts.size = *f;
-                        out.push(Request::SetLook(&["fonts", "size"], Value::Float(*f)));
+                    if let Some((_, f)) = look.fonts.sizes.get(k) {
+                        let f = *f;
+                        look.fonts.size = f;
+                        out.push(Request::SetLook(&["fonts", "size"], Value::Float(f)));
                     }
                 }
-                Event::Picked(i, k) if i == id(Ctl::Backend.name()) => {
-                    out.extend(BACKENDS.get(k).map(|(_, b)| Request::SetBackend(*b)));
-                }
-                Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::Routine.name()) => {
+                Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::RoutineModel.name()) => {
                     let task = if i == id(Ctl::Chat.name()) { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
                     out.extend(ai.choices.get(k).map(|m| Request::SetModel(task, m.clone())));
                 }
                 Event::Picked(i, k) if i == id(Ctl::Organize.name()) => {
-                    out.extend(ai::organize_choices(&ai.organize).get(k).map(|t| Request::SetOrganize(t.clone())));
+                    out.extend(ai::organize_choices(&ai.times, &ai.organize).get(k).map(|t| Request::SetOrganize(t.clone())));
                 }
                 _ => {}
             }
@@ -295,10 +292,6 @@ impl Overlay for SettingsPage {
                 }
                 self.key_open = false;
             }
-            crate::egui_layer::Ending::Cancel => {
-                self.key_draft.clear();
-                self.key_open = false;
-            }
             crate::egui_layer::Ending::Keep => {}
         }
     }
@@ -306,7 +299,8 @@ impl Overlay for SettingsPage {
     /// 页上点了什么，发给命令线程的请求（导出选位置的框在自己的线程上，关着页也要收）。
     fn take(&mut self) -> Vec<Effect> {
         self.export.poll();
-        self.requests.drain(..).map(Effect::Send).collect()
+        let back = std::mem::take(&mut self.back_asked).then_some(Effect::Back);
+        self.requests.drain(..).map(Effect::Send).chain(back).collect()
     }
 }
 

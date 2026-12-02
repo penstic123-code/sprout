@@ -21,13 +21,22 @@ struct Flight {
 /// 打开单独的板之前的地图镜头（视口的平移和缩放）。
 type Under = Option<([f64; 2], f64)>;
 
-/// 记下来的镜头：开着哪块单独的板、它下面的地图镜头、视口的平移和缩放（AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」）。
+/// 记下来的镜头：开着哪张地图 / 单独的板（None = 主地图）、它下面的地图镜头、视口的平移和缩放
+/// （AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」；返回栈，design/map.md 第 5 节）。
 #[derive(Clone, Debug)]
 pub struct Shot {
+    /// 所在地图 / 单独打开的板的框实例 id；None = 主地图。
     sheet: Option<Id>,
     under: Under,
     pan: [f64; 2],
     zoom: f64,
+}
+
+impl Shot {
+    /// 这个镜头属于哪张地图 / 单独打开的板（None = 主地图）。
+    pub fn map(&self) -> Option<Id> {
+        self.sheet
+    }
 }
 
 /// 滚轮 / 键盘缩放的弹簧目标：按 log2(zoom) 走 [motion.spring.zoom]，每帧绕鼠标锚点缩放到位。
@@ -104,6 +113,43 @@ impl Camera {
         self.zoom_goal = Some(ZoomGoal { target, anchor: at, bounds, spec, started });
     }
 
+    /// 换到另一张地图（None = 主地图，Some(id) = 独立地图框实例）：直接切换，不做换层动画。
+    /// 调用方在切换前后自行读写 `map_state` 镜头。
+    pub fn switch_map(&mut self, map: Option<Id>) {
+        self.cancel();
+        self.sheet = map;
+        self.under = None;
+    }
+
+    /// 不飞，直接把视口对准当前空间的点 `center`、缩放 `zoom`（落在 `area` 正中）。
+    pub fn look_at(&mut self, view: &mut Viewport, zoom: f64, center: [f64; 2], area: [f64; 4], theme: &Theme) {
+        self.cancel();
+        let zoom = zoom.clamp(theme.view.zoom_min, theme.view.zoom_max);
+        look(view, zoom, center, area);
+    }
+
+    /// 首次打开一张地图（`map_state` 里还没有记录）：不飞，直接装下当前地图的全部内容；空地图则对准原点。
+    pub fn fit_all_instant(&mut self, view: &mut Viewport, c: &Cull, area: [f64; 4], theme: &Theme) {
+        self.cancel();
+        let space = self.sheet.and_then(|f| c.spaces.at.get(&f)).and_then(|&k| c.spaces.items[k].frame).unwrap_or(0);
+        match contents(c, space, None) {
+            Some(b) => {
+                let (inner, zoom) = fitted([(b[2] - b[0]).max(1.0), (b[3] - b[1]).max(1.0)], view.dpr, area, theme);
+                let zoom = zoom.min(theme.view.reading).max(theme.view.zoom_min);
+                look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], inner);
+            }
+            None => {
+                let center = if self.sheet.is_some() { [0.0; 2] } else { crate::focus::home(&c.snap) };
+                look(view, theme.view.zoom_start, center, area);
+            }
+        }
+    }
+
+    /// 当前视口在 `area` 中心对应的世界坐标（存 `map_state` 用）。
+    pub fn center_of(view: &Viewport, area: [f64; 4]) -> [f64; 2] {
+        view.to_world(middle(area))
+    }
+
     /// 换到另一块单独的板（None = 回主地图）：离开地图时记下地图镜头，回地图时放回去。
     fn switch(&mut self, sheet: Option<Id>, view: &mut Viewport) {
         self.cancel();
@@ -133,16 +179,16 @@ impl Camera {
         (self.sheet, self.under) = (None, None);
     }
 
-    /// 换上新快照后：单独打开的板没了（删掉、撤销）就回地图。
+    /// 换上新快照后：单独打开的板没了（删掉、撤销）或被收回主地图了就回主地图。
     pub fn sync(&mut self, snap: &Snapshot, view: &mut Viewport) {
-        if self.sheet.is_some_and(|f| snap.instance(f).is_none()) {
+        if self.sheet.is_some_and(|f| snap.instance(f).is_none_or(|i| kb_domain::board::on_map(snap, i))) {
             self.close(view);
         }
     }
 
     /// 每帧画之前：推进平滑缩放或飞一步。
     pub fn tick(&mut self, view: &mut Viewport, now: f64) {
-        let dt = self.last_now.map_or(1.0 / 60.0, |p| (now - p).clamp(1.0 / 240.0, 0.05)) as f32;
+        let dt = self.last_now.map_or(1.0 / 60.0, |p| (now - p).max(1.0 / 240.0)) as f32;
         self.last_now = Some(now);
         if let Some(g) = &mut self.zoom_goal {
             let step = if g.started { dt } else { g.started = true; 1.0 / 60.0 };
@@ -231,6 +277,21 @@ impl Camera {
         look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], area);
     }
 
+    /// 小窗直接把任意框（主地图上的区域、架子上的单张、演示板、读书白板）设成当前空间，并把里面的内容装进 `area`。
+    pub fn open_here(&mut self, frame: Id, fill: f64, area: [f64; 4], view: &mut Viewport, c: &Cull) -> bool {
+        let Some(space) = c.spaces.at.get(&frame).and_then(|&k| c.spaces.items[k].frame) else { return false };
+        self.switch(Some(frame), view);
+        let Some(b) = contents(c, space, None) else {
+            view.center_on([0.0; 2]);
+            return true;
+        };
+        let bw = (b[2] - b[0]).max(1.0);
+        let bh = (b[3] - b[1]).max(1.0);
+        let zoom = (((area[2] - area[0]) / bw).min((area[3] - area[1]) / bh) * fill / view.dpr).min(view.zoom.max(1.0));
+        look(view, zoom, [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0], area);
+        true
+    }
+
     /// 记下此刻的镜头。
     pub fn save(&self, view: &Viewport) -> Shot {
         Shot { sheet: self.sheet, under: self.under, pan: view.pan, zoom: view.zoom }
@@ -245,6 +306,19 @@ impl Camera {
         } else {
             self.home();
             view.center_on(crate::focus::home(snap));
+        }
+    }
+
+    /// 返回栈弹栈飞回（design/map.md 第 5 节）：在同一张地图上时平滑飞回原视口；跨地图时直接切回那张地图并还原镜头。
+    pub fn fly_shot(&mut self, shot: &Shot, view: &mut Viewport, snap: &Snapshot, now: f64, theme: &Theme) {
+        if shot.map() == self.sheet && shot.map().is_none_or(|f| snap.instance(f).is_some()) {
+            let full = [0.0, 0.0, view.size[0], view.size[1]];
+            let anchor = middle(full);
+            let s = (shot.zoom * view.dpr).max(1e-6);
+            let center = [(anchor[0] - shot.pan[0]) / s, (anchor[1] - shot.pan[1]) / s];
+            self.fly_to(view, center, shot.zoom, full, now, theme);
+        } else {
+            self.restore(shot, view, snap);
         }
     }
 

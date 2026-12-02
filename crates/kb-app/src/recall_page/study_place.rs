@@ -20,7 +20,7 @@ pub struct Places {
     /// 左上返回钮、路径的起点（返回钮右边、竖着居中）、右上进度点那一条。
     pub back: Rect,
     pub path: [f32; 2],
-    pub dots: Rect,
+    pub progress: Rect,
     pub card: Rect,
     /// 揭开后的上问下答：问题区、答案区（都在卡里、去掉了内边距）；问题里的图由画的那边按 img_w 摆在问题区左边。
     pub ask: Rect,
@@ -54,7 +54,7 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let mid_y = (back[1] + back[3]) / 2.0;
     let path = [back[2] + theme.ui.page.bar_gap * d, mid_y];
     let dot = r.dot * d;
-    let dots = [win[0] / 2.0, mid_y - dot / 2.0, win[0] - bar[0], mid_y + dot / 2.0];
+    let progress = [win[0] / 2.0, mid_y - dot / 2.0, win[0] - bar[0], mid_y + dot / 2.0];
     // 卡：宽固定（窗口窄了收窄），高按窗口在 [最矮, 最高] 里取，夹在顶和评分钮之间竖着居中。
     let [gw, gh] = grade.size.map(|v| v * d);
     let (top, bottom) = (r.top * d, win[1] - r.bottom * d - gh - r.grade_gap * d);
@@ -110,5 +110,5 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let stats = [ex, ey + eh + 2.0 * er, ex + 3.0 * ew + 2.0 * eg, ey + eh + 3.0 * er];
     let dw = ow;
     let done = [(win[0] - dw) / 2.0, stats[3] + er, (win[0] + dw) / 2.0, stats[3] + er + oh2];
-    Places { back, path, dots, card: card_r, ask, answer, tag, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
+    Places { back, path, progress, card: card_r, ask, answer, tag, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
 }

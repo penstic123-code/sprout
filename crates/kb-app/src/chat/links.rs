@@ -1,61 +1,40 @@
-//! 标题自动链接在聊天栏的接线：从快照建匹配规则（标题集合没变就不重建；指纹和建自动机都在后台，不占界面线程），给 kb-ui 当 `Links`，
-//! 记着点开的是哪张卡、预览取什么字。匹配规则在 `kb_domain::TitleLinks`；画法在 kb-ui（链接样子 `[ui.title_link]`、
-//! 预览面板 `[ui.link_preview]`）；设置在 `assets/link/defaults.toml`，知识库的 `settings.toml` 的 `[link]` 覆盖；由命令线程读（settings.rs），这里只收一份。
+//! 标题自动链接在聊天栏的接线：匹配规则不自己建，用白板后台缓存那一份（`Mentions::titles`，mention.rs 说好的单一来源；
+//! 标题集合没变不重建、指纹和建自动机都在后台），给 kb-ui 当 `Links`，记着点开的是哪张卡、预览取什么字。
+//! 白板页每帧交一次（`adopt`）；别的页面不交，沿用最后一份。匹配规则在 `kb_domain::TitleLinks`；画法在 kb-ui（链接样子 `[ui.title_link]`、
+//! 预览面板 `[ui.link_preview]`）；设置在 `assets/link/defaults.toml`，知识库的 `settings.toml` 的 `[link]` 覆盖；由命令线程读（settings.rs），这里只收预览行数。
 
 use std::sync::Arc;
 
 use kb_domain::{Id, Snapshot, TitleLinks};
 use kb_scene::draw::Rect;
 
-use crate::{background::Latest, settings::{LinkSettings, Settings}};
+use crate::settings::{LinkSettings, Settings};
 
 pub struct Links {
     titles: Arc<TitleLinks>,
-    min_chars: usize,
     preview_lines: usize,
     /// 点开的那张卡和它的链接在屏幕上的位置。
     open: Option<(Id, Rect)>,
-    /// 最近交去核对的快照版本：版本没变就不再逐张算指纹（每帧都调 sync，一万张卡每帧扫一遍是界面线程上和数据量成正比的活）。
-    seen: Option<u64>,
-    /// 最近取回的结果是哪个版本的（和 seen 不同就是还在算）。
-    taken: Option<u64>,
-    /// 后台核对 / 重建的结果（版本，规则）：每次都是完整结果，不依赖交活时的旧规则，所以中途被盖掉、先后到达都不会错位。
-    work: Latest<(u64, Arc<TitleLinks>)>,
 }
 
 impl Default for Links {
     /// 打开知识库前先用默认值；知识库的设置到了（`Reply::Opened`）再 `set`。
     fn default() -> Self {
         let link = Settings::load(None).expect("[link] 默认设置").link;
-        Self { titles: Arc::default(), min_chars: link.min_chars, preview_lines: link.preview_lines, open: None, seen: None, taken: None, work: Latest::default() }
+        Self { titles: Arc::default(), preview_lines: link.preview_lines, open: None }
     }
 }
 
 impl Links {
     pub fn set(&mut self, link: &LinkSettings) {
-        self.min_chars = link.min_chars;
         self.preview_lines = link.preview_lines;
     }
 
-    /// 取后台的结果；快照换了就交一份新的去核对：标题集合变了才重建（每次拖卡片版本都变，但标题没变）。
-    pub fn sync(&mut self, snap: &Arc<Snapshot>) {
-        if let Some(done) = self.work.take() {
-            self.taken = Some(done.0);
-            self.titles = done.1.clone();
+    /// 换成白板缓存里的规则（同一份就什么也不做）。
+    pub fn adopt(&mut self, titles: &Arc<TitleLinks>) {
+        if !Arc::ptr_eq(&self.titles, titles) {
+            self.titles = titles.clone();
         }
-        if self.seen.replace(snap.rev) == Some(snap.rev) {
-            return;
-        }
-        let (snap, min_chars, old) = (snap.clone(), self.min_chars, self.titles.clone());
-        self.work.submit(move || {
-            let same = TitleLinks::fingerprint(snap.nodes.values(), min_chars) == old.print();
-            (snap.rev, if same { old } else { Arc::new(TitleLinks::build(snap.nodes.values(), min_chars)) })
-        });
-    }
-
-    /// 后台还在核对（最近交的版本还没取回）。
-    pub fn busy(&self) -> bool {
-        self.taken != self.seen
     }
 
     pub fn print(&self) -> u64 {

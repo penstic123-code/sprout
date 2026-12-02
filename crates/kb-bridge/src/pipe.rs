@@ -25,10 +25,16 @@ mod sys;
 #[path = "pipe/windows.rs"]
 mod sys;
 
-/// 一条连接的两头都是"能读能写的东西"，各平台的流类型不同。
-trait ReadWrite: Read + Write {}
-impl<T: Read + Write + ?Sized> ReadWrite for T {}
+/// 一条连接的两头都是"能读能写的东西"，各平台的流类型不同；服务端读一帧要带超时，超时的做法也各平台不同（`sys` 里实现）。
+trait ReadWrite: Read + Write {
+    /// 服务端读一帧：连上了却不写（或写一半挂着）的客户端会让唯一的服务线程永远卡在读里，超时就放弃这次读（当没这次连接）。
+    fn read_frame_timed(&mut self) -> io::Result<Value>;
+}
 
+/// 一帧最长（字节）：命令参数和结果都是文字，几 MB 已经很大。
+const MAX_FRAME: usize = 16 << 20;
+/// 服务端等一帧写完最多这么久。
+const READ_TIMEOUT: Duration = Duration::from_secs(5);
 /// 管道正忙（另一个客户端正在问）、或上一个主人的管道还没关完时，等这么久再试。
 const RETRY: Duration = Duration::from_millis(5);
 /// 新主人建管道时，上一个主人的管道可能还在关（崩溃时系统收句柄的先后不定）：最多再试这么多次（× RETRY）。
@@ -51,7 +57,7 @@ pub fn exists(name: &str) -> io::Result<bool> {
     connect(name).map(|f| f.is_some())
 }
 
-fn connect(name: &str) -> io::Result<Option<impl ReadWrite>> {
+fn connect(name: &str) -> io::Result<Option<impl Read + Write>> {
     sys::connect(name)
 }
 
@@ -65,7 +71,12 @@ fn write_frame(mut f: impl Write, v: &Value) -> io::Result<()> {
 fn read_frame(mut f: impl Read) -> io::Result<Value> {
     let mut len = [0u8; 4];
     f.read_exact(&mut len)?;
-    let mut buf = vec![0u8; u32::from_le_bytes(len) as usize];
+    // 长度先于内容到：不设上限的话，一个坏客户端写个 4GB 的长度就能让服务线程去分配。
+    let len = u32::from_le_bytes(len) as usize;
+    if len > MAX_FRAME {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "帧太长"));
+    }
+    let mut buf = vec![0u8; len];
     f.read_exact(&mut buf)?;
     Ok(serde_json::from_slice(&buf)?)
 }
@@ -88,7 +99,7 @@ pub fn listen(name: &str, mut handler: impl FnMut(Value) -> (Value, bool) + Send
             let mut last = false;
             let connected = server.accept(|conn| {
                 // 读不出一帧（对方没写完就走了，或是关管道时叫醒用的空连接）就当没这次连接。
-                if let Ok(msg) = read_frame(&mut *conn) {
+                if let Ok(msg) = conn.read_frame_timed() {
                     let (reply, quit) = handler(msg);
                     last = quit;
                     let _ = write_frame(&mut *conn, &reply);

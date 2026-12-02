@@ -4,6 +4,7 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -17,7 +18,7 @@ use crate::{
     feed::Feed,
     filename::Reserved,
     names::Names,
-    attach_index, board_state, concept, embedding, extract, gist, index, maintain, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    attach_index, board_state, concept, embedding, extract, gist, index, maintain, map_state, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -162,6 +163,11 @@ impl Core {
     /// 记读到哪（vault.rs 的写入线程调用）：单条写入，不进操作日志。
     pub fn set_reading(&mut self, book: Id, position: &str) -> Res<()> {
         reading::set(&self.conn, book, position).map_err(fail)
+    }
+
+    /// 记地图镜头状态（vault.rs 的写入线程调用）：单条写入，不进操作日志。
+    pub fn set_map_view(&mut self, view: &kb_domain::MapView) -> Res<()> {
+        map_state::set(&self.conn, view).map_err(fail)
     }
 
     /// 一个 files/ 文件取完字（vault.rs 的写入线程调用）：有新文字就整份替换，再记下名字现在是哪份内容，一个事务。
@@ -322,6 +328,7 @@ impl Core {
             return Ok(rev);
         }
         self.settle()?;
+        self.absorb_external(op)?;
         if op.expected_rev.is_some_and(|e| e != self.rev) {
             return Err(StoreError::Conflict { current: self.rev });
         }
@@ -355,7 +362,7 @@ impl Core {
             for ch in &op.changes {
                 persist::persist(&s.conn, ch)?;
             }
-            if let Some(target) = &op.undoes {
+            for target in &op.undoes {
                 op_log::mark_id(&s.conn, target, OpStatus::Undone)?;
             }
             s.conn.execute("UPDATE meta SET v=?1 WHERE k='rev'", [rev as i64]).map_err(fail)?;
@@ -366,7 +373,7 @@ impl Core {
     /// 第 4、5 步：写 Markdown，然后在一个事务里标记完成、更新索引，再发布快照。重做时同样走这里，幂等。
     fn finish(&mut self, rev: u64, op: &Operation, step: Step) -> Res<()> {
         let limit = if let Step::Files(n) = step { Some(n) } else { None };
-        let done = self.write_files(&op.changes, limit, op.undoes.is_some()).and_then(|all| {
+        let done = self.write_files(&op.changes, limit, !op.undoes.is_empty()).and_then(|all| {
             if all {
                 self.txn(|s| {
                     op_log::mark_rev(&s.conn, rev, OpStatus::Done)?;
@@ -561,7 +568,8 @@ impl Core {
 /// 先写临时文件再改名：读的人看到的要么是旧的、要么是新的。
 fn write_atomic(path: &Path, text: &str) -> Res<()> {
     let tmp = path.with_extension("md.tmp");
-    fs::write(&tmp, text).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
+    // sync_all 在改名之前：断电后不会留下改了名却没落盘的空文件。
+    fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all())).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
 }
 
 /// 删笔记文件。本来就没有算删成：重做第 4 步时上次可能已经删过，用户也可能先在外面删了。

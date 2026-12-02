@@ -44,6 +44,14 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-box-hover"));
         sh.pointer = Some(middle(sh.inbox.title_at(2)));
         sh.shoot(&mut s, &format!("{tag}-node-hover"));
+        // 没有角注行的普通文字卡：悬停钮坐右上角，不压字。
+        sh.pointer = None;
+        sh.inbox.toggle_node(2);
+        sh.inbox.pick_box(2, 0);
+        sh.scroll(420.0);
+        sh.shoot(&mut s, &format!("{tag}-bare"));
+        sh.pointer = Some(middle(sh.inbox.bare_card_at()));
+        sh.shoot(&mut s, &format!("{tag}-bare-hover"));
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.inbox.last_open = true;
         sh.shoot(&mut s, &format!("{tag}-last"));

@@ -39,6 +39,22 @@ pub fn run(c: &Env) {
         base.instances[k].pos = [right + (n as f64 - 1.0) * 300.0, 0.0];
     }
     let card = base.instances[leaves[1]].id;
+    // 左卡标为闪卡（T5 闪卡底边），右卡清空正文留标题（T7 无正文卡默认大标题占满）。
+    // 左卡：长标题 + 色带（色带跟着标题长到几行）。
+    if let Some(n) = base.nodes.get_mut(&base.instances[leaves[0]].node) {
+        n.title = "这是一个特别长的标题用来看色带会不会跟着标题一起长高而不是让字掉到带子外面".into();
+    }
+    base.instances[leaves[0]].style = Some("skin = \"header-band\"".into());
+    let long = base.instances[leaves[0]].id;
+    let left_node = base.instances[leaves[0]].node;
+    kb_domain::prop::set(base.props.entry(left_node).or_default(), kb_domain::deck::MARK, Some("true".into()));
+    let right_node = base.instances[leaves[2]].node;
+    if let Some(rn) = base.nodes.get_mut(&right_node) {
+        if rn.title.is_empty() {
+            rn.title = "仅标题卡片".into();
+        }
+        rn.body.clear();
+    }
     // 选中的卡写一行出处，页脚（出处 … ⋯）才有内容可画，"⋯"的命中框才有。
     let node = base.instances[leaves[1]].node;
     base.nodes.get_mut(&node).expect("实例的节点在库里").body.push_str("
@@ -60,17 +76,24 @@ pub fn run(c: &Env) {
             i.style = Some("frame = \"whiteboard\"".into());
         }
     }
+    // 选中的卡真带着引号装饰的快照：标题钮和标题选项的小样要连这条装饰一起显示（选了才算，不是悬停预览）。
+    let mut quoted = base.clone();
+    quoted.instances.iter_mut().find(|i| i.id == card).expect("实例在库里").style = Some("skin = \"quote-frame\"".into());
+    let quoted = &Arc::new(quoted);
     let snap = &Arc::new(base);
     let sticky = PatchEdit::Face(Some("sticky".into()));
     let cases = [
         Case { name: "card", selected: [card].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "border", selected: [card].into(), expand: Some(Group::Border), point: Some(PatchEdit::Border(Some("thick".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("mark".into()))), menu: false, foot: false, focus: (region, 0.12) },
-        Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(Some("line".into()))), menu: false, foot: false, focus: (region, 0.2) },
+        Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "band-long", selected: [long].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (long, 1.0) },
+        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "heading-quote", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: None, menu: false, foot: false, focus: (region, 0.12) },
+        Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(None)), menu: false, foot: false, focus: (region, 0.2) },
         Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region", selected: [region].into(), expand: None, point: None, menu: false, foot: false, focus: (region, 0.25) },
         Case { name: "region-style", selected: [region].into(), expand: Some(Group::Style), point: Some(PatchEdit::Frame(Some("grid".into()))), menu: false, foot: false, focus: (region, 0.25) },
@@ -78,7 +101,7 @@ pub fn run(c: &Env) {
         Case { name: "region-style-whiteboard", selected: [region_wb].into(), expand: Some(Group::Style), point: None, menu: false, foot: false, focus: (region_wb, 0.25) },
         Case { name: "mixed", selected: [card, region].into(), expand: None, point: None, menu: false, foot: false, focus: (card, 0.6) },
         Case { name: "region-more", selected: [region].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (region, 0.25) },
-        Case { name: "pad", selected: [region].into(), expand: Some(Group::Pad), point: None, menu: false, foot: false, focus: (region, 0.25) },
+        Case { name: "region-heading", selected: [region].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Cover(Some("mark".into()))), menu: false, foot: false, focus: (region, 0.25) },
         Case { name: "menu-foot", selected: [card].into(), expand: None, point: None, menu: true, foot: true, focus: (card, 1.0) },
         Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 1.0) },
     ];
@@ -90,6 +113,7 @@ pub fn run(c: &Env) {
             let pos = snap.instance(case.focus.0).expect("镜头对准的实例在库里").pos;
             let mut v = Viewport { pan: [0.0, 0.0], zoom: case.focus.1, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
             v.center_on(pos);
+            let snap = if case.name == "heading-quote" { quoted } else { snap };
             shoot(&mut s, snap, &theme, v, size, case, &format!("{tag}-{}", case.name));
         }
     }
@@ -133,7 +157,7 @@ fn shoot(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, v: Viewport, size
         };
         let mut targets: Vec<Id> = sel.targets.iter().copied().collect();
         targets.sort();
-        menu.open(at, board_act::menu(&sel, false), targets, sel.single);
+        menu.open(at, board_act::menu(&sel), targets, sel.single);
     }
     place(&mut bar, &mut menu, &stage);
     // 预览生效后白板再画几帧：样式有过渡，走完再存。

@@ -21,6 +21,18 @@ pub fn merge(base: &mut Table, over: Table) {
     }
 }
 
+/// 在一段覆盖文本（TOML）上只改一个顶层键，别的键原样留下；`value` 为 None = 清掉这个键。一个键都不剩返回 None（没有覆盖）。
+/// 原文本解析不了就不改（Err）：那是用户手写的，不能被一次点击冲掉。浮条（kb-theme `PatchEdit`）和命令层（`set_cover`）改覆盖都走这一处。
+/// 键按字母排、注释不保留（工作区没有 toml_edit，为这点不加依赖）。
+pub fn set_key(text: Option<&str>, key: &str, value: Option<&str>) -> Result<Option<String>, String> {
+    let mut t: Table = text.map_or(Ok(Table::new()), str::parse).map_err(|e| e.to_string())?;
+    match value {
+        Some(v) => t.insert(key.to_string(), Value::String(v.to_string())),
+        None => t.remove(key),
+    };
+    Ok((!t.is_empty()).then(|| t.to_string()))
+}
+
 /// 读知识库的 `settings.toml`：只有"文件不存在"才算没有；读不了（权限、被占用）是错，不能悄悄当成全默认再被下一次 `set` 覆盖掉。
 fn read(vault: &Path) -> Result<Option<Table>, String> {
     match fs::read_to_string(vault.join(FILE)) {

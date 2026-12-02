@@ -74,7 +74,7 @@ fn external_new_file_without_frontmatter_is_adopted() {
     // 撤销 = 去掉补上的 frontmatter，文件恢复原样，也不会马上被再收编。
     let gone = kb_domain::Note { node: n.clone(), relations: vec![], props: vec![] };
     let mut undo = op("undo", vec![kb_domain::Change::Note { before: Some(gone), after: None }]);
-    undo.undoes = Some("external-1".into());
+    undo.undoes = vec!["external-1".into()];
     core.apply(&undo).unwrap();
     assert_eq!(fs::read_to_string(&path).unwrap(), raw);
     assert!(!core.scan().unwrap());
@@ -84,7 +84,7 @@ fn external_new_file_without_frontmatter_is_adopted() {
     assert_eq!(fs::read_to_string(&path).unwrap(), raw, "重启没有再收编");
     let note = kb_domain::Note { node: n.clone(), relations: vec![], props: vec![] };
     let mut redo = op("redo", vec![kb_domain::Change::Note { before: None, after: Some(note) }]);
-    redo.undoes = Some("undo".into());
+    redo.undoes = vec!["undo".into()];
     core.apply(&redo).unwrap();
     assert!(fs::read_to_string(&path).unwrap().starts_with("---
 id: "));

@@ -97,6 +97,21 @@ pub enum Icon {
     Ribbon,
     FaceSheet,
     PicFrame,
+    /// 拱门传送门（白板工具条与浮条样式钮）。
+    Portal,
+    /// 往回退一步的弯箭头（复习"忘了"、收集盒撤销）；转圈的 Reset 只留给"重画 / 刷新"。
+    Back,
+    /// 两道反向的箭头：换一个（切换内容、换成这个）。
+    Swap,
+    /// 文件夹（选文件夹…）；带箭头的是"移到…"。
+    Folder,
+    FolderMove,
+    /// 摘录（引号）、批注（铅笔）、定位到白板上的位置（准星）。
+    Quote,
+    Pencil,
+    Locate,
+    /// 圆头加肩（右上角的"我"）。
+    Person,
 }
 
 impl Icon {
@@ -162,6 +177,15 @@ impl Icon {
             Icon::Ribbon => "ribbon",
             Icon::FaceSheet => "face_sheet",
             Icon::PicFrame => "picframe",
+            Icon::Portal => "portal",
+            Icon::Back => "back",
+            Icon::Swap => "swap",
+            Icon::Folder => "folder",
+            Icon::FolderMove => "folder_move",
+            Icon::Quote => "quote",
+            Icon::Pencil => "pencil",
+            Icon::Locate => "locate",
+            Icon::Person => "person",
         }
     }
 }

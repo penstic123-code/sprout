@@ -48,7 +48,7 @@ fn excerpt_round_trips_and_undoes() {
     assert_eq!(marks[1].1.rects, [[72.0, 410.5, 380.2, 14.0]]);
 
     // 撤销图片摘录：卡、关系、索引一次都没了；截图文件留着。
-    e.exec("undo", json!({ "op": img["op"] }), &cli).unwrap();
+    e.exec("undo", json!({ "ops": [img["op"]] }), &cli).unwrap();
     assert!(!vault.snapshot().nodes.contains_key(&i));
     assert_eq!(vault.excerpts(book).unwrap().iter().map(|(n, _)| *n).collect::<Vec<_>>(), [t]);
     assert!(dir.join("files/框.png").exists());

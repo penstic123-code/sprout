@@ -26,8 +26,13 @@ struct Args {
 
 /// 包含必须是 DAG：从 `start` 沿包含边能走到 `goal` 就是环。邻接表只建一次，不用每访问一个节点就扫全部关系。
 pub fn reaches(snap: &Snapshot, start: Id, goal: Id) -> bool {
+    reaches_over(snap.relations.iter(), start, goal)
+}
+
+/// `reaches` 的底：边由调用方给（可以是"快照的边 + 本次改动"，不必克隆快照）。
+pub fn reaches_over<'a>(edges: impl Iterator<Item = &'a Relation>, start: Id, goal: Id) -> bool {
     let mut kids: HashMap<Id, Vec<Id>> = HashMap::new();
-    for r in snap.relations.iter().filter(|r| r.kind == RelationKind::Contains && r.status != RelationStatus::Rejected) {
+    for r in edges.filter(|r| r.kind == RelationKind::Contains && r.status != RelationStatus::Rejected) {
         kids.entry(r.from).or_default().push(r.to);
     }
     let mut seen = HashSet::from([start]);

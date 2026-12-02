@@ -21,11 +21,16 @@ fn from_word<T: serde::de::DeserializeOwned>(s: String) -> Res<T> {
     serde_json::from_value(serde_json::Value::String(s)).map_err(fail)
 }
 
+/// undoes 列：空 = NULL（不是撤销），否则操作 id 用换行连起来（id 里没有换行；旧库里单个 id 的行照样读得懂）。
+fn join_ids(ids: &[String]) -> Option<String> {
+    (!ids.is_empty()).then(|| ids.join("\n"))
+}
+
 pub fn insert(c: &Connection, rev: u64, op: &Operation) -> Res<()> {
     let forward = serde_json::to_string(&op.changes).map_err(fail)?;
     // inverse 列写空串：撤销时从 forward 现算逆操作（kb_domain::invert_all），没人读这一列；列留着免得迁移表结构。
     c.prepare_cached("INSERT INTO op_log VALUES(?1,?2,?3,?4,?5,'pending',?6,'')")
-        .and_then(|mut s| s.execute(params![rev as i64, op.id, word(&op.actor), op.session, op.undoes, forward]))
+        .and_then(|mut s| s.execute(params![rev as i64, op.id, word(&op.actor), op.session, join_ids(&op.undoes), forward]))
         .map_err(fail)?;
     Ok(())
 }
@@ -54,7 +59,7 @@ fn record(r: &Row) -> rusqlite::Result<Res<OpRecord>> {
                 actor: from_word(actor)?,
                 session,
                 expected_rev: None,
-                undoes,
+                undoes: undoes.map(|u| u.split('\n').map(String::from).collect()).unwrap_or_default(),
                 changes: serde_json::from_str::<Vec<Change>>(&forward).map_err(fail)?,
             },
         })

@@ -45,7 +45,7 @@ fn page_strokes_follow_blocks() {
     assert_eq!(page_anchor::find(&texts, page(&e, side).at.key().unwrap()), None);
 
     // 撤销改字：挂点一起回去（同一次操作）。
-    run("undo", json!({ "op": op })).unwrap();
+    run("undo", json!({ "ops": [op] })).unwrap();
     assert_eq!(page(&e, word), before);
     drop(e);
     remove(dir);

@@ -33,14 +33,17 @@ fn organize_confirms_suggests_and_undoes_as_one() {
     assert!(snap.nodes.values().all(|n| n.status == NodeStatus::Confirmed));
     assert!(snap.relations.iter().any(|x| x.kind == RelationKind::Semantic("related".into()) && x.status == RelationStatus::Suggested));
 
-    // 摘要是"整理"会话的最后一条消息。
+    // 摘要在"整理"会话里，最后一条消息是结果小卡：整轮操作 id、新增和关联的数、动过的卡。
     let s = engine.store().sessions().unwrap().into_iter().find(|s| s.title == SESSION_TITLE).unwrap();
-    let last = engine.store().messages(s.id).unwrap().pop().unwrap();
-    assert!(matches!(&last.blocks[0], Block::Text { text } if *text == r.summary && !text.is_empty()));
+    let mut messages = engine.store().messages(s.id).unwrap();
+    let last = messages.pop().unwrap();
+    assert!(matches!(&last.blocks[..], [Block::Organized { ops, added: 2, linked: 1, cards }] if *ops == r.ops && cards.len() == 2));
+    let said = messages.pop().unwrap();
+    assert!(matches!(&said.blocks[0], Block::Text { text } if *text == r.summary && !text.is_empty()));
 
     // 整轮一次撤销：倒着撤全部操作，回到整理前。
     for op in r.ops.iter().rev() {
-        engine.exec("undo", json!({ "op": op }), &user).unwrap();
+        engine.exec("undo", json!({ "ops": [op] }), &user).unwrap();
     }
     let after = engine.store().snapshot();
     assert_eq!(after.nodes, before.nodes);

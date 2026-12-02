@@ -45,9 +45,10 @@ pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[
             Event::Ime(ImeEvent::Preedit { text, .. }) => s.preedit(ts, &text, now),
             Event::Ime(ImeEvent::Commit(t)) => s.insert(ts, &t, now),
             Event::Paste(t) => s.insert(ts, &t.replace("\r\n", "\n"), now),
-            Event::Copy => ctx.copy_text(s.selected()),
+            // 没选中东西时复制 / 剪切不动系统剪贴板。
+            Event::Copy => copy(ctx, s),
             Event::Cut => {
-                ctx.copy_text(s.selected());
+                copy(ctx, s);
                 s.cut(ts, now);
             }
             // 组字时按键归输入法。
@@ -60,6 +61,13 @@ pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[
         }
     }
     None
+}
+
+fn copy(ctx: &egui::Context, s: &Session) {
+    let text = s.selected();
+    if !text.is_empty() {
+        ctx.copy_text(text);
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -130,7 +138,7 @@ mod tests {
         let node = Node { id: Id::default(), kind: "note".into(), status: Status::Draft, title: "早停".into(), body: body.into(), aliases: Vec::new() };
         let snap = Snapshot { nodes: [(node.id, node)].into(), ..Snapshot::default() };
         let theme = kb_theme::load(&[]).unwrap();
-        let doc = Arc::new(Doc::build(&snap, &theme, Id::default(), None, Vec::new(), &mut |_| None).unwrap());
+        let doc = Arc::new(Doc::build(&snap, &theme, &kb_domain::Mentions::default(), Id::default(), None, Vec::new(), &mut |_| None).unwrap());
         Session::new(doc, 0)
     }
 

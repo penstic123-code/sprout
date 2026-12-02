@@ -1,8 +1,10 @@
 //! 白板卡上的页上笔迹（design/editor.md「在页上画」）：卡露出的是编辑页的开头（标题 + 正文摘录），
 //! 页上画的笔迹落在这一截里的，按同一个比例缩到卡上画出来，裁在卡里；落在卡外的不画。
 //!
-//! 换算规则（只这一条）：页面坐标按卡宽等比缩放——编辑页版心的宽（[ui.page] 纸宽减左右 pad，page/layout.rs `column`）
-//! 对上卡的字栏宽（slots.rs `text_box`），版心左边对字栏左边，页上标题顶（纸顶下 pad[1]）对字栏顶。
+//! 换算规则（只这一条）：页面单位（page/mod.rs `ink_frame`，编辑页和聚焦看共用）按正文行高等比缩放——
+//! 卡上一个页面单位 = 卡上正文行高 ÷ 沉浸页正文行高，版心左边对字栏左边，页上标题顶对字栏顶。
+//! 为什么按正文行高、不按版心宽：卡上的字比页上放大了许多（卡是缩小的纸、字号不跟着缩），按宽缩的话
+//! 画在文字下方的笔迹会缩到字的上面去；按行高缩，"在第几行字下面"在卡上还是第几行下面。
 //! 为什么不按挂点认字：卡上的正文是压平、截断、换了字号重排的摘录，块和字在卡上的位置只有画的那一刻在 slots.rs 里才知道，
 //! 要认字就得在后台按卡宽把正文再排一遍；按比例缩是一个仿射，后台只备一次点，每帧只换平移和缩放（同白板笔迹 ink/mod.rs）。
 //! 所以用挂点画下时记的 `home`（页面单位）：正文后来改了、挂点搬了，卡上仍画在画下时的位置。
@@ -16,7 +18,7 @@ use kb_theme::Theme;
 use crate::{
     draw::{Prim, Rect},
     ink::{follow, paint},
-    page::{Mode, ink::{self, Placed}, layout},
+    page::ink::{self, Placed},
     slots::Card,
 };
 
@@ -43,16 +45,14 @@ pub fn gather(snap: &Snapshot) -> HashMap<Id, Vec<Line>> {
     out
 }
 
-/// 卡上的这一截页面里看得见的笔迹。text：卡的字栏（屏幕像素，slots.rs `text_box`）；card：卡的矩形和形状（裁在里面）。
-pub fn paint(out: &mut Vec<Prim>, theme: &Theme, lines: &[Line], text: Rect, card: &Card, dpr: f32, alpha: f32) {
-    let page = &theme.ui.page;
-    let col = layout::column(theme, page.paper_w, Mode::Full, 1.0).1;
-    if lines.is_empty() || col <= 0.0 {
+/// 卡上的这一截页面里看得见的笔迹。text：卡的字栏（屏幕像素，slots.rs `text_box`）；k：一个页面单位在卡上多少屏幕像素
+/// （卡上正文行高 ÷ 沉浸页正文行高，node.rs 算）；card：卡的矩形和形状（裁在里面）。
+pub fn paint(out: &mut Vec<Prim>, theme: &Theme, lines: &[Line], text: Rect, k: f32, card: &Card, dpr: f32, alpha: f32) {
+    if lines.is_empty() || k <= 0.0 {
         return;
     }
-    // 一个页面单位在卡上多少屏幕像素；页上 (0, pad[1]) 落在字栏左上角。
-    let k = (text[2] - text[0]) / col;
-    let origin = [text[0], text[1] - page.pad[1] * k];
+    // 页上标题顶落在字栏左上角。
+    let origin = [text[0], text[1]];
     let c = card.rect;
     let on_card = |l: &Line| {
         let half = paint::brush(theme, &l.stroke.tool).width * l.stroke.size.unwrap_or(1.0) / 2.0;

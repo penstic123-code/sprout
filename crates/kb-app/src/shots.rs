@@ -26,6 +26,9 @@ use crate::{
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 
+/// 窗口能拖到的最小大小（`[ui.app_window_min]`）：设置、我、主页这几组补一张。
+pub const NARROW: (u32, u32, f64) = (800, 560, 1.0);
+
 /// 场景拿到的一切：知识库快照、主题文件、存图的目录（场景自己的子目录，已建好）；
 /// engine / folder 只有开着知识库时有（手绘要走命令层预览，卡片上的图要从知识库文件夹读）。
 pub struct Env<'a> {
@@ -39,7 +42,7 @@ pub struct Env<'a> {
 type Scene = fn(&Env);
 
 /// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看（focus）；空间：树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
-const GROUPS: [(&str, &[(&str, Scene)]); 24] = [
+const GROUPS: [(&str, &[(&str, Scene)]); 25] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -51,7 +54,8 @@ const GROUPS: [(&str, &[(&str, Scene)]); 24] = [
         ("views", crate::views_shots::run),
         ("sheet", crate::sheet_shots::run),
     ]),
-    ("pile", &[("pile", crate::board_shots::pile), ("farlook", crate::board_shots::farlook)]),
+    ("portal", &[("portal", crate::portal_shots::run)]),
+    ("pile", &[("pile", crate::board_shots::pile), ("farlook", crate::board_shots::farlook), ("tutorial", crate::tutorial_shots::run)]),
     ("edit", &[("edit", crate::edit_shots::run)]),
     ("float", &[("float", crate::float_shots::run)]),
     ("focus", &[("focus", crate::focus_shots::run)]),
@@ -68,7 +72,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 24] = [
     ("inbox", &[("inbox", crate::inbox_shots::run)]),
     ("list", &[("list", crate::list_shots::run)]),
     ("tray", &[("tray", crate::tray_shots::run)]),
-    ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run)]),
+    ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run), ("faces", crate::import_face_shots::run)]),
     ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
     ("home", &[("home", crate::user_page_shots::run)]),
@@ -119,7 +123,7 @@ impl<'a> Shooter<'a> {
 
     /// 位图从 root 读（src 相对它）；不设就只有占位。返回书页来源的那份 `Books`（阅读页的截图从它拿文档线程的口子，登记的书和渲染器共用）。
     pub fn images(&mut self, root: std::path::PathBuf) -> Books {
-        let mut books = Books::start(Some(&root), crate::books::start_reader());
+        let mut books = Books::start(crate::books::start_reader());
         self.renderer.set_images(root.clone(), crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes(), || {});
         self.renderer.add_source("page:", books.source());
         books
@@ -201,7 +205,7 @@ pub fn plain(cursor: Option<[f32; 2]>) -> Ui<'static> {
     Ui { cursor, ..Default::default() }
 }
 
-/// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算，页没用到的几样给空的；
+/// 盖层页截图的共用输入（overlays.rs `PageIn`）：白板露出来的那块按聊天展开算（窄窗口和窗口里一样自动收起，不给聊天留位置），页没用到的几样给空的；
 /// 调用方用 `PageIn { now, unix, .. }` 改自己要的。
 pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::Input, (w, h, dpr): (u32, u32, f64)) -> PageIn<'a> {
     static FEEDS: std::sync::LazyLock<Feeds> = std::sync::LazyLock::new(Default::default);
@@ -210,7 +214,8 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
     static IMPORT: crate::transfer::Phase = crate::transfer::Phase::Idle;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
-    let area = layers::board_area(theme, layers::chat_open(theme), win, d);
+    let side = layers::chat_open(theme).filter(|_| !layers::chat_auto_fold(theme, win, d));
+    let area = layers::board_area(theme, side, win, d);
     PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT }
 }
 
@@ -230,8 +235,10 @@ impl Rig {
 
     /// 画一帧：page 摆盖页（返回它还在动没有）；zen 开着（复习页）导航和聊天退下。返回合成好的输出和 page 的返回值。
     pub fn frame(&mut self, f: &PageIn, zen: bool, page: impl FnOnce(&mut kb_ui::Ui) -> bool) -> (kb_ui::Output, bool) {
-        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen };
+        let pass = Pass { theme: f.theme, input: f.input, dpr: f.dpr, now: f.now, reduced: f.reduced, win: f.win, search: self.search.as_ref(), zen, peek: false };
         let pane = &mut self.pane;
+        // 和窗口同一步：窗口窄到该收起，聊天面板先收（外壳每帧排版前调）。
+        pane.fit(f.theme, f.win, f.dpr);
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             if !zen {

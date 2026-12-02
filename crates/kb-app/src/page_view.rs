@@ -92,6 +92,8 @@ pub struct In<'a> {
     pub sk: &'a Sketcher,
     /// 音频波形与当前播放进度状态。
     pub sounds: kb_scene::skins::Sounds<'a>,
+    /// 自动链接和反链（白板后台缓存那份，`Board::drawn().basis.mentions`；还没建好是 None）：页上画关键词、"被提到"列反链。
+    pub mentions: Option<&'a Arc<kb_domain::Mentions>>,
 }
 
 impl PageView {
@@ -102,6 +104,7 @@ impl PageView {
     }
 
     /// 打开一段对话、页滑到第 turn 轮（回跳）。
+    #[cfg(feature = "shots")] // 只有截图用
     pub fn open_turn(&mut self, node: Id, origin: Origin, turn: u32) {
         self.open(node, origin);
         if let Some(o) = self.open.as_mut() {
@@ -172,6 +175,13 @@ impl PageView {
         self.out.push(Request::Insert { node, files, after });
     }
 
+    /// 切页：没写回的字交出来，纸还开着（"＋"刚建的空白纸也留着，回来还能写；真关上才 Discard）。
+    pub fn flush(&mut self) -> Vec<Request> {
+        let mut out = self.typing.flush();
+        out.append(&mut self.out);
+        out
+    }
+
     /// 关窗口前：没写回的字与待清理空白新纸全交出来。
     pub fn quit(&mut self) -> Vec<Request> {
         self.leave();
@@ -181,6 +191,10 @@ impl PageView {
     /// 命令线程回了一次写回（没写进去时草稿留着再写）。
     pub fn rewrote(&mut self, node: Id, ok: bool) {
         self.typing.rewrote(node, ok);
+    }
+
+    pub fn set_focused(&mut self, focused: bool) {
+        self.typing.set_focused(focused);
     }
 
     /// 停手写回的时刻（并进下一次重画）。
@@ -194,6 +208,11 @@ impl PageView {
             crate::egui_layer::blur(ctx);
         }
         self.typing.keys(ctx, dpr)
+    }
+
+    /// 这次 Ctrl+V 剪贴板里有图片 / 文件：下一趟 egui 键盘不要贴文字那份。
+    pub fn drop_text_paste(&mut self) {
+        self.typing.drop_text_paste();
     }
 
     fn show(&mut self, node: Id, origin: Origin) {
@@ -256,8 +275,8 @@ impl PageView {
         }
         let Some(o) = self.open.as_mut() else { return false };
         // 页上写什么：快照、主题、笔记变了就交后台重取（page_doc.rs）；笔记被删了页直接收掉。
-        if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.root) {
-            self.typing.forget();
+        if !self.fetch.poll(o.node, o.origin, f.snap, f.theme, f.mentions, f.root) {
+            self.typing.gone();
             self.open = None;
             return true;
         }
@@ -313,15 +332,13 @@ impl PageView {
             self.typing.end();
             self.pen.close_pop();
         }
-        let (left, width) = layout::column(f.theme, settled[2] - settled[0], Mode::Full, d);
-        let col = [rect[0] + left, width];
         if let Some(doc) = self.fetch.doc().filter(|_| !o.closing) {
             self.typing.before(doc, f.snap, f.theme, f.now);
             let text = canvas.filter(|&p| !drawing && on_link(p).is_none());
             self.typing.pointer(doc, f.input, text);
             if drawing || self.ink.busy() {
                 let (ts, slots) = self.typing.layout();
-                let frame = page_ink::Frame { doc, edit: None, slots, photos: &self.photos, col, top: rect[1] - shown, d };
+                let frame = page_ink::Frame::new(doc, None, slots, &self.photos, page::ink_frame(f.theme, doc, Mode::Full, rect, settled[2] - settled[0], shown, d));
                 self.out.extend(self.ink.pointer(self.tool, f.input, canvas.filter(|_| drawing), f.sk, f.theme, f.snap, &frame, ts));
             }
         }
@@ -346,18 +363,19 @@ impl PageView {
                 let folded = typing.folded().clone();
                 let drawn = page::paint(&mut items, f.theme, doc, &Sheet { rect, settled, mode: Mode::Full, scroll, alpha: inner_alpha, dpr: d, screen_h, edit: overlay.as_ref(), folded: Some(&folded), pointer: over, sounds: f.sounds }, typing.text(), photos);
                 // 页上的笔迹压在字上面：挂点按这一帧刚排的块算。
-                let frame = page_ink::Frame { doc, edit: overlay.as_ref(), slots: &drawn.slots, photos: photos.as_slice(), col, top: rect[1] - scroll, d };
+                let frame = page_ink::Frame::new(doc, overlay.as_ref(), &drawn.slots, photos.as_slice(), page::ink_frame(f.theme, doc, Mode::Full, rect, settled[2] - settled[0], scroll, d));
                 ink.paint(&mut items, f.theme, f.snap, &frame, typing.text().ts(), rect, inner_alpha, f.win);
                 if layered {
                     items.push(Prim::Unlayer);
                 }
                 ui.prims(items);
                 railed = ui.rail(kb_ui::id::Id::new("page_rail"), vis, drawn.height, scroll, &drawn.heads, measure);
-                (o.height, o.links) = (drawn.height, drawn.links);
+                // 正文里认出的关键词和关系里的名字点了都打开那张卡，同一条路。
+                (o.height, o.links) = (drawn.height, [drawn.links, drawn.marks].concat());
                 if let Some(t) = o.turn.take() {
                     o.scroll = drawn.heads.iter().find(|(_, h)| excerpt::turn_of(h) == Some(t)).map_or(o.scroll, |&(y, _)| y);
                 }
-                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.folds, drawn.checks, drawn.photo_dels, drawn.media_opens, drawn.audio_seeks, [0.0, 0.0, f.win[0], f.win[1]], d);
+                typing.after(ui, f.theme, drawn.slots, drawn.head, drawn.hits, [0.0, 0.0, f.win[0], f.win[1]], d);
                 if !closing {
                     let count = r.count.replace("{}", &doc.chars.to_string());
                     let status = if saved { r.saved.as_str() } else { "" };
@@ -409,7 +427,7 @@ impl PageView {
         }
         let gliding = o.scroll != shown || seeking;
         if let Some(node) = hit {
-            let origin = f.snap.instances.iter().find(|i| i.node == node).map_or(Origin::Note, |i| Origin::Card(i.id));
+            let origin = kb_domain::board::placed(f.snap, node).next().map_or(Origin::Note, |i| Origin::Card(i.id));
             let turn = cited_turn(f.snap, o.node, node);
             self.show(node, origin);
             if let Some(o) = self.open.as_mut() {

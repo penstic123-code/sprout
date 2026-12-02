@@ -37,13 +37,13 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 | 是不是闪卡 | 属性 `flashcard: true`。`flashcard: suggested` 是 AI 出的、等用户收下的卡。没有这个属性（或别的值）就不是闪卡 |
 | 卡包 | 一篇 `kind: deck` 的笔记：标题 = 卡包名，正文空，`status: confirmed`（用户自己建的，每日整理不看它），属性 `color: <色名>` |
 | 在哪个卡包 | 属性 `deck: <卡包 id>`。闪卡和子卡包都用这一个键：卡的 `deck` 是它所在的包，卡包的 `deck` 是它的上一层 |
-| 收集盒这一包 | 不是笔记：是"没有 `deck`（或指向的不是卡包）的闪卡"。固定颜色 `[recall] inbox_color`（`sun`），有卡或待收卡才出现 |
+| 未分类这一包 | 不是笔记：是"没有 `deck`（或指向的不是卡包）的闪卡"。固定颜色 `[recall] inbox_color`（`sun`），一直在（没有卡也在，页面不兜底） |
 
 - **为什么不用包含关系（`children`）**：包含关系和白板的框是绑着的（[space-build.md](space-build.md)「一条不变式」：拖出框会删掉它所有已确认容器的包含边，枢纽的亲近也看它）。卡包是闪卡页的分类，不该牵动白板。一个属性天然只有一个值，所以一张卡只在一个卡包里，不用另外查重；存的是 id，卡包改名不碰卡。代价是搬 n 张卡改 n 个文件，仍是一次操作、一次撤销。
-- **为什么卡包是笔记、不是表**：要有名字、颜色、上一层，还要能空着存在（刚建的包没有卡）。做成笔记就全在 Markdown 里；改名直接用 `patch` 的改名（文件改名、指向它的双链跟着改）；搜索自然搜得到卡包名。卡包笔记不摆上白板；收集盒的存好查询（`[views.inbox]`）排除 `kind: deck`、有 `deck` 的卡和待收卡。
-- **颜色**：可选的在 `[recall] deck_colors`（`violet sky coral lime teal`，区域色名），`sun` 留给收集盒。子卡包建时不写颜色，显示用最近一层写了颜色的上层（一般就是顶层卡包）。
-- **树**：顶层卡包 = 没有 `deck` 的卡包。层数不限（主人 2026-11-30），规则只有一条、只在一处（kb-domain `Decks::check_nest`：不能放进自己或自己下面，否则成环）；`deck_move` 问它，页面的拖放和「移到…」也问它（`deck_create` 建的是新包，成不了环，不用问）。手改文件造成的环、指向不存在或不是卡包的 `deck`，读的时候一律当顶层（卡就当在收集盒）。
-- **删卡包**：一次操作——卡包笔记删掉；`deck` 指向它的卡和子卡包改成指向它的上一层（"往上一层走"）。顶层卡包删掉时，卡回收集盒（删掉 `deck`），子卡包成了顶层，没写颜色的继承被删包的颜色。撤销一次全回来。
+- **为什么卡包是笔记、不是表**：要有名字、颜色、上一层，还要能空着存在（刚建的包没有卡）。做成笔记就全在 Markdown 里；改名直接用 `patch` 的改名（文件改名、指向它的双链跟着改）；搜索自然搜得到卡包名。卡包笔记不摆上白板；未分类的存好查询（`[views.inbox]`）排除 `kind: deck`、有 `deck` 的卡和待收卡。
+- **颜色**：可选的在 `[recall] deck_colors`（`violet sky coral lime teal`，区域色名），`sun` 留给未分类。子卡包建时不写颜色，显示用最近一层写了颜色的上层（一般就是顶层卡包）。
+- **树**：顶层卡包 = 没有 `deck` 的卡包。层数不限（主人 2026-11-30），规则只有一条、只在一处（kb-domain `Decks::check_nest`：不能放进自己或自己下面，否则成环）；`deck_move` 问它，页面的拖放和「移到…」也问它（`deck_create` 建的是新包，成不了环，不用问）。手改文件造成的环、指向不存在或不是卡包的 `deck`，读的时候一律当顶层（卡就当在未分类）。
+- **删卡包**：一次操作——卡包笔记删掉；`deck` 指向它的卡和子卡包改成指向它的上一层（"往上一层走"）。顶层卡包删掉时，卡回未分类（删掉 `deck`），子卡包成了顶层，没写颜色的继承被删包的颜色。撤销一次全回来。
 - **做成闪卡 / 取消**：做成 = 写 `flashcard: true`（可同时放进一个卡包）；取消 = 删掉 `flashcard` 和 `deck`。复习记录不删，再做成闪卡时接着原来的记忆状态排。
 
 ### 已定、未做（主人 2026-11-29）
@@ -52,7 +52,7 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 - 首页顺序里"置顶在前"：卡包现在没有置顶。不做手动排序和归档。
 - "从笔记选卡"：左边白板树，右边勾卡（[space.md](space.md)「第三种视图」）。整块白板的卡可以从白板"⋯"一次性加进卡包，不自动跟着同步。
 - 复习时可以"在白板上看"；主页显示今天到期数。
-- 首页只突出"开始复习"和 ＋，别的收进右键或"⋯"。
+- 首页只突出"今日复习 N"（跨包连着复习所有到期卡和新卡，N = `decks` 的 due_total + new_total，0 灰着）和 ＋，别的收进右键或"⋯"；每个文件夹名字右边写这一包还要学几张（到期 + 新卡，0 不写）。
 
 ### 页面上的卡包
 
@@ -75,6 +75,7 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 
 - `propose_card`（AI 能调）建一篇新笔记：标题 = 问题，正文 = 答案，`status: confirmed`（AI 写的，"AI 还没看过"的草稿不适用，也免得每日整理把它摆上白板），`flashcard: suggested`，可带 `deck`，有来源时加一条语义关系 `card_of` → 来源笔记（"来源笔记"就读它）。
 - 收下 `accept_card`：只把 `flashcard` 改成 `true`。不要 `reject_card`：删掉这篇笔记（白板上若有实例一起去掉，规则同在软件外删文件，`Snapshot::removal`）。两个都只有用户本人能用（同 `review`，decisions.md 2026-11-25 命令权限）。
+- 界面入口（W9-D）：一套小纸条（kb-ui `crates/kb-ui/src/widgets/suggest_strip.rs`，`[ui.chat_ref]`）：每条卡图标 + 问题，右边两枚图标钮（✕ 不要、✓ 收下，悬停名取 `[toolbar] tags` 的 `reject_card` / `accept_card`），待收多于一张时最上多一条「待收 N」总条，右边「全部收下」（`accept_all`）。两处用同一份：聊天栏里 AI 的 `propose_card` 调用（同一轮连着提的并成一组，`chat::Entry::Suggest`），和闪卡页首页顶行「今日复习」左边的小钮（星芒 + 待收张数，悬停名 `cards_suggested`，数取 `decks` 回答里各包的 `suggested`；点开一列同样的纸条，`crates/kb-app/src/recall_page/suggest.rs`）。状态一律从快照现算，不存：聊天里按问题标题找笔记，`flashcard: suggested` = 待收（两枚钮），`true` = 已收下（只剩一枚淡勾），找不到（不要了、删了、改了标题）= 这条不画，整组没了就不占位。点钮发 `batch`（一条或全部的 `accept_card` / `reject_card`，一次撤销），全局状态条说「已收下 / 已删除」带撤销图标。截图 `--shots chat`：`chat-suggest-*`；`--shots cards`：`*-pending`。
 - 不记"拒绝过"：AI 下次可能再出同样的卡。要记时再按 `declined` 的做法加。
 
 ### 卡包命令
@@ -86,14 +87,14 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 | `deck_create { title, color?, parent? }` | 建卡包；顶层不写颜色就取 `deck_colors` 里第一个没被顶层卡包用掉的；写了 `parent` 是那个卡包的子卡包 |
 | `deck_edit { deck, title?, color? }` | 改名（复用 `patch`）、换色 |
 | `deck_delete { deck }` | 删卡包，卡和子卡包往上一层 |
-| `deck_move { cards? \| move_deck?, deck? }` | 把闪卡（`cards`）或一个卡包（`move_deck`）搬进 `deck`，两个只写一个；不写 `deck`：闪卡回收集盒，卡包回顶层（没写颜色的补上原来看到的颜色） |
+| `deck_move { cards? \| move_deck?, deck? }` | 把闪卡（`cards`）或一个卡包（`move_deck`）搬进 `deck`，两个只写一个；不写 `deck`：闪卡回未分类，卡包回顶层（没写颜色的补上原来看到的颜色） |
 | `flashcard { nodes, on, deck? }` | 做成闪卡 / 取消 |
 | `propose_card` / `accept_card` / `reject_card` | 见上 |
-| `decks {}`（只读） | 卡包列表（id、名字、生效颜色、上一层）和收集盒；每包张数（数卡，不数笔记）、到期、新 / 学习中 / 记住了、待收，**含子卡包**；另给到期总数。闪卡首页、一叠、分段条都读它 |
-| `deck_cards { deck?, sort? }`（只读） | 一包（含子卡包）的卡：`{node, card, type, question}`、所在包、状态、下次时间；`sort` = `due`（到期先后，新卡最后）或 `created`（新建在前）；另给待收卡（问题 + 来源笔记）。不写 `deck` 是收集盒 |
+| `decks {}`（只读） | 卡包列表（id、名字、生效颜色、上一层）和未分类；每包张数（数卡，不数笔记）、到期、新 / 学习中 / 记住了、待收，**含子卡包**；另给到期总数。闪卡首页、一叠、分段条都读它 |
+| `deck_cards { deck?, sort?, created? }`（只读） | 一包（含子卡包）的卡：`{node, card, type, question}`、所在包、状态、下次时间；`sort` = `due`（到期先后，新卡最后）或 `created`（新建在前）；另给待收卡（问题 + 来源笔记）。`created` = `today`（本机零点起）/ `week` / `month` 只要这段时间新建的（首页右栏「未分类」的时间筛选，规则在命令里）。不写 `deck` 是未分类 |
 | `review_queue { limit?, deck? }`（只读） | 只出 `flashcard: true` 的卡；写了 `deck` 只出这一包（含子卡包） |
 
-闪卡首页（kb-app `recall_page/`，restyle-v3.md 1.14）只经这些命令拿数：`decks` 画今天和文件夹，`deck_cards` 画浮卡和网格，快照换了版本才重取；页面不读存储。点文件夹、点"开始"打开复习页（kb-app `recall_page/study*.rs`，restyle-v3.md 1.19）：取 `review_queue { deck }`，每张卡用 `card` 取答案，评分发 `review`（记成一次动作），改评先 `undo` 上一次。选择、填空判完自动评分（对 = good，错 = again；填空比较去掉两头空白、不分大小写），问答、作答自评。
+闪卡首页（kb-app `recall_page/`，restyle-v3.md 1.14）只经这些命令拿数：`decks` 画今天和文件夹，`deck_cards` 画浮卡和网格，快照换了版本才重取；页面不读存储。点文件夹、点"开始"打开复习页（kb-app `recall_page/study*.rs`，restyle-v3.md 1.19）：取 `review_queue { deck }`，每张卡用 `card` 取答案，评分发 `review`（记成一次动作），改评先 `undo` 上一次；复习中 Ctrl+Z 同样 `undo` 最近评的那一张并回到它（study.rs `undo_last`）。选择、填空判完自动评分（对 = good，错 = again；填空比较去掉两头空白、不分大小写），问答、作答自评。
 
 ## 写回进度
 

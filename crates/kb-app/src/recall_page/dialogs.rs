@@ -5,10 +5,11 @@
 use kb_domain::{Id, Snapshot, deck::{self, Decks, Mark}};
 use kb_scene::draw::Rect;
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Found, Icon, Input, Ui, geom::contains};
+use kb_ui::{Event, Flags, Found, Icon, Ui};
 
 use crate::{
     egui_layer::{bare, focus_once, line_field},
+    modal::{modal, slot},
     search::marks,
 };
 
@@ -44,20 +45,15 @@ impl Prompt {
         Self { kind: PromptKind::RenameDeck(deck), text: title, fresh: true, input_rect: [0.0; 4], submit: false, cancel: false }
     }
 
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) {
-        let (panel, inp, group, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("button", &[]));
-        let veil = [0.0, 0.0, win[0], win[1]];
-        ui.pop(id("prompt_pop"), Some((veil, "search_veil")), |ui| {
-            ui.claim(veil);
-
-            let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, win: [f32; 2], d: f32) {
+        let (inp, group, btn) = (theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("button", &[]));
+        modal(ui, id("prompt_pop"), win, id("prompt_cancel"), |ui| {
+            let (left, top, w) = slot(theme, win, d);
             let pad = inp.padding * d;
             let gh = group.size[1] * d;
             let ih = inp.size[1] * d;
             let bh = btn.size[1] * d;
             let total_h = gh + ih + pad + bh + pad;
-            let left = (win[0] - w) / 2.0;
-            let top = win[1] * theme.ui.search_at.top;
             let box_r = [left, top, left + w, top + total_h];
 
             ui.surface(id("prompt_panel"), box_r, "search");
@@ -78,9 +74,6 @@ impl Prompt {
             ui.button_as(id("prompt_cancel"), cancel_r, None, "取消", "button", Flags::default());
             ui.button_as(id("prompt_ok"), ok_r, None, "确定", "recall_start", Flags { disabled: self.text.trim().is_empty(), ..Flags::default() });
 
-            if input.pressed && pointer.is_some_and(|q| !contains(box_r, q)) {
-                ui.emit(Event::Clicked(id("prompt_cancel")));
-            }
             box_r
         });
     }
@@ -113,6 +106,9 @@ impl Prompt {
     }
 }
 
+/// 选卡弹层一行摘要取正文开头这么多字（一行放不下的由控件截）。
+const SNIPPET_CHARS: usize = 60;
+
 /// 从已有笔记 / 白板卡片中挑选加入卡包的弹窗。
 pub struct Picker {
     pub deck: DeckKey,
@@ -136,12 +132,9 @@ impl Picker {
     }
 
     /// 画选卡弹窗；返回后台是否仍在筛选（为真时调用方继续请求重画，算好即刷新）。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &std::sync::Arc<Snapshot>, win: [f32; 2], input: &Input, pointer: Option<[f32; 2]>, d: f32) -> bool {
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, snap: &std::sync::Arc<Snapshot>, win: [f32; 2], d: f32) -> bool {
         let (panel, inp, group, row, btn) = (theme.ui_style("search", &[]), theme.ui_style("search_input", &[]), theme.ui_style("search_group", &[]), theme.ui_style("search_row", &[]), theme.ui_style("button", &[]));
-        let veil = [0.0, 0.0, win[0], win[1]];
-        ui.pop(id("pick_pop"), Some((veil, "search_veil")), |ui| {
-            ui.claim(veil);
-
+        modal(ui, id("pick_pop"), win, id("pick_done"), |ui| {
             let pad = inp.padding * d;
             let inset = pad - row.padding * d;
             let (gh, rh) = (group.size[1] * d, row.size[1] * d);
@@ -181,9 +174,7 @@ impl Picker {
             }
             let total = self.total;
 
-            let w = (panel.size[0] * d).min(win[0] - 2.0 * panel.padding * d);
-            let left = (win[0] - w) / 2.0;
-            let top = win[1] * theme.ui.search_at.top;
+            let (left, top, w) = slot(theme, win, d);
             let in_r = [left, top, left + w, top + inp.size[1] * d];
             let icon = theme.ui_style("icon", &[]).size[0] * d;
             self.input_rect = [in_r[0] + pad + icon + pad / 2.0, in_r[1], in_r[2] - pad - btn.size[0] * d, in_r[3]];
@@ -209,7 +200,9 @@ impl Picker {
                     let Some(n) = snap.nodes.get(&nid) else { continue };
                     let r = [left + inset, group_r[3] + i as f32 * rh, left + w - inset, group_r[3] + (i + 1) as f32 * rh];
                     let (title, fade) = theme.shown_title(&n.title);
-                    let snippet = n.body.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+                    let (text, file) = kb_command::card_face(&n.body, SNIPPET_CHARS);
+                    let snippet = if !text.is_empty() { text } else { file.unwrap_or_default() };
+                    let snippet = snippet.as_str();
                     let (tm, sm) = (marks(title, &self.query), marks(snippet, &self.query));
                     let tag = if in_here { "已在本包" } else if in_other { "已在其他包" } else { "" };
                     let ic = if in_here { Icon::Check } else { Icon::Doc };
@@ -217,9 +210,6 @@ impl Picker {
                 }
             }
 
-            if input.pressed && pointer.is_some_and(|q| !contains(panel_r, q)) {
-                ui.emit(Event::Clicked(id("pick_done")));
-            }
             panel_r
         });
         self.work.busy()

@@ -81,8 +81,16 @@ pub struct Line {
     pub a: usize,
     pub b: usize,
     pub style: EdgeStyle,
+    /// 两头的卡都已确认（`sure`）：连线预算按它排先后，在后台随快照算好，画的那一帧不逐条查节点表。
+    pub sure: bool,
     /// 绕开同空间别的纸的直角折线（局部坐标，`channel::route`，并排挪过）；两头叠着画不出来是空的。
     pub route: Arc<[Point]>,
+}
+
+/// 关系两头的卡都已确认（连线预算排先后用，budget.rs）。
+pub fn sure(snap: &Snapshot, r: &Relation) -> bool {
+    let ok = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == kb_domain::Status::Confirmed);
+    ok(&r.from) && ok(&r.to)
 }
 
 pub struct Link {
@@ -337,7 +345,7 @@ impl SpaceView {
                 continue;
             }
             if x == a && y == b {
-                lines.push((s, Line { rel, a, b, style, route: Arc::from([]) }));
+                lines.push((s, Line { rel, a, b, style, sure: sure(snap, r), route: Arc::from([]) }));
             } else {
                 merged.entry((s, x.min(y), x.max(y))).or_default().push(rel);
             }

@@ -2,26 +2,20 @@
 
 use kb_scene::draw::{Paint, Point, Prim};
 
-pub use kb_scene::draw::{Rect, contains, overlaps};
+pub use kb_scene::draw::{Rect, centre, contains, height, inset, intersect, norm, overlaps, width};
 
-pub fn width(r: Rect) -> f32 {
-    r[2] - r[0]
+/// 宽 width 里放得下几列（每格宽 cell、格间 gap），至少一列。网格几列只在这一处算。
+pub fn grid(width: f32, cell: f32, gap: f32) -> usize {
+    (((width + gap) / (cell + gap)).floor() as usize).max(1)
 }
 
-pub fn height(r: Rect) -> f32 {
-    r[3] - r[1]
-}
-
-pub fn center(r: Rect) -> Point {
-    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
-}
-
-pub fn intersect(a: Rect, b: Rect) -> Rect {
-    [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]
-}
-
-pub fn inset(r: Rect, d: f32) -> Rect {
-    [r[0] + d, r[1] + d, r[2] - d, r[3] - d]
+/// 浮层矩形（大小 size）：左上先放在锚 at 的右下，右边 / 下边放不下就翻到另一侧，再夹进 area。
+/// 水平只用 at[0]（翻的那一侧）和 at[2]（先放的那一侧）：点锚或普通框照常；下拉菜单传 [触发器右, 上, 触发器左, 下]，就是左对齐、放不下改右对齐。
+/// 全程序的浮层摆位只有这一条。
+pub fn place(at: Rect, size: [f32; 2], area: Rect) -> Rect {
+    let x = if at[2] + size[0] <= area[2] { at[2] } else { (at[0] - size[0]).max(area[0]) };
+    let y = if at[3] + size[1] <= area[3] { at[3] } else { (at[1] - size[1]).max(area[1]) };
+    [x, y, x + size[0], y + size[1]]
 }
 
 /// 一份按原点 (0, 0) 画好的图元整体挪到 d（嵌进界面的白板预览用）。

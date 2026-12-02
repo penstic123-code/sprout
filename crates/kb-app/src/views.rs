@@ -28,7 +28,7 @@ pub struct Waiting {
 impl Waiting {
     pub fn set(&mut self, proposals: &[kb_scene::ui::Proposed]) {
         self.serial += 1;
-        self.list = proposals.iter().map(|p| Pending { message: p.key.0, index: p.key.1, label: p.label.clone() }).collect();
+        self.list = proposals.iter().map(|p| Pending { message: p.key.0, index: p.key.1, label: p.label.clone(), tool: p.tool.clone() }).collect();
     }
 }
 

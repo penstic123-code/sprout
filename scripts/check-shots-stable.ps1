@@ -1,5 +1,5 @@
 ﻿# 截图稳定性检查：同一个 exe 对同一份假数据把一组截图画两遍，逐像素比，超出容差就以 1 退出。
-# 用法：powershell -File scripts\check-shots-stable.ps1 -Exe <kb-app.exe> [-Groups board,line,space,page]
+# 用法：powershell -File scripts\check-shots-stable.ps1 -Exe <kb-app.exe（要用 cargo build -p kb-app --features shots 编的）> [-Groups board,line,space,page]
 # 查什么 / 防什么：前后对比像素拿来当证据的前提是"同一份代码画两遍一样"；这条先把底噪量出来，才分得清改动和噪声。
 # 容差（2026-11-25 量出来的）：vello 的 GPU 计算着色器用原子操作排段，浮点累加顺序每次不同，同一份 DrawList、同一个渲染器连画两遍
 #   也会有 1~5 个字节差 1 个色阶（不是应用的问题：帧里没有时间 / 哈希序 / 后台结果，截图路径全部同步）。

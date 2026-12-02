@@ -55,6 +55,7 @@ pulldown-cmark = { version = "=0.13.6", default-features = false }
 winit = "=0.30.13"
 wgpu = "=30.0.2"
 vello = "=0.12.0"
+skrifa = { version = "=0.49.0", default-features = false, features = ["std"] }
 # 线描小图标的 SVG 路径只在主题加载时解析一次（kb-theme）；和 vello 用同一个版本
 kurbo = "=0.13.1"
 # complex-scripts：把 ICU4X 的中日文分词词典编进程序。没有它，每排一段中文 parley 算词边界时 ICU4X 都往 stderr 打一行

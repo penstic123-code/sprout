@@ -1,6 +1,6 @@
 //! 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。
 
-mod clock;
+pub mod clock;
 mod command;
 mod commands;
 mod flashcards;
@@ -33,8 +33,8 @@ pub use commands::{card_face, TOPIC_KIND};
 pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
 pub use schema::id as id_param;
-pub use settings::{PageSettings, Settings, UsageSettings};
-pub use spot::{crowded, room_in};
+pub use settings::{PageSettings, Settings, SpaceSettings, UsageSettings};
+pub use spot::{at_args, crowded, room_in};
 pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
 pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
 pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
@@ -45,7 +45,7 @@ pub enum Error {
     Unknown(String),
     /// 参数不对，或者按当前状态做不了（找不到节点、会成环、撤销有冲突……）。
     Plan(String),
-    /// 版本过期等；`Conflict` 时调用方重新读再改。
+    /// 版本过期等；`Conflict` 时调用方重新读再改（没钉 rev 的 `exec` 自己会重新规划，见 exec）。
     Store(StoreError),
 }
 
@@ -140,11 +140,22 @@ impl Engine {
     }
 
     /// 执行一个命令。写入类的结果里带 `op`（操作 id，撤销用）和 `rev`。
+    /// 调用方没钉 rev 时，规划到写入之间别人先写了（Conflict）就按新快照重新规划：plan 是快照的纯函数，重来最多 3 次；钉了 rev 的调用方要自己看到冲突。
     pub fn exec(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Value, Error> {
+        let mut tries = 0;
+        loop {
+            match self.exec_once(name, args.clone(), ctx) {
+                Err(Error::Store(StoreError::Conflict { .. })) if ctx.expected_rev.is_none() && tries < 3 => tries += 1,
+                done => return done,
+            }
+        }
+    }
+
+    fn exec_once(&self, name: &str, args: Value, ctx: &Ctx) -> Result<Value, Error> {
         let snap = self.store.snapshot();
         let plan = self.plan(&snap, name, args, ctx)?;
         let mut out = plan.output;
-        let (op, rev) = if plan.changes.is_empty() {
+        let (op, rev) = if plan.changes.is_empty() && plan.undoes.is_empty() {
             (None, snap.rev)
         } else {
             let id = ctx.op.clone().unwrap_or_else(ids::new_op_id);

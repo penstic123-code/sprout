@@ -64,6 +64,24 @@ kb-command `query.rs`：一组卡 → 筛选 → 排序 → 可选分组，纯�
 
 日期带时刻（`YYYY-MM-DDTHH:MM`，周、日视图要）由 views.md 包 VW1 加进上面"类型按值认"的 date 一行，比较照旧按字面。
 
+### 导入来源 `imported`
+
+导入建的内容卡带一个 `imported` 属性，值是一段 JSON 文字（引号包着，和别的文字属性一样写）。键名、字段、读写只在 kb-domain `origin.rs`；填的人是 kb-import `provenance.rs`，看的人是目录视图的"导入的资料"（[space.md](space.md)）。它就是普通属性：跟着 Markdown 走，删库重建还在，撤销导入时一起撤。
+
+| 字段 | 是什么 |
+|---|---|
+| `batch` | 哪一次导入（ULID）；一次导入里所有卡相同。投递口一个文件算一次 |
+| `at` | 那次导入的本机时间 |
+| `from` | `folder`、`file`、`chat`（AI 对话导出）、`drop`（投递口） |
+| `root` | 拖进来的最外层名字：文件夹名或文件名 |
+| `place` | 只有文件夹有：它在电脑上位置的指纹（完整路径转小写后的 64 位哈希，写成 16 个十六进制字）。同一个文件夹再导归到一起，不同位置的同名文件夹分开。指纹不是加密：路径本身读不出来，但能猜到路径的人可以自己算一遍来比对（主人 2026-11-30 接受） |
+| `path` | 在最外层里面的相对路径（带文件名）；对话是导出文件的路径 |
+| `date` | 对话开始的日期（导出里有才写） |
+
+绝对路径和用户名不进笔记。
+
+`imported` 和摘录出处 `excerpt_at`（[reading.md](reading.md)）是内部属性（哪些算只在 kb-domain `prop::internal`）：表格等视图自动出的列和 `query` 的 `columns` 里没有它；`query`、`read` 给的 `props`、笔记文件和导出里照样有。
+
 ## 命令
 
 两个命令，在 `commands/` 下，各自声明 JSON Schema，所以自动成为 AI 工具、MCP 工具、CLI 命令。

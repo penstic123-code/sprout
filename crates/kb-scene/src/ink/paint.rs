@@ -88,6 +88,12 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
 /// scale：画笔线宽的倍数（一个白板单位在屏上多大）。
 #[allow(clippy::too_many_arguments)]
 pub fn sticker(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&str>, ends: [Point; 2], scale: f32, dpr: f32, seed: u64, fade: f32) {
+    sticker_limited(out, d, theme, color_of, ends, scale, dpr, seed, fade, None);
+}
+
+/// 同 `sticker`，`max_shapes` 限制最多画前几块平涂色块（传送门远看小于 `[lod] flat` 时只画白边 + 主体剪影两块）。
+#[allow(clippy::too_many_arguments)]
+pub fn sticker_limited(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&str>, ends: [Point; 2], scale: f32, dpr: f32, seed: u64, fade: f32, max_shapes: Option<usize>) {
     let b = brush(theme, &d.brush);
     // 视觉语言：颜色只在墨线里面。有底的贴纸墨线描边、选的颜色（或贴纸自带的色板）平涂成那一家的淡底（@soft）；
     // 只有线的贴纸才把选的颜色给线。
@@ -122,7 +128,8 @@ pub fn sticker(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&s
     let family = color_of.filter(|c| *c != "ink").or(d.palette.as_deref());
     // 圆的半径按横轴在屏上的长度算。
     let len = ax.hypot(ay);
-    for sh in &d.shapes {
+    let limit = max_shapes.unwrap_or(d.shapes.len());
+    for sh in d.shapes.iter().take(limit) {
         let color = theme.color(&sh.color, family).alpha(sh.alpha * fade);
         let mut rings: Vec<Vec<Point>> = sh.rings.iter().map(|r| r.iter().map(|u| { let p = at(*u); [p[0] as f32, p[1] as f32] }).collect()).collect();
         rings.extend(sh.dots.iter().map(|&[x, y, r]| {
@@ -135,8 +142,10 @@ pub fn sticker(out: &mut Vec<Prim>, d: &Deco, theme: &Theme, color_of: Option<&s
             out.push(Prim::Poly { rings: vec![ring], color });
         }
     }
-    for (i, l) in d.lines.iter().enumerate() {
-        let pts: Vec<[f64; 3]> = l.iter().map(|u| at(*u)).collect();
-        pencil::brush(out, &fit::curve(&pts, step), b, line_c, scale, dpr, seed.wrapping_add(100 + i as u64));
+    if max_shapes.is_none() {
+        for (i, l) in d.lines.iter().enumerate() {
+            let pts: Vec<[f64; 3]> = l.iter().map(|u| at(*u)).collect();
+            pencil::brush(out, &fit::curve(&pts, step), b, line_c, scale, dpr, seed.wrapping_add(100 + i as u64));
+        }
     }
 }

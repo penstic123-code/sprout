@@ -48,7 +48,7 @@ pub(crate) struct Win<'a> {
 
 /// pane：一轮之后的聊天栏（含嵌入的白板）；snap 是聊天那一轮之后的最新快照。
 pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>, pane: &dyn Fn() -> ChatPane) {
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space() }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
     // 飞到框：根空间里第一个有子项的框；聚焦：这个框里关系最多的那个子项（起始视口对着这个框，聚焦的一圈排在它周围看得见的地方）。
     let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
     let frame = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).expect("演示库里有框").id;
@@ -111,7 +111,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
             .collect();
         w.search.query = query.clone();
         w.search.show(false);
-        w.search.found(query, hits, Vec::new(), snap, theme);
+        w.search.found(query, hits, Vec::new(), snap, theme, None);
         w.settle();
         w.shoot(s, &format!("full/{tag}-search"));
 
@@ -128,6 +128,8 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
 impl<'a> Win<'a> {
     pub(crate) fn new(theme: &'a Theme, engine: &'a Engine, cull: Arc<Cull>, pane: ChatPane, (w, h, dpr): (u32, u32, f64)) -> Self {
         let mut stage = Stage::new(Board::new(cull.spaces.config).background(), stage::start_view(theme, &cull.snap, dpr, [w as f64, h as f64]));
+        // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
+        stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
         // 拍的是白板：导航亮"白板"（Nav::new 亮的是开机页"主页"，真窗口里点哪页 Nav::clicked 就亮哪页，路由没错，是取景没设）。
         let mut nav = crate::page::Nav::new();
@@ -137,7 +139,7 @@ impl<'a> Win<'a> {
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
     pub(crate) fn load(&mut self, snap: Arc<Snapshot>) {
-        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config }.run());
+        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config, link: Some(crate::settings::default_link()), prev: None }.run());
         self.stage.install(cull.clone());
         self.cull = cull;
     }
@@ -152,6 +154,8 @@ impl<'a> Win<'a> {
     pub(crate) fn step(&mut self) -> DrawList {
         let (snap, config) = (&self.cull.snap.clone(), self.cull.spaces.config);
         let theme = self.theme;
+        let v = &self.stage.view;
+        self.pane.fit(theme, [v.size[0] as f32, v.size[1] as f32], v.dpr as f32);
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
         self.stage.begin(self.now, false);
@@ -166,6 +170,9 @@ impl<'a> Win<'a> {
         self.spot.poll(here);
         let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: self.spot.view(), ..plain(None) };
         let frame = self.stage.draw(snap, theme, &ui, self.now);
+        if let Some(c) = self.stage.board.drawn() {
+            self.pane.links.adopt(c.basis.mentions.titles());
+        }
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
@@ -173,7 +180,7 @@ impl<'a> Win<'a> {
         let (area32, measure) = (area.map(|v| v as f32), &mut self.measure);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false };
+        let pass = Pass { theme, input: &input, dpr: self.stage.view.dpr as f32, now: self.now, reduced: false, win, search: self.search.open.then_some(&self.search), zen: false, peek: false };
         let tools = Tools { spot: &self.spot };
         let path = crate::crumbs::located(self.stage.board.index(), snap, area32, here, theme.map.here);
         let (pane, bar, crumbs, view, room, board) = (&mut self.pane, &mut self.bar, &mut self.crumbs, &self.stage.view, &self.room, &self.stage.board);
@@ -181,7 +188,10 @@ impl<'a> Win<'a> {
             ui.layer(layers::LINES, |ui| ui.prims(marks));
             ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, row, theme, area32, dpr, measure));
             ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
-            layers::panels(ui, theme, pane, bar, &tools, crumbs, snap, view, &path, false, |_| {})
+            {
+                layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, &path, false, false);
+                layers::panels(ui, theme, pane, snap, view, |_| {})
+            }
         });
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
         for (region, rev) in self.pane.previews.take_wanted() {
@@ -196,12 +206,12 @@ impl<'a> Win<'a> {
         list
     }
 
-    /// 画到相机停下、后台的预览 / 链接规则 / 树状图 / 聚焦都排好为止，再多画几秒让过渡走完。
+    /// 画到相机停下、后台的预览 / 树状图 / 聚焦都排好为止，再多画几秒让过渡走完。
     pub(crate) fn settle(&mut self) {
         let end = self.now + 2.0;
         loop {
             self.step();
-            let busy = self.stage.camera.flying() || self.spot.busy() || self.pane.previews.busy() || self.pane.links.busy();
+            let busy = self.stage.camera.flying() || self.spot.busy() || self.pane.previews.busy();
             if busy {
                 std::thread::sleep(Duration::from_millis(2));
             } else if self.now >= end {

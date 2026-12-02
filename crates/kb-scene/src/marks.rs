@@ -1,18 +1,14 @@
-//! 白板编辑的记号（ui-redesign.md「白板编辑规矩」）：选中框、手柄、框选框、对齐细线、改大小时指针旁的"宽 × 高"小签。
-//! 都是屏上粗细不变的界面线（乘 dpr，不乘缩放），数在主题 [edit] 和 [state.selected] outline。
+//! 白板编辑的记号（ui-redesign.md「白板编辑规矩」）：选中光晕、手柄、框选框、对齐细线、改大小时指针旁的"宽 × 高"小签。
+//! 都是屏上大小不变的界面记号（乘 dpr，不乘缩放），数在主题 [edit] 和 [state.selected] glow。
 //! 手柄的位置只在这里算一处：画（`paint`）和按（`handle_at`，kb-app 手势）用同一份。
 
-use kb_domain::{Id, Snapshot};
-use kb_theme::{Doodles, EditRule, OutlineStyle, Theme};
+use kb_theme::{Doodles, EditRule, GlowStyle, Theme};
 
 use crate::{
     doodle,
-    draw::{Align, Point, Prim, Rect, Text},
-    hit::Index,
+    draw::{Align, Point, Prim, Rect, Text, contains, inset},
     measure,
     pencil::ring,
-    sheet,
-    space::SpaceView,
 };
 
 /// 一张卡给哪些手柄：全部八个（卡），只有四角（照片、视频：锁比例），只有左右两边加四角（自由文字：只改宽，高跟着字）。
@@ -50,6 +46,11 @@ fn shown(_r: Rect, set: Handles, _e: &EditRule, _dpr: f32) -> impl Iterator<Item
     CORNERS.into_iter().filter(move |h| set.has(*h))
 }
 
+/// 指针在不在这张卡上（四周再放宽半个抓取范围，够得着角上的手柄）：手柄只在悬停时出，平时选中只有光晕。
+pub fn hovering(r: Rect, p: Point, e: &EditRule, dpr: f32) -> bool {
+    contains(inset(r, -e.grab * dpr / 2.0), p)
+}
+
 /// 按在哪个手柄上（抓取范围是 [edit] grab 见方，角先于边）；都不在就是 None。
 pub fn handle_at(r: Rect, set: Handles, p: Point, e: &EditRule, dpr: f32) -> Option<[i8; 2]> {
     let g = e.grab * dpr / 2.0;
@@ -59,27 +60,34 @@ pub fn handle_at(r: Rect, set: Handles, p: Point, e: &EditRule, dpr: f32) -> Opt
     })
 }
 
-/// 选中框：离纸边 gap、宽 width 的一圈线，圆角 = 纸的屏上圆角 + 离边，角形 corner 同纸。锁住的换淡墨、右上角外一枚小锁。
+/// 选中光晕：纸四周向外 spread、模糊 blur 的一圈柔光（不描线，纸质感只用柔和阴影），锁住的换更淡的色、右上角外一枚小锁。
+/// 光晕的圆角 = 纸的屏上圆角 + 外扩；corner（角形）只有画线才用得上，阴影按圆弧走。
 /// rect、radius 是纸的屏幕矩形和屏上圆角；o 乘在颜色上（卡淡出时跟着淡）。
-#[allow(clippy::too_many_arguments)]
-pub fn outline(out: &mut Vec<Prim>, rect: Rect, radius: f32, corner: f32, s: &OutlineStyle, locked: bool, doodles: &Doodles, dpr: f32, o: f32) {
+pub fn glow(out: &mut Vec<Prim>, rect: Rect, radius: f32, s: &GlowStyle, locked: bool, doodles: &Doodles, dpr: f32, o: f32) {
     let color = if locked { s.faint } else { s.color };
-    let (w, gap) = (s.width * dpr, s.off * dpr);
-    if w <= 0.0 || color.0[3] * o <= 0.0 {
+    let (blur, spread) = (s.blur * dpr, s.spread * dpr);
+    if blur <= 0.0 || color.0[3] * o <= 0.0 {
         return;
     }
-    let off = gap + w / 2.0;
-    let r = [rect[0] - off, rect[1] - off, rect[2] + off, rect[3] + off];
-    ring(out, r, radius + off, corner, color.alpha(o), w);
+    let r = [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
+    out.push(Prim::Shadow { rect: r, radius: radius + spread, blur, color: color.alpha(o) });
     let size = s.lock * dpr;
     if locked && size > 0.0
         && let Some(d) = doodles.get("lock")
     {
-        let at = [r[2] - size, r[1] - size - gap];
-        doodle::paint(out, d, at, size, &doodle::Ink { ink: color.alpha(o), paper: [0.0; 4], tint: None, width: w });
+        let at = [r[2] - size, r[1] - size - spread];
+        doodle::paint(out, d, at, size, &doodle::Ink { ink: s.color.alpha(o), paper: [0.0; 4], tint: None, width: s.lock_width * dpr });
     }
 }
 
+/// 锁住的卡右上角里的小锁（平时就画，选中时光晕那枚在卡外，两枚不同时出现：选中的锁住卡只留光晕的）。
+pub fn lock_badge(out: &mut Vec<Prim>, rect: Rect, e: &EditRule, doodles: &Doodles, dpr: f32, o: f32) {
+    let b = &e.lock;
+    let size = b.size * dpr;
+    let Some(d) = doodles.get("lock").filter(|_| size > 0.0) else { return };
+    let at = [rect[2] - size - b.inset * dpr, rect[1] + b.inset * dpr];
+    doodle::paint(out, d, at, size, &doodle::Ink { ink: b.color.alpha(o), paper: [0.0; 4], tint: None, width: b.width * dpr });
+}
 
 /// 界面这一帧的编辑记号（kb-app 手势给，屏幕物理像素）。选中卡自己的选中框画在卡里（node.rs，跟着卡的层次）；这里画盖在最上面的。
 #[derive(Clone, Copy, Debug, Default)]
@@ -94,12 +102,9 @@ pub struct Marks {
     pub pill: Option<(Point, [u32; 2])>,
 }
 
-/// 画盖在白板最上面的编辑记号：选中的区域和文件夹的选中框（它们不走 node.rs）、对齐线、框选框、手柄、小签。
-pub fn paint(out: &mut Vec<Prim>, m: &Marks, selected: &std::collections::HashSet<Id>, index: &Index, snap: &Snapshot, sp: &SpaceView, theme: &Theme, dpr: f32) {
+/// 画盖在白板最上面的编辑记号：对齐线、框选框、手柄、小签。
+pub fn paint(out: &mut Vec<Prim>, m: &Marks, theme: &Theme, dpr: f32) {
     let e = &theme.edit;
-    if !selected.is_empty() {
-        frames(out, selected, index, snap, sp, theme, dpr);
-    }
     for [a, b] in m.guides.iter().flatten() {
         out.push(Prim::Line { points: vec![*a, *b], color: e.guide.color.0, width: e.guide.width * dpr });
     }
@@ -124,24 +129,14 @@ pub fn paint(out: &mut Vec<Prim>, m: &Marks, selected: &std::collections::HashSe
     }
 }
 
-/// 选中的区域（展开的身子）和文件夹（收起的纸叠）：画法不经过 node.rs，选中框在这里补。
-/// 屏上圆角 = 样式圆角 × 这块此刻的尺寸单位（屏上宽 / 局部宽，和画它时的 unit 一致）。
-fn frames(out: &mut Vec<Prim>, selected: &std::collections::HashSet<Id>, index: &Index, snap: &Snapshot, sp: &SpaceView, theme: &Theme, dpr: f32) {
-    let Some(s) = theme.state.get("selected").and_then(|p| p.outline.as_ref()) else { return };
-    let mut style = OutlineStyle::default();
+/// 选中的区域（展开的身子）和文件夹（收起的框）的光晕：它们的纸不经过 node.rs，由 board/cards.rs 在画纸之前调用（光晕是阴影，要垫在纸下面）。
+/// radius 是屏上圆角（样式圆角 × 这块此刻的尺寸单位）；没有选中光晕样式的主题什么也不画。
+pub fn halo(out: &mut Vec<Prim>, theme: &Theme, rect: Rect, radius: f32, locked: bool, dpr: f32, o: f32) {
+    let Some(s) = theme.state.get("selected").and_then(|p| p.glow.as_ref()) else { return };
+    let mut style = GlowStyle::default();
     kb_theme::Field::apply(&mut style, s, &kb_theme::Cx { palette: None });
-    for id in selected {
-        let (Some(&k), Some(rect)) = (sp.at.get(id), index.rect(*id)) else { continue };
-        let item = &sp.items[k];
-        if item.frame.is_none() || item.size[0] <= 0.0 {
-            continue;
-        }
-        let unit = (rect[2] - rect[0]) / item.size[0] as f32;
-        let (r, k) = if index.is_region(*id) { (theme.frame.radius, theme.frame.corner) } else { (sp.papers[item.paper as usize].radius, sp.papers[item.paper as usize].corner) };
-        let radius = (r * unit).min((rect[2] - rect[0]) / 2.0).min((rect[3] - rect[1]) / 2.0);
-        let corner = sheet::corner(k, radius, rect, theme.lod.corner * dpr);
-        outline(out, rect, radius, corner, &style, kb_domain::prop::flag(snap, item.node, kb_domain::prop::LOCKED), &theme.doodle, dpr, 1.0);
-    }
+    let radius = radius.min((rect[2] - rect[0]) / 2.0).min((rect[3] - rect[1]) / 2.0);
+    glow(out, rect, radius, &style, locked, &theme.doodle, dpr, o);
 }
 
 /// 墨色小签：左上角在指针右下 [edit] pill.at，字居中。

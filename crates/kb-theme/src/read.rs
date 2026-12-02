@@ -47,18 +47,20 @@ pub struct ReadRule {
     pub mark: Rgba,
     pub line: [f32; 2],
     pub crop: [f32; 2],
-    /// "摘"钮离纸右边多远（和选区最后一行齐）。
-    pub take_gap: f32,
-    /// 几句字：顶行名字和本数（{} 换数字）、封面下的钮和页数、"摘"、顶栏页码（两个 {}：当前页、总页数）。
+    /// 框选摘录的框（淡填充加柔影，不描边）：[静止填充透明度, 回跳时填充透明度, 柔影模糊（逻辑像素）, 柔影透明度]。
+    pub mark_box: [f32; 4],
+    /// 几句字：顶行名字、封面下的钮、"摘"、顶栏页码（两个 {}：当前页、总页数）。
     pub title: String,
-    pub count: String,
     pub start: String,
-    pub total: String,
     pub take: String,
+    /// 选区动作条里 注 钮的悬停名字（和 take 一样只有图标，名字在签上）。
+    pub note: String,
     pub pages: String,
     /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
     pub add: String,
     pub slot: [f32; 2],
+    /// 一本书最多留几页的文字层（按最近看过的页留，超出的丢最久没看的；翻回去再取）。
+    pub text_cap: f32,
     /// 阅读页顶栏热区高占 top 的比例；手绘采样最小步长（PDF 点）；框选最小宽高（PDF 点）；橡皮擦命中半径（PDF 点）。
     pub top_bar_ratio: f32,
     pub ink_step: f32,
@@ -68,8 +70,6 @@ pub struct ReadRule {
     pub hl_width: [f32; 2],
     pub pen_width: [f32; 2],
     pub hl_alpha: [f32; 2],
-    /// 顶栏目标白板选择钮宽度相对圆钮直径的夹取倍数 [最小, 最大]。
-    pub board_btn: [f32; 2],
     /// 工具栏图标几何（逻辑像素）：荧光笔 [dx, dy, 线宽]、画笔 [外dx, 内dx, dy, 线宽]。
     pub hl_icon: [f32; 3],
     pub pen_icon: [f32; 4],

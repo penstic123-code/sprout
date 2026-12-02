@@ -15,55 +15,25 @@ use std::{
 use kb_reader::{Book, Client, Job, Reader, Reply, Tier, Tile, Want};
 use kb_render::source::{Done, PixelSource, Sink};
 
-const DEFAULTS: &str = include_str!("../../../assets/reader/defaults.toml");
-
-/// `[reader]` 里切块的几项。预取页数 `prefetch` 归阅读页（RD4）：它知道往哪个方向读。
-#[derive(Clone, Debug)]
-pub struct ReaderSettings {
-    pub tile_from: u32,
-    pub tile_side: u32,
-}
-
-impl ReaderSettings {
-    pub fn load(vault: Option<&Path>) -> Result<Self, String> {
-        let all = kb_settings::load(DEFAULTS, vault)?;
-        let r = all.get("reader").and_then(|t| t.as_table()).ok_or("缺 [reader]")?;
-        let num = |k: &str| r.get(k).and_then(|v| v.as_integer()).filter(|n| *n > 0).map(|n| n as usize).ok_or(format!("[reader] {k} 要写大于 0 的整数"));
-        Ok(Self { tile_from: num("tile_from")? as u32, tile_side: num("tile_side")? as u32 })
-    }
-
-    /// 页放大到长边 `full_side` 像素时每边切几份：没到 `tile_from` 不切（1），到了就取让一块不超过 `tile_side` 的最小 2 的幂。
-    #[allow(dead_code)] // 阅读页（RD4）算书页图元时用
-    pub fn grid(&self, full_side: f32) -> u32 {
-        if full_side <= self.tile_from as f32 { 1 } else { ((full_side / self.tile_side as f32).ceil() as u32).next_power_of_two() }
-    }
-}
-
 /// 书 id → 文件路径。阅读页打开一本书时登记，位图来源按它找文件。
 pub type Paths = Arc<Mutex<HashMap<String, Book>>>;
 
 pub struct Books {
     /// 文档线程的把手：每建一个位图来源（窗口每次 resumed）取一个新客户端。
     reader: Reader,
-    #[allow(dead_code)] // 阅读页（RD4）取切块设置用
-    pub settings: ReaderSettings,
     pub paths: Paths,
 }
 
 impl Books {
     /// 在已有的文档线程上取一个客户端（线程不在这里起，全程序一条）。
-    pub fn start(vault: Option<&Path>, reader: Reader) -> Self {
-        let settings = ReaderSettings::load(vault).unwrap_or_else(|e| {
-            eprintln!("读书设置有错，用默认: {e}");
-            ReaderSettings::load(None).expect("默认读书设置")
-        });
-        Self { reader, settings, paths: Paths::default() }
+    pub fn start(reader: Reader) -> Self {
+        Self { reader, paths: Paths::default() }
     }
 
     /// 阅读页的口子：文档线程上一个客户端（打开书取页尺寸、取文字层）和书 id → 路径的登记表（位图来源按它找文件）。
-    /// 回信不叫醒窗口：阅读页等回信时自己接着画（read_page/）。
-    pub fn reading(&mut self) -> (Client, Receiver<Reply>, Paths) {
-        let (client, replies) = self.reader.client(|| {});
+    /// 回信到了由 wake 叫窗口醒来取（阅读页不再自己满帧轮询等回信）。
+    pub fn reading(&mut self, wake: impl Fn() + Send + 'static) -> (Client, Receiver<Reply>, Paths) {
+        let (client, replies) = self.reader.client(wake);
         (client, replies, self.paths.clone())
     }
 
@@ -197,18 +167,11 @@ mod tests {
         assert_eq!(parse("notes/a.png"), None);
     }
 
-    #[test]
-    fn grid_follows_settings() {
-        let s = ReaderSettings::load(None).unwrap();
-        assert_eq!(s.grid(s.tile_from as f32), 1);
-        assert_eq!(s.grid(s.tile_from as f32 + 1.0), (s.tile_from / s.tile_side + 1).next_power_of_two());
-    }
-
     /// 一页 PDF 走完：登记书 → 位图缓存按 `page:` 前缀交给文档线程 → 页图回到缓存（整页和一块各一档）。
     /// 先跑 scripts/fetch-pdfium.ps1。
     #[test]
     fn pdf_page_reaches_the_image_cache() {
-        let mut books = Books::start(None, start_reader());
+        let mut books = Books::start(start_reader());
         let pdf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../kb-reader/testdata/zh.pdf");
         books.paths.lock().unwrap().insert("zh".into(), Arc::from(pdf));
         let mut images = kb_render::Images::new(std::env::temp_dir(), 64 << 20, || {});

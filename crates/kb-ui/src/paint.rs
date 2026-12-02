@@ -2,7 +2,7 @@
 //! 影和面和白板的纸同一个函数（kb-scene sheet.rs），控件和卡片是同一种材质。
 
 use kb_scene::{
-    draw::{Align, Color, Point, Prim, Rect, Text},
+    draw::{Align, Color, Prim, Rect, Text},
     painter::Painter,
     pencil::Pen,
     sheet,
@@ -56,7 +56,10 @@ impl Ui<'_> {
         // 左边的竖线：贴着框的左沿，全高。
         let lead = s.lead.width * d;
         if lead > 0.0 {
-            out.push(Prim::Line { points: vec![[r[0] + lead / 2.0, r[1]], [r[0] + lead / 2.0, r[3]]], color: s.lead.color.alpha(s.opacity), width: lead });
+            // 竖条裁在面的圆角里：圆角的条左沿跟着弧收进去，不留直角的硬头。
+            out.push(Prim::Clip { rect: r, radius, corner: 1.0 });
+            out.push(Prim::Fill { rect: [r[0], r[1], r[0] + lead, r[3]], radius: 0.0, corner: 1.0, color: s.lead.color.alpha(s.opacity) });
+            out.push(Prim::Unclip);
         }
         // 键盘焦点圈：离面 ring_gap 的一圈，圆角跟着往外长（[ui.state.focus]，平时宽 0）。平放的行没有面也照样画。
         let ring = s.ring.width * d;
@@ -70,7 +73,7 @@ impl Ui<'_> {
 
     /// 样式 s 下这一块实际占的矩形：缩放围着中心、上浮往上。
     pub(crate) fn placed(&self, rect: Rect, s: &NodeStyle) -> Rect {
-        let [cx, cy] = geom::center(rect);
+        let [cx, cy] = geom::centre(rect);
         let (w, h) = (geom::width(rect) * s.scale, geom::height(rect) * s.scale);
         let cy = cy - s.lift * self.dpr;
         [cx - w / 2.0, cy - h / 2.0, cx + w / 2.0, cy + h / 2.0]
@@ -98,7 +101,7 @@ impl Ui<'_> {
         }
         let d = self.dpr;
         let max_lines = t.max_lines.max(1.0) as u32;
-        let y = if max_lines <= 1 { geom::center(rect)[1] - t.line(d) / 2.0 } else { rect[1] };
+        let y = if max_lines <= 1 { geom::centre(rect)[1] - t.line(d) / 2.0 } else { rect[1] };
         let font = font_of(t, &self.theme.global.font).to_string();
         self.sink().push(Prim::Text(Text {
             text: text.to_string(),
@@ -135,23 +138,11 @@ impl Ui<'_> {
         let Some(doodle) = self.theme.doodle.get(name) else { return };
         let spec = self.look(part, 0);
         let d = self.dpr;
-        let [cx, cy] = geom::center(rect);
+        let [cx, cy] = geom::centre(rect);
         let size = spec.size[0] * d;
         // 线宽是屏上逻辑像素（[ui.icon] stroke = $w_ico），只乘 dpr、不随图标大小变。
         let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint, width: spec.stroke.width * d };
         kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink);
     }
 
-    /// 和 draw_icon 一样摆在图标框里，只是折线来自数据（主题里画笔、贴纸自带的图标）。
-    pub(crate) fn draw_lines(&mut self, lines: &[Vec<Point>], rect: Rect, color: Color) {
-        let spec = self.look("icon", 0);
-        let d = self.dpr;
-        let [cx, cy] = geom::center(rect);
-        let [w, h] = spec.size.map(|v| v * d);
-        let at = |p: &Point| [cx - w / 2.0 + p[0] * w, cy - h / 2.0 + p[1] * h];
-        let width = spec.stroke.width * d;
-        for line in lines {
-            self.sink().push(Prim::Line { points: line.iter().map(at).collect(), color, width });
-        }
-    }
 }

@@ -2,11 +2,12 @@
 //! 格子怎么排只有 `cells` 这一份：个人页记录卡（kb-app me_page.rs）和页面 / 白板上的热力图块都用它。
 //! 几档深浅、几周、格缝是 `[ui.me]`，每档的样子是 `[ui.me_cell*]`。
 
-use kb_domain::view::{Feed, Heat, Show};
+use kb_domain::view::{Heat, Show};
 
 use crate::{
     components::Hit,
     draw::{Align, Rect},
+    measure,
     painter::Painter,
 };
 
@@ -52,11 +53,6 @@ impl Drawing for Heatmap {
         Show::Heatmap
     }
 
-    /// 块名后面是这些天里新建了几张。
-    fn count(&self, feed: &Feed) -> usize {
-        feed.heat.as_ref().map_or(0, |h| h.days.iter().sum::<u64>() as usize)
-    }
-
     /// 格子大小由块高定（7 行放得下）、最多一年；宽里放得下几周就画几周：窄块看近几个月，不把格子压扁。
     fn paint(&self, vx: &Vx, p: &mut Painter, _hits: &mut Vec<(Rect, Hit)>) {
         let Some(heat) = &vx.feed.heat else { return };
@@ -82,8 +78,15 @@ impl Drawing for Heatmap {
             }
             card::pill(p, c.rect, s.radius * k, s.fill);
         }
+        // 窄块里几个月的标签会撞在一起：前一个标签的右边还没过，这个月就不标。
+        let mut free = f32::MIN;
         for (x, month) in months {
-            p.text(&format!("{month} 月"), &vx.st.tag, x, b[1], b[2] - x, Align::Start, 1.0);
+            let text = format!("{month} 月");
+            if x < free {
+                continue;
+            }
+            p.text(&text, &vx.st.tag, x, b[1], b[2] - x, Align::Start, 1.0);
+            free = x + measure::width(&text, vx.st.tag.size, vx.st.tag.tracking) * k + gap;
         }
     }
 }

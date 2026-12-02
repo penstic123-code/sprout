@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use kb_domain::{Id, Relation, RelationKind, RelationStatus, Snapshot};
 
-use crate::draw::{Point, Rect};
+use crate::draw::{Point, Rect, contains, inset};
 
 /// 一条画出来的线：它是快照里第 rel 条关系（只有语义关系，connect 能改的就是它）和画出来的折线（route.rs 的拐点）。
 /// 类型、批注、状态用到时从快照取（Lines::relation），不在每帧的线上复制。
 #[derive(Clone, Debug, PartialEq)]
 pub struct EdgeLine {
     pub rel: usize,
+    /// 至少两个点：route::line 画不出（不足两点）的线不会走到这里，mid / past 因此不必防空。
     pub path: Vec<Point>,
     /// 两头卡片的中心（屏幕坐标）：弯法的弦（kb_domain::Bend），拖把手松手时用它把屏幕点换成弯法。
     pub ends: [Point; 2],
@@ -62,7 +63,8 @@ impl EdgeLine {
     /// 从线的后半段起，第一个离开矩形 r（四周再放宽 margin）的点：把手让开批注用。
     /// 批注比半条线还长、一直盖到终点时取终点。
     pub fn past(&self, r: Rect, margin: f32) -> Point {
-        let out = |p: &&Point| p[0] < r[0] - margin || p[0] > r[2] + margin || p[1] < r[1] - margin || p[1] > r[3] + margin;
+        let zone = inset(r, -margin);
+        let out = |p: &&Point| !contains(zone, **p);
         *self.path[self.path.len() / 2..].iter().find(out).unwrap_or(&self.path[self.path.len() - 1])
     }
 

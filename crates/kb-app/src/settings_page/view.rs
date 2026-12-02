@@ -1,23 +1,23 @@
 //! 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。
-//! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色、画笔块用那支笔的配方画样条）、
-//! 分段（`segmented`）、拨钮（`toggle`，现在这几节还没有开关项）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
+//! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色）、
+//! 分段（`segmented`）、拨钮（`toggle`，每日整理）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
 
-use kb_scene::{
-    draw::{Color, Prim, Rect},
-    pencil,
-};
+use kb_scene::draw::{Color, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{BACKENDS, BRUSH_NAMES, Block, Ctl, Export, SIZES, Section, id, place::{Placed, Places}};
+use super::{CONNS, Block, Ctl, Export, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, m: &mut crate::measure::Measure) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
+    if seen(places.back) {
+        crate::page_head::back(ui, p.theme, id("back"), places.back, m);
+    }
     if seen(places.title) {
         ui.label(places.title, "设置", "settings_title");
     }
@@ -66,14 +66,6 @@ fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k:
             let colors = desks.get(k).copied().unwrap_or_default();
             ui.tile(tid, r, "settings_tile", name, *style == look.style, |ui, inner| ui.prims(desk(theme, inner, d, colors)));
         }
-        Ctl::Brush => {
-            let brush = &theme.stroke.brushes[k];
-            let size = theme.ui_style("settings_stroke", &[]).size.map(|v| v * d);
-            let name = BRUSH_NAMES.iter().find(|(k, _)| k == brush).map_or(brush.as_str(), |(_, n)| n);
-            ui.tile(tid, r, "settings_tile", name, *brush == look.pen.brush, |ui, inner| {
-                ui.prims(stroke(theme, brush, &look.pen.color, centered(inner, size), d, k as u64));
-            });
-        }
         _ => {}
     }
 }
@@ -86,33 +78,31 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
     let h = ui.size("button")[1];
     let y = (r[1] + r[3] - h) / 2.0;
     let ctl_rect = [r[2] - w, y, r[2], y + h];
-    let ai = p.ai;
+    let (ai, area) = (p.ai, p.area);
     let menu = |ui: &mut Ui, shown: Vec<String>, current: Option<usize>| {
         let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-        ui.menu(id(ctl.name()), ctl_rect, &names, current, names.is_empty());
+        ui.menu(id(ctl.name()), ctl_rect, area, &names, current, names.is_empty());
     };
     match ctl {
         Ctl::Size => {
-            let labels: Vec<&str> = SIZES.iter().map(|(l, _)| *l).collect();
-            let current = SIZES.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
+            let sizes = &look.fonts.sizes;
+            let labels: Vec<&str> = sizes.iter().map(|(l, _)| l.as_str()).collect();
+            let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
         }
-        Ctl::Ink => {
-            let colors = &p.theme.stroke.colors;
-            let dot = ui.size("ink_dot");
-            let dy = (r[1] + r[3] - dot[1]) / 2.0;
-            for (k, name) in colors.iter().enumerate() {
-                let x = r[2] - (colors.len() - k) as f32 * (dot[0] + gap / 2.0) + gap / 2.0;
-                let c = ink_color(p.theme, name, &look.pen.brush);
-                ui.swatch(id(&format!("ink:{name}")), [x, dy, x + dot[0], dy + dot[1]], c, Flags { selected: *name == look.pen.color, disabled: false });
-            }
+        Ctl::Conn(k) => conn(ui, &ai.conns, k, ctl_rect),
+        Ctl::Chat | Ctl::RoutineModel => {
+            let current = if ctl == Ctl::Chat { &ai.model } else { &ai.routine };
+            menu(ui, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| c == current));
         }
-        Ctl::Backend => menu(ui, BACKENDS.iter().map(|(l, _)| l.to_string()).collect(), BACKENDS.iter().position(|(_, b)| *b == ai.backend)),
-        Ctl::Chat => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.model)),
-        Ctl::Routine => menu(ui, ai.choices.clone(), ai.choices.iter().position(|c| *c == ai.routine)),
+        Ctl::Routine => {
+            let [tw, th] = ui.size("toggle");
+            let ty = (r[1] + r[3] - th) / 2.0;
+            ui.toggle(id(ctl.name()), [r[2] - tw, ty, r[2], ty + th], !ai.organize.is_empty(), false);
+        }
         Ctl::Organize => {
-            let times = ai::organize_choices(&ai.organize);
-            let shown = times.iter().map(|t| if t.is_empty() { "关闭".to_string() } else { format!("每天 {t}") }).collect();
+            let times = ai::organize_choices(&ai.times, &ai.organize);
+            let shown = times.iter().map(|t| format!("每天 {t}")).collect();
             menu(ui, shown, times.iter().position(|t| *t == ai.organize));
         }
         Ctl::Key => {
@@ -144,6 +134,26 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
     None
 }
 
+/// 一条 AI 连接右边的钮：字是它此刻的样子（有密钥 / 没有密钥 / 已登录 / 未登录），点了选它；选中的平纸浮起、前面一个勾。
+/// 本机 CLI 没装时换成"去安装"，点了在浏览器里打开官方安装页（mod.rs `handle`）。
+fn conn(ui: &mut Ui, conns: &kb_ai::Conns, k: usize, r: Rect) {
+    use kb_ai::State::*;
+    let b = CONNS[k].1;
+    let state = conns.state(b);
+    if b.local().is_some() && state == Missing {
+        ui.button_as(id(&format!("install:{k}")), r, None, "去安装", "settings_conn", Flags::default());
+        return;
+    }
+    let label = match (b.local(), state) {
+        (None, Ready) => "有密钥",
+        (None, _) => "没有密钥",
+        (Some(_), Ready) => "已登录",
+        (Some(_), _) => "未登录",
+    };
+    let chosen = conns.chosen == b;
+    ui.button_as(id(&format!("conn:{k}")), r, chosen.then_some(Icon::Check), label, "settings_conn", Flags { selected: chosen, disabled: false });
+}
+
 /// 小桌面：一块桌面色，上面一张白卡、一张便签（颜色是那一套桌面自己的，`desk_colors`）。块和卡的大小、圆角取 `[ui.settings_desk*]`。
 fn desk(theme: &Theme, inner: Rect, d: f32, [desk, card, sticky]: [Color; 3]) -> Vec<Prim> {
     let (ds, cs, ss) = (theme.ui_style("settings_desk", &[]), theme.ui_style("settings_desk_card", &[]), theme.ui_style("settings_desk_sticky", &[]));
@@ -158,21 +168,6 @@ fn desk(theme: &Theme, inner: Rect, d: f32, [desk, card, sticky]: [Color; 3]) ->
         Prim::Fill { rect: c, radius: cs.radius * d, corner, color: card },
         Prim::Fill { rect: [sx, cy - sh / 2.0, sx + sw, cy + sh / 2.0], radius: ss.radius * d, corner, color: sticky },
     ]
-}
-
-/// 一支笔的样条：用它自己的配方画，颜色取默认颜色（墨色 = 画笔自己的颜色），透明度乘配方的 alpha（同手绘工具条的小纸）。
-fn stroke(theme: &Theme, brush: &str, color: &str, r: Rect, d: f32, seed: u64) -> Vec<Prim> {
-    let mut out = Vec::new();
-    if let Some(b) = theme.brush.get(brush) {
-        let [cr, cg, cb, ca] = ink_color(theme, color, brush);
-        pencil::sample(&mut out, r, b, [cr, cg, cb, ca * b.alpha], d, seed);
-    }
-    out
-}
-
-/// 色板名的线色；墨色（不在色板里）用画笔自己的颜色。
-fn ink_color(theme: &Theme, name: &str, brush: &str) -> Color {
-    theme.palette.get(name).and_then(|p| p.get("line")).or_else(|| theme.brush.get(brush).map(|b| b.color)).unwrap_or_default().0
 }
 
 fn centered(cell: Rect, size: [f32; 2]) -> Rect {

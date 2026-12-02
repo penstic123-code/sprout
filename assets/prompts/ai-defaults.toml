@@ -12,16 +12,38 @@ tools_exclude = ["chat_session", "chat_append", "suggest"]
 instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
 instant_suggest_min = 0.7
-# 软件里的聊天走哪条路："api"（密钥）或 "claude_code"（本机装的 Claude Code，用它自己的登录）。设置面板的"连接"改这里。
-# 只影响聊天；每日整理照旧走密钥那条路。
+# AI 走哪条连接，聊天和每日整理共用这一个选择（design/chat-ai.md「连接」）：
+# "api"（Claude 密钥）、"claude_code"（本机 Claude Code）、"codex"（本机 Codex），各用各自的登录。设置页 AI 一节点选改这里。
+# 选的那条用不了（没密钥、没装、没登录）时按 api → claude_code → codex 的顺序用第一条能用的，全局状态条说缺了什么。
 chat_backend = "api"
 
-# 本机 Claude Code（design/chat-ai.md）。模型用下面聊天任务的 model。
+# 本机 Claude Code（design/chat-ai.md）。模型用下面各任务的 model。
 [ai.claude_code]
 # CLI 的完整路径；空 = 按 PATH 找，再找官方安装位置。
 command = ""
 # 一整轮（含它自己的工具循环）最多多少秒。
 timeout_secs = 600
+# 问"登录了吗"的子命令（退出码 0 = 登录了），设置页检测用。
+login = ["auth", "status"]
+# 设置页"去安装"打开的官方页面。
+install = "https://code.claude.com/docs/en/setup"
+
+# 本机 Codex（design/chat-ai.md）：`codex exec --json`，知识库工具经每次命令行上的 -c 接上，不改用户自己的 Codex 配置。
+[ai.codex]
+command = ""
+timeout_secs = 600
+login = ["login", "status"]
+install = "https://developers.openai.com/codex/cli"
+# 模型；空 = 用 Codex 自己的默认（随登录的账号）。三种任务共用这一个。
+model = ""
+# 每次附加的命令行参数：关掉知识库工具以外的内置能力（终端、联网、插件、记忆……），它能用的只剩知识库工具。
+# 值用 TOML 单引号写法：经 npm 装的 codex.cmd 会过一道 cmd，双引号容易被吃掉。
+args = [
+  "--disable", "shell_tool", "--disable", "unified_exec", "--disable", "apps", "--disable", "plugins",
+  "--disable", "browser_use", "--disable", "computer_use", "--disable", "image_generation", "--disable", "memories",
+  "--disable", "multi_agent", "--disable", "goals", "--disable", "hooks", "--disable", "skill_search",
+  "--disable", "sleep_tool", "--disable", "tool_suggest", "-c", "web_search='disabled'",
+]
 
 # 提示缓存（design/tokens.md 第 1 节）：工具表 + 系统提示一个断点，对话一个自动断点。
 [ai.cache]
@@ -42,6 +64,8 @@ clip_chars = 300
 [model.claude]
 # 设置面板里可选的模型。
 choices = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
+# 设置页里显示的名字（模型 ID → 名字）：越强越慢越贵。
+labels = { "claude-opus-5-5" = "强", "claude-sonnet-5-5" = "均衡", "claude-haiku-5-5" = "快" }
 base_url = "https://api.anthropic.com"
 api_version = "2026-10-21"
 # 一次请求从发出到流读完的总时限，秒；到了就结束并报超时。
@@ -82,6 +106,8 @@ fallbacks = false
 [organize]
 # 每天几点整理，"HH:MM"；空 = 关闭。
 time = ""
+# 设置页能选的时刻；打开每日整理时先用第一个。
+times = ["22:00", "07:00", "09:00", "12:00", "18:00"]
 # 整理时给每张新卡和改过的卡写一句要点（search / list 的结果用它，tokens.md 第 6 节）；和 [organize.hidden] 的开关互不相干。
 gist = true
 # 一次整理最多调用多少次工具（草稿多时比聊天要的多）。

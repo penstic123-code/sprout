@@ -18,7 +18,7 @@ reqwest.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 keyring.workspace = true
 
-# claude_code/process/：把本机 CLI 和它起的 kb-mcp 当一棵进程树一起结束；Windows 用 Job（windows-sys），类 Unix 用进程组（libc）
+# local/process/：把本机 CLI 和它起的 kb-mcp 当一棵进程树一起结束；Windows 用 Job（windows-sys），类 Unix 用进程组（libc）
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
 [target.'cfg(unix)'.dependencies]

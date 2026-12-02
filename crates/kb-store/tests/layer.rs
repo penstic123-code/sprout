@@ -65,7 +65,7 @@ fn move_top_bottom_and_undo() {
     // 组件和卡共用一个序：组件 (0, 5100) 排在 (0, 5002) 之后，5002 放到最上就盖过它。
     let last = go(5002, "top");
     assert_eq!(z(&vault, 5002), Some(2.0));
-    e.exec("undo", json!({ "op": last }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [last] }), &ctx).unwrap();
     assert_eq!(z(&vault, 5002), None);
     go(5002, "top");
     drop(e);
@@ -83,6 +83,6 @@ fn bottom_is_one_undo_and_keeps_position() {
     let ctx = Ctx::new(Actor::Cli);
     let done = e.exec("move", json!({ "instance": Id(5003), "pos": [3.0, 0.0], "z": "bottom" }), &ctx).unwrap();
     assert_eq!((z(&vault, 5003), vault.snapshot().instance(Id(5003)).unwrap().pos), (Some(-1.0), [3.0, 0.0]));
-    e.exec("undo", json!({ "op": done["op"].as_str().unwrap() }), &ctx).unwrap();
+    e.exec("undo", json!({ "ops": [done["op"].as_str().unwrap()] }), &ctx).unwrap();
     assert_eq!(z(&vault, 5003), None);
 }

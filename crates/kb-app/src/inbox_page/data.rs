@@ -37,6 +37,14 @@ pub struct Item {
     pub tint: Option<String>,
 }
 
+impl Item {
+    /// 一张笔记的卡面要的几样（收集盒命令给的是同一份取法）；去处、色板由调用方另填。chars：正文取几个字。
+    pub fn from_node(node: &kb_domain::Node, chars: usize) -> Self {
+        let (text, file) = kb_command::card_face(&node.body, chars);
+        Self { id: node.id, title: node.title.clone(), kind: node.kind.clone(), ts: (node.id.millis() / 1000) as i64, text, file, dest: None, tint: None }
+    }
+}
+
 /// 还在收集盒里的一块白板（区域上全是草稿）。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Board {
@@ -229,8 +237,7 @@ fn week_title(from: NaiveDate) -> String {
 
 /// 周格里一天的小标题。
 fn day_title(d: NaiveDate) -> String {
-    const WEEK: [&str; 7] = ["一", "二", "三", "四", "五", "六", "日"];
-    format!("{} 周{}", md(d), WEEK[d.weekday().num_days_from_monday() as usize])
+    format!("{} {}", crate::dates::md(d), crate::dates::weekday(d))
 }
 
 /// 分组：按天（命令的 created）或按主题（topics）。
@@ -253,10 +260,6 @@ impl Group {
 
 pub fn day(ts: i64) -> NaiveDate {
     Local.timestamp_opt(ts, 0).single().map_or_else(NaiveDate::default, |t| t.date_naive())
-}
-
-fn md(d: NaiveDate) -> String {
-    format!("{} 月 {} 日", d.month(), d.day())
 }
 
 /// 把卡和白板分组。now：现在（Unix 秒），算不算今年、新卡的黄点按它算。
@@ -337,7 +340,7 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
             out.into_iter()
                 .map(|(v, mut entries)| {
                     newest_first(&mut entries);
-                    let newest = entries.first().map(|e| md(day(at(e)))).unwrap_or_default();
+                    let newest = entries.first().map(|e| crate::dates::md(day(at(e)))).unwrap_or_default();
                     let name = v.unwrap_or_else(|| "未归类".into());
                     let key = Fold::Topic(name.clone());
                     let whole = Section { key: key.clone(), title: String::new(), range: 0..entries.len(), fresh: false, days: Vec::new() };

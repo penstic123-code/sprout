@@ -52,8 +52,17 @@ $rules += @{ Id = 'R3'; Level = '红'; Find = {
 
 # R4 红·基线（查：kb-command、kb-store、tests、examples 以外出现 .store().apply( 或构造 Operation {；
 # 防：绕过 Engine::exec 的第二条写入路径，撤销、权限、快照发布全被跳过。老账：kb-cli synth.rs 直接写库）。
+# 第二半：设计内的旁路写（不进操作日志、不可撤销的单条写：set_reading、set_map_view、import_file、add_usage、put_gists）
+# 只许出现在 $sideWrite 列的文件里；新增调用点要先把文件名加进这张表，让评审看见）。
+$sideWrite = @(
+    'crates/kb-ai/src/organize_ask.rs', 'crates/kb-ai/src/organize_concepts.rs', 'crates/kb-ai/src/session.rs',   # 用量、概念摘要
+    'crates/kb-app/src/ops/mod.rs', 'crates/kb-app/src/ops/read.rs', 'crates/kb-app/src/ops/board.rs',            # 地图镜头、读到哪、导入文件
+    'crates/kb-app/src/attach_files.rs', 'crates/kb-app/src/paste.rs',                                           # 附件、粘贴截图放进 files/
+    'crates/kb-import/src/pipeline.rs'                                                                          # 导入管线放文件
+)
 $rules += @{ Id = 'R4'; Level = '红'; Baseline = $true; Find = {
     Grep '\.store\(\)\.apply\(|(?<!struct )Operation \{' { param($p) $p -notmatch '^crates/(kb-command|kb-store)/' -and $p -notmatch '/(tests|examples)/' }
+    Grep 'store(\(\))?\.(set_reading|set_map_view|import_file|add_usage|put_gists)\(' { param($p) $p -notmatch '^crates/(kb-command|kb-store|kb-domain)/' -and $p -notmatch '/(tests|examples)/' -and $sideWrite -notcontains $p }
 } }
 
 # R5 红（查：kb-command 里 matches!(… "undo"/"redo"/"batch"/"settle"/"review" …)；
@@ -119,11 +128,12 @@ $rules += @{ Id = 'R9'; Level = '红'; Baseline = $true; Find = {
 } }
 
 # R15 黄·基线（查：kb-app 的版面和外壳文件里的浮点字面量（同 R9 的放行）、十六进制色 0x…、Rgba(/rgb( 构造——
-# 文件名单按模式取：layers / board_status / crumbs / toolbar / board_menu / me_layout / *place.rs，
-# 加 float_bar、user_page、plan_page、read_page、recall_page、inbox_page、settings_page 整个目录；截图、测试文件不算；
+# 文件名单按模式取：layers / board_status / crumbs / toolbar / board_menu / me_layout / me_page / tray / tree_popup / board_picker /
+# ink_pop / room_button / progress_row / panel_rows / float_window / *place.rs，
+# 加 float_bar、float_window、board_list、user_page、plan_page、read_page、recall_page、inbox_page、settings_page 整个目录；截图、测试文件不算；
 # 防：版面的尺寸、间距、颜色写死在代码里，以后改版面要翻代码。数字归 theme / settings，代码只算位置。
 # 老账冻在 baseline.txt 只减不增；清完一个文件的老账后，这条改红）。
-$shell = '^crates/kb-app/src/((float_bar|user_page|plan_page|read_page|recall_page|inbox_page|settings_page)/|(layers|board_status|crumbs|toolbar|board_menu|me_layout|\w*place)\.rs$)'
+$shell = '^crates/kb-app/src/((float_bar|float_window|board_list|user_page|plan_page|read_page|recall_page|inbox_page|settings_page)/|(layers|board_status|crumbs|toolbar|board_menu|me_layout|me_page|tray|tree_popup|board_picker|ink_pop|room_button|progress_row|panel_rows|float_window|\w*place)\.rs$)'
 $rules += @{ Id = 'R15'; Level = '黄'; Baseline = $true; Find = {
     $set = $files | Where-Object { $_.Path -match $shell -and $_.Path -notmatch '/tests/|_tests\.rs$|shots\.rs$' }
     Float-Literals $set
@@ -162,7 +172,7 @@ $rules += @{ Id = 'R12'; Level = '红'; Find = {
 # R13 红（查：SQL 写语句——INSERT/REPLACE/UPDATE/DELETE/CREATE/DROP/ALTER/VACUUM——出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：第二个写者。SQLite 只有一条写连接：打开时建表、恢复（schema.rs、recover.rs），之后归 kb-store 写入线程（core.rs 调 persist、index、op_log、embedding、concept、
 # external、maintain、usage、extract、attach_index）。读的文件（*_state.rs、vault.rs 的只读连接）和别的 crate 一律不许写；要加写的文件，先在 docs/ownership.md 写清它在写入线程上，再加进名单）。
-$sqlWriters = 'attach_index.rs', 'concept.rs', 'core.rs', 'core/external.rs', 'embedding.rs', 'excerpt_index.rs', 'extract.rs', 'gist.rs', 'index.rs', 'maintain.rs', 'op_log.rs', 'persist.rs', 'reading.rs', 'recover.rs', 'schema.rs', 'short_id.rs', 'updated_index.rs', 'usage.rs' | ForEach-Object { "crates/kb-store/src/$_" }
+$sqlWriters = 'attach_index.rs', 'concept.rs', 'core.rs', 'core/external.rs', 'embedding.rs', 'excerpt_index.rs', 'extract.rs', 'gist.rs', 'index.rs', 'maintain.rs', 'map_state.rs', 'op_log.rs', 'persist.rs', 'reading.rs', 'recover.rs', 'schema.rs', 'short_id.rs', 'updated_index.rs', 'usage.rs' | ForEach-Object { "crates/kb-store/src/$_" }
 $rules += @{ Id = 'R13'; Level = '红'; Find = {
     Grep '\b(INSERT( OR \w+)? INTO|REPLACE INTO|UPDATE \w+ SET|DELETE FROM|CREATE (VIRTUAL |UNIQUE )?(TABLE|INDEX)|DROP (TABLE|INDEX)|ALTER TABLE|VACUUM)\b' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$' -and $sqlWriters -notcontains $p }
 } }
@@ -170,10 +180,10 @@ $rules += @{ Id = 'R13'; Level = '红'; Find = {
 # R14 红（2026-11-26 登记齐全后由黄转红；查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：悄悄多出一条线程，没人知道它碰哪份数据、在哪个时点跑。新线程先登记到 docs/architecture.md 第 3 节和 docs/ownership.md，再加进名单；
 # 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度；kb-reader thread.rs：文档线程，唯一持有 PDFium，阅读页和导入管线往它的优先队列交活；kb-import run.rs：一次导入一条，读库外文件、复制附件、拼批次，建卡交给调用方；kb-import drop_box.rs：投递口线程，收 inbox/ 和 drop_dirs 里的文件；kb-bridge pipe.rs：主人进程的管道线程，一问一答，调用交给命令线程或本进程命令层；
-# 短命小线程（architecture.md 第 3 节「小线程」一行）：books.rs 书页位图转发、vault.rs 打开后补取字扫描、image_pick.rs 文件框、page_text.rs 量字器预建、themes.rs 主题后台加载、settings_page/mod.rs 桌面色预算；kb-import export/mod.rs 导出线程；kb-render source.rs 位图解码线程；kb-cli here.rs 等软件回话、超时就退出；kb-ai claude_code/process.rs 写、读本机 CLI 的三条短线程）。
-$threadOwners = 'kb-ai/src/session.rs', 'kb-ai/src/claude_code/process.rs', 'kb-app/src/background.rs', 'kb-app/src/ops.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs',
+# 短命小线程（architecture.md 第 3 节「小线程」一行）：books.rs 书页位图转发、vault.rs 打开后补取字扫描、image_pick.rs 文件框、page_text.rs 量字器预建、themes.rs 主题后台加载、settings_page/mod.rs 桌面色预算；kb-import export/mod.rs 导出线程；kb-render source.rs 位图解码线程；kb-render crew.rs 排字线程（rayon 线程池，全程序一组，一帧开画前帮界面线程排新字）；kb-cli here.rs 等软件回话、超时就退出；kb-ai local/process.rs 写、读本机 CLI 的三条短线程；kb-app ai.rs 问本机 CLI 登没登录的短线程）。
+$threadOwners = 'kb-ai/src/session.rs', 'kb-ai/src/local/process.rs', 'kb-app/src/ai.rs', 'kb-app/src/background.rs', 'kb-app/src/ops/mod.rs', 'kb-app/src/ops/transfer.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs',
     'kb-app/src/books.rs', 'kb-app/src/vault.rs', 'kb-app/src/image_pick.rs', 'kb-app/src/page_text.rs', 'kb-app/src/themes.rs', 'kb-app/src/settings_page/mod.rs', 'kb-import/src/export/mod.rs', 'kb-render/src/source.rs', 'kb-bridge/src/pipe.rs', 'kb-mcp/src/server.rs', 'kb-cli/src/here.rs',
-    'kb-import/src/drop_box.rs', 'kb-import/src/run.rs', 'kb-reader/src/thread.rs', 'kb-render/src/images.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
+    'kb-import/src/drop_box.rs', 'kb-import/src/run.rs', 'kb-reader/src/thread.rs', 'kb-render/src/images.rs', 'kb-render/src/crew.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
 $rules += @{ Id = 'R14'; Level = '红'; Find = {
     Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }
 } }
@@ -252,7 +262,7 @@ $rules += @{ Id = 'R27'; Level = '红'; Find = {
 # R28 红（查：kb-app ops.rs 里出现 "name": "place" / "name": "move" 这种步骤 JSON；防：白板操作的步骤拼装又长回命令线程的文件，
 # 界面线程要用的规则（lifted）住进命令线程。步骤一律在 board_steps.rs 拼，ops.rs 只 `batch` 发出去。审查 2026-11-26-topdown2-A S3）。
 $rules += @{ Id = 'R28'; Level = '红'; Find = {
-    Grep '"name":\s*"(place|move)"' { param($p) $p -eq 'crates/kb-app/src/ops.rs' }
+    Grep '"name":\s*"(place|move)"' { param($p) $p -like 'crates/kb-app/src/ops/*' }
 } }
 
 # R29 黄（查：kb-app 里 `.request_focus()` 出现在 egui_layer.rs、page_keys.rs 以外；防：单行框的焦点和键规则又各抄一份。

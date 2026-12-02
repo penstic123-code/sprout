@@ -64,7 +64,7 @@ impl Command for UpdateView {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let at = At { region: a.region.as_deref(), pos: a.pos, parent: a.parent.as_deref() };
-        let make = || Ok(View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new(), limit: None });
+        let make = || Ok(View { title: a.title.clone().ok_or("新建视图要给 title")?, source: Source::Cards, query: Selector::default(), show: a.show.ok_or("新建视图要给 show")?, span: None, fields: BTreeMap::new(), columns: Vec::new(), limit: None, plain: false });
         let (before, comp, mut v) = open_or_new(cx, view::KIND, "视图", a.component, at, make)?;
         if let (Some(t), true) = (a.title, before.is_some()) {
             v.title = t;

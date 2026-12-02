@@ -1,6 +1,6 @@
 //! 周历、日历画法（design/views.md VW5、ui-redesign.md「日程规矩」周历）：一屏一周（或一天），整点横线，今天那一列垫亮一点的桌面，
-//! 日期行里今天的日子是一枚墨色圆，现在线只画在今天；事件 = `due`（开始，带时刻）到 `end`（没写就取默认时长），画成同卡材质的块，
-//! 左边一条区域色细条；矮了并成一行，一天里重叠的错开叠放（后开始的压在上面）。没带时刻的卡不画（不是事件）。
+//! 日期行里今天的日子用 body 字重（同月历、时间线），现在线只画在今天；事件 = `due`（开始，带时刻）到 `end`（没写就取默认时长），画成同卡材质的块，
+//! 左边一条区域色细条；矮了并成一行，一天里重叠的并排分列（平分那天的宽度）。没带时刻的卡不画（不是事件）。
 //! 周几、本周七天、现在都来自 feed 的钟（kb-scene 不读本机钟）；时段、吸附、默认时长在主题 `[week]`。
 //!
 //! 拖：拖整块（跨天、吸 15 分钟）和拖底边都用同一个函数 `shifted` 算落在哪，画的预览和松手写的是同一个值（松手发 `Hit::Drop`）；
@@ -16,7 +16,7 @@ use crate::{
     path::polyline,
 };
 
-use super::{card, nav, parts::{date_prop, line_h, minute, width}, Drawing, Vx};
+use super::{card, nav, parts::{self, date_prop, line_h, minute, width}, Drawing, Vx};
 
 /// 时间格子画法：周是 7 列、日是 1 列，同一份几何（列数取 feed 的窗口），只是这两种跨度各占 `DRAWINGS` 一行。
 pub struct Calendar(pub Span);
@@ -148,10 +148,10 @@ fn shifted(ev: &Ev, by: [f32; 2], grip: bool, g: &Grid, w: &WeekRule) -> (usize,
     ((ev.day as f32 + by[0] / g.col).round().clamp(0.0, (g.cols - 1) as f32) as usize, s, s + len)
 }
 
-/// 一个事件块的矩形：同簇的错开叠放，第 k 道左边让出 k / (道数 + 1) 列宽，后开始的压在上面。
+/// 一个事件块的矩形：同簇的并排分列，一天的宽度平分成「道数」份，第 lane 道占第 lane 份（同时间的事件各占一列，字都读得出）。
 fn rect(g: &Grid, w: &WeekRule, k: f32, (day, s, e): (usize, f32, f32), lane: usize, lanes: usize) -> Rect {
     let gap = w.gap * k;
-    [g.x(day as f32 + lane as f32 / (lanes + 1) as f32) + gap, g.y(s) + gap / 2.0, g.x(day as f32 + 1.0) - gap, g.y(e) - gap / 2.0]
+    [g.x(day as f32 + lane as f32 / lanes as f32) + gap, g.y(s) + gap / 2.0, g.x(day as f32 + (lane + 1) as f32 / lanes as f32) - gap, g.y(e) - gap / 2.0]
 }
 
 /// 正拖着的事件：（它、挪了多少）。
@@ -160,7 +160,7 @@ fn held<'a, 'e>(vx: &Vx, evs: &'e [Ev<'a>]) -> Option<(&'e Ev<'a>, [f32; 2])> {
 }
 
 impl Calendar {
-    /// 日期行：每列一个日子（今天是墨色圆）加周几。
+    /// 日期行：每列一个日子加周几，今天的字用 body（底色在列上）。
     fn head(vx: &Vx, p: &mut Painter, g: &Grid, c: &Clock, today: &str) {
         let (st, k, b) = (vx.st, p.k, vx.body);
         let band = [b[1], b[1] + st.band * k];
@@ -169,14 +169,10 @@ impl Calendar {
         let gap = vx.cx.theme.week.gap * k * 2.0;
         for (i, d) in c.days.iter().enumerate() {
             let x = g.x(i as f32) + gap;
-            let (num, now) = (d.date[8..].trim_start_matches('0'), d.date == today);
-            let on = kb_theme::TextStyle { color: st.fill, ..st.body };
-            let ts = if now { &on } else { &st.body };
-            if now {
-                card::pill(p, [x, cy - side / 2.0, x + side, cy + side / 2.0], side / 2.0, st.accent);
-            }
-            let w = width(num, ts, k);
-            p.text(num, ts, x + (side - w) / 2.0, cy - line_h(ts, k) / 2.0, w + 1.0, Align::Start, 1.0);
+            let (num, now) = (d.date.get(8..).unwrap_or_default().trim_start_matches('0'), d.date == today);
+            let ts = parts::day_text(st, now);
+            let w = width(num, &ts, k);
+            p.text(num, &ts, x + (side - w) / 2.0, cy - line_h(&ts, k) / 2.0, w + 1.0, Align::Start, 1.0);
             let tag = if now { kb_theme::TextStyle { color: st.body.color, ..st.tag } } else { st.tag };
             p.text(d.name, &tag, x + side + gap / 2.0, cy - line_h(&tag, k) / 2.0, g.col - side - gap * 1.5, Align::Start, 1.0);
         }
@@ -239,10 +235,10 @@ impl Drawing for Calendar {
             hits.push(([r[0], r[3] - w.grip * k, r[2], r[3]], Hit::Grip(ev.row.id)));
         }
         let (now_day, now_min) = (&c.now[..10], minute(&c.now).unwrap_or(0.0));
-        let today = c.days.iter().position(|d| d.date == now_day);
+        let today = parts::today(c);
         // 今天那一列垫一块亮一点的桌面，从日期行顶到格子区底。
         if let Some(i) = today {
-            card::pill(p, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k, st.fill2);
+            parts::paint_today(p, st, [g.x(i as f32), vx.body[1], g.x(i as f32 + 1.0), vx.body[3]], w.col_radius * k);
         }
         Self::head(vx, p, &g, c, now_day);
         // 整点横线和左栏的钟点；现在的时间签前后的钟点让开。
@@ -268,9 +264,7 @@ impl Drawing for Calendar {
         p.opacity = base;
         // 现在线：只在今天，一条细墨线加左头一个圆点；左栏里一枚墨色时间签。
         if let (Some(i), Some(y)) = (today, live) {
-            let t = st.rule.width * k;
-            card::pill(p, [g.x(i as f32), y - t / 2.0, g.x(i as f32 + 1.0), y + t / 2.0], t / 2.0, st.rule.color);
-            card::pill(p, [g.x(i as f32) - t * 2.0, y - t * 2.0, g.x(i as f32) + t * 2.0, y + t * 2.0], t * 2.0, st.rule.color);
+            parts::paint_now(p, st, [g.x(i as f32), y], [g.x(i as f32 + 1.0), y], true);
             let label = clock(now_min);
             let (lw, pad) = (width(&label, &st.minor, k), w.gap * k * 2.0);
             let right = g.area[0] - w.gap * k * 2.0;

@@ -33,6 +33,11 @@ pub fn corner(k: f32, r: f32, rect: Rect, min: f32) -> f32 {
 /// 平涂时直接出矩形图元，不走路径采样：远看一屏几十上百张纸，每帧不为它们分配。
 /// 底色全透明就是没有面（自由文字的皮肤 bare）：影子、棱、纸边都不画，字直接写在桌面上。
 pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
+    paint_at(p, rect, s, fill, [s.padding * p.k; 2]);
+}
+
+/// 同 `paint`，纹样（横线、方格、点阵）的相位从离面左上角 origin（屏幕像素）处量起：整页的纸里字会滚、纸不动，相位随滚动量走。
+pub fn paint_at(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba, origin: [f32; 2]) {
     if fill.0[3] <= 0.0 {
         return;
     }
@@ -46,7 +51,7 @@ pub fn paint(p: &mut Painter, rect: Rect, s: &NodeStyle, fill: Rgba) {
     if s.fill_mode == FillMode::Solid {
         face(p.out, rect, [r, c], fill, &s.bevel, &s.well, k, o);
         // 卡面纹样（方格纸、横线纸……）：间距是这张卡一行正文的行高，从内容区左上角量起，字号档一换线跟着走（surface.rs）。
-        let ruler = surface::Ruler { unit: s.body.line(k), origin: [s.padding * k; 2] };
+        let ruler = surface::Ruler { unit: s.body.line(k), origin };
         surface::paint(p.out, rect, [r, c], &s.surface, ruler, p.dpr, o);
     } else {
         let [x0, y0, x1, y1] = rect;

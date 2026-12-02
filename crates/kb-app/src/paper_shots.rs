@@ -35,7 +35,7 @@ const REGIONS: &[(&str, &str, &[Card])] = &[
     ]),
     ("写作 · 年终长文", "lime", &[
         ("note", "开头：从一张旧车票写起", "2019 年的硬座票，站名已经褪色。", [817.0, 203.0], [206.0, 150.0], None, false),
-        ("note", "结构：三段一转折", "离开、停下、回来。转折在搬家那天。", [1036.0, 203.0], [200.0, 150.0], Some("border = \"thin\""), false),
+        ("note", "结构：三段一转折", "离开、停下、回来。转折在搬家那天。", [1036.0, 203.0], [200.0, 150.0], None, false),
     ]),
     ("工作 · 第四季度", "teal", &[
         ("note", "发布 0.3 版本", "白板缩放、区域折叠", [1329.0, 188.0], [190.0, 120.0], Some("face = \"sticky\""), false),
@@ -43,8 +43,7 @@ const REGIONS: &[(&str, &str, &[Card])] = &[
     ]),
     ("灵感", "coral", &[
         ("note", "慢一点，想清楚", "", [1329.0, 590.0], [190.0, 120.0], Some("face = \"dark\""), false),
-        ("note", "卡纸上的一页", "厚一点的纸，暖一点的白。", [1533.0, 590.0], [186.0, 120.0], Some("face = \"stock\"
-border = \"thick\""), false),
+        ("note", "卡纸上的一页", "厚一点的纸，暖一点的白。", [1533.0, 590.0], [186.0, 120.0], Some("face = \"stock\""), false),
     ]),
 ];
 
@@ -124,7 +123,7 @@ pub fn run(c: &Env) {
     let root = crate::shots::demo_root("paper");
     s.images(root);
     // 深色桌面（设置 [look] style = dark）：区域平纸、地图档的叠在暗处也要读得出，看近看和地图档两档。
-    let dark: Theme = crate::themes::Files { layers: c.files.layers.clone(), fonts: c.files.fonts.clone(), style: "dark".into() }.load().expect("深色主题有错");
+    let dark: Theme = c.files.with_style("dark").load().expect("深色主题有错");
     for size in SIZES {
         for zoom in ZOOMS {
             let v = view(size, zoom);

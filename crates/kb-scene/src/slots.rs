@@ -115,13 +115,14 @@ fn slot(
     card: &Card,
     checks: &mut Vec<(usize, Rect)>,
     play: &mut Option<Rect>,
+    links: &mut Vec<(kb_domain::Id, Rect)>,
 ) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al),
         Part::Body => {
             let n = fill(p, &s.body, b.h);
-            p.styled(&c.body, &c.body_spans, &s.body, b.x, b.y, b.w, al, n)
+            p.styled_links(&c.body, &c.body_spans, &c.body_links, &s.body, b.x, b.y, b.w, al, n, links)
         }
         Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, play),
         _ if !detail => 0.0,
@@ -342,13 +343,14 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条。
+/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条、正文双链。
 #[derive(Clone, Default)]
 pub struct FootHits {
     pub more: Option<Rect>,
     pub checks: Vec<(usize, Rect)>,
     pub play: Option<Rect>,
     pub wave: Option<Rect>,
+    pub links: Vec<(kb_domain::Id, Rect)>,
 }
 
 /// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高。
@@ -425,12 +427,23 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
         bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
+    // T7 标题占满：装饰主动选了“大标题”，或有底纸的纯标题卡（没有正文/图片/清单等其他槽）→ 走 glance 同一套居中放大标题。
+    let forced_big = skin.decor.contains(&kb_theme::Decor::TitleFill);
+    let title_only = !c.title.is_empty() && s.fill.0[3] > 0.0 && names == [Part::Title];
+    if (forced_big || title_only) && !c.far_title().is_empty() {
+        if !p.dry {
+            let big_area = [area[0], area[1], area[2], bottom.min(area[3])];
+            crate::glance::paint_big_title(p, big_area, s, c.far_title(), &p.theme.lod);
+        }
+        return hits;
+    }
     let col = Column { s, skin, c, x, w, al, gap, card };
     let mut dummy = Vec::new();
     let mut dummy_play = None;
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play);
+    let mut dummy_links = Vec::new();
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play, &mut dummy_links);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play);
+    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play, &mut hits.links);
     hits
 }
 
@@ -458,15 +471,15 @@ impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
     #[allow(clippy::too_many_arguments)]
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>) -> f32 {
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>, links: &mut Vec<(kb_domain::Id, Rect)>) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play, links) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play, links);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -498,7 +511,8 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
     let mut dummy = Vec::new();
     let mut dummy_play = None;
-    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play) + pad + inset + bottom
+    let mut dummy_links = Vec::new();
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play, &mut dummy_links) + pad + inset + bottom
 }
 
 #[cfg(test)]
@@ -601,5 +615,34 @@ mod tests {
                 .collect();
             assert_eq!(dates, vec!["11.27"], "缩放时页脚日期不应被截成省略号 (w={w}, zoom={zoom})");
         }
+    }
+
+    /// T5（闪卡底边）与 T7（无正文卡默认大标题 + 装饰选大标题隐藏正文）。
+    #[test]
+    fn flash_edge_and_title_fill_behave_as_designed() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let look = theme.look(Lod::Card, "note", &[], None, None, &[]);
+        let mut style = look.style;
+        style.size = [220.0, 160.0];
+        let mut content = Content::parse("核心概念", "", 0);
+        let mut normal_out = Vec::new();
+        NodeView { style: &style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut normal_out);
+        let big_size = normal_out.iter().find_map(|p| if let Prim::Text(t) = p { Some(t.size) } else { None }).unwrap();
+        assert!(big_size > style.title.size, "无正文卡标题应放大占满: big={big_size}, base={}", style.title.size);
+
+        content.flash = true;
+        let mut flash_out = Vec::new();
+        NodeView { style: &style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut flash_out);
+        assert!(flash_out.len() > normal_out.len(), "闪卡应在底下多画一层卡边");
+
+        let patch = theme.parse_patch("skin = \"title-fill\"").unwrap();
+        let tf_look = theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]);
+        let mut tf_style = tf_look.style;
+        tf_style.size = [220.0, 160.0];
+        let with_body = Content::parse("核心概念", "这段正文只在打开卡片时看", 0);
+        let mut tf_out = Vec::new();
+        NodeView { style: &tf_style, skin: tf_look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &with_body, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut tf_out);
+        let texts: Vec<&str> = tf_out.iter().filter_map(|p| if let Prim::Text(t) = p { Some(t.text.as_str()) } else { None }).collect();
+        assert!(texts.iter().all(|t| !t.contains("只在打开")), "选了大标题装饰后卡面不应再画正文: {texts:?}");
     }
 }

@@ -21,9 +21,10 @@ pub struct AiSettings {
     pub instant_suggest_min: f32,
     pub cache: CacheSettings,
     pub compact: CompactSettings,
-    /// 软件里的聊天走哪条路。
+    /// AI 走哪条连接：聊天和每日整理共用这一个选择（用不了时怎么退见 connect.rs）。
     pub chat_backend: ChatBackend,
-    pub claude_code: ClaudeCodeSettings,
+    pub claude_code: CliSettings,
+    pub codex: CliSettings,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -34,25 +35,50 @@ pub enum ChatBackend {
     Api,
     /// 经本机装的 Claude Code，用它自己的登录（claude_code/）。
     ClaudeCode,
+    /// 经本机装的 Codex，用它自己的登录（codex/）。
+    Codex,
 }
 
 impl ChatBackend {
+    /// 设置页列的顺序，也是选的那条用不了时往下找的顺序。
+    pub const ALL: [ChatBackend; 3] = [ChatBackend::Api, ChatBackend::ClaudeCode, ChatBackend::Codex];
+
     /// settings.toml 里的写法。
     fn name(self) -> &'static str {
         match self {
             ChatBackend::Api => "api",
             ChatBackend::ClaudeCode => "claude_code",
+            ChatBackend::Codex => "codex",
+        }
+    }
+
+    /// 本机 CLI 那两条是哪一个；密钥那条是 None。
+    pub fn local(self) -> Option<crate::Local> {
+        match self {
+            ChatBackend::Api => None,
+            ChatBackend::ClaudeCode => Some(crate::Local::ClaudeCode),
+            ChatBackend::Codex => Some(crate::Local::Codex),
         }
     }
 }
 
-/// 见 ai-defaults.toml `[ai.claude_code]`。
+/// 一种本机 CLI 的设置：见 ai-defaults.toml `[ai.claude_code]`、`[ai.codex]`。
 #[derive(Clone, Debug, Deserialize)]
-pub struct ClaudeCodeSettings {
+pub struct CliSettings {
     /// CLI 的完整路径；空 = 自己找。
     pub command: String,
     /// 一整轮（含它自己的工具循环）的总时限，秒。
     pub timeout_secs: u64,
+    /// 问"登录了吗"的子命令。
+    pub login: Vec<String>,
+    /// 设置页"去安装"打开的官方页面。
+    pub install: String,
+    /// 模型；只有 Codex 用（Claude Code 用 `[model.claude]` 各任务的模型），空 = CLI 自己的默认。
+    #[serde(default)]
+    pub model: String,
+    /// 每次附加的命令行参数（Codex 用来关掉内置能力）。
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 /// 长对话自动压缩（design/tokens.md 第 2 节）：见 ai-defaults.toml `[ai.compact]`。
@@ -78,6 +104,9 @@ pub struct CacheSettings {
 pub struct ClaudeConn {
     /// 设置面板里可选的模型。
     pub choices: Vec<String>,
+    /// 模型在界面上的名字（快 / 均衡 / 强）：模型 ID → 名字；没写的直接显示 ID。ID 本身用户看不懂，不上屏。
+    #[serde(default)]
+    pub labels: std::collections::BTreeMap<String, String>,
     pub base_url: String,
     pub api_version: String,
     pub timeout_secs: u64,
@@ -144,6 +173,8 @@ impl ClaudeSettings {
 pub struct OrganizeSettings {
     /// "HH:MM"；空 = 不自动整理。
     pub time: String,
+    /// 设置页里"整理时间"能选的几个时刻；第一个是打开每日整理时的默认。
+    pub times: Vec<String>,
     /// 整理时写卡的要点（给 search / list 用，tokens.md 第 6 节）；和隐藏联系分开开关。
     pub gist: bool,
     pub max_tool_calls: usize,
