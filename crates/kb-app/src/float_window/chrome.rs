@@ -1,5 +1,5 @@
 //! 浮窗的外壳：标题栏（左边白板名或切换器，右边按钮）、纸面、分隔线、右下角抓手、演示蒙层与点格底纹。
-//! 按钮：关闭、放大（全屏 / 小窗）、最小化（贴底小条，`draw_tray`），演示窗有内容时多一颗「保留」。尺寸来自主题 `[ui.window]`。
+//! 按钮：关闭、放大（全屏 / 小窗）、最小化（右边竖排小条，`draw_tray`），演示窗有内容时多一颗「保留」。尺寸来自主题 `[ui.window]`。
 
 use kb_scene::{
     Viewport,
@@ -179,7 +179,7 @@ pub(super) fn draw(ui: &mut Ui, f: &In, w: &FloatWin, bar: &Bar, panel: Rect, ve
     });
 }
 
-/// 贴底最小化小条：所有最小化的浮窗并排居中贴在可用区底部，点一下恢复并置顶。`tray` 是 (窗 id, 标题)。
+/// 最小化小条：所有最小化的浮窗在可用区右边竖着叠成一列、垂直居中（不压白板底下的工具条），点一下恢复并置顶。`tray` 是 (窗 id, 标题)。
 pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, String)>) {
     if tray.is_empty() {
         return;
@@ -188,16 +188,15 @@ pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, Strin
     let bar_sz = ui.size("window_bar");
     let max_bw = f.theme.ui.window.tray_max_w * lim.d;
     let widths: Vec<f32> = tray.iter().map(|(_, t)| (ui.text_width("window_bar", t) + bar_style.padding * lim.d * 2.0).clamp(bar_sz[0] * 0.5, max_bw)).collect();
-    let total_w: f32 = widths.iter().sum::<f32>() + lim.gap * (widths.len().saturating_sub(1) as f32);
-    let mut x = ((f.area[0] + f.area[2] - total_w) * 0.5).max(f.area[0] + lim.pad);
-    let y1 = f.area[3] - lim.pad;
-    let y0 = y1 - bar_sz[1];
+    let total_h = bar_sz[1] * tray.len() as f32 + lim.gap * (tray.len() - 1) as f32;
+    let mut y = ((f.area[1] + f.area[3] - total_h) * 0.5).max(f.area[1] + lim.pad);
+    let x1 = f.area[2] - lim.pad;
     ui.layer(COVER, |ui| {
         for ((wid, title), bw) in tray.into_iter().zip(widths) {
-            let r: Rect = [x, y0, x + bw, y1];
+            let r: Rect = [x1 - bw, y, x1, y + bar_sz[1]];
             ui.button_as(bar_id(wid), r, None, &title, "window_bar", Flags::default());
             ui.claim(r);
-            x += bw + lim.gap;
+            y += bar_sz[1] + lim.gap;
         }
     });
 }

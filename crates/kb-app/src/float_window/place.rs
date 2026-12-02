@@ -19,16 +19,21 @@ pub(super) struct Limits {
     pub max: [f32; 2],
     pub head_h: f32,
     pub grip: f32,
+    /// 全屏窗能铺的矩形：可用区去掉底下的工具条（托盘收着时的位置）、有最小化小条时再让出右边那一列。
+    pub full: Rect,
 }
 
 impl Limits {
-    pub fn of(ui: &Ui, f: &In) -> Self {
+    pub fn of(ui: &Ui, f: &In, strip: bool) -> Self {
         let d = f.dpr;
         let rule = &f.theme.ui.window;
         let pad = rule.pad * d;
         let min = [rule.min_size[0] * d, rule.min_size[1] * d];
         let max = [((f.area[2] - f.area[0]) - pad * 2.0).max(min[0]), ((f.area[3] - f.area[1]) - pad * 2.0).max(min[1])];
-        Self { d, pad, gap: rule.gap * d, min, max, head_h: ui.size("button")[1] + pad, grip: rule.grip * d }
+        let bar_top = crate::layers::toolbar(f.theme, f.area, [0.0, crate::toolbar::height(f.theme, d)], d, 0.0)[1];
+        let right = if strip { rule.tray_max_w * d + pad } else { 0.0 };
+        let full = [f.area[0], f.area[1], f.area[2] - right, bar_top - f.theme.ui_style("toolbar", &[]).padding * d];
+        Self { d, pad, gap: rule.gap * d, min, max, head_h: ui.size("button")[1] + pad, grip: rule.grip * d, full }
     }
 }
 
@@ -79,7 +84,7 @@ pub(super) fn drag(w: &mut FloatWin, f: &In, lim: &Limits, active: bool, picker_
     }
 }
 
-/// 这一帧窗口该落在的物理矩形：保留飞出时缩向可用区中央，全屏铺满可用区，否则按用户摆的（没摆过按默认规则）。
+/// 这一帧窗口该落在的物理矩形：保留飞出时缩向可用区中央，全屏铺满可用区去掉工具条和最小化小条的那块（`Limits::full`），否则按用户摆的（没摆过按默认规则）。
 pub(super) fn target(w: &FloatWin, f: &In, lim: &Limits, def: [f32; 2]) -> Rect {
     let (d, pad, rule) = (lim.d, lim.pad, &f.theme.ui.window);
     if w.keeping {
@@ -89,7 +94,7 @@ pub(super) fn target(w: &FloatWin, f: &In, lim: &Limits, def: [f32; 2]) -> Rect 
         return [cx - half, cy - half, cx + half, cy + half];
     }
     if w.fullscreen {
-        return [f.area[0] + pad, f.area[1] + pad, f.area[2] - pad, f.area[3] - pad];
+        return [lim.full[0] + pad, lim.full[1] + pad, lim.full[2] - pad, lim.full[3] - pad];
     }
     let [rw, rh] = match w.size {
         Some([cw, ch]) => [(cw * d).clamp(lim.min[0], lim.max[0]), (ch * d).clamp(lim.min[1], lim.max[1])],

@@ -5,7 +5,9 @@
 
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::{NodeStyle, Theme};
-use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::place, id::Id as UiId};
+use kb_ui::{Cursor, Event, Flags, Icon, Sample, Ui, geom::place, id::Id as UiId};
+
+use crate::float_bar::panel;
 
 /// 一行：点了发 act。
 pub struct Row<A> {
@@ -40,7 +42,7 @@ struct Open<A, T> {
     /// 各列底下另占一行的项（"拿掉"）。
     foot: Option<Row<A>>,
     tag: T,
-    /// 第一列各行前面画的真卡面（工具条卡面菜单）：第 k 行用第 k 个；空 = 各行画自己的图标。
+    /// 卡面缩略图（工具条卡面菜单）：第一列第 k 行是第 k 个，整个菜单改画成浮条卡面面板那样的缩略图格（`panel::face_panel`）；空 = 普通的行。
     faces: Vec<NodeStyle>,
     /// 各列底下一行色点（卡包颜色）：点了发 act；选中的点里有小点。
     swatches: Vec<Swatch<A>>,
@@ -86,7 +88,7 @@ impl<A, T> PopMenu<A, T> {
         }
     }
 
-    /// 刚 `open` 完接着给第一列每行配一小块真卡面。
+    /// 刚 `open` 完接着给第一列每行配一张卡面缩略图，菜单画成缩略图格。
     pub fn faces(&mut self, faces: Vec<NodeStyle>) {
         if let Some(o) = &mut self.open {
             o.faces = faces;
@@ -131,6 +133,10 @@ impl<A, T> PopMenu<A, T> {
         }
         self.rect = None;
         let Some(m) = &self.open else { return };
+        if !m.faces.is_empty() {
+            self.faces_frame(ui, theme, d, area);
+            return;
+        }
         let (pad, w, ih) = (theme.ui_style("board_menu", &[]).padding * d, ui.size("board_menu")[0], ui.size("board_item")[1]);
         let head = m.cols.iter().any(|c| !c.head.is_empty()) as usize;
         let body = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head;
@@ -148,10 +154,7 @@ impl<A, T> PopMenu<A, T> {
                 for (k, row) in col.rows.iter().enumerate() {
                     let top = rect[1] + pad + (k + head) as f32 * ih;
                     let (rid, rect, flags) = (self.row_id(c, k), [l, top, r, top + ih], Flags { selected: row.selected, disabled: false });
-                    match m.faces.get(k).filter(|_| c == 0) {
-                        Some(look) => ui.face_button(rid, rect, look, &row.label, "board_item", flags),
-                        None => ui.button_as(rid, rect, row.icon, &row.label, "board_item", flags),
-                    }
+                    ui.button_as(rid, rect, row.icon, &row.label, "board_item", flags);
                 }
             }
             if !m.swatches.is_empty() {
@@ -174,6 +177,27 @@ impl<A, T> PopMenu<A, T> {
             if let Some(f) = &m.foot {
                 let top = rect[3] - pad - ih;
                 ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
+            }
+            ui.claim(rect);
+            rect
+        });
+        self.rect = Some(rect);
+    }
+
+    /// 卡面缩略图格：同浮条卡面面板一份摆法（panel.rs）、一种画法（`captioned_capsule`），底是浮条的纸。
+    fn faces_frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, area: Rect) {
+        let Some(m) = &self.open else { return };
+        let (st, cell) = (theme.ui_style("float_bar", &[]), theme.float_bar.cell.map(|v| v * d));
+        let pad = st.padding * d;
+        let grid = panel::face_panel(m.faces.len(), theme.float_bar.face_cols as usize, cell, None, None, pad, pad * 2.0);
+        let size = [grid.size[0] + pad * 2.0, grid.size[1] + pad * 2.0];
+        let rect = place(m.at, size, area);
+        ui.popup(self.id("pop"), None, |ui| {
+            ui.surface(self.id("bg"), rect, "float_bar");
+            for (k, (look, row)) in m.faces.iter().zip(&m.cols[0].rows).enumerate() {
+                let r = grid.faces[k];
+                let r = [r[0] + rect[0] + pad, r[1] + rect[1] + pad, r[2] + rect[0] + pad, r[3] + rect[1] + pad];
+                ui.captioned_capsule(self.row_id(0, k), r, &row.label, Sample::Face, look, 1.0, Flags { selected: row.selected, disabled: false });
             }
             ui.claim(rect);
             rect

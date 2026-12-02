@@ -20,7 +20,7 @@ pub(super) fn win_id(wid: u64, part: &str) -> UiId {
     UiId::new("float_window").child(wid as usize).part(part)
 }
 
-/// 最小化后贴底小条的控件 id。
+/// 最小化后右边竖排小条的控件 id。
 pub(super) fn bar_id(wid: u64) -> UiId {
     UiId::new("float_window_bar").child(wid as usize)
 }

@@ -839,7 +839,7 @@ butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
 # colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / headings / sizes：[face.*] [heading.*] [text.*]；
-# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；pads：框的留白几档（"⋯"里的"留白"，tier = 命令设置 [space] pads 的下标，不写 = 标准）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
+# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；frame_headings：区域"标题"钮的封面值（写区域的 cover，名字顺序同 names.heading）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "sticky", "kraft", "grid", "lined", "index", "dots", "dark"]
@@ -847,7 +847,7 @@ headings      = ["none", "mark", "line", "tab"]
 decors        = ["card", "header-band", "quote-frame", "code", "todo", "title-fill"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
-pads          = [{ label = "紧", tier = 0 }, { label = "标准" }, { label = "松", tier = 1 }]
+frame_headings = ["text", "mark", "line"]
 sample        = { text = "Aa", heading = "H" }
 face_cols     = 6
 cell          = [52, 58]
@@ -858,8 +858,8 @@ dup_offset    = 24
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名；聊天栏的钮也在这里，键以 chat_ 开头）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", back = "返回", more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", chat_fold = "收起", chat_pick = "选取对话", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_mine = "整理记录", put = "放到…", accept = "确认", reject = "忽略", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", read_search = "书内搜索", settings = "去设置" }
-faces = { plain = "卡片", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", undo = "撤销", back = "返回", more = "更多", float_color = "颜色", float_face = "卡面", float_heading = "标题", float_decor = "装饰", float_size = "字号", float_style = "风格", float_cover = "封面", float_portal_look = "样式", float_more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", chat_fold = "收起", chat_pick = "选取对话", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_mine = "整理记录", put = "放到…", accept = "确认", reject = "忽略", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", more_colors = "更多颜色", read_search = "书内搜索", settings = "去设置" }
+faces = { plain = "默认", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
 [layout]
@@ -1220,6 +1220,8 @@ deco_slant_len = 1.05
 deco_fit = 0.84
 # 画笔小纸（kb-app ink_pop.rs）：滑杆范围（粗细 = 配方 width 的倍数，透明度乘配方 alpha，橡皮擦半径是屏幕逻辑像素）；
 # 调色板：第一排是墨 + 各色板的线色，下面每个 shade 一排（墨那一列从 neutral 出发，其余从色板实色），收藏 / 最近用色最多几个。
+# quick：小纸里默认摆的五个常用色（"ink" = 画笔自己的颜色），其余在"更多颜色"里。
+quick        = ["ink", "coral", "sun", "green", "sky"]
 size_range   = [0.4, 3.0]
 alpha_range  = [0.15, 1.0]
 eraser_range = [4, 48]
@@ -2386,7 +2388,7 @@ stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
 [ui.float_btn]
-size    = [40, 46]   # 一级钮：上面当前值的小图，底下 band 高的一行名字
+size    = [40, 32]   # 一级钮：只有当前值的小图，名字悬停出；band 是选项格（captioned_capsule）底下一行名字的高
 radius  = "$r_ctl"
 padding = "$s8"
 band    = 15
@@ -3818,10 +3820,6 @@ size    = [24, 34]
 radius  = "$r_s"
 padding = "$s6"
 fill    = "$sticky"
-# 画笔块里的样条框（用那支笔自己的配方画，同手绘工具条的小纸）。
-[ui.settings_stroke]
-size    = [96, 30]
-
 # [ui.cover_back]：有页盖着白板时整窗先铺一层（导航那一行、聊天栏后面也盖住）。
 [ui.cover_back]
 fill = "$desk"
@@ -4020,7 +4018,7 @@ grip_width   = "$w_lead"
 wheel        = 60
 tray_max_w   = 220
 veil         = "$veil"
-# 小窗最小化后贴底的小条（kb-app float_window.rs）：纸面 + s-ctl，点一下恢复。
+# 小窗最小化后在右边竖排的小条（kb-app float_window.rs）：纸面 + s-ctl，点一下恢复。
 [ui.window_bar]
 size    = [160, 32]
 radius  = "$r_pill"

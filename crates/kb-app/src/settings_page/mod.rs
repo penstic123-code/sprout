@@ -1,5 +1,5 @@
 //! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
-//! 小节：字体、外观、画笔、AI。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
+//! 小节：字体、外观、AI、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
 //! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
@@ -10,7 +10,6 @@ mod place;
 mod view;
 
 use kb_scene::draw::{Color, Rect};
-use kb_theme::Theme;
 use kb_ui::{Event, Ui};
 use toml::Value;
 
@@ -30,8 +29,6 @@ enum Ctl {
     FontBody,
     Size,
     Desk,
-    Brush,
-    Ink,
     Backend,
     Chat,
     RoutineModel,
@@ -50,8 +47,6 @@ impl Ctl {
             Ctl::FontBody => "font_body",
             Ctl::Size => "size",
             Ctl::Desk => "desk",
-            Ctl::Brush => "brush",
-            Ctl::Ink => "ink",
             Ctl::Chat => "chat",
             Ctl::Backend => "backend",
             Ctl::RoutineModel => "routine_model",
@@ -80,16 +75,12 @@ struct Section {
 /// 聊天的两条路：菜单里的字和它的值。
 const BACKENDS: [(&str, kb_ai::ChatBackend); 2] = [("API 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode)];
 
-/// 画笔块底下的名字（画笔的键 → 显示名）；新加的画笔没写在这里就先用键当名字。
-const BRUSH_NAMES: [(&str, &str); 7] = [("pen", "钢笔"), ("pencil", "铅笔"), ("marker", "马克笔"), ("highlighter", "荧光笔"), ("watercolor", "水彩"), ("crayon", "蜡笔"), ("dashed", "虚线")];
-
 /// 小节表：摆放和画都按它走，加一项只改这里。
-fn sections(look: &Look, theme: &Theme, ai: &ai::AiInfo) -> Vec<Section> {
+fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
     let fonts = look.fonts.choices.len();
     vec![
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
-        Section { name: "画笔", blocks: vec![Block::Tiles(Ctl::Brush, theme.stroke.brushes.len()), Block::Row("墨色", Ctl::Ink)] },
         // 每日整理是开关，开了才出时间。
         Section { name: "AI", blocks: [Block::Row("连接", Ctl::Backend), Block::Row("聊天", Ctl::Chat), Block::Row("整理用", Ctl::RoutineModel), Block::Row("每日整理", Ctl::Routine)].into_iter().chain((!ai.organize.is_empty()).then_some(Block::Row("整理时间", Ctl::Organize))).chain([Block::Row("密钥", Ctl::Key)]).collect() },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
@@ -180,7 +171,7 @@ impl Overlay for SettingsPage {
         ui.surface(id("page"), p.area, "settings");
         ui.claim(p.area);
         let Some(look) = &self.look else { return false };
-        let secs = sections(look, p.theme, p.ai);
+        let secs = sections(look, p.ai);
         let laid = place::places(p.theme, p.area, p.dpr, &secs);
         let (scroll, height) = (id("scroll"), laid.height);
         if let Some(y) = self.scroll_to.take() {
@@ -203,7 +194,7 @@ impl Overlay for SettingsPage {
 
     /// 这一帧的事件 → 改本地那一份、发请求。
     fn handle(&mut self, events: &[Event], f: &PageIn) {
-        let (theme, ai) = (f.theme, f.ai);
+        let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
@@ -223,12 +214,6 @@ impl Overlay for SettingsPage {
                     } else if let Some(k) = picked(Ctl::Desk, look.styles.len()) {
                         look.style = look.styles[k][0].clone();
                         out.push(text(&["look", "style"], &look.style));
-                    } else if let Some(k) = picked(Ctl::Brush, theme.stroke.brushes.len()) {
-                        look.pen.brush = theme.stroke.brushes[k].clone();
-                        out.push(text(&["pen", "default_brush"], &look.pen.brush));
-                    } else if let Some(c) = theme.stroke.colors.iter().find(|c| i == id(&format!("ink:{c}"))) {
-                        look.pen.color = c.clone();
-                        out.push(text(&["pen", "default_color"], c));
                     } else if i == id(Ctl::Routine.name()) {
                         // 开：先用时刻表第一个；关：空。
                         let time = if ai.organize.is_empty() { ai.times.first().cloned().unwrap_or_default() } else { String::new() };

@@ -1,6 +1,6 @@
 //! 浮窗（主人起的名字，design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。
 //! - 支持同时开多个，点击任一浮窗自动置顶，Esc 先收起选白板弹层、再关最顶层浮窗；
-//! - 统一窗口交互：标题栏拖动移动、右下角拖拽改大小、放大 / 还原、最小化为贴底小条（点击恢复）、关闭；标题写白板名；
+//! - 统一窗口交互：标题栏拖动移动、右下角拖拽改大小、放大 / 还原、最小化为右边竖排小条（点击恢复）、关闭；标题写白板名；
 //! - 仅演示窗开背景微暗蒙层，画布底沿用 `[frame.look.ai_demo]` 淡紫点格，标题栏带「保留」钮（走 `demo_steps::keep` + `kb_layout::room` 找空位）并缩小飞出；
 //! - 区域 / 单张 / 演示板 / 读书白板用独立 `Stage`（body_board.rs），单张卡片对照看复用 `kb_scene::page::paint`（body_card.rs）。
 //!
@@ -208,6 +208,18 @@ impl FloatWindows {
         }
     }
 
+    /// 截图用：第一扇窗放大到全屏、最后一扇最小化成右边的小条。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn shot_full_and_strip(&mut self) {
+        let many = self.windows.len() > 1;
+        if let (Some(first), true) = (self.windows.first_mut(), many) {
+            first.fullscreen = true;
+        }
+        if let Some(last) = self.windows.last_mut() {
+            last.minimized = true;
+        }
+    }
+
     /// 关闭 AI 演示窗（切回主地图或主地图上的区域时）。
     pub fn close_demo(&mut self) {
         self.close_where(|w| w.is_demo());
@@ -273,7 +285,7 @@ impl FloatWindows {
         if self.windows.is_empty() {
             return false;
         }
-        let lim = place::Limits::of(ui, f);
+        let lim = place::Limits::of(ui, f, self.windows.iter().any(|w| w.minimized));
 
         // 1) 点击置顶：按下时命中最顶层的浮窗就提至最前；点在演示窗蒙层空白处关闭该演示窗。
         if f.input.pressed
@@ -337,7 +349,7 @@ impl FloatWindows {
             self.close_id(wid);
         }
 
-        // 3) 贴底最小化小条。
+        // 3) 右边竖排的最小化小条。
         let tray = self.windows.iter().filter(|w| w.minimized).map(|w| (w.id, w.title(f.theme, f.snap, f.target))).collect();
         chrome::draw_tray(ui, f, &lim, tray);
 
