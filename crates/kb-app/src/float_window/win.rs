@@ -33,6 +33,8 @@ pub(super) enum Content {
     Read { book_title: String, board: Option<Id>, choice: Choice },
     /// 任意区域 / 收集盒单张白板（框实例）。
     Board { frame: Id },
+    /// 这张卡所在的那块白板，镜头对准它、它带选中圈（复习时"在白板上看"：不离开当前页）。
+    Locate { inst: Id },
     /// 单张卡片对照看（只读纸面排版 + 滚轮翻页）。
     Card { node: Id, inst: Option<Id>, fetch: DocFetch, scroll: f32, content_h: f32, photos: Vec<(usize, [f32; 2])> },
     /// 「记一笔」：一张新卡片的字（第一行是标题）。关窗时有字就落进收集盒，没字什么都不建。fresh：刚开，第一帧把光标放进去。
@@ -80,6 +82,8 @@ pub(super) struct FloatWin {
     pub seeded: bool,
     /// 错开序号（多浮窗同开时不完全重叠）。
     pub slot: usize,
+    /// 摆在右边（盖层页里开的小窗：别压在页中间那张卡上）。
+    pub beside: bool,
 }
 
 impl FloatWin {
@@ -107,6 +111,7 @@ impl FloatWin {
             veil_anim: Motion::default(),
             seeded: false,
             slot,
+            beside: false,
         }
     }
 
@@ -147,7 +152,7 @@ impl FloatWin {
                 Choice::Board { name, .. } => name.clone(),
                 Choice::NewDemo => "演示".into(),
             },
-            Content::Board { frame } => shown(snap.instance(*frame).and_then(|i| snap.nodes.get(&i.node)).map_or("", |n| &n.title)),
+            Content::Board { frame: inst } | Content::Locate { inst } => shown(snap.instance(*inst).and_then(|i| snap.nodes.get(&i.node)).map_or("", |n| &n.title)),
             Content::Card { node, .. } => shown(snap.nodes.get(node).map_or("", |n| &n.title)),
             Content::Memo { .. } => crate::page::MEMO.into(),
         }
@@ -184,7 +189,7 @@ impl FloatWin {
                 (fid, rid)
             }
             Content::Board { frame } => (snap.instance(*frame).map(|i| i.id), None),
-            Content::Card { .. } | Content::Memo { .. } => (None, None),
+            Content::Locate { .. } | Content::Card { .. } | Content::Memo { .. } => (None, None),
         }
     }
 }

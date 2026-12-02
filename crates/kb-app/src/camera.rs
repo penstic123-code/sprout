@@ -343,6 +343,17 @@ impl Camera {
         }
     }
 
+    /// 小窗里直接对准实例 `inst`（不飞）：切到它所在的空间，卡落在 `area` 正中、缩放读得清（`zoom` 是下限，嵌在缩小了的框里时再放大）。
+    /// 实例不在这份快照里返回 false。
+    pub fn show(&mut self, inst: Id, zoom: f64, area: [f64; 4], view: &mut Viewport, c: &Cull, theme: &Theme) -> bool {
+        let Some(&k) = c.spaces.at.get(&inst) else { return false };
+        self.switch(sheet_of(&c.snap, inst), view);
+        let (center, size) = placed(c, k, self.sheet);
+        let rel = size[0] / c.spaces.items[k].size[0].max(1e-6);
+        look(view, (zoom / rel.max(1e-6)).clamp(theme.view.zoom_min, theme.view.zoom_max), center, area);
+        true
+    }
+
     /// 飞到当前空间的点 center 落在 area（屏幕矩形）正中、缩放 zoom。远看时新建的卡要飞到读得清的大小（canvas.rs `create_at`），别的几种飞也都走这里。
     pub fn fly_to(&mut self, view: &Viewport, center: [f64; 2], zoom: f64, area: [f64; 4], now: f64, theme: &Theme) {
         self.zoom_goal = None;

@@ -216,7 +216,7 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     let (win, d) = ([w as f32, h as f32], dpr as f32);
     let side = layers::chat_open(theme).filter(|_| !layers::chat_auto_fold(theme, win, d));
     let area = layers::board_area(theme, side, win, d);
-    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT }
+    PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT, floats: false }
 }
 
 /// 聊天面板拖到最宽、窗口又窄（用户展开后拖宽）：面板和白板露出来那块按 `layers::chat_max` 排；页要的 area 同步换。

@@ -14,6 +14,8 @@ pub struct Shape {
     pub image: bool,
     pub options: usize,
     pub blanks: usize,
+    /// 揭开后「相关」一行占几行（0 = 没有这一行，答案区不让位）。
+    pub related: usize,
 }
 
 pub struct Places {
@@ -27,6 +29,9 @@ pub struct Places {
     pub answer: Rect,
     /// 卡左上的卡包签（色条 + 名字那一行）。
     pub tag: Rect,
+    /// 卡右上「在白板上看」钮、卡内底部「相关」一行（没有这一行是零矩形）。
+    pub locate: Rect,
+    pub related: Rect,
     pub prev: Rect,
     pub next: Rect,
     pub grades: [Rect; 3],
@@ -66,7 +71,10 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let pad = card.padding * d;
     let inner = [card_r[0] + pad, card_r[1] + pad, card_r[2] - pad, card_r[3] - pad];
     let tag_h = card.minor.line(d);
-    let tag = [inner[0], card_r[1] + pad / 2.0, inner[2], card_r[1] + pad / 2.0 + tag_h];
+    let [tw, th] = part("chat_tool_button").size.map(|v| v * d);
+    let mid_tag = card_r[1] + pad / 2.0 + tag_h / 2.0;
+    let locate = [inner[2] - tw, mid_tag - th / 2.0, inner[2], mid_tag + th / 2.0];
+    let tag = [inner[0], card_r[1] + pad / 2.0, locate[0] - pad / 2.0, card_r[1] + pad / 2.0 + tag_h];
     // 上问下答：问题区占卡高一个比例（选择题小一点，带图大一点），细线下面是答案区。
     let share = match (s.kind, s.image) {
         (_, true) => r.ask_img,
@@ -75,7 +83,10 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     };
     let split = card_r[1] + ch * share;
     let ask = [inner[0], tag[3], inner[2], split];
-    let answer = [inner[0], split + pad / 2.0, inner[2], inner[3]];
+    // 「相关」一行贴着卡内底边，答案区让出它的高。
+    let rel_h = super::study_related::height(theme, s.related, d);
+    let related = if rel_h > 0.0 { [inner[0], inner[3] - rel_h, inner[2], inner[3]] } else { [0.0; 4] };
+    let answer = [inner[0], split + pad / 2.0, inner[2], if rel_h > 0.0 { related[1] - pad / 2.0 } else { inner[3] }];
     // 选项、空、作答框都在答案区里从上往下排。
     let (oh, og) = (r.option_h * d, r.option_gap * d);
     let row = |i: usize, h: f32| [answer[0], answer[1] + i as f32 * (h + og), answer[2], answer[1] + i as f32 * (h + og) + h];
@@ -110,5 +121,5 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let stats = [ex, ey + eh + 2.0 * er, ex + 3.0 * ew + 2.0 * eg, ey + eh + 3.0 * er];
     let dw = ow;
     let done = [(win[0] - dw) / 2.0, stats[3] + er, (win[0] + dw) / 2.0, stats[3] + er + oh2];
-    Places { back, path, progress, card: card_r, ask, answer, tag, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
+    Places { back, path, progress, card: card_r, ask, answer, tag, locate, related, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
 }

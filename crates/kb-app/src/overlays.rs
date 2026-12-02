@@ -61,12 +61,16 @@ pub struct PageIn<'a> {
     pub ai: &'a AiInfo,
     /// 导入进度与出错提示（收集盒与书架共用唯一一份，任一边点掉两边同步清掉）。
     pub import: &'a crate::transfer::Phase,
+    /// 有小窗开着：盖层页的单键快捷键（复习的空格、1 2 3、方向键）让路给小窗。
+    pub floats: bool,
 }
 
 /// 盖层页这一帧要外壳做的事。
 pub enum Effect {
     /// 发给命令线程。
     Send(Request),
+    /// 在右边开一扇小窗（一张卡、或这张卡所在的白板），不离开当前页（闪卡复习的「相关」和「在白板上看」）。
+    Peek(crate::float_window::Peek),
     /// 回上一页（返回钮；和 Esc 退到头同一件事，escape.rs）。
     Back,
     /// 沉浸打开一张笔记（从哪打开的，关上时回哪）。

@@ -1,16 +1,16 @@
 //! 浮窗里的白板：一块独立 `Stage`（`here = Some(frame)` 只画该框内容；老库 Region 读书白板按区域过滤快照，不画整张根空间）。
 //! 准备内容图元、首次对准镜头、画布拖拽平移、滚轮缩放；窗口外壳在 chrome.rs。
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
-use kb_domain::Snapshot;
+use kb_domain::{Id, Snapshot};
 use kb_scene::{Board, Viewport, board::Frame, draw::Rect, ui::Ui as BoardUi};
 use kb_theme::Theme;
 use kb_ui::geom::contains;
 
 use super::{
     In,
-    win::{FloatWin, RegionSnap},
+    win::{Content, FloatWin, RegionSnap},
 };
 use crate::stage::Stage;
 
@@ -28,7 +28,11 @@ pub(super) struct Drawn {
 pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: bool, picker_open: bool) -> Drawn {
     let d = f.dpr;
     let (frame_id, book_region) = w.board_target(f.snap);
-    let show_key = frame_id.or(book_region);
+    let locate = match w.content {
+        Content::Locate { inst } if f.snap.instance(inst).is_some() => Some(inst),
+        _ => None,
+    };
+    let show_key = frame_id.or(book_region).or(locate);
     let cw = (canvas[2] - canvas[0]).max(1.0) as f64;
     let ch = (canvas[3] - canvas[1]).max(1.0) as f64;
     let stage = w.stage.get_or_insert_with(|| {
@@ -70,6 +74,12 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
                 stage.camera.fit_region(rid, &stage.view, c, [0.0, 0.0, cw, ch], f.now, f.theme);
                 w.opened_key = Some(rid);
             }
+        } else if let Some(inst) = locate {
+            if let Some(c) = stage.board.drawn()
+                && stage.camera.show(inst, f.theme.view.reading, [0.0, 0.0, cw, ch], &mut stage.view, c, f.theme)
+            {
+                w.opened_key = Some(inst);
+            }
         } else {
             w.opened_key = None;
         }
@@ -95,7 +105,9 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
     }
 
     stage.begin(f.now, f.reduced);
+    let selected: HashSet<Id> = locate.into_iter().collect();
     let board_ui = BoardUi {
+        selected: &selected,
         cursor: f.input.pointer.filter(|&p| active && contains(canvas, p) && !picker_open).map(|p| [p[0] - canvas[0], p[1] - canvas[1]]),
         ..Default::default()
     };
