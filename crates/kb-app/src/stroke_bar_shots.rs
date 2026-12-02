@@ -39,7 +39,7 @@ pub fn run(c: &Env) {
         let mut v = Viewport { pan: [0.0, 0.0], zoom: 1.0, dpr: size.2, size: [size.0 as f64, size.1 as f64] };
         v.center_on([right + 180.0, down + 90.0]);
         let mut stage = Shooter::stage(v);
-        let ui = Ui { selected: &none, ..plain(None) };
+        let ui = Ui { selected: &none, selected_strokes: &picked, ..plain(None) };
         stage.draw(snap, &theme, &ui, 0.0);
         let mut list = stage.draw(snap, &theme, &ui, 0.0).list;
         let placed = stage.board.placed_strokes(Some(&picked), &v);

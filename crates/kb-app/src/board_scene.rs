@@ -172,6 +172,7 @@ impl BoardPage {
         let ui = Ui {
             cursor,
             selected: self.gesture.sel.cards(),
+            selected_strokes: self.gesture.sel.strokes(),
             shift: self.ai_motion.offsets(),
             drag: match (&lifting, sizing) {
                 (Some((ids, d)), _) => Some((ids, *d)),

@@ -502,7 +502,7 @@ impl Board {
         // 深色材质的框（黑板）里没挑颜色的笔迹、连线换成粉笔白：从样式缓存读，浮条悬停预览当帧生效。
         let chalk = self.cards.chalk(&cx, lit.iter().copied());
         if ui.focus.is_none() {
-            self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, &mut layers.items);
+            self.ink.frame(snap, sp, view, theme, ui.sketch, &shown, &member_at, &chalk, ui.selected_strokes, &mut layers.items);
         }
         reach(&mut self.phase, Phase::Comps);
         self.probe.lift_redone = self.lift.update(cull.key, sp, snap, theme, &lit, far != Far::Near);
