@@ -319,6 +319,9 @@ impl Board {
 
     /// 换上后台做好的缓存；返回换下来的旧缓存（调用方送回后台线程去释放）。
     pub fn install(&mut self, cull: Arc<Cull>) -> Option<Arc<Cull>> {
+        // 线的命中记着画它那份快照（下标指它），换了缓存就跟着作废：一起放手，旧快照的最后一个引用才跟着旧缓存去后台。
+        // 留到下一帧才换掉的话，一万张卡的旧快照就在界面线程上整份释放（十几毫秒，一帧卡住）。
+        self.hits.edges = Default::default();
         self.cull.replace(cull)
     }
 

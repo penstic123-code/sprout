@@ -6,7 +6,10 @@
 //! 轮廓的取法和 vello 一样（skrifa 不微调的轮廓；合成粗体用同一个 `expand_path` 往外扩；斜体是字形内的错切），形状一样，
 //! 只差取整到字体单位（千分之一 em 量级，屏上看不出）。
 
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
+};
 
 use skrifa::{
     GlyphId, MetadataProvider,
@@ -23,14 +26,71 @@ use vello::{
 
 /// （字体数据 id、字体在集合里的下标、字形号、字号、加粗外扩、斜体错切、可变字体坐标的哈希），浮点按位。
 /// 加粗外扩的宽是按字号给的，换成字体单位跟字号有关，所以加粗的字形带上字号；不加粗的字号记 0、各种字号共用。
-#[derive(PartialEq, Eq, Hash)]
-struct Key {
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Key {
     font: (u64, u32),
     glyph: u32,
     size: u32,
     grow: u64,
     skew: u64,
     coords: u64,
+}
+
+impl Key {
+    fn new(face: &Face, id: u32) -> Self {
+        let grow = face.embolden.amount.xx;
+        Key {
+            font: (face.font.data.id(), face.font.index),
+            glyph: id,
+            size: if grow == 0.0 { 0 } else { face.size.to_bits() },
+            grow: grow.to_bits(),
+            skew: face.skew.map_or(0, |a| a.as_coeffs()[2].to_bits()),
+            coords: face.coords.iter().fold(0u64, |h, &c| h.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(c as u16)),
+        }
+    }
+}
+
+/// 拼行时取字形的地方：界面线程直接用缓存（`Glyphs`），别的线程只读缓存、缺的自己取了先记着（`Local`）。
+pub trait Outlines {
+    fn get(&mut self, face: &Face, scale: f64, id: u32) -> Option<&Scene>;
+}
+
+impl Outlines for Glyphs {
+    fn get(&mut self, face: &Face, scale: f64, id: u32) -> Option<&Scene> {
+        Glyphs::get(self, face, scale, id)
+    }
+}
+
+/// 一批新字里缓存没有的字形：几个帮忙线程共用一张表，同一个字形只取一次（别的线程要同一个就等它取完）；排完交回界面线程 `Glyphs::absorb`。
+/// 常用字在一批里的好多段字里都有，各取各的话同一个字形要重取好几遍。
+#[derive(Default)]
+pub struct Fresh(Mutex<HashMap<Key, Arc<OnceLock<Option<Scene>>>>>);
+
+/// 一个帮忙拼行的线程手里的字形：缓存里有的照用（只读，几个线程同时读），没有的到 `Fresh` 里取。
+/// 缓存里那份用到了也不在这里续命（只读）：拼好的行自己留着路径，字形丢了只是下回新字再取一次。
+pub struct Local<'a> {
+    shared: &'a Glyphs,
+    fresh: &'a Fresh,
+    /// 这个线程已经从 `Fresh` 拿过的，再要不用上锁。
+    mine: HashMap<Key, Arc<OnceLock<Option<Scene>>>>,
+}
+
+impl<'a> Local<'a> {
+    pub fn new(shared: &'a Glyphs, fresh: &'a Fresh) -> Self {
+        Self { shared, fresh, mine: HashMap::new() }
+    }
+}
+
+impl Outlines for Local<'_> {
+    fn get(&mut self, face: &Face, scale: f64, id: u32) -> Option<&Scene> {
+        let key = Key::new(face, id);
+        if let Some(s) = self.shared.cache.get(&key) {
+            return s.scene.as_ref();
+        }
+        let fresh = self.fresh;
+        let cell = self.mine.entry(key).or_insert_with(|| fresh.0.lock().unwrap_or_else(PoisonError::into_inner).entry(key).or_default().clone());
+        cell.get_or_init(|| outline(face, scale, id)).as_ref()
+    }
 }
 
 /// 一个字形编好的样子：字体单位里一条填充路径（颜色是占位的黑，拼进行里再换）；空白字形（空格）是 None。
@@ -73,18 +133,19 @@ impl Glyphs {
     /// 字形 id 编好的那一段（字体单位，原点在字形原点，y 朝下；贴时乘 `Face::scale` 缩到字号）。空白字形 None。
     pub fn get(&mut self, face: &Face, scale: f64, id: u32) -> Option<&Scene> {
         let frame = self.frame;
-        let grow = face.embolden.amount.xx;
-        let key = Key {
-            font: (face.font.data.id(), face.font.index),
-            glyph: id,
-            size: if grow == 0.0 { 0 } else { face.size.to_bits() },
-            grow: grow.to_bits(),
-            skew: face.skew.map_or(0, |a| a.as_coeffs()[2].to_bits()),
-            coords: face.coords.iter().fold(0u64, |h, &c| h.wrapping_mul(0x0000_0100_0000_01b3) ^ u64::from(c as u16)),
-        };
-        let shape = self.cache.entry(key).or_insert_with(|| Shape { scene: outline(face, scale, id), last: frame });
+        let shape = self.cache.entry(Key::new(face, id)).or_insert_with(|| Shape { scene: outline(face, scale, id), last: frame });
         shape.last = frame;
         shape.scene.as_ref()
+    }
+
+    /// 帮忙线程拼行时新取的字形收进来（这时各线程的 `Local` 都已放手）。
+    pub fn absorb(&mut self, fresh: Fresh) {
+        let frame = self.frame;
+        for (key, cell) in fresh.0.into_inner().unwrap_or_else(PoisonError::into_inner) {
+            if let Some(scene) = Arc::into_inner(cell).and_then(OnceLock::into_inner) {
+                self.cache.entry(key).or_insert(Shape { scene, last: frame });
+            }
+        }
     }
 
     /// 一帧结束：推进帧号，丢掉很久没用到的；太多时只留最近用到的。
@@ -162,3 +223,4 @@ impl OutlinePen for Pen<'_> {
         self.0.close_path();
     }
 }
+

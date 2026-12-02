@@ -239,6 +239,8 @@ fn open_or_exit(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine
 fn main() {
     crash::install();
     kb_render::device::prefer_discrete();
+    // 界面线程每帧要准时出画：机器忙时不被同级线程挤掉（kb-render urgent.rs）。窗口、截图、基准都在这条线程上跑。
+    kb_render::urgent();
     let cli = cli::Cli::parse();
 
     let look = settings::Look::load_or_default(cli.folder.as_deref());

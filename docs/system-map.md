@@ -321,7 +321,7 @@ graph BT
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
 - 文件监听（`notify::`）：kb-import/drop_box.rs、kb-store/vault.rs、kb-store/watch.rs
-- rayon 并行：kb-retrieval/flat.rs、kb-store/core.rs、kb-store/core/write.rs
+- rayon 并行：kb-render/crew.rs、kb-render/text.rs、kb-retrieval/flat.rs、kb-store/core.rs、kb-store/core/write.rs
 
 ## 7. 注册表
 

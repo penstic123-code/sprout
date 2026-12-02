@@ -65,6 +65,12 @@ impl Default for Typesetter {
 }
 
 impl Typesetter {
+    /// 再要一个排版器给别的线程用（kb-render 把一帧里的新字分给几个线程一起排）。字体库照抄这一个，不重新扫系统字体；
+    /// 字体文件缓存改成各份共用：同一个字体文件只读一份，字体数据是同一个，按字体数据认字体的字形缓存（kb-render glyphs.rs）各线程能共用。
+    pub fn fork(&mut self) -> Typesetter {
+        self.fonts.source_cache.make_shared();
+        Self { fonts: self.fonts.clone(), layouts: LayoutContext::new() }
+    }
 
     pub fn layout(&mut self, s: &Style) -> Layout<Ink> {
         let mut b = self.layouts.ranged_builder(&mut self.fonts, s.text, 1.0, true);

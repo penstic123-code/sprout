@@ -2,13 +2,15 @@
 //! 白板缩放时只换 transform，不重排、不重拼；一帧没用到的丢掉。
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
 };
 
+use rayon::prelude::*;
+
 use kb_scene::draw::{Align, Text};
 use kb_text::{
-    Ink, Span, Style, Typesetter,
+    Ink, Span, Style,
     parley::{Layout, PositionedLayoutItem},
 };
 use vello::{
@@ -18,7 +20,10 @@ use vello::{
     peniko::{Color, Fill},
 };
 
-use crate::glyphs::{Face, Glyphs};
+use crate::{
+    crew::crew,
+    glyphs::{Face, Fresh, Glyphs, Local, Outlines},
+};
 
 /// 字体没有粗体、斜体时 parley 报"合成"：粗体把轮廓往外扩，总共加粗 1/24 em（FreeType FT_GlyphSlot_Embolden 的量），每边一半。
 const SYNTH_BOLD: f64 = 1.0 / 48.0;
@@ -52,10 +57,9 @@ pub fn spans(t: &Text) -> Vec<Span> {
     t.spans.iter().map(|s| Span { range: s.range.clone(), bold: s.bold, italic: s.italic, underline: s.underline, strike: s.strike, mono: s.mono, color: s.color, bg: s.bg, line: s.line }).collect()
 }
 
-/// 一段排好的字和拼好的行（第一次画时拼）。
+/// 一段字拼好的行。
 struct Laid {
-    layout: Layout<Ink>,
-    rows: Option<Vec<Row>>,
+    rows: Vec<Row>,
     last: u64,
 }
 
@@ -68,13 +72,12 @@ struct Row {
     whole: Vec<usize>,
 }
 
-/// 字体和量字、编辑是同一批（kb-text fonts::context）。
+/// 字体和量字、编辑是同一批（kb-text fonts::context）；排版都在排字线程上（crew.rs）。
 /// 按帧号做宽容保留（180 帧未用才清，并设上限 4096），切页、最小化还原、放大窗口或来回平移时不会整片冷重排。
 #[derive(Default)]
 pub struct TextCache {
     /// 这一帧的屏幕（像素）：整行落在屏外的不贴。
     screen: Rect,
-    set: Typesetter,
     glyphs: Glyphs,
     cache: HashMap<u64, Laid>,
     frame: u64,
@@ -83,18 +86,50 @@ pub struct TextCache {
 const KEEP_FRAMES: u64 = 180;
 const MAX_ENTRIES: usize = 4096;
 
+
 impl TextCache {
+    /// 一帧开画前：这一帧的字里缓存没有的，交给排字线程（crew.rs）一起排版、拼行，放回缓存，画时就都中了。
+    /// 跳到新位置、放大进框的第一帧一下冒出一两百段新字，在界面线程上一段段排要七八毫秒；分下去这一帧照样画全，不拖到下一帧。
+    /// 缺的字形各线程到一张共用的表里取（glyphs.rs `Fresh`，同一个字形只取一次），排完收进字形缓存。
+    pub fn prepare<'a>(&mut self, texts: impl Iterator<Item = &'a Text>) {
+        let mut seen = HashSet::new();
+        let todo: Vec<(u64, &Text)> = texts.map(|t| (digest(t), t)).filter(|(d, _)| !self.cache.contains_key(d) && seen.insert(*d)).collect();
+        if todo.is_empty() {
+            return;
+        }
+        let (crew, frame) = (crew(), self.frame);
+        let fresh = Fresh::default();
+        let shared = &self.glyphs;
+        let laid: Vec<(u64, Laid)> = crew.run(|| {
+            todo.par_iter()
+                .map_init(
+                    || Local::new(shared, &fresh),
+                    |local, &(d, t)| {
+                        let layout = crew.set().layout(&style(t, &spans(t)));
+                        let rows = rows(&layout, t, local);
+                        (d, Laid { rows, last: frame })
+                    },
+                )
+                .collect()
+        });
+        self.glyphs.absorb(fresh);
+        self.cache.extend(laid);
+    }
+
     /// base 是外面一组图元的变换（歪着贴的卡），字形跟着整组转。
     pub fn draw(&mut self, scene: &mut Scene, t: &Text, base: Affine) {
-        let Self { screen, set, glyphs, cache, frame } = self;
-        let laid = cache.entry(digest(t)).or_insert_with(|| Laid { layout: set.layout(&style(t, &spans(t))), rows: None, last: *frame });
-        laid.last = *frame;
-        let rows = laid.rows.get_or_insert_with(|| rows(&laid.layout, t, glyphs));
+        let d = digest(t);
+        // renderer 开画前已对整帧调过 `prepare`，这里一般都中；单独画的字（没先 prepare）也走同一条路排。
+        if !self.cache.contains_key(&d) {
+            self.prepare(std::iter::once(t));
+        }
+        let Some(laid) = self.cache.get_mut(&d) else { return };
+        laid.last = self.frame;
         let transform = base * Affine::translate((t.origin[0] as f64, t.origin[1] as f64)) * Affine::scale(t.scale as f64);
         let whole = DrawColor::from(Color::new(t.color)).rgba;
-        for row in rows.iter().take(t.max_lines as usize) {
+        for row in laid.rows.iter().take(t.max_lines as usize) {
             // 整行在屏外就不贴：卡片挑选（walk）按卡不按行，长正文、半露在屏边的卡有不少行在屏外。
-            if transform.transform_rect_bbox(row.rect).intersect(*screen).is_zero_area() {
+            if transform.transform_rect_bbox(row.rect).intersect(self.screen).is_zero_area() {
                 continue;
             }
             let at = scene.encoding().draw_data.len();
@@ -128,7 +163,7 @@ impl TextCache {
 }
 
 /// 把排好的字按行拼成场景（排版单位，原点是排版框左上角）。字色没另给的笔先用占位色画，下标记进 `whole`，画时换成那一帧的字色。
-fn rows(layout: &Layout<Ink>, t: &Text, glyphs: &mut Glyphs) -> Vec<Row> {
+fn rows(layout: &Layout<Ink>, t: &Text, glyphs: &mut impl Outlines) -> Vec<Row> {
     layout
         .lines()
         .map(|line| {
@@ -214,3 +249,4 @@ impl Row {
         self.paint(at, color);
     }
 }
+
