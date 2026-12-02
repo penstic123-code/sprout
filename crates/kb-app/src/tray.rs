@@ -62,6 +62,8 @@ struct Press {
 
 #[derive(Default)]
 pub struct Tray {
+    /// 卡面样式覆盖的缓存（card_looks.rs），每帧先 sync。
+    looks: crate::card_looks::Looks,
     pub open: bool,
     /// 点了右上的小圆钮：白板页面取走，切到收集盒页。
     pub to_page: bool,
@@ -217,6 +219,7 @@ impl Tray {
     /// 画一帧（调用方包在 `layers::COVER` 层里，这一帧先调过 `rise`）；drop_hover = 正拖着白板卡片悬在托盘上方。
     pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn, drop_hover: bool) -> bool {
         let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
+        self.looks.sync(f.snap, theme);
         let rise = self.up;
         if rise <= 0.0 {
             return self.motion.sweep();
@@ -422,7 +425,7 @@ impl Tray {
                 What::Board(_) => None,
             };
             let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
-            let paint = card::Paint { snap: f.snap, l, hover, tint: region, now: f.unix, tray: true, dated: false, chip: None };
+            let paint = card::Paint { snap: f.snap, looks: &self.looks, l, hover, tint: region, now: f.unix, tray: true, dated: false, chip: None };
             let faint = lifted == Some(w.id());
             if faint {
                 out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
@@ -447,7 +450,7 @@ impl Tray {
             let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
             let m = 48.0 * d;
             let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
-            card::draw(&mut out, theme, w, &card::Paint { snap: f.snap, l, hover: true, tint: None, now: f.unix, tray: true, dated: false, chip: None }, d);
+            card::draw(&mut out, theme, w, &card::Paint { snap: f.snap, looks: &self.looks, l, hover: true, tint: None, now: f.unix, tray: true, dated: false, chip: None }, d);
             out.push(Prim::Unlayer);
             ui.prims(out);
         }

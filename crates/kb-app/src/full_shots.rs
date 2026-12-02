@@ -170,6 +170,9 @@ impl<'a> Win<'a> {
         self.spot.poll(here);
         let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: self.spot.view(), ..plain(None) };
         let frame = self.stage.draw(snap, theme, &ui, self.now);
+        if let Some(c) = self.stage.board.drawn() {
+            self.pane.links.adopt(c.basis.mentions.titles());
+        }
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
@@ -203,12 +206,12 @@ impl<'a> Win<'a> {
         list
     }
 
-    /// 画到相机停下、后台的预览 / 链接规则 / 树状图 / 聚焦都排好为止，再多画几秒让过渡走完。
+    /// 画到相机停下、后台的预览 / 树状图 / 聚焦都排好为止，再多画几秒让过渡走完。
     pub(crate) fn settle(&mut self) {
         let end = self.now + 2.0;
         loop {
             self.step();
-            let busy = self.stage.camera.flying() || self.spot.busy() || self.pane.previews.busy() || self.pane.links.busy();
+            let busy = self.stage.camera.flying() || self.spot.busy() || self.pane.previews.busy();
             if busy {
                 std::thread::sleep(Duration::from_millis(2));
             } else if self.now >= end {

@@ -6,7 +6,7 @@
 //! - 只在正文字里找：代码块、行内代码、公式、已有的双链和网址、HTML 原文里都不找（块和片段的标记来自 markdown.rs）；
 //! - 太常见的不链：被多于 `LinkRule::common` 张卡提到的关键词当普通词（比如一张叫"今天"的卡），卡面上不画、反链里不列。
 
-use std::{collections::{HashMap, HashSet}, ops::Range, sync::Arc};
+use std::{collections::{HashMap, HashSet, hash_map::DefaultHasher}, hash::{Hash, Hasher}, ops::Range, sync::Arc};
 
 use crate::{
     Id, Snapshot,
@@ -21,6 +21,8 @@ pub struct Mentions {
     common: HashSet<u32>,
     /// 目标 → 提到它的卡（按标题排，同名按 id）。
     back: HashMap<Id, Vec<Id>>,
+    /// 每张卡正文里提到的卡序号（去重排序）和那份正文的哈希：只挪了位置、正文没动的卡，下一份快照直接沿用，不再解析 Markdown 和跑自动机。
+    per_card: HashMap<Id, (u64, Vec<u32>)>,
 }
 
 impl Mentions {
@@ -29,14 +31,27 @@ impl Mentions {
         let live = || snap.nodes.values().filter(|n| !n.status.retired());
         let titles = TitleLinks::refresh(snap.nodes.values(), rule, prev.map(|p| &p.titles));
         let mut seen: HashMap<u32, Vec<Id>> = HashMap::new();
+        let mut per_card = HashMap::new();
         if !titles.is_empty() {
+            // 自动机是同一份（标题没变）才能沿用上一份的逐卡结果；换了自动机序号就不通用。
+            let old = prev.filter(|p| Arc::ptr_eq(&p.titles, &titles)).map(|p| &p.per_card);
             for n in live() {
-                let mut cards: Vec<u32> = markdown::parse(&n.body).iter().filter(|b| linkable(&b.kind)).flat_map(|b| raw(&titles, &b.runs, Some(n.id))).map(|(_, c)| c).collect();
-                cards.sort_unstable();
-                cards.dedup();
-                for c in cards {
+                let mut h = DefaultHasher::new();
+                n.body.hash(&mut h);
+                let print = h.finish();
+                let cards = match old.and_then(|o| o.get(&n.id)) {
+                    Some((p, cards)) if *p == print => cards.clone(),
+                    _ => {
+                        let mut cards: Vec<u32> = markdown::parse(&n.body).iter().filter(|b| linkable(&b.kind)).flat_map(|b| raw(&titles, &b.runs, Some(n.id))).map(|(_, c)| c).collect();
+                        cards.sort_unstable();
+                        cards.dedup();
+                        cards
+                    }
+                };
+                for &c in &cards {
                     seen.entry(c).or_default().push(n.id);
                 }
+                per_card.insert(n.id, (print, cards));
             }
         }
         let common: HashSet<u32> = seen.iter().filter(|(_, from)| from.len() > rule.common).map(|(c, _)| *c).collect();
@@ -49,7 +64,7 @@ impl Mentions {
                 (titles.card(c), from)
             })
             .collect();
-        Self { titles, common, back }
+        Self { titles, common, back, per_card }
     }
 
     /// 自动机（聊天栏的标题链接也用这一份，不各建一个）。

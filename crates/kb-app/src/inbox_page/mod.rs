@@ -40,6 +40,8 @@ fn id(name: &str) -> kb_ui::Id {
 
 #[derive(Default)]
 pub struct InboxPage {
+    /// 卡面样式覆盖的缓存（card_looks.rs），每帧先 sync。
+    looks: crate::card_looks::Looks,
     /// 开着（导航点了"收集盒"）。
     pub open: bool,
     /// 白板托盘开着（tray.rs）：页没开也要整份数据，快照换版本照样重取。
@@ -331,6 +333,7 @@ impl Overlay for InboxPage {
     /// 画一帧；返回还有没有过渡在跑。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         let (theme, d) = (f.theme, f.dpr);
+        self.looks.sync(f.snap, theme);
         self.refresh(f);
         self.drawer = self.drawer.min(self.drawers.len().saturating_sub(1));
         let page = paint::style(theme, &["inbox"], None);
@@ -382,7 +385,7 @@ impl Overlay for InboxPage {
         }
         let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.len() } else { 0 }, progress: *f.import != Phase::Idle, nodes };
         let import = f.import;
-        let Self { data, last, drawers, folds, measure, flying, fly: motion, layouts, serial, shown, .. } = self;
+        let Self { looks, data, last, drawers, folds, measure, flying, fly: motion, layouts, serial, shown, .. } = self;
         shown.clear();
         let mut p = place::places(theme, f.area, d, &n, |i, range, cw| {
             // 只给露着的卡排版（place.rs 只问它们：几千张卡折着时不白排）；排过的缓存着。
@@ -539,7 +542,7 @@ impl Overlay for InboxPage {
                             let [dx, dy] = fly_to.size.map(|v| v * d * flown);
                             out.push(Prim::Layer { clip: p.page, alpha: 1.0 - flown, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                         }
-                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
+                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
                         if flown > 0.0 {
                             out.push(Prim::Unlayer);
                         }

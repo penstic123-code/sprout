@@ -176,12 +176,13 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
     let idle = Input::default();
     let frames = (2 + steps.len()).max(inputs.len());
     let mut st = kb_ui::UiState::default();
+    // 窗口里规则来自白板的缓存；截图没有白板，现算一份（同一个 TitleLinks::refresh）。
+    pane.links.adopt(&kb_domain::TitleLinks::refresh(snap.nodes.values(), &crate::settings::default_link(), None));
     for k in 0..frames {
         if k >= 1 && k <= steps.len() {
             steps[k - 1](pane);
         }
-        // 嵌入的白板预览和标题匹配规则都在后台线程里算：等它们到了再补一帧，否则预览是空的、链接没画出来
-        // （点开第 0 个链接时规则还是空的）。窗口里是每帧收一次，这里等到没有在算的为止。
+        // 嵌入的白板预览在后台线程里算：等它到了再补一帧，否则预览是空的。窗口里是每帧收一次，这里等到没有在算的为止。
         loop {
             let mut ui = Ui::new(theme, &mut st, inputs.get(k).unwrap_or(&idle), dpr, k as f64 * 2.0);
             pane.frame(&mut ui, snap, theme, win, dpr);
@@ -189,12 +190,11 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
             // 点了什么照窗口里一样处理（星芒菜单靠它开、选）；白板上的事（飞过去、打开板）截图里不做。
             _ = pane.handle(&out, false, [0.0; 4], || None);
             items = out.list.items;
-            if !pane.links.busy() && !pane.previews.busy() {
+            if !pane.previews.busy() {
                 break;
             }
-            while pane.links.busy() || pane.previews.busy() {
+            while pane.previews.busy() {
                 std::thread::sleep(std::time::Duration::from_millis(2));
-                pane.links.sync(snap);
                 pane.previews.poll();
             }
         }
