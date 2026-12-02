@@ -330,7 +330,7 @@ impl Overlay for InboxPage {
             self.put = None;
             return true;
         }
-        self.card_menu.take().is_some_and(|m| m.is_open()) || self.import_menu.take().is_some()
+        self.card_menu.take().is_some_and(|m| m.is_open()) || self.import_menu.take().is_some_and(|m| m.is_open())
     }
 
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
@@ -821,14 +821,20 @@ fn draw_last(ui: &mut Ui, theme: &Theme, m: &mut Measure, f: &PageIn, last: &Las
         out.push(Prim::Fill { rect: [x, cy - th / 2.0, x + tw, cy + th / 2.0], radius: th / 2.0, corner: 1.0, color: t.fill.0 });
     };
     let cy = (p.last[1] + p.last[3]) / 2.0;
+    let side = paint::style(theme, &["inbox_undo"], None).size[0] * d;
+    // 右端那枚展开钮之前放得下几块算几块（窄了不让签压到钮上）。
+    let limit = p.last[2] - pad * 2.0 - side;
     for (_, name, tint, n) in &regions {
-        chip(&mut out, *tint, x, cy);
         let s = format!("{name} {n}");
-        paint::text(&mut out, theme, [x + tw + gap, y], p.last[2] - x, &s, &st.minor, d, Align::Start);
-        x += tw + gap + (paint::width(m, theme, &s, &st.minor) * d) + pad;
+        let w = tw + gap + paint::width(m, theme, &s, &st.minor) * d;
+        if x + w > limit {
+            break;
+        }
+        chip(&mut out, *tint, x, cy);
+        paint::text(&mut out, theme, [x + tw + gap, y], w - tw - gap + d, &s, &st.minor, d, Align::Start);
+        x += w + pad;
     }
     ui.prims(std::mem::take(&mut out));
-    let side = paint::style(theme, &["inbox_undo"], None).size[0] * d;
     let chev = [p.last[2] - pad - side, cy - side / 2.0, p.last[2] - pad, cy + side / 2.0];
     ui.icon(chev, if open { Icon::ChevronUp } else { Icon::ChevronDown }, "inbox_undo");
     // 清单：每行标题、区域签 + 名、撤回钮；行和行之间一道细线。

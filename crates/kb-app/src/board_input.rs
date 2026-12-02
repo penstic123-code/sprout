@@ -31,9 +31,7 @@ impl BoardPage {
             // Esc 不在这里处理：记进 kb-ui 的输入，画那一帧时由部件先用、没人用才轮到 `escape`（escape.rs）。
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && event.logical_key == Key::Named(NamedKey::Escape) && !typing_chat && !self.wants_text_input() => return true,
             WindowEvent::Focused(false) => {
-                self.pan = None;
-                self.gesture.cancel();
-                self.sketch.live = None;
+                self.release_held();
                 return true;
             }
             // 搜索浮层开着时独占全部键盘输入（即使搜索框失焦也不穿透 Delete / N / F / Ctrl+Z / Esc 到底层盖层页或白板）。
@@ -80,7 +78,7 @@ impl BoardPage {
                 }
             }
             // 正在页上打字：键盘全归编辑页（egui 那一趟交给 page_keys.rs），白板的快捷键一个都不管。
-            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.page.typing() && !self.focus.typing() => {
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed && !l.egui.ctx().egui_wants_keyboard_input() && !self.card_editing() && !self.page.typing() && !self.focus.typing() => {
                 // 沉浸编辑页、聚焦看开着：白板退下了（或盖着罩子），它的快捷键不管。
                 let zen = self.page.zen() || self.focus.active();
                 // Delete / Backspace：删选中的卡和区域（浮条"⋯ › 删除"同一件事）。编辑、聚焦时不删。
@@ -223,6 +221,19 @@ impl BoardPage {
     }
 
     /// 指针此刻是不是按在正编辑的那张卡上（卡的矩形来自上一帧的命中表）。
+    /// 卡内编辑进行中：键盘归编辑框，白板快捷键一个都不管（编辑框被缩没、拖出屏时 egui 失焦，字母也不会变成快捷键；那时 `edit::show` 收口）。
+    pub(crate) fn card_editing(&self) -> bool {
+        matches!(self.editing, Some(crate::edit::Editing::Card(_)))
+    }
+
+    /// 窗口失焦：所有"按住"态一处清掉（平移、手势、墨迹、音频擦洗），否则松手事件丢了就卡在按住里。
+    fn release_held(&mut self) {
+        self.pan = None;
+        self.gesture.cancel();
+        self.sketch.live = None;
+        self.scrub = None;
+    }
+
     pub(crate) fn on_editing_card(&self, l: &crate::window::Live) -> bool {
         let Some(p) = l.cursor else { return false };
         l.stage.board.index().top(p.map(|v| v as f32)).is_some_and(|top| self.editing.as_ref().is_some_and(|e| e.is_card(top)))

@@ -1,4 +1,4 @@
-﻿# 机械规则检查（审查结论 docs/review/2026-11-25-topdown.md 第六节）。依赖方向在 check-deps.ps1，文档在 check-docs.ps1，这里管代码和主题文件里的 grep 规则。
+# 机械规则检查（审查结论 docs/review/2026-11-25-topdown.md 第六节）。依赖方向在 check-deps.ps1，文档在 check-docs.ps1，这里管代码和主题文件里的 grep 规则。
 # 用法：powershell -File scripts\check-rules.ps1            红项有新增就以 1 退出，黄项只列出
 #       powershell -File scripts\check-rules.ps1 -Baseline  把带基线的规则当前的命中写进 scripts\baseline.txt（冻结老账）
 # 基线只减不增：评审时看 baseline.txt 的 diff，只许删行；命中少了，基线里多出来的行会提示可以删。
@@ -180,9 +180,9 @@ $rules += @{ Id = 'R13'; Level = '红'; Find = {
 # R14 红（2026-11-26 登记齐全后由黄转红；查：thread::spawn、thread::Builder、spawn_blocking、tokio::spawn、rayon::spawn 出现在下面名单以外的 .rs 里，不含 tests、examples、*_tests.rs；
 # 防：悄悄多出一条线程，没人知道它碰哪份数据、在哪个时点跑。新线程先登记到 docs/architecture.md 第 3 节和 docs/ownership.md，再加进名单；
 # 起线程的地方由 scripts/gen-system-map.ps1 列在 docs/system-map.md 第 6 段。organize_timer.rs：每日整理线程，命令线程起、命令线程收；player.rs：放声音的线程，界面第一次放录音时起，界面发命令、读进度；kb-reader thread.rs：文档线程，唯一持有 PDFium，阅读页和导入管线往它的优先队列交活；kb-import run.rs：一次导入一条，读库外文件、复制附件、拼批次，建卡交给调用方；kb-import drop_box.rs：投递口线程，收 inbox/ 和 drop_dirs 里的文件；kb-bridge pipe.rs：主人进程的管道线程，一问一答，调用交给命令线程或本进程命令层；
-# 短命小线程（architecture.md 第 3 节「小线程」一行）：books.rs 书页位图转发、vault.rs 打开后补取字扫描、image_pick.rs 文件框、page_text.rs 量字器预建、themes.rs 主题后台加载、settings_page/mod.rs 桌面色预算；ops/backup_job.rs 备份 / 恢复线程；kb-import export/mod.rs 导出线程；kb-render source.rs 位图解码线程；kb-render crew.rs 排字线程（rayon 线程池，全程序一组，一帧开画前帮界面线程排新字）；kb-cli here.rs 等软件回话、超时就退出；kb-ai local/process.rs 写、读本机 CLI 的三条短线程；kb-app ai.rs 问本机 CLI 登没登录的短线程）。
+# 短命小线程（architecture.md 第 3 节「小线程」一行）：books.rs 书页位图转发、vault.rs 打开后补取字扫描、image_pick.rs 文件框、page_text.rs 量字器预建、themes.rs 主题后台加载、transfer.rs 开文件夹（opener 会等子进程）、settings_page/mod.rs 桌面色预算；ops/backup_job.rs 备份 / 恢复线程；kb-import export/mod.rs 导出线程；kb-render source.rs 位图解码线程；kb-render crew.rs 排字线程（rayon 线程池，全程序一组，一帧开画前帮界面线程排新字）；kb-cli here.rs 等软件回话、超时就退出；kb-ai local/process.rs 写、读本机 CLI 的三条短线程；kb-app ai.rs 问本机 CLI 登没登录的短线程）。
 $threadOwners = 'kb-ai/src/session.rs', 'kb-ai/src/local/process.rs', 'kb-app/src/ai.rs', 'kb-app/src/background.rs', 'kb-app/src/ops/mod.rs', 'kb-app/src/ops/transfer.rs', 'kb-app/src/ops/backup_job.rs', 'kb-app/src/organize_timer.rs', 'kb-app/src/player.rs',
-    'kb-app/src/books.rs', 'kb-app/src/vault.rs', 'kb-app/src/image_pick.rs', 'kb-app/src/page_text.rs', 'kb-app/src/themes.rs', 'kb-app/src/settings_page/mod.rs', 'kb-import/src/export/mod.rs', 'kb-render/src/source.rs', 'kb-bridge/src/pipe.rs', 'kb-mcp/src/server.rs', 'kb-cli/src/here.rs',
+    'kb-app/src/books.rs', 'kb-app/src/vault.rs', 'kb-app/src/image_pick.rs', 'kb-app/src/page_text.rs', 'kb-app/src/themes.rs', 'kb-app/src/transfer.rs', 'kb-app/src/transfer.rs', 'kb-app/src/settings_page/mod.rs', 'kb-import/src/export/mod.rs', 'kb-render/src/source.rs', 'kb-bridge/src/pipe.rs', 'kb-mcp/src/server.rs', 'kb-cli/src/here.rs',
     'kb-import/src/drop_box.rs', 'kb-import/src/run.rs', 'kb-reader/src/thread.rs', 'kb-render/src/images.rs', 'kb-render/src/crew.rs', 'kb-retrieval/src/worker.rs', 'kb-store/src/vault.rs', 'kb-theme/src/watch.rs' | ForEach-Object { "crates/$_" }
 $rules += @{ Id = 'R14'; Level = '红'; Find = {
     Grep 'thread::spawn|thread::Builder|spawn_blocking|tokio::spawn|rayon::spawn' { param($p) $p -notmatch '/(tests|examples)/|_tests\.rs$|/\w*shots\.rs$|/bench\.rs$' -and $threadOwners -notcontains $p }

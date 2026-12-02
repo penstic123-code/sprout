@@ -237,7 +237,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:156`、`kb-store/op_log.rs:161`、`kb-store/op_log.rs:162`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
+拼出来的表名：`kb-store/op_log.rs:170`、`kb-store/op_log.rs:175`、`kb-store/op_log.rs:176`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
 
 ## 5. 主题段 → 谁读
 
@@ -300,20 +300,21 @@ graph BT
 |---|---|---|
 | `kb-ai/local/process.rs` | 74：thread::spawn；76：thread::spawn；83：thread::spawn | 75 |
 | `kb-ai/local/process/group.rs` | 27：thread::spawn | 26 |
-| `kb-ai/session.rs` | 232：thread::spawn | 229 |
+| `kb-ai/session.rs` | 250：thread::spawn | 247 |
 | `kb-app/ai.rs` | 167：thread::spawn | — |
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
 | `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
-| `kb-app/ops/backup_job.rs` | 15：thread::spawn；25：thread::spawn | — |
-| `kb-app/ops/mod.rs` | 66：thread::spawn | 63、107 |
+| `kb-app/ops/backup_job.rs` | 35：thread::spawn；45：thread::spawn | — |
+| `kb-app/ops/mod.rs` | 67：thread::spawn | 64、110 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
 | `kb-app/organize_timer.rs` | 74：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
 | `kb-app/settings_page/mod.rs` | 249：thread::spawn | — |
-| `kb-app/themes.rs` | 88：thread::spawn | — |
-| `kb-app/vault.rs` | 74：thread::Builder `kb-extract-scan` | — |
+| `kb-app/themes.rs` | 93：thread::spawn | — |
+| `kb-app/transfer.rs` | 101：thread::spawn | — |
+| `kb-app/vault.rs` | 78：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 97：thread::Builder `kb-bridge` | — |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |
@@ -323,7 +324,7 @@ graph BT
 | `kb-reader/thread.rs` | 57：thread::Builder `kb-reader` | 56、63 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 91：thread::spawn | 85、203、237、248、283、290、313、320、332、351、366、411、426 |
+| `kb-store/vault.rs` | 94：thread::spawn | 88、212、246、257、292、299、322、329、341、360、375、420、435 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-bridge/pipe/windows.rs、kb-reader/extract/feed.rs、kb-render/images.rs

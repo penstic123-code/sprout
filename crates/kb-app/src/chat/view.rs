@@ -30,10 +30,10 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     let part = |n: &str| theme.ui_style(n, &[]);
     let chat = part("chat");
     // 内边缘的抓手先于一切处理：拖着时这一帧就按手给的宽摆，面板不慢一拍（只保留鼠标形状变化，不画黑线与把手装饰）。
-    let mut side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+    let mut side = layers::chat_panel(theme, pane.side(theme, win[0] / d).unwrap_or(0.0), win, d);
     if !pane.folded {
         let r = &theme.ui.chat_width;
-        let before = pane.side(theme);
+        let before = pane.side(theme, win[0] / d);
         let grip = ui.grip(id("grip"), layers::chat_grip(theme, side, d), r.double_secs, r.slop);
         pane.width_done |= grip.done;
         if grip.double {
@@ -43,15 +43,15 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         } else if let Some(x) = grip.x {
             // 拖过最窄继续拖：面板停在最窄，松手就收起（同"收起"钮）。
             let raw = (x - side[0]) / d;
-            pane.width = Some(raw.clamp(r.min, r.max));
+            pane.width = Some(raw.clamp(r.min, layers::chat_max(theme, win[0] / d)));
             let fold = raw < r.min - r.fold;
             pane.folded |= fold && grip.done;
         }
         // 面板宽变了多少记下来：白板页据此让露出来那块的中心点不动。
-        if let (Some(a), Some(b)) = (before, pane.side(theme)) {
+        if let (Some(a), Some(b)) = (before, pane.side(theme, win[0] / d)) {
             pane.shift += b - a;
         }
-        side = layers::chat_panel(theme, pane.side(theme).unwrap_or(0.0), win, d);
+        side = layers::chat_panel(theme, pane.side(theme, win[0] / d).unwrap_or(0.0), win, d);
     }
     let candidates = pane.chip_ids();
     let mut fields = Fields::default();

@@ -95,7 +95,7 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     }
 
     // 拖宽：抓住右边缘往左拖一截（面板变窄，细轨、刻度、宽度签）；再拖过最窄（签写"收起"）；松手后收起。
-    let grip = |p: &ChatPane| layers::chat_grip(theme, layers::chat_panel(theme, p.side(theme).unwrap_or(0.0), win, dpr), dpr);
+    let grip = |p: &ChatPane| layers::chat_grip(theme, layers::chat_panel(theme, p.side(theme, win[0] / dpr).unwrap_or(0.0), win, dpr), dpr);
     let mut drag = base();
     let g = grip(&drag);
     let (x0, y) = ((g[0] + g[2]) / 2.0, (g[1] + g[3]) / 2.0);

@@ -9,6 +9,9 @@ use std::{
     sync::Mutex,
 };
 
+/// 崩溃日志里 panic 消息最多留这么多字符：消息里可能夹着用户内容（文件名、笔记片段），日志只要够定位。
+const MAX_MSG_CHARS: usize = 200;
+
 static VAULT: Mutex<Option<PathBuf>> = Mutex::new(None);
 
 /// 记录当前打开的知识库目录：崩溃时优先往 `<vault>/.kb/logs/crash-<timestamp>.log` 写一份。
@@ -42,8 +45,9 @@ fn format_report(info: &std::panic::PanicHookInfo<'_>) -> String {
     } else {
         "<non-string panic payload>".to_string()
     };
+    let msg: String = if msg.chars().count() > MAX_MSG_CHARS { msg.chars().take(MAX_MSG_CHARS).chain("…".chars()).collect() } else { msg };
     let loc = info.location().map_or_else(|| "<unknown>".to_string(), |l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
-    let vault = VAULT.lock().ok().and_then(|v| v.clone()).map_or_else(|| "<none>".to_string(), |p| p.display().to_string());
+    let vault = VAULT.lock().ok().and_then(|v| v.clone()).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| "<none>".to_string());
     let bt = Backtrace::force_capture();
     format!(
         "========================================\n\

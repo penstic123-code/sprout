@@ -52,7 +52,7 @@ impl Replay {
         if rev > snap.rev {
             return Err(format!("版本 {rev} 还没有出现，当前版本 {}", snap.rev));
         }
-        let ops: Vec<_> = store.ops_after(rev).map_err(|e| e.to_string())?.into_iter().filter(|o| o.rev <= snap.rev && o.status != OpStatus::Pending).collect();
+        let ops: Vec<_> = store.ops_after(rev).map_err(|e| e.to_string())?.into_iter().filter(|o| o.rev <= snap.rev && matches!(o.status, OpStatus::Done | OpStatus::Undone)).collect();
         let mut out = pick(&rewind(&snap, &ops, rev))?;
         out["rev"] = rev.into();
         let out = Arc::new(out);

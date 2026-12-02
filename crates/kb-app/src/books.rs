@@ -76,14 +76,20 @@ pub fn start_reader() -> Reader {
     Reader::start(dll_dir())
 }
 
-/// 开发时库在 third_party/pdfium 下（scripts/fetch-pdfium.ps1 下的；Windows 在 bin，macOS 在 lib），发布版在程序旁边
-/// （Windows 是 package.ps1 放的；macOS 的 .app 里是 Contents/MacOS 或 Contents/Frameworks）。
+/// 库在程序旁边（Windows 是 package.ps1 放的；macOS 的 .app 里是 Contents/MacOS 或 Contents/Frameworks）；
+/// 开发时在 third_party/pdfium 下（scripts/fetch-pdfium 下的；Windows 在 bin，macOS 在 lib）。
+/// 仓库路径只在开发构建里编进去：发布版里它会把开发者的本机路径（含用户名）带进 exe。
 fn dll_dir() -> PathBuf {
     let file = kb_reader::library_file();
-    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf));
-    let mut beside = exe.iter().flat_map(|d| [d.clone(), d.join("../Frameworks")]);
-    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium").join(if cfg!(windows) { "bin" } else { "lib" });
-    beside.find(|d| d.join(&file).exists()).unwrap_or(dev)
+    let exe = std::env::current_exe().ok().and_then(|e| e.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let mut beside = [exe.clone(), exe.join("../Frameworks")].into_iter();
+    #[cfg(any(debug_assertions, feature = "shots"))]
+    {
+        let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../third_party/pdfium").join(if cfg!(windows) { "bin" } else { "lib" });
+        return beside.find(|d| d.join(&file).exists()).unwrap_or(dev);
+    }
+    #[cfg(not(any(debug_assertions, feature = "shots")))]
+    beside.find(|d| d.join(&file).exists()).unwrap_or(exe)
 }
 
 /// 交出去还没回信的活，对着缓存里的 (src, 档)。

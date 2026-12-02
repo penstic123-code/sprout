@@ -7,6 +7,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use kb_domain::{link, Change, Id, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
@@ -14,11 +15,11 @@ use rayon::prelude::*;
 use rusqlite::Connection;
 
 use crate::{
-    err::{fail, Res},
+    err::{fail, is_transient, Res},
     feed::Feed,
     filename::Reserved,
     names::Names,
-    attach_index, board_state, concept, embedding, extract, gist, index, maintain, map_state, md, op_log, persist, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
+    attach_index, board_state, concept, embedding, extract, gist, index, maintain, map_state, md, op_log, persist, problems::Problems, recover::{self, Recovery}, reading, schema, settings::Settings, short_id, sql_state, updated_index, usage,
 };
 
 mod external;
@@ -51,7 +52,19 @@ pub struct Core {
     attach_dirty: Arc<Mutex<HashSet<Id>>>,
     /// 导入预定下的笔记文件名（filename.rs `Reserved`）。
     reserved: Reserved,
+    /// 不挡使用的问题（problems.rs）：读不了的笔记、被隔离的写入。
+    problems: Problems,
+    /// 因暂时占用而没补完的 pending（版本号 → 试了几次、下次什么时候再试），只在本次运行里有效。
+    retry: HashMap<u64, Retry>,
 }
+
+struct Retry {
+    tries: u32,
+    next: Instant,
+}
+
+/// 暂时性失败试满这么多次才报给界面。
+const TRANSIENT_TRIES: u32 = 5;
 
 pub fn db_path(vault: &Path) -> PathBuf {
     vault.join(".kb").join("kb.sqlite")
@@ -93,6 +106,8 @@ impl Core {
             vector_model: None,
             attach_dirty: Arc::default(),
             reserved: Reserved::default(),
+            problems: Problems::default(),
+            retry: HashMap::new(),
         };
         let rescan = core.rebuild()?;
         core.settle()?;
@@ -112,6 +127,10 @@ impl Core {
     /// `Store::claim_stem`：在写入线程上占名，和写文件不交错。
     pub fn claim_stem(&mut self, id: Id, title: &str) -> String {
         self.reserved.claim(&self.notes, id, title)
+    }
+
+    pub fn problems(&self) -> Problems {
+        self.problems.clone()
     }
 
     pub fn attach_dirty(&self) -> Arc<Mutex<HashSet<Id>>> {
@@ -309,7 +328,8 @@ impl Core {
 
     /// notes 文件夹里全部 .md 的内容，按文件名排序；读不了的跳过。并行读：十万篇时打开和扫描的大头是读文件。
     fn note_texts(&self) -> Res<Vec<(PathBuf, String)>> {
-        Ok(self.note_files()?.into_par_iter().filter_map(|p| Some((fs::read_to_string(&p).ok()?, p))).map(|(t, p)| (p, t)).collect())
+        let problems = &self.problems; // 只借这一个：Core 里的数据库连接不能跨线程
+        Ok(self.note_files()?.into_par_iter().filter_map(|p| Some((p.clone(), read_note(problems, &p)?))).collect())
     }
 
     /// notes 文件夹里的全部 .md，按文件名排序。
@@ -346,10 +366,37 @@ impl Core {
     }
 
     /// 还 pending 的操作（启动时发现的，或上次第 4 步失败留下的）：重做第 4、5 步（design/commands.md）。
-    /// 写入前也先做这一步，补不完就不收新操作：不然新操作改过的文件，重启时会被重放的旧 pending 写回去。
+    /// 写入前也先做这一步：补不完的不能留着 pending，不然新操作改过的文件，重启时会被重放的旧 pending 写回去。
+    /// 但一直补不完（文件名非法、磁盘不收）的也不能挡住全部后续写入和打开，否则库永远打不开：
+    /// 标成 failed 隔离起来（记录和改动原样留在日志里），报给界面，继续。`finish` 失败时已按磁盘重读过快照。
     fn settle(&mut self) -> Res<()> {
         for rec in op_log::pending(&self.conn)? {
-            self.finish(rec.rev, &rec.op, Step::Done)?;
+            if self.retry.get(&rec.rev).is_some_and(|r| Instant::now() < r.next) {
+                continue; // 还在退避，先放着，不挡别的写入
+            }
+            // 更晚的操作已经写过的对象不再按旧内容补写（暂时占用的 pending 可能留到之后的写入、甚至重启后才补）：
+            // 它们的最新状态由那些操作负责，所以补做总是收敛到最新。
+            let later = op_log::keys_after(&self.conn, rec.rev)?;
+            let mut op = rec.op;
+            op.changes.retain(|c| !later.contains(&c.key()));
+            match self.finish(rec.rev, &op, Step::Done) {
+                Ok(()) => {
+                    self.retry.remove(&rec.rev);
+                }
+                // 暂时占着：留着 pending，之后每次 settle 再试，间隔加倍到 30 秒；试满 TRANSIENT_TRIES 次还不行才报给界面。
+                Err(e) if is_transient(&e) => {
+                    let r = self.retry.entry(rec.rev).or_insert(Retry { tries: 0, next: Instant::now() });
+                    r.tries += 1;
+                    r.next = Instant::now() + Duration::from_secs(1 << r.tries.min(5)).min(Duration::from_secs(30));
+                    if r.tries == TRANSIENT_TRIES {
+                        self.problems.report(format!("有一次修改一直没能写进文件，还会再试（操作 {}）：{e}", op.id));
+                    }
+                }
+                Err(e) => {
+                    op_log::mark_rev(&self.conn, rec.rev, OpStatus::Failed)?;
+                    self.problems.report(format!("有一次修改没能写进文件，已搁置（操作 {}）：{e}", op.id));
+                }
+            }
         }
         Ok(())
     }
@@ -567,6 +614,20 @@ impl Core {
 
     fn publish(&self) {
         self.published.publish(self.snap.clone());
+    }
+}
+
+/// 读一篇笔记文件。读不了（非 UTF-8、被占用、没权限）要报出来，不能当没有：库里的这篇会因此看不见，用户得知道原因。
+/// 文件不在了不是问题（外部删除另有处理）。
+fn read_note(problems: &Problems, path: &Path) -> Option<String> {
+    match fs::read_to_string(path) {
+        Ok(t) => Some(t),
+        Err(e) => {
+            if e.kind() != std::io::ErrorKind::NotFound {
+                problems.report(format!("读不了笔记文件 {}：{e}", path.display()));
+            }
+            None
+        }
     }
 }
 

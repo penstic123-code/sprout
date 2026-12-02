@@ -29,7 +29,7 @@ enum Job {
     Op(Operation, mpsc::Sender<Res<u64>>),
     Vectors(String, Vec<BlockVec>, Vec<(Id, u32)>, mpsc::Sender<Res<()>>),
     Usage(Usage, mpsc::Sender<Res<()>>),
-    Backup(PathBuf, mpsc::Sender<Res<()>>),
+    Backup(PathBuf, Box<dyn FnOnce() -> Result<(), String> + Send>, mpsc::Sender<Res<()>>),
     Concepts(Vec<(Id, u64, String, Vec<String>)>, Vec<Id>, mpsc::Sender<Res<()>>),
     Gists(Vec<(Id, u64, String, String)>, Vec<Id>, mpsc::Sender<Res<()>>),
     ConceptVecs(String, Vec<(Id, u8, Vec<f32>)>, mpsc::Sender<Res<()>>),
@@ -67,6 +67,8 @@ pub struct Vault {
     /// 附件文件夹 files/（import_file 往这里放）。
     files: PathBuf,
     recovery: Option<crate::Recovery>,
+    /// 读不了的笔记、被搁置的写入（problems.rs）。
+    problems: crate::Problems,
     /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
     writer: Option<JoinHandle<()>>,
     /// 主人锁：字段在 drop 函数体（等写入线程）之后才释放，所以别的进程拿到锁时这里已经不写了。
@@ -80,6 +82,7 @@ impl Vault {
         let feed = core.published();
         let attach_dirty = core.attach_dirty();
         let recovery = core.recovery().cloned();
+        let problems = core.problems();
         let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
@@ -113,8 +116,9 @@ impl Vault {
                     Ok(Job::Usage(u, reply)) => {
                         let _ = reply.send(core.add_usage(&u));
                     }
-                    Ok(Job::Backup(dest, reply)) => {
-                        let _ = reply.send(core.backup_db(&dest));
+                    Ok(Job::Backup(dest, then, reply)) => {
+                        // 副本和 then（打包文件）连着做，其间写入线程不收别的活：数据库和文件同一个时间点。
+                        let _ = reply.send(core.backup_db(&dest).and_then(|()| then().map_err(StoreError::Failed)));
                     }
                     Ok(Job::ShortIds(ids, reply)) => {
                         let _ = reply.send(core.short_ids(&ids));
@@ -166,7 +170,7 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer), _owner: owner })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, problems, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer), _owner: owner })
     }
 
     /// 每往 files/ 放进一个文件就调一次 `f`（`import_file` 是放文件的唯一入口，attach、粘贴、导入、摘录截图都经它）。只能装一次。
@@ -175,6 +179,11 @@ impl Vault {
     }
 
     /// 打开时数据库坏了或丢了：Some = 白板位置、笔迹、会话和操作日志没了（笔记和关系已从 Markdown 重建）。
+    /// 到目前为止记下的问题（读不了的笔记文件、被搁置的写入），界面安静地提示一句。
+    pub fn problems(&self) -> Vec<String> {
+        self.problems.all()
+    }
+
     pub fn recovery(&self) -> Option<&crate::Recovery> {
         self.recovery.as_ref()
     }
@@ -286,10 +295,10 @@ impl Store for Vault {
         rx.recv().map_err(|_| gone())?
     }
 
-    fn backup_db(&self, dest: &Path) -> Res<()> {
+    fn backup_db(&self, dest: &Path, then: Box<dyn FnOnce() -> Result<(), String> + Send>) -> Res<()> {
         let (tx, rx) = mpsc::channel();
         let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Backup(dest.to_path_buf(), tx)).map_err(|_| gone())?;
+        self.jobs.send(Job::Backup(dest.to_path_buf(), then, tx)).map_err(|_| gone())?;
         rx.recv().map_err(|_| gone())?
     }
 

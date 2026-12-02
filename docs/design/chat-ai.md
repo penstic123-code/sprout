@@ -19,8 +19,8 @@ AI 走哪条路只有一个选择，聊天和每日整理共用：settings.toml 
 
 - **设置页**：AI 一节小字"连接"下三行，行名是连接，右边一颗钮写它此刻的样子：有密钥 / 没有密钥、已登录 / 未登录；选中的那颗平纸浮起、前面一个勾（主题 `[ui.settings_conn]`）。点了就选它（`Request::SetBackend`），写进 settings.toml，不用重启，下一句起生效。本机 CLI 没装时那颗换成"去安装"，点了在浏览器里打开官方安装页（`[ai.claude_code] install`、`[ai.codex] install`）。没有说明文字。
 - **检测**（`crates/kb-ai/src/connect.rs`，只在本机，不联网、不花额度）：密钥看凭据管理器里有没有（有效与否要等第一轮请求才知道，出错时聊天栏的状态点说"密钥无效"）；CLI 看找不找得到（设置里的路径 → PATH → 官方安装位置：Claude Code 的 `~/.local/bin`、npm 全局的 `%APPDATA%
-pm`）以及配套的 kb-mcp；登没登录问 CLI 自己（`claude auth status`、`codex login status`，退出码 0 = 登录了，子命令在设置里 `login`）。问一次要三四秒，所以在后台线程查（启动时、每次点选连接时），回来前当登录了；查完变了就重挑（`Request::Logins` → `Ai::set_logins`）。
-- **挑哪条**（`Conns::using`）：选的那条能用就用它；用不了按 api → claude_code → codex 用第一条能用的；一条都没有时聊天用假模型（角上"假模型"），定时整理不跑（也不记今天跑过），"现在整理"在全局状态条说缺了什么。选的那条用不了时（`Conns::problem`：没有密钥 / 没找到 X / X 未登录），全局状态条说一次，尾巴是设置图标；缺的东西变了才再说。聊天（`kb-app/src/ai.rs` `rebuild`）和整理（`organize_timer::backend`）读同一个 `Conns`。
+pm`）以及配套的 kb-mcp；登没登录问 CLI 自己（`claude auth status`、`codex login status`，退出码 0 = 登录了，子命令在设置里 `login`）。问一次要三四秒，所以在后台线程查（启动时、每次点选连接时），回来前当没登录（不确定就不用，不会在查完之前就拿库里的内容发出去）；查完变了就重挑（`Request::Logins` → `Ai::set_logins`）。
+- **挑哪条**（`Conns::using`）：只用选的那条，能用才用，绝不退到别的连接（没选过的连接不该收到库里的内容；没选过的用户默认是 api，没密钥就是假模型，要用本机 CLI 得自己在设置 → AI → 连接里点选）；选的那条用不了时聊天用假模型（角上"假模型"），定时整理不跑（也不记今天跑过），"现在整理"在全局状态条说缺了什么。选的那条用不了时（`Conns::problem`：没有密钥 / 没找到 X / X 未登录），全局状态条说一次，尾巴是设置图标；缺的东西变了才再说。聊天（`kb-app/src/ai.rs` `rebuild`）和整理（`organize_timer::backend`）读同一个 `Conns`。
 
 ## 本机 CLI：Claude Code 和 Codex（2026-11-29 / 2026-12-02）
 

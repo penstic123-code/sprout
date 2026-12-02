@@ -39,6 +39,6 @@ pub use organize_waiting::{waiting, Waiting};
 pub use organize_due::{due, last_run, mark_run};
 pub use pivot_map::{affinity, build as pivot_map, PivotMap};
 pub use picks::{Picks, Target};
-pub use session::{Chat, TurnHandle};
+pub use session::{stop_turns, Chat, TurnHandle};
 pub use settings::{ChatBackend, OrganizeSettings, PivotSettings, Settings, Task};
 pub use tools::EMBED;

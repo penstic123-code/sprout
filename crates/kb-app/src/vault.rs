@@ -36,9 +36,13 @@ pub fn open(folder: &std::path::Path, demo: bool) -> Result<(Arc<Vault>, Arc<Eng
     Ok((vault, engine))
 }
 
-/// 数据库坏了或丢了之后给用户的一句话（界面安静地显示一会儿）；没出事返回 None。
+/// 数据库坏了或丢了、有笔记文件读不了或有修改被搁置之后给用户的一句话（界面安静地显示一会儿）；没出事返回 None。
+/// 具体是哪个文件、什么原因已经写进日志（存储层 problems）。
 pub fn lost_notice(vault: &Vault) -> Option<String> {
-    vault.recovery().map(|_| "白板位置和聊天记录已丢失".to_string())
+    if vault.recovery().is_some() {
+        return Some("白板位置和聊天记录已丢失".to_string());
+    }
+    (!vault.problems().is_empty()).then(|| "有笔记文件读不了，或有修改没能保存".to_string())
 }
 
 /// 接上混合检索（design/retrieval.md）：后台线程加载或第一次下载模型，不挡启动；没好之前 search 只用全文。
