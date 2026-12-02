@@ -374,7 +374,7 @@ mod tests {
 
     #[test]
     fn multipass_matches_single_pass_without_dropping() {
-        let (device, queue) = crate::device::headless();
+        let (device, queue) = crate::device::headless().expect("没有可用显卡");
         let mut r = Renderer::new(&device);
         let mut list = DrawList { background: [0.95, 0.94, 0.90, 1.0], items: Vec::new() };
         // 放 30 个不同颜色的圆角块（每块 1 word）与半透明叠层，用极小上限强迫分成多批，验证与单批像素完全一致。

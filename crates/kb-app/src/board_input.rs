@@ -150,7 +150,7 @@ impl BoardPage {
                 self.pressure = t.force.map_or(1.0, |f| f.normalized());
                 l.cursor = Some(p);
                 match t.phase {
-                    TouchPhase::Started => self.press(cx),
+                    TouchPhase::Started => self.press_left(cx),
                     TouchPhase::Moved => self.sketch.moved(p, self.pressure, &l.stage.view, &l.stage.board, theme),
                     _ => self.release(cx),
                 }
@@ -159,12 +159,7 @@ impl BoardPage {
                 let over_input = l.egui.ctx().is_pointer_over_egui();
                 match (button, state) {
                     (MouseButton::Left, ElementState::Pressed) if !consumed && !over_input && !on_ui => {
-                        // 点到输入框外面：先保存当前编辑，再照常处理这一下点击；按在正编辑的这张卡自己身上（边、空隙）不收口：
-                        // 收口会把还空着的新卡删掉，接着的拖动就拖在一张没了的卡上。编辑跟着卡走，不打断打字。
-                        if !self.on_editing_card(l) {
-                            self.finish_edit(cx);
-                        }
-                        self.press(cx);
+                        self.press_left(cx);
                     }
                     (MouseButton::Left, ElementState::Released) => self.release(cx),
                     // 右键：在指针处出菜单（只放操作）；点在没东西的地方就收起。
@@ -203,9 +198,8 @@ impl BoardPage {
                 l.stage.view.pan = [l.stage.view.pan[0] + p.x, l.stage.view.pan[1] + p.y];
             }
             WindowEvent::MouseWheel { delta: MouseScrollDelta::LineDelta(_, y), .. } if (!consumed || self.on_editing_card(l)) && !on_ui => {
-                let v = &theme.view;
-                let at = l.cursor.unwrap_or([l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0]);
-                l.stage.camera.zoom_by(&mut l.stage.view, at, (f64::from(*y) * v.wheel).exp(), [v.zoom_min, v.zoom_max], theme.spring("zoom"));
+                let (at, factor) = (l.cursor, (f64::from(*y) * theme.view.wheel).exp());
+                self.zoom_about(cx, at, factor);
             }
             WindowEvent::PinchGesture { delta, .. } if !consumed && !on_ui => {
                 let v = &theme.view;
@@ -239,21 +233,34 @@ impl BoardPage {
         l.stage.board.index().top(p.map(|v| v as f32)).is_some_and(|top| self.editing.as_ref().is_some_and(|e| e.is_card(top)))
     }
 
-    /// 点右上缩放百分比：以窗口中心缩回 100%（走同一条平滑缩放）。
-    pub(crate) fn reset_zoom(&mut self, cx: &mut Cx) {
-        let Some(l) = cx.live.as_deref_mut() else { return };
-        let v = &cx.theme.view;
-        let at = [l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0];
-        let back = 1.0 / l.stage.view.zoom;
-        l.stage.camera.zoom_by(&mut l.stage.view, at, back, [v.zoom_min, v.zoom_max], cx.theme.spring("zoom"));
+    /// 左键按下（鼠标和触笔共用）：点到输入框外面先保存当前编辑，再照常处理这一下；按在正编辑的这张卡自己身上（边、空隙）不收口：
+    /// 收口会把还空着的新卡删掉，接着的拖动就拖在一张没了的卡上。编辑跟着卡走，不打断打字。
+    fn press_left(&mut self, cx: &mut Cx) {
+        if !cx.live.as_deref().is_some_and(|l| self.on_editing_card(l)) {
+            self.finish_edit(cx);
+        }
+        self.press(cx);
     }
 
-    /// 键盘 - / +：以窗口中心缩放一下（`[view] key`），和滚轮共用上下限与平滑弹簧。
+    /// 点右上缩放百分比：以白板可见区域的中心缩回 100%（走同一条平滑缩放）。
+    pub(crate) fn reset_zoom(&mut self, cx: &mut Cx) {
+        let Some(l) = cx.live.as_deref() else { return };
+        let back = 1.0 / l.stage.view.zoom;
+        self.zoom_about(cx, None, back);
+    }
+
+    /// 键盘 - / +：以白板可见区域的中心缩放一下（`[view] key`）。
     fn zoom_key(&mut self, cx: &mut Cx, dir: f64) {
+        self.zoom_about(cx, None, (dir * cx.theme.view.key).exp());
+    }
+
+    /// 缩放的唯一入口（滚轮、键盘、点百分比）：绕 `at` 缩，没有指针就绕白板可见区域（不含聊天栏、导航条）的中心；上下限和平滑弹簧同一份。
+    fn zoom_about(&mut self, cx: &mut Cx, at: Option<[f64; 2]>, factor: f64) {
+        let a = self.board_area(cx);
         let Some(l) = cx.live.as_deref_mut() else { return };
         let v = &cx.theme.view;
-        let at = [l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0];
-        l.stage.camera.zoom_by(&mut l.stage.view, at, (dir * v.key).exp(), [v.zoom_min, v.zoom_max], cx.theme.spring("zoom"));
+        let at = at.unwrap_or([(a[0] + a[2]) / 2.0, (a[1] + a[3]) / 2.0]);
+        l.stage.camera.zoom_by(&mut l.stage.view, at, factor, [v.zoom_min, v.zoom_max], cx.theme.spring("zoom"));
     }
 }
 

@@ -37,6 +37,7 @@ pub enum Host {
 
 /// 一条页上笔迹：点相对挂点（页面单位）；home 是画下时挂点在页上的位置（横向用它，页顶的竖向也用它）；
 /// bounds 是这些点的外接框（剔除用，同样相对挂点）。
+#[derive(Clone)]
 pub struct Line {
     pub stroke: Stroke,
     pub host: Host,
@@ -161,5 +162,32 @@ mod tests {
         let tail = Content::parse("", "甲\n\n\n\n", 0);
         let rows = block_rows(&tail, &ts, [0.0, 100.0, 400.0], 1.0, 12.0);
         assert_eq!(rows.iter().find(|r| r.0 == 1).map(|r| r.1), Some(100.0 + 2.0 * lh));
+    }
+
+    /// 页上画的圆缩到卡上还是圆：横竖同一个比例（k），不会压成扁椭圆。
+    #[test]
+    fn card_ink_keeps_the_circle_round() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let (side, big) = (100.0_f64, 800.0_f32);
+        let tside = side as f32;
+        let st = Stroke::new(Id(1), Id(0), "pen", kb_domain::shape::ellipse([0.0, 0.0, side, side]));
+        let line = Line { bounds: follow::bounds(&st.points), stroke: st, host: Host::Top, home: [0.0, 0.0] };
+        let card = Card { rect: [0.0, 0.0, big, big], shape: [0.0, 1.0], missing: false };
+        for k in [0.3_f32, 0.75, 1.4] {
+            let mut out = Vec::new();
+            paint(&mut out, &theme, &[line.clone()], [tside, tside, big, big], &[], k, &card, 1.0, 1.0);
+            let pts: Vec<[f32; 2]> = out
+                .iter()
+                .flat_map(|p| match p {
+                    Prim::Line { points, .. } => points.clone(),
+                    Prim::Poly { rings, .. } | Prim::Area { rings, .. } => rings.concat(),
+                    _ => Vec::new(),
+                })
+                .collect();
+            assert!(!pts.is_empty());
+            let span = |i: usize| pts.iter().map(|p| p[i]).fold(f32::MIN, f32::max) - pts.iter().map(|p| p[i]).fold(f32::MAX, f32::min);
+            let ratio = span(0) / span(1);
+            assert!((0.95..1.05).contains(&ratio), "k={k} 横竖比 {ratio}");
+        }
     }
 }

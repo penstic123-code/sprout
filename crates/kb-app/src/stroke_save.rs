@@ -16,7 +16,7 @@ pub struct StrokeSave(Pick<Saved>);
 impl StrokeSave {
     /// 开存文件框（默认名带日期时间；Windows 文件名里不能有冒号，时间用点），选完在同一条线程上画并写盘。已经开着一个就不再开。
     pub fn start(&mut self, list: DrawList, size: [u32; 2]) {
-        let name = chrono::Local::now().format("Sprout 涂鸦 %Y-%m-%d %H.%M.%S.png").to_string();
+        let name = chrono::Local::now().format(&format!("{} 涂鸦 %Y-%m-%d %H.%M.%S.png", crate::brand::NAME)).to_string();
         self.0.start(move |dialog| {
             let path = dialog.add_filter("PNG 图片", &["png"]).set_file_name(&name).save_file()?;
             Some(capture::png(&list, size, &path))

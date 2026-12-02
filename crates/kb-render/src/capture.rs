@@ -8,20 +8,38 @@ use kb_scene::DrawList;
 
 use crate::{device, readback, renderer::Renderer};
 
-/// 画成 RGBA8（行紧密排列）。显卡、设备、读回出错都是 panic，这里接住当错误回给调用方。
+/// 在现成的设备和渲染器上把清单画成 RGBA8（行紧密排列）：离屏截图、导出、示例共用这一份建纹理 → 画 → 读回。
+/// `settle` 为真时，位图在后台解，等解完再画一遍（截图不能停在占位上）；导出的笔迹没有位图，传 false。
+pub fn render_rgba(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &mut Renderer, list: &DrawList, size: [u32; 2], settle: bool) -> Vec<u8> {
+    let tex = readback::target(device, size[0], size[1], wgpu::TextureFormat::Rgba8Unorm);
+    let view = tex.create_view(&Default::default());
+    renderer.render(device, queue, list, &view, size);
+    if settle && renderer.wait_images() {
+        renderer.render(device, queue, list, &view, size);
+    }
+    readback::read(device, queue, &tex)
+}
+
+/// 这台设备画得了、读回得了的最长边：纹理上限，和读回缓冲（每行按 256 字节对齐）放得下的行数，取小的。
+fn max_side(device: &wgpu::Device, w: u32) -> u32 {
+    let l = device.limits();
+    let row = u64::from(w * 4).div_ceil(256) * 256;
+    let rows = l.max_buffer_size / row;
+    l.max_texture_dimension_2d.min(rows.min(u64::from(u32::MAX)) as u32)
+}
+
+/// 画成 RGBA8（行紧密排列）。显卡、设备、读回出错都是 panic，这里接住当错误回给调用方；
+/// 图比这台设备放得下的大就报错（上限在导出那边用 `[stroke] export_max` 先压过，一般碰不到）。
 pub fn rgba(list: &DrawList, size: [u32; 2]) -> Result<Vec<u8>, String> {
-    std::panic::catch_unwind(|| {
-        let (device, queue) = device::headless();
-        let mut renderer = Renderer::new(&device);
-        let tex = readback::target(&device, size[0], size[1], wgpu::TextureFormat::Rgba8Unorm);
-        renderer.render(&device, &queue, list, &tex.create_view(&Default::default()), size);
-        readback::read(&device, &queue, &tex)
-    })
-    .map_err(|_| "显卡出错".to_string())
+    let (device, queue) = device::headless()?;
+    if size[0].max(size[1]) > max_side(&device, size[0]) {
+        return Err(format!("图太大（{}×{}），这块显卡放不下", size[0], size[1]));
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render_rgba(&device, &queue, &mut Renderer::new(&device), list, size, false))).map_err(|_| "显卡出错".to_string())
 }
 
 /// 画成 PNG 存到 path（目录不在会建）。
 pub fn png(list: &DrawList, size: [u32; 2], path: &Path) -> Result<(), String> {
     let px = rgba(list, size)?;
-    std::panic::catch_unwind(|| readback::save_png(path, size[0], size[1], &px)).map_err(|_| "写文件失败".to_string())
+    readback::save_png(path, size[0], size[1], &px).map_err(|e| e.to_string())
 }

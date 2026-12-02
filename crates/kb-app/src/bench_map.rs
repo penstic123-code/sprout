@@ -191,7 +191,7 @@ fn bounds(snap: &Snapshot, sizes: &dyn Fn(Id) -> [f64; 2]) -> [f64; 4] {
 /// 返回"全部摊开"过没过门槛。
 pub fn run(snap: &Arc<Snapshot>, files: &Files, shots: Option<&Path>) -> bool {
     let base = files.load().expect("主题有错");
-    let (device, queue) = device::headless();
+    let (device, queue) = device::headless().expect("没有可用显卡");
     let config = crate::vault::default_space();
     let layout = kb_layout::space::Spaces::of(snap, config.geometry);
     let b = bounds(snap, &|id| layout.size(id));

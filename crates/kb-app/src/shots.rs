@@ -8,7 +8,7 @@ use std::{path::{Path, PathBuf}, sync::Arc};
 
 use kb_command::Engine;
 use kb_domain::{Snapshot, view::Feeds};
-use kb_render::{Renderer, device, readback};
+use kb_render::{Renderer, capture, device, readback};
 use kb_scene::{Board, DrawList, Ui, Viewport};
 use kb_ui::UiState;
 use kb_theme::Theme;
@@ -104,7 +104,7 @@ pub struct Shooter<'a> {
 impl<'a> Shooter<'a> {
     /// 无窗口的 GPU 设备 + 渲染器；截图存进 dir。
     pub fn new(snap: &'a Arc<Snapshot>, dir: &'a Path) -> Self {
-        let (device, queue) = device::headless();
+        let (device, queue) = device::headless().expect("没有可用显卡");
         let renderer = Renderer::new(&device);
         Shooter { device, queue, renderer, snap, dir }
     }
@@ -171,20 +171,13 @@ impl<'a> Shooter<'a> {
 
     /// 把一份绘制清单画成 PNG。
     pub fn save(&mut self, name: &str, list: &DrawList, [w, h]: [u32; 2]) {
-        let tex = readback::target(&self.device, w, h, wgpu::TextureFormat::Rgba8Unorm);
-        let target = tex.create_view(&Default::default());
-        self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
-        // 位图在后台解：截图不能停在占位上，等解完再画一遍。
-        if self.renderer.wait_images() {
-            self.renderer.render(&self.device, &self.queue, list, &target, [w, h]);
-        }
-        let px = readback::read(&self.device, &self.queue, &tex);
+        let px = capture::render_rgba(&self.device, &self.queue, &mut self.renderer, list, [w, h], true);
         // 名字里带目录（full/…）就在截图目录下建子目录。
         let path = self.dir.join(format!("{name}.png"));
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("建截图子目录");
         }
-        readback::save_png(&path, w, h, &px);
+        readback::save_png(&path, w, h, &px).expect("存截图失败");
         println!("{name}");
     }
 }
