@@ -237,7 +237,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:156`、`kb-store/op_log.rs:161`、`kb-store/op_log.rs:162`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
+拼出来的表名：`kb-store/op_log.rs:170`、`kb-store/op_log.rs:175`、`kb-store/op_log.rs:176`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
 
 ## 5. 主题段 → 谁读
 
@@ -313,7 +313,7 @@ graph BT
 | `kb-app/settings_page/mod.rs` | 249：thread::spawn | — |
 | `kb-app/themes.rs` | 93：thread::spawn | — |
 | `kb-app/transfer.rs` | 101：thread::spawn | — |
-| `kb-app/vault.rs` | 74：thread::Builder `kb-extract-scan` | — |
+| `kb-app/vault.rs` | 78：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |
@@ -323,7 +323,7 @@ graph BT
 | `kb-reader/thread.rs` | 57：thread::Builder `kb-reader` | 56、63 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 91：thread::spawn | 85、204、238、249、284、291、314、321、333、352、367、412、427 |
+| `kb-store/vault.rs` | 94：thread::spawn | 88、212、246、257、292、299、322、329、341、360、375、420、435 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-reader/extract/feed.rs、kb-render/images.rs

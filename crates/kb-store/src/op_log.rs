@@ -142,6 +142,20 @@ pub fn conflicts_after(c: &Connection, rev: u64, keys: &[Key]) -> Res<Vec<String
     Ok(hit)
 }
 
+/// 版本号大于 `rev`、已经（或正要）生效的操作碰过的对象：补做更早的 pending 时，这些对象不能再按旧内容写（core.rs `settle`）。
+/// failed 的没写进文件，不算；读不懂改动列的行跳过（不知道它碰过什么）。不看检查点：pending 的行本来就不归档，而更晚的行归档了就只剩 id，查不到。
+pub fn keys_after(c: &Connection, rev: u64) -> Res<Vec<Key>> {
+    let mut st = c.prepare_cached("SELECT forward FROM op_log WHERE rev>?1 AND status<>'failed' ORDER BY rev").map_err(fail)?;
+    let rows = st.query_map([rev as i64], |r| r.get::<_, String>(0)).map_err(fail)?;
+    let mut keys = Vec::new();
+    for forward in rows {
+        if let Ok(changes) = serde_json::from_str::<Vec<Change>>(&forward.map_err(fail)?) {
+            keys.extend(changes.iter().map(Change::key));
+        }
+    }
+    Ok(keys)
+}
+
 /// 归档一批（最多 `batch` 条）：只留最近 `keep` 条，只归档 done / undone 的行。
 /// pending 的（重启时还要重做）和认不出状态的（可能是别的版本还要用的）原样留在表里，但不挡归档：
 /// 它们可能永远留着（读不懂的 pending 行重启时跳过、一直是 pending），要是停在它们前面，日志就再也不归档了。

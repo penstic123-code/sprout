@@ -46,16 +46,28 @@ impl Core {
         if op.actor == Actor::External {
             return Ok(());
         }
-        let stale: HashSet<PathBuf> = op
-            .changes
-            .iter()
-            .filter_map(|c| match c {
-                Change::Note { after: Some(n), .. } => self.names.file(n.node.id),
-                _ => None,
-            })
-            .filter(|f| fs::read_to_string(&f.path).is_ok_and(|t| kb_domain::fnv64(&t) != f.hash))
-            .map(|f| f.path.clone())
-            .collect();
+        // 改和删都要核对（删掉一个刚被外部改过的文件同样丢内容）。
+        let mut stale: HashSet<PathBuf> = HashSet::new();
+        let mut unreadable: Vec<String> = Vec::new();
+        for c in &op.changes {
+            let Change::Note { before, after } = c else { continue };
+            let Some(f) = after.as_ref().or(before.as_ref()).and_then(|n| self.names.file(n.node.id)) else { continue };
+            match fs::read_to_string(&f.path) {
+                Ok(t) if kb_domain::fnv64(&t) != f.hash => {
+                    stale.insert(f.path.clone());
+                }
+                Ok(_) => {}
+                // 文件没了：外部删除，不算改动，沿用原来的处理。
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                // 读不了（用户用 GBK 等存的、被占用）：不知道里面是什么，当成已变，不写、不删。
+                Err(e) => unreadable.push(format!("{}：{e}", f.path.display())),
+            }
+        }
+        if let Some(first) = unreadable.first() {
+            let msg = format!("笔记文件读不了，这次修改没有写进去（怕盖掉你在外面存的内容）：{first}");
+            self.problems.report(msg.clone());
+            return Err(fail(msg));
+        }
         if !stale.is_empty() {
             self.scan_paths(&stale)?;
         }
@@ -73,7 +85,7 @@ impl Core {
             .collect();
         files.sort();
         files.dedup();
-        let texts = files.iter().filter_map(|p| Some((p.clone(), fs::read_to_string(p).ok()?))).collect();
+        let texts = files.iter().filter_map(|p| Some((p.clone(), super::read_note(&self.problems, p)?))).collect();
         self.scan_texts(texts, Some(&files))
     }
 
