@@ -132,7 +132,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 
 ## 阅读页代码分工与摘录反馈（W6-B，2026-12-01）
 
-- 阅读页 `read_page/book/` 一份职责一个文件：`state.rs`（数据）、`place.rs`（书页几何）、`view.rs`（画）、`input.rs`（点击、橡皮擦命中）、`excerpt.rs`（摘录参数、书页上的标注画法）、`field.rs`（egui 输入框：书内搜索、T 文字标注）。
+- 阅读页 `read_page/book/` 一份职责一个文件：`state.rs`（数据）、`place.rs`（书页几何）、`view.rs`（一帧：缝拖动、滚动、按层调下面各块）、`pages.rs`（书页和笔迹）、`touch.rs`（指针在书页上）、`top_bar.rs` / `search_bar.rs` / `toc.rs` / `sel_bar.rs` / `dock.rs`（顶栏、搜索条、目录、选区动作条、底栏和样式面板，各有自己的 `place` 摆放函数）、`dots.rs`（色点一排）、`input.rs`（点击、橡皮擦命中）、`excerpt.rs`（摘录参数、书页上的标注画法）、`field.rs`（egui 输入框：书内搜索、T 文字标注）。版面数都在主题 `[ui.read]`。
 - 顶栏全是图标钮（返回、本书白板、目录、书内搜索），名字悬停才出；本书白板钮的名字是当前目标白板的名字。
 - 框选摘录的框是淡填充加柔影，不描边（`[ui.read] mark_box`）。
 - 框选截图的 PNG 在文档线程编好（`Reply::Cropped.png`），界面线程只转发；保存失败走全局状态条（`Reply::Failed`），不只打日志。

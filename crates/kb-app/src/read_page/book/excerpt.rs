@@ -78,6 +78,8 @@ impl Reading {
 
 /// MarginNote 风格文字摘录：半透明彩色高亮条 + 底部细彩线（回跳时按 p 从左到右平滑扫过）。
 pub(super) fn color_highlight(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, rows: &[Rect], p: f32, d: f32) {
+    let [fill, line, width] = theme.ui.read.mark_line;
+    let radius = theme.ui_style("read_mark", &[]).radius * d;
     let total: f32 = rows.iter().map(|s| (s[2] - s[0]).max(0.0)).sum();
     let mut left = total * p.clamp(0.0, 1.0);
     for s in rows {
@@ -87,8 +89,8 @@ pub(super) fn color_highlight(items: &mut Vec<Prim>, theme: &Theme, col: Rgba, r
         let len = (s[2] - s[0]).max(0.0).min(left);
         left -= len;
         let r = [s[0], s[1], s[0] + len, s[3]];
-        items.push(Prim::Fill { rect: r, radius: theme.ui_style("read_mark", &[]).radius * d, corner: 1.0, color: col.alpha(0.28) });
-        items.push(Prim::Line { points: vec![[r[0], r[3]], [r[2], r[3]]], color: col.alpha(0.85), width: 1.4 * d });
+        items.push(Prim::Fill { rect: r, radius, corner: 1.0, color: col.alpha(fill) });
+        items.push(Prim::Line { points: vec![[r[0], r[3]], [r[2], r[3]]], color: col.alpha(line), width: width * d });
     }
 }
 

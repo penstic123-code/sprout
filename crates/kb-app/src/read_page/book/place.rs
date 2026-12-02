@@ -9,14 +9,34 @@ pub fn column(r: &ReadRule, win: [f32; 2], full: bool) -> Rect {
     [0.0, 0.0, if full { win[0] } else { win[0] * r.split }, win[1]]
 }
 
+/// 分屏比例的下限；拖到 `FULL_AT` 以上就算铺满（行为默认值，不进主题）。
+pub(super) const SPLIT_MIN: f32 = 0.26;
+pub(super) const FULL_AT: f32 = 0.985;
+
 pub(super) fn column_split(win: [f32; 2], split: f32) -> Rect {
-    [0.0, 0.0, win[0] * split.clamp(0.26, 1.0), win[1]]
+    [0.0, 0.0, win[0] * split.clamp(SPLIT_MIN, 1.0), win[1]]
+}
+
+/// 这一帧书区的几何：书占的那块、每页滚动后的屏幕矩形、看得见的页、页尺寸、顶栏热区高。
+pub(super) struct Lay<'a> {
+    pub area: Rect,
+    pub shown: Vec<Rect>,
+    pub visible: Vec<u32>,
+    pub sizes: &'a [[f32; 2]],
+    pub top_bar_h: f32,
+}
+
+impl Lay<'_> {
+    /// p 落在哪一页（只看看得见的页）。
+    pub fn page_at(&self, p: [f32; 2]) -> Option<u32> {
+        self.visible.iter().copied().find(|&k| kb_ui::geom::contains(self.shown[k as usize], p))
+    }
 }
 
 /// 每页没滚动时的屏幕矩形。sizes：每页尺寸（点）。
-pub fn pages(r: &ReadRule, area: Rect, sizes: &[[f32; 2]], zoom: f32, full: bool, d: f32) -> Vec<Rect> {
+pub fn pages(r: &ReadRule, area: Rect, sizes: &[[f32; 2]], full: bool, d: f32) -> Vec<Rect> {
     let base = if full { r.fill_w } else { r.page_w };
-    let width = (base * d).min((area[2] - area[0] - 2.0 * r.side * d).max(160.0 * d)) * zoom;
+    let width = (base * d).min((area[2] - area[0] - 2.0 * r.side * d).max(160.0 * d));
     let x = (area[0] + area[2] - width) / 2.0;
     let mut y = r.top * d;
     sizes

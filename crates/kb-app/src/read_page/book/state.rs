@@ -1,6 +1,6 @@
 //! 阅读页的状态：工具、笔迹、选区、搜索、读到哪，以及 `Reading` 本身（只存数据；怎么摆在 place.rs、怎么画在 view.rs、怎么响应在 input.rs）。
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use kb_domain::Id;
 use kb_motion::Motion;
@@ -14,8 +14,13 @@ use crate::{
     ops::Request,
 };
 
-/// 荧光笔 / 画笔的 3 档粗细（倍数与名称）。
+/// 荧光笔 / 画笔的 3 档粗细（名称与倍数）；`Reading` 里存的是档的序号。
 pub(super) const WIDTHS: [(&str, f32); 3] = [("细", 0.65), ("中", 1.0), ("粗", 1.6)];
+/// 开书时荧光笔、画笔、摘录的默认色（色板名）和粗细档（中）。
+const HL_COLOR: &str = "sun";
+const PEN_COLOR: &str = "coral";
+const EXCERPT_COLOR: &str = "sun";
+const DEFAULT_WIDTH: usize = 1;
 
 /// 右侧配哪块白板（读书专属白板 / 主白板 / 其它任意白板或子白板）。
 #[derive(Clone, PartialEq, Eq)]
@@ -125,11 +130,11 @@ pub struct Reading {
     pub(super) on_edge: bool,
     /// 当前阅读工具（默认 Select = 浏览器式选字，5 颗底栏钮切换 框选 / T文字标注 / 荧光笔 / 画笔 / 橡皮擦）。
     pub(super) tool: ReadTool,
-    /// 荧光笔与画笔的当前颜色（主题色板名）与粗细倍数；点开二级面板可调。
+    /// 荧光笔与画笔的当前颜色（主题色板名）与粗细档（`WIDTHS` 的序号）；点开二级面板可调。
     pub(super) hl_color: String,
-    pub(super) hl_size: f32,
+    pub(super) hl_width: usize,
     pub(super) pen_color: String,
-    pub(super) pen_size: f32,
+    pub(super) pen_width: usize,
     /// 二级样式面板开着哪一种（Highlighter 或 Pen）。
     pub(super) style_pop: Option<ReadTool>,
     pub(super) style_pop_rect: Option<Rect>,
@@ -141,6 +146,8 @@ pub struct Reading {
     pub(super) search: BookSearch,
     pub(super) toc_open: bool,
     pub(super) toc_rect: Option<Rect>,
+    /// 书页上已存笔迹按页的索引（快照版本, 页 → 笔迹 id）；快照没换版不重建。
+    pub(super) ink: Option<(u64, HashMap<u32, Vec<Id>>)>,
     pub(super) live_stroke: Option<InkStroke>,
     pub(super) pending_draw: Vec<(u64, InkStroke)>,
     pub(super) erasing: HashSet<Id>,
@@ -148,7 +155,6 @@ pub struct Reading {
     pub(super) dock_rect: Option<Rect>,
     /// 右侧白板选择：本书专属白板 / 主白板 / 任意子白板。
     pub target: BoardTarget,
-    pub(super) zoom: f32,
     pub(super) scroll: f32,
     pub(super) area: Motion<[f32; 4]>,
     pub(super) drag: Option<Drag>,
@@ -203,24 +209,24 @@ impl Reading {
             dragging_edge: false,
             on_edge: false,
             tool: ReadTool::Select,
-            hl_color: "sun".into(),
-            hl_size: 1.0,
-            pen_color: "coral".into(),
-            pen_size: 1.0,
+            hl_color: HL_COLOR.into(),
+            hl_width: DEFAULT_WIDTH,
+            pen_color: PEN_COLOR.into(),
+            pen_width: DEFAULT_WIDTH,
             style_pop: None,
             style_pop_rect: None,
-            excerpt_color: "sun".into(),
+            excerpt_color: EXCERPT_COLOR.into(),
             text_draft: None,
             search: BookSearch::default(),
             toc_open: false,
             toc_rect: None,
+            ink: None,
             live_stroke: None,
             pending_draw: Vec::new(),
             erasing: HashSet::new(),
             pending_erase: Vec::new(),
             dock_rect: None,
             target: BoardTarget::Book,
-            zoom: 1.0,
             scroll: 0.0,
             area: Motion::default(),
             drag: None,
@@ -239,7 +245,7 @@ impl Reading {
 
     /// 当前实际分屏比例（0.26..=1.0）。
     pub fn split_ratio(&self, default: f32) -> f32 {
-        if self.full { 1.0 } else { self.split.unwrap_or(default).clamp(0.26, 1.0) }
+        if self.full { 1.0 } else { self.split.unwrap_or(default).clamp(SPLIT_MIN, 1.0) }
     }
 
     /// 收到文档线程的书内搜索结果。
@@ -254,6 +260,12 @@ impl Reading {
         }
     }
 
+    /// 关搜索条：查询、已交出的查询、命中一起清（再开是一条空的，不留旧字和旧数）。所有关法都走这里。
+    pub(super) fn close_search(&mut self) {
+        self.search = BookSearch::default();
+        self.want_search = None;
+    }
+
     /// 阅读页里的分层 Esc：先关文字标注框 / 二级样式面板 / 搜索栏 / 目录抽屉 → 再清选区 → 再退回默认选字 → 返回 false 退回书架。
     pub fn escape(&mut self) -> bool {
         if let Some(td) = self.text_draft.as_mut() {
@@ -264,8 +276,7 @@ impl Reading {
             return true;
         }
         if self.search.open {
-            self.search.open = false;
-            self.search.hits.clear();
+            self.close_search();
             return true;
         }
         if self.toc_open {

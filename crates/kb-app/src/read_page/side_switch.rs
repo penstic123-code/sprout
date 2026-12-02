@@ -34,7 +34,7 @@ impl ReadPage {
         if !self.half() || c.in_window {
             return false;
         }
-        let Some((book_title, cur_target)) = self.reading_target() else { return false };
+        let Some((_, book_title, cur_target)) = self.reading_book() else { return false };
         let split_x = win[0] * self.split_ratio(theme.ui.read.split);
         let pad = theme.ui.page.bar_gap * dpr;
         let label = cur_target.label().to_string();

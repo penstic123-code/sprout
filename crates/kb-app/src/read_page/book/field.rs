@@ -22,7 +22,7 @@ impl Reading {
         requests.push(Request::Draw(json!({
             "brush": "pen",
             "color": self.pen_color,
-            "size": self.pen_size,
+            "size": WIDTHS[self.pen_width].1,
             "note": text,
             "points": pts,
             "page": anchor,
@@ -31,7 +31,7 @@ impl Reading {
             page: td.page,
             highlighter: false,
             color: self.pen_color.clone(),
-            size: self.pen_size,
+            size: WIDTHS[self.pen_width].1,
             label: Some(text),
             points: vec![td.at, [td.at[0] + 1.0, td.at[1]]],
         }));

@@ -27,12 +27,11 @@ pub struct ReadRule {
     pub spines: Vec<Rgba>,
     /// 封面下那一行（页数 + 钮）离封面多远。
     pub bar_gap: f32,
-    /// 阅读页：一半时书占窗口宽的 split；纸宽一半 page_w、铺满 fill_w（窗口窄了收）；缩放钮轮流切 zoom；纸距 page_gap；
+    /// 阅读页：一半时书占窗口宽的 split；纸宽一半 page_w、铺满 fill_w（窗口窄了收）；纸距 page_gap；
     /// 第一页离窗口顶 top；书的左右至少留 side。
     pub split: f32,
     pub page_w: f32,
     pub fill_w: f32,
-    pub zoom: Vec<f32>,
     pub page_gap: f32,
     pub top: f32,
     pub side: f32,
@@ -73,4 +72,39 @@ pub struct ReadRule {
     /// 工具栏图标几何（逻辑像素）：荧光笔 [dx, dy, 线宽]、画笔 [外dx, 内dx, dy, 线宽]。
     pub hl_icon: [f32; 3],
     pub pen_icon: [f32; 4],
+    /// 阅读页各块的版面数（逻辑像素；顺序写在每行里）。
+    /// 分屏右缘热区半宽；书区宽 ≥ 窗口宽的 wide 倍就按铺满排纸；回跳、翻页取"当前页"的参考线在窗口高的 focus 处。
+    pub edge_slop: f32,
+    pub wide: f32,
+    pub focus: f32,
+    /// 浮层（选区动作条、样式面板、T 标注框）离书区左右、离顶栏和窗底的最小空隙：[左右, 上下]。T 标注输入框的宽高。
+    pub float_gap: [f32; 2],
+    pub note_box: [f32; 2],
+    /// 搜索条：[宽, 最窄, 高, 离书区左缘]；条里的钮 [边长, 离条右缘, 钮距]；页数格 [宽, 与钮的距离]；输入框 [左内缩, 上下内缩, 最窄]。
+    pub search: [f32; 4],
+    pub search_btn: [f32; 3],
+    pub search_count: [f32; 2],
+    pub search_input: [f32; 3],
+    /// 目录抽屉：[最宽, 占书区宽的比, 离书区左缘, 离顶栏, 离窗底, 内边距]。
+    pub toc: [f32; 6],
+    /// 选区动作条：色点 [直径, 点距, 色点与摘/注钮的间隔]；钮 [宽, 高, 钮距, 条内边距]；离选区的空隙、放在选区下方时离窗底的空隙。
+    pub bar_dot: [f32; 3],
+    pub bar_act: [f32; 4],
+    pub bar_off: [f32; 2],
+    /// 样式面板：[宽, 高, 离底栏]；色点 [直径, 点距, 离面板顶]；粗细三档 [宽, 高, 离面板底]。
+    pub pop: [f32; 3],
+    pub pop_dot: [f32; 3],
+    pub pop_seg: [f32; 3],
+    /// 选中的色点外圈：[离点, 线宽]。
+    pub ring: [f32; 2],
+    /// 页上文字标注：[页上字号, 最小, 最大, 框宽加, 框最窄, 行高倍, 字左内缩]；底框透明度、描边透明度、描边粗。
+    pub ink_text: [f32; 7],
+    pub ink_box: [f32; 3],
+    /// 搜索命中高亮透明度：[当前这处, 其余]；拖选预览的透明度。
+    pub hit_alpha: [f32; 2],
+    pub sel_alpha: f32,
+    /// 文字摘录的标注：[填充透明度, 底线透明度, 底线粗]。
+    pub mark_line: [f32; 3],
+    /// 右侧白板切换钮：[最窄宽, 字右边留的倍数（乘 bar_gap）]。
+    pub switch: [f32; 2],
 }
