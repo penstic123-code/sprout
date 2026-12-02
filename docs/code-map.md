@@ -860,7 +860,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `tests/recover.rs` | 76 | 数据库损坏或丢失：打开时识别、坏文件改名留着、从 Markdown 重建，并告诉调用方丢了什么。 |
 | `tests/replay.rs` | 172 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
 | `tests/roundtrip.rs` | 206 | 数据往返（plan.md 第 10 节）：写入 → 清空索引 → 重建 → 逐项相等；Markdown 写出再读入，字节不变。 |
-| `tests/safe_names.rs` | 123 | 文件名安全与写入保护：非法标题不会把库锁死；读不了的文件不会被盖掉或删掉；补不完的 pending 被隔离而不是挡住打开。 |
+| `tests/safe_names.rs` | 139 | 文件名安全与写入保护：非法标题不会把库锁死；读不了的文件不会被盖掉或删掉；补不完的 pending 被隔离而不是挡住打开。 |
 | `tests/short_id.rs` | 29 | 短编号：同一个 id 永远同一个号；重开库号码不变；号码不复用；换算来回一致（design/tokens.md 第 4 节）。 |
 | `tests/updated.rs` | 83 | 卡的 `updated` 键：改动让它前进、按它排序；派生表丢了重开后值一样；撤销是一条新操作，所以撤销也让它前进。 |
 

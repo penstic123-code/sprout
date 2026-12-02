@@ -199,7 +199,7 @@ mod tests {
         let slot = |rect| Slot { rect, size: 16.0, weight: 400.0, color: [0.0, 0.0, 0.0, 1.0] };
         let b = EditBox { card: [0.0, 0.0, 200.0, 100.0], title: slot([20.0, 20.0, 180.0, 40.0]), body: slot([20.0, 40.0, 180.0, 80.0]) };
         let mut e = Edit::new(Uid(1), Uid(2), String::new(), String::new(), true);
-        let mut frame = |events: Vec<egui::Event>, e: &mut Edit| {
+        let frame = |events: Vec<egui::Event>, e: &mut Edit| {
             let raw = egui::RawInput { events, ..Default::default() };
             let mut end = Ending::Keep;
             let mut out = ctx.run_pass(raw, |c| end = show(c, &theme, e, Some(&b), 1.0));
