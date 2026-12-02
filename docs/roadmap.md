@@ -11,7 +11,7 @@
 | P0–P2 实验、骨架、混合存储与命令层 | 已合 | Markdown + SQLite 单一写入线程、操作日志、撤销重做、崩溃恢复 |
 | P3–P5 画布交互、聊天 AI、历史回放、手绘 | 已合 | 画笔 / 贴纸 / 橡皮擦 / 套索、白板预览卡、进度卡、手动弯线 |
 | P6–P7b 关系白板、混合检索、每日整理、MCP、隐藏联系 | 已合 | 本地 candle 向量 + FTS5、社区发现、隐藏联系 `parallels`、命名管道 `kb-bridge` |
-| P8 性能与崩溃防护 | 进行中 | 崩溃日志落盘 `.kb/logs/crash-*.log` 已加；最新一批改动待空闲机器重跑 `scripts/perf-gate.ps1` |
+| P8 性能与崩溃防护 | 进行中 | 崩溃日志落盘 `.kb/logs/crash-*.log` 已加；2026-12-02 第 10 波（审查 bug 9 条、省电与缓存、缩放尖峰：文字缓存、字形整数路径、折行记忆、排字线程、界面线程高优先级）后 `scripts/perf-gate.ps1` 在安静机器上通过（1280 P99 6.3 / 最大 10.6，1920 P99 6.2 / 最大 10.2） |
 | P9–P10 嵌套空间、递归展开与直角连线 | 已合 | `instance.parent` 局部坐标系、递归展开、直角避让线、白板只扩不缩与平滑展开 |
 | P11 导航、聚焦看、沉浸编辑页、全局搜索、设置页 | 已合 | `kb-text` 所见即所得 Markdown 编辑、聚焦看与编辑页共用三键画笔条、滚动位置条、[design/editor.md](design/editor.md) |
 | P11b–P11c 目录页、收集盒、白板托盘与导入导出 | 已合 | 收集盒双向拖放（含 `unplace`）、Obsidian / PDF / 图片 OCR / ChatGPT & Claude 对话导出导入、[design/inbox.md](design/inbox.md)、[design/export.md](design/export.md) |
@@ -172,7 +172,7 @@ $env:PATH="C:\rust\cargo\bin;$env:PATH"
 - **AI 演示板**：真窗口走一轮完整 `--fake` 演示（检查演示板内紫点描图纸是否需要铺底、主白板卡多时对准视野的缩放、演示中用户手动新建卡的动画行为）。
 - **对话导入**：用真实 ChatGPT / Claude 导出 JSON 实测导入；从白板双击对话摘录卡直接回跳对应轮次待补。
 - **日程与主页**：日程页四象限之间拖动、日历事件勾选圆圈；无日期知识库下主页默认四块的空状态表现。
-- **性能与测试**：空闲机器重跑 `scripts/perf-gate.ps1`；核查 `books::tests::pdf_page_reaches_the_image_cache` 历史失败原因；核显上改窗口尺寸偶发顿挫；窄窗口（900 宽）顶部导航条盖住右上搜索图标；（`nest_board` 两条测试与 `--shots plan` 断言已在打磨战役修好。）`books` PDF 测试只在没有 pdfium.dll 的构建槽里红。
+- **性能与测试**：核查 `books::tests::pdf_page_reaches_the_image_cache` 历史失败原因；核显上改窗口尺寸偶发顿挫；窄窗口（900 宽）顶部导航条盖住右上搜索图标；（`nest_board` 两条测试与 `--shots plan` 断言已在打磨战役修好。）`books` PDF 测试只在没有 pdfium.dll 的构建槽里红。
 - **导出兼容**：Obsidian 实测打开导出目录后的 `../files/` 相对链接与 `.canvas` 组标签位置。
 
 ### 暂缓的技术欠账
