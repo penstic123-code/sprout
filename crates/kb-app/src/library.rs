@@ -108,13 +108,15 @@ fn empty_or_missing(dir: &Path) -> bool {
 
 /// 启动时开哪个库：记住的上一次（还在的话），否则教程库；教程库还没建就先建出来。
 /// 记下它，供下次启动和最近列表用。`state`、`home` 由调用方给，测试用临时文件夹。
+/// `patient`：重启的新进程，旧进程可能还占着库，挪库时多等一会儿（同 `open_or_exit`）。
 /// 记住的库找不到（拔了的盘、挪走了）时仍开教程库，同时回一句提示点名那个库，免得以为笔记没了；
 /// 这时不改 `last`，盘插回去下次又能开到它。
-pub fn startup(state: &Path, home: &Path) -> Result<(PathBuf, Option<String>), String> {
+pub fn startup(state: &Path, home: &Path, patient: bool) -> Result<(PathBuf, Option<String>), String> {
     let mut libs = Libraries::load(state);
-    let moved = libs.moving.take().map(|(from, parent)| finish_move(state, &mut libs, &from, &parent));
+    let moved = libs.moving.take().map(|(from, parent)| finish_move(state, &mut libs, &from, &parent, patient));
     let tutorial = tutorial_folder(home);
-    let missing = libs.last.clone().filter(|p| !p.is_dir());
+    // 教程库被删了不算"找不到"：下面照常重建，记录照常更新。
+    let missing = libs.last.clone().filter(|p| !p.is_dir() && *p != tutorial);
     let folder = if missing.is_some() { tutorial.clone() } else { libs.last.clone().unwrap_or_else(|| tutorial.clone()) };
     if folder == tutorial && empty_or_missing(&folder) {
         build_tutorial(&folder)?;
@@ -130,9 +132,9 @@ pub fn startup(state: &Path, home: &Path) -> Result<(PathBuf, Option<String>), S
 }
 
 /// 启动时做记下的挪库（库此刻没人开）：先把"要挪"从记录里清掉再动手，成了换路径，败了原库不动；回一句状态条的话。
-fn finish_move(state: &Path, libs: &mut Libraries, from: &Path, parent: &Path) -> String {
+fn finish_move(state: &Path, libs: &mut Libraries, from: &Path, parent: &Path, patient: bool) -> String {
     libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
-    match crate::library_move::move_library(from, parent) {
+    match crate::library_move::move_library(from, parent, if patient { RELAUNCH_WAIT } else { 0 }) {
         Ok(to) => {
             libs.relocated(from, &to);
             libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
@@ -267,7 +269,7 @@ mod tests {
     #[test]
     fn first_start_builds_the_tutorial_then_remembers_the_last_library() {
         let (state, docs) = (temp("first-state"), temp("first-docs"));
-        let (first, notice) = startup(&state, &docs).unwrap();
+        let (first, notice) = startup(&state, &docs, false).unwrap();
         assert_eq!(notice, None);
         assert_eq!(first, docs.join(TUTORIAL));
         assert!(std::fs::read_dir(&first).unwrap().next().is_some(), "教程库没建出来");
@@ -276,10 +278,10 @@ mod tests {
         let mut libs = Libraries::load(&state);
         libs.remember(&own);
         libs.save(&state).unwrap();
-        assert_eq!(startup(&state, &docs).unwrap(), (own.clone(), None));
+        assert_eq!(startup(&state, &docs, false).unwrap(), (own.clone(), None));
         // 记住的库被删了：回教程库（还在，不动它），并点名说那个库找不到；记录里的 last 不改。
         std::fs::remove_dir_all(&own).unwrap();
-        let (back, notice) = startup(&state, &docs).unwrap();
+        let (back, notice) = startup(&state, &docs, false).unwrap();
         assert_eq!(back, first);
         assert!(notice.is_some_and(|n| n.contains("Sprout")), "该提示找不到哪个库");
         assert_eq!(Libraries::load(&state).last, Some(own));
@@ -296,7 +298,7 @@ mod tests {
         libs.remember(&own);
         libs.moving = Some((own.clone(), to.clone()));
         libs.save(&state).unwrap();
-        let (folder, notice) = startup(&state, &docs).unwrap();
+        let (folder, notice) = startup(&state, &docs, false).unwrap();
         let moved = std::fs::canonicalize(&to).unwrap().join("Sprout");
         assert_eq!(std::fs::canonicalize(&folder).unwrap(), moved);
         assert!(notice.is_some_and(|n| n.starts_with("已移到")));
@@ -306,5 +308,18 @@ mod tests {
         for d in [&state, &docs, &to] {
             _ = std::fs::remove_dir_all(d);
         }
+    }
+
+    #[test]
+    fn a_deleted_tutorial_is_rebuilt_without_a_not_found_notice() {
+        let (state, docs) = (temp("tut-state"), temp("tut-docs"));
+        let (tutorial, _) = startup(&state, &docs, false).unwrap();
+        std::fs::remove_dir_all(&tutorial).unwrap();
+        let (folder, notice) = startup(&state, &docs, false).unwrap();
+        assert_eq!((folder.as_path(), notice), (tutorial.as_path(), None));
+        assert!(std::fs::read_dir(&tutorial).unwrap().next().is_some(), "教程库没重建");
+        assert_eq!(Libraries::load(&state).last, Some(tutorial));
+        _ = std::fs::remove_dir_all(&state);
+        _ = std::fs::remove_dir_all(&docs);
     }
 }

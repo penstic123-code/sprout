@@ -210,6 +210,14 @@ impl Settings {
     pub fn load(vault: Option<&Path>) -> Result<Settings, String> {
         toml::Value::Table(kb_settings::load(DEFAULTS, vault)?).try_into().map_err(|e| format!("命令层设置不对：{e}"))
     }
+
+    /// 打开知识库用的：设置文件有错就说一声、用默认值，不挡着打开。程序和 kb / kb-mcp 都走这一个，免得一边能开一边拒绝。
+    pub fn load_or_default(vault: &Path) -> Settings {
+        Settings::load(Some(vault)).unwrap_or_else(|e| {
+            eprintln!("命令层设置有错，用默认值：{e}");
+            Settings::load(None).expect("默认命令层设置")
+        })
+    }
 }
 
 /// 聊天选中的几轮做成白板（命令 keep）：卡按网格摆，第一张的中心、列数、格距（世界坐标）。

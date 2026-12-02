@@ -166,7 +166,7 @@ impl Link {
     fn adopt(&self, vault: Vault) -> Result<Own, String> {
         let vault = Arc::new(vault);
         (self.on_open)(&vault);
-        let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(Some(&self.dir))?));
+        let engine = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load_or_default(&self.dir)));
         let own = Own { vault, engine };
         *self.own.lock().map_err(text)? = Some(own.clone());
         if self.serve {

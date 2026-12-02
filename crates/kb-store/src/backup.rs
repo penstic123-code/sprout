@@ -59,6 +59,8 @@ pub fn backup(store: &dyn Store, vault: &Path, out: &Path) -> Result<PathBuf, St
     // 副本放在备份文件旁边（同一个盘，不占系统临时目录），打完包就删。
     let db = out.with_extension("db.tmp");
     let part = out.with_extension("zip.partial");
+    // 先独占 .partial：同名的另一次备份还在做时这里直接失败，不踩它的临时文件（不失败的那次才有权删这两个临时文件）。
+    fs::OpenOptions::new().write(true).create_new(true).open(&part).map_err(|e| if e.kind() == io::ErrorKind::AlreadyExists { "正在备份".to_string() } else { format!("备份失败：{e}") })?;
     let _ = fs::remove_file(&db);
     let (v, d, p) = (vault.to_path_buf(), db.clone(), part.clone());
     let made = store.backup_db(&db, Box::new(move || pack(&v, &d, &p))).map_err(|e| format!("备份失败：{e}"));

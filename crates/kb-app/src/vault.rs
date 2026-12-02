@@ -19,10 +19,7 @@ pub fn dev_folder() -> std::path::PathBuf {
 pub fn open(folder: &std::path::Path, demo: bool) -> Result<(Arc<Vault>, Arc<Engine>), String> {
     // 一个库一个主人：kb-mcp 开着这个库就请它让出来，一次性的 kb 命令就等它做完（kb-bridge claim）；另一个程序窗口开着就打不开。
     let vault = Arc::new(kb_bridge::claim(folder).map_err(|e| format!("打不开知识库 {}：{e}", folder.display()))?);
-    let settings = kb_command::Settings::load(Some(folder)).unwrap_or_else(|e| {
-        eprintln!("命令层设置有错，用默认值：{e}");
-        kb_command::Settings::load(None).expect("默认命令层设置")
-    });
+    let settings = kb_command::Settings::load_or_default(folder);
     let engine = Arc::new(Engine::new(vault.clone(), settings));
     if demo && vault.snapshot().nodes.is_empty() {
         crate::demo::seed(&engine);

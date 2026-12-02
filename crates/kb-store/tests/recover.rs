@@ -74,3 +74,14 @@ fn deleted() {
         let _ = fs::remove_file(db.with_extension("sqlite-shm"));
     }, false);
 }
+
+/// 正常关库之后不能留下 -wal（否则下次打开认为上次没正常关，每次都做完整 quick_check）。
+#[test]
+fn clean_close_leaves_no_wal() {
+    let dir = temp("clean-wal");
+    let vault = kb_store::Vault::open(&dir).unwrap();
+    vault.apply(op("a", vec![create(note(1, "甲", "x", vec![]))])).unwrap();
+    drop(vault);
+    assert!(!dir.join(".kb/kb.sqlite-wal").exists(), "关库后 -wal 应当没了");
+    let _ = std::fs::remove_dir_all(&dir);
+}

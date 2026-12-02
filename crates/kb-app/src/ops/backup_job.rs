@@ -3,7 +3,10 @@
 
 use std::{
     path::PathBuf,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     thread::{self, JoinHandle},
 };
 
@@ -14,6 +17,9 @@ use super::{Reply, Request, Worker};
 /// 还在跑的备份 / 恢复线程。退出和换库重启前要等它们做完（`wait`）：进程一走，线程就停在半路，
 /// 备份只剩 `.partial`、恢复只剩 `.partial` 文件夹（都不会被当成成品，但这次白做了）。
 static RUNNING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
+
+/// 备份只许一个在跑：两个同一分钟开始会重名，也没有必要同时打两份包。
+static BACKING_UP: AtomicBool = AtomicBool::new(false);
 
 fn track(job: JoinHandle<()>) {
     let mut jobs = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
@@ -30,10 +36,14 @@ pub fn wait() {
 impl Worker {
     /// 备份到用户选的文件夹，文件名带日期时间。
     pub(super) fn backup(&self, dir: PathBuf) {
+        if BACKING_UP.swap(true, Ordering::SeqCst) {
+            return self.say("正在备份");
+        }
         let (store, vault, back) = (self.engine.shared_store(), self.vault.clone(), self.back.clone());
         self.say("正在备份…");
         track(thread::spawn(move || {
             let r = backup::backup(&*store, &vault, &dir.join(backup::backup_name(crate::brand::NAME)));
+            BACKING_UP.store(false, Ordering::SeqCst);
             let _ = back.send(Request::Push(Reply::Said(r.map_or_else(|e| e, |_| "已备份".into()))));
         }));
     }

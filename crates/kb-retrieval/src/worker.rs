@@ -74,9 +74,12 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
     refresh_files(r, None)?;
     // 启动时先对一遍；之后每批通知合并成一次。
     loop {
+        // 存储只在读快照和每批写库时借一下：算向量很慢，期间不能攥着强引用，不然这时关库会跳过 Vault 的收尾（clean 标记）。
         let Some(store) = r.store.upgrade() else { return Ok(()) };
         let todo = sync::plan(&store.snapshot().nodes, &r.files.read().expect("附件文字锁坏了"), &have);
+        drop(store);
         let mut sink = |put: Vec<BlockVec>, remove: Vec<(Id, u32)>| -> Result<(), String> {
+            let store = r.store.upgrade().ok_or_else(gone)?;
             let mut idx = r.index.write().expect("索引锁坏了");
             remove.iter().for_each(|&(id, b)| idx.remove(id, b));
             put.iter().for_each(|v| idx.put(v.id, v.block, v.vec.clone()));
@@ -84,7 +87,6 @@ fn run(r: &Retrieval, rx: mpsc::Receiver<()>) -> Result<(), String> {
             store.put_vectors(&model, put, remove).map_err(|e| e.to_string())
         };
         sync::run(todo, &mut have, &*embedder, r.settings.batch, &mut sink)?;
-        drop(store);
         if rx.recv().is_err() {
             return Ok(());
         }
