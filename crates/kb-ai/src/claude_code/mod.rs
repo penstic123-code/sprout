@@ -25,7 +25,11 @@ pub(crate) fn command(cli: &LocalCli, exe: &Path, l: &Launch, home: &Path, files
     if let Some(t) = &l.tools {
         let server = json!({ "type": "stdio", "command": t.mcp, "args": [t.vault], "env": { ENV_TURN: t.token, ENV_TURN_DENY: t.deny } });
         let config = files.write(home.join(format!("{}.mcp.json", t.token)), &json!({ "mcpServers": { SERVER: server } }).to_string())?;
-        c.arg("--mcp-config").arg(config).args(["--allowedTools", "mcp__knowledge"]);
+        c.arg("--mcp-config").arg(config).args(["--allowedTools", &format!("mcp__{SERVER}")]);
+    }
+    // 不续聊的（整理、不带工具的问答）不在 CLI 的目录里留档，和 Codex 的 --ephemeral 同一个意思。
+    if !cli.resumable {
+        c.arg("--no-session-persistence");
     }
     if let Some(id) = l.resume {
         c.args(["--resume", id]);

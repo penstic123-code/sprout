@@ -42,3 +42,8 @@ pub(crate) fn failure(cli: Local, kind: Option<&str>, rejected: bool, said: &str
         Status::Failed(said.chars().take(300).collect())
     }
 }
+
+/// JSON 里的字符串字段（缺了或不是字符串就是空）：两种 CLI 的解析器共用。
+pub(crate) fn plain(v: &serde_json::Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}

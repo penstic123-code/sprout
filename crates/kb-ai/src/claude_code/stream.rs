@@ -7,11 +7,8 @@ use serde_json::Value;
 
 use crate::{
     event::Status,
-    local::{failure, Event, Local, Parse, SERVER},
+    local::{failure, plain, Event, Local, Parse, SERVER},
 };
-
-/// 工具名前缀（`mcp__<服务器名>__<工具>`）；存进消息、发给界面时去掉。
-const PREFIX: &str = "mcp__knowledge__";
 
 #[derive(Default)]
 pub(crate) struct Parser {
@@ -32,7 +29,7 @@ impl Parse for Parser {
         match v["type"].as_str() {
             Some("system") if v["subtype"] == "init" => {
                 let down = v["mcp_servers"].as_array().into_iter().flatten().any(|s| s["name"] == SERVER && s["status"] == "failed");
-                vec![Event::Init { session: text(&v["session_id"]), model: text(&v["model"]), connected: !down }]
+                vec![Event::Init { session: plain(&v["session_id"]), model: plain(&v["model"]), connected: !down }]
             }
             Some("stream_event") => self.stream_event(&v["event"]).into_iter().collect(),
             Some("assistant") => {
@@ -54,7 +51,7 @@ impl Parse for Parser {
             }
             Some("result") => {
                 let ok = v["subtype"] == "success" && v["is_error"] != true;
-                let said = if v["result"].is_string() { text(&v["result"]) } else { v["errors"].to_string() };
+                let said = if v["result"].is_string() { plain(&v["result"]) } else { v["errors"].to_string() };
                 let failed = (!ok).then(|| match v["subtype"].as_str() {
                     Some("error_max_turns") => Status::ToolLimit,
                     _ => failure(Local::ClaudeCode, self.error.as_deref(), self.rejected, &said),
@@ -72,39 +69,26 @@ impl Parser {
         match e["type"].as_str()? {
             "message_start" => {
                 self.used = Tokens::default();
-                merge(&mut self.used, &e["message"]["usage"]);
+                crate::provider::read_usage(&e["message"]["usage"], &mut self.used);
                 None
             }
             "message_delta" => {
-                merge(&mut self.used, &e["usage"]);
+                crate::provider::read_usage(&e["usage"], &mut self.used);
                 None
             }
             "message_stop" => Some(Event::Usage(std::mem::take(&mut self.used))),
-            "content_block_delta" if e["delta"]["type"] == "text_delta" => Some(Event::Delta(text(&e["delta"]["text"]))),
+            "content_block_delta" if e["delta"]["type"] == "text_delta" => Some(Event::Delta(plain(&e["delta"]["text"]))),
             _ => None,
-        }
-    }
-}
-
-fn text(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_string()
-}
-
-/// 用量字段后到的盖先到的（message_delta 给的是这次请求到此为止的数）。
-fn merge(t: &mut Tokens, u: &Value) {
-    for (slot, key) in [(&mut t.input, "input_tokens"), (&mut t.cache_write, "cache_creation_input_tokens"), (&mut t.cache_read, "cache_read_input_tokens"), (&mut t.output, "output_tokens")] {
-        if let Some(n) = u[key].as_u64() {
-            *slot = n;
         }
     }
 }
 
 fn answer_block(c: &Value) -> Option<Block> {
     match c["type"].as_str()? {
-        "text" => Some(Block::Text { text: text(&c["text"]) }),
+        "text" => Some(Block::Text { text: plain(&c["text"]) }),
         "tool_use" => {
-            let name = text(&c["name"]);
-            Some(Block::ToolUse { id: text(&c["id"]), name: name.strip_prefix(PREFIX).map_or(name.clone(), String::from), input: c["input"].to_string() })
+            let name = plain(&c["name"]);
+            Some(Block::ToolUse { id: plain(&c["id"]), name: tool_name(&name), input: c["input"].to_string() })
         }
         // 思考块不存：续聊的上下文在 CLI 那边。
         _ => None,
@@ -119,5 +103,11 @@ fn result_block(c: &Value) -> Option<Block> {
         Value::String(s) => s.clone(),
         parts => parts.as_array().into_iter().flatten().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n"),
     };
-    Some(Block::ToolResult { id: text(&c["tool_use_id"]), output, is_error: c["is_error"] == true })
+    Some(Block::ToolResult { id: plain(&c["tool_use_id"]), output, is_error: c["is_error"] == true })
+}
+
+/// 工具名去掉前缀 `mcp__<服务器名>__`（存进消息、发给界面时和软件内 AI 的工具名一样）；不是知识库工具的原样。
+fn tool_name(name: &str) -> String {
+    let own = name.strip_prefix("mcp__").and_then(|n| n.strip_prefix(SERVER)).and_then(|n| n.strip_prefix("__"));
+    own.unwrap_or(name).to_string()
 }

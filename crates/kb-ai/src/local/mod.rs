@@ -10,6 +10,7 @@
 
 use std::{
     path::{Path, PathBuf},
+    process::Command,
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::RecvTimeoutError,
@@ -34,7 +35,7 @@ mod stream;
 mod text;
 
 pub use kind::Local;
-pub(crate) use stream::{failure, Event, Parse, SERVER};
+pub(crate) use stream::{failure, plain, Event, Parse, SERVER};
 pub(crate) use text::Text;
 
 /// 等输出时隔这么久醒来看一眼取消和总时限（只是醒来的间隔，不限制等多久）。
@@ -220,12 +221,51 @@ impl LocalCli {
         std::fs::create_dir_all(&cwd).map(|()| cwd).map_err(|e| format!("准备本机 CLI 的工作目录失败：{e}"))
     }
 
-    /// 跑一轮。用户那条消息已经写进会话；`done` 交回给会话循环做一次撤销和当场建议。
+    /// 起进程、读它的输出、看取消和总时限，直到说完：聊天一轮和不带工具的问答（text.rs）共用这一处。
+    /// 每个事件交给 `on`，它返回 Some(状态) 就提前结束；`End` 由这里处理。返回时进程已停。
+    /// 进程没说完最后一行就没了：按它在标准错误里最后说的话归类（登录、额度、其余原样给用户看）。
+    pub(crate) fn run(&self, command: Command, input: String, cancel: &AtomicBool, mut on: impl FnMut(Event) -> Option<Status>) -> Status {
+        let running = match process::spawn(command, input) {
+            Ok(r) => r,
+            Err(e) => return Status::Failed(format!("起不了 {}：{e}", self.kind.name())),
+        };
+        let deadline = Instant::now() + self.timeout;
+        let mut parser = self.kind.parser();
+        // None = 进程没说完最后一行就没了。
+        let ended = 'turn: loop {
+            if cancel.load(Ordering::Relaxed) {
+                break Some(Status::Cancelled);
+            }
+            if Instant::now() >= deadline {
+                break Some(Status::Timeout);
+            }
+            let line = match running.lines.recv_timeout(WAKE) {
+                Ok(line) => line,
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break None,
+            };
+            for event in parser.line(&line) {
+                if let Event::End { failed } = event {
+                    break 'turn Some(failed.unwrap_or(Status::Finished));
+                }
+                if let Some(status) = on(event) {
+                    break 'turn Some(status);
+                }
+            }
+        };
+        let stderr = running.stop();
+        ended.unwrap_or_else(|| {
+            let tail: Vec<char> = stderr.trim().chars().rev().take(300).collect();
+            failure(self.kind, None, false, &tail.into_iter().rev().collect::<String>())
+        })
+    }
+
+    /// 跑一轮。用户那条消息已经写进会话；返回（结束原因，这一轮的改动）：改动交回给会话循环做一次撤销和当场建议。
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn turn(&self, chat: &Chat, session: Id, resume: Option<(String, u64)>, since: u64, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent), done: &mut Vec<Done>) -> Result<Status, String> {
-        let Some(exe) = self.find() else { return Ok(Status::NoCli(self.kind)) };
+    pub(crate) fn turn(&self, chat: &Chat, session: Id, resume: Option<(String, u64)>, since: u64, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<(Status, Vec<Done>), String> {
+        let Some(exe) = self.find() else { return Ok((Status::NoCli(self.kind), Vec::new())) };
         if !self.mcp.is_file() {
-            return Ok(Status::Failed(format!("缺少 {}", self.mcp.display())));
+            return Ok((Status::Failed(format!("缺少 {}", self.mcp.display())), Vec::new()));
         }
         let last = chat.engine.store().messages(session).map_err(|e| e.to_string())?.pop().ok_or("会话是空的")?;
         let said: Vec<&str> = last.blocks.iter().filter_map(|b| match b {
@@ -242,63 +282,38 @@ impl LocalCli {
         let tools = Tools { mcp: &self.mcp, vault: &self.vault, token: &grant.token, deny: chat.ai.tools_exclude.join(",") };
         let launch = Launch { cwd: &cwd, system: &system, tools: Some(tools), resume: resume.as_ref().map(|r| r.0.as_str()) };
         let command = self.kind.command(self, &exe, &launch, &self.home(), &mut files)?;
-        let running = match process::spawn(command, said.join("\n\n")) {
-            Ok(r) => r,
-            Err(e) => return Ok(Status::Failed(format!("起不了 {}：{e}", self.kind.name()))),
-        };
+        let (mut group, mut cli_session, mut model, mut answered) = (Group::default(), None, self.label().to_string(), false);
+        let ended = self.run(command, said.join("
 
-        let deadline = Instant::now() + self.timeout;
-        let (mut parser, mut group) = (self.kind.parser(), Group::default());
-        let (mut cli_session, mut model, mut answered) = (None, self.label().to_string(), false);
-        // None = 进程没说完最后一行就没了。
-        let ended = 'turn: loop {
-            if cancel.load(Ordering::Relaxed) {
-                break Some(Status::Cancelled);
-            }
-            if Instant::now() >= deadline {
-                break Some(Status::Timeout);
-            }
-            let line = match running.lines.recv_timeout(WAKE) {
-                Ok(line) => line,
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => break None,
-            };
-            for event in parser.line(&line) {
-                match event {
-                    Event::Init { session: id, model: m, connected } => {
-                        cli_session = Some(id);
-                        if !m.is_empty() {
-                            model = m;
-                        }
-                        if !connected {
-                            break 'turn Some(Status::Failed("知识库工具没接上".into()));
-                        }
+"), cancel, |event| {
+            match event {
+                Event::Init { session: id, model: m, connected } => {
+                    cli_session = Some(id);
+                    if !m.is_empty() {
+                        model = m;
                     }
-                    Event::Usage(tokens) => chat.record(session, chat.task(), &model, tokens),
-                    Event::End { failed } => break 'turn Some(failed.unwrap_or(Status::Finished)),
-                    event => {
-                        // 这里不能直接 `?` 出去：已经写进库的改动要照常交回去进撤销历史。
-                        if matches!(event, Event::Blocks(_)) && group.complete() && let Err(e) = group.write(chat, session, None) {
-                            break 'turn Some(Status::Failed(e));
-                        }
-                        answered |= matches!(event, Event::Blocks(_) | Event::Delta(_));
-                        group.take(event, &grant, emit);
+                    if !connected {
+                        return Some(Status::Failed("知识库工具没接上".into()));
                     }
                 }
+                Event::Usage(tokens) => chat.record(session, chat.task(), &model, tokens),
+                event => {
+                    // 这里不能直接 `?` 出去：已经写进库的改动要照常交回去进撤销历史。
+                    if matches!(event, Event::Blocks(_)) && group.complete() && let Err(e) = group.write(chat, session, None) {
+                        return Some(Status::Failed(e));
+                    }
+                    answered |= matches!(event, Event::Blocks(_) | Event::Delta(_));
+                    group.take(event, &grant, emit);
+                }
             }
-        };
-        let stderr = running.stop();
-        // 先停进程再作废凭据：作废时会等正在写的那一下写完，之后这一轮的改动就是定数了。
+            None
+        });
+        // 进程已在 `run` 里停掉；再作废凭据：作废时会等正在写的那一下写完，之后这一轮的改动就是定数了。
         let (calls, over) = grant.close();
-        *done = calls;
         chat.hold_all(grant.take_held());
         let status = match ended {
-            Some(Status::Finished) if over => Status::ToolLimit,
-            Some(status) => status,
-            None => {
-                let tail: Vec<char> = stderr.trim().chars().rev().take(300).collect();
-                failure(self.kind, None, false, &tail.into_iter().rev().collect::<String>())
-            }
+            Status::Finished if over => Status::ToolLimit,
+            status => status,
         };
         if !group.partial.is_empty() {
             let text = std::mem::take(&mut group.partial);
@@ -307,8 +322,14 @@ impl LocalCli {
         // 记不记它的会话 id：说上了话、或本来就是续聊（没登录、额度用完时那个会话还在）才记。
         // 认不出的失败不记，下一句从头开一个：续聊本身坏了也能自己好，不用重试。
         let mark = cli_session.filter(|_| !matches!(status, Status::Failed(_)) && (answered || resume.is_some()));
-        let since = resume.map_or(since, |r| r.1);
-        group.write(chat, session, mark.map(|session| Block::CliSession { cli: self.kind.key().into(), session, since }))?;
-        Ok(status)
+        // 写不进库也不能丢 `calls`：已经写进库的改动要照常交回去进撤销历史，所以这里的错变成状态，不用 `?` 出去。
+        let status = match group.write(chat, session, mark.map(|session| Block::CliSession { cli: self.kind.key().into(), session, since })) {
+            Ok(()) => status,
+            Err(e) => Status::Failed(e),
+        };
+        Ok((status, calls))
     }
 }
+
+#[cfg(test)]
+mod tests;

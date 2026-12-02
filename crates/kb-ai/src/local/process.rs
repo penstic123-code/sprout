@@ -54,7 +54,8 @@ pub fn ok(mut command: Command, wait: Duration) -> bool {
 
 /// 跑着的 CLI。丢掉它 = 连它起的子进程（kb-mcp；Codex 从 npm 装时还有 cmd、node 两层）一起结束：Windows 装在一个 Job 里（软件崩了系统也会收），类 Unix 用进程组。
 pub(crate) struct Running {
-    child: Child,
+    /// 杀过、收过（wait）就取走：之后再杀会打到被系统复用的进程号上。
+    child: Option<Child>,
     tree: Tree,
     /// 标准输出的行；进程那头关掉就断开。
     pub lines: Receiver<String>,
@@ -85,7 +86,7 @@ pub(crate) fn spawn(mut command: Command, input: String) -> io::Result<Running> 
         let _ = stderr.read_to_end(&mut bytes);
         String::from_utf8_lossy(&bytes).into_owned()
     });
-    Ok(Running { child, tree, lines, errors: Some(errors) })
+    Ok(Running { child: Some(child), tree, lines, errors: Some(errors) })
 }
 
 impl Running {
@@ -95,9 +96,12 @@ impl Running {
         self.errors.take().and_then(|t| t.join().ok()).unwrap_or_default()
     }
 
+    /// 只杀一次：`stop` 杀完收掉之后，丢掉时（Drop）不再杀。
     fn kill(&mut self) {
-        self.tree.kill(&self.child);
-        let _ = self.child.wait();
+        if let Some(mut child) = self.child.take() {
+            self.tree.kill(&child);
+            let _ = child.wait();
+        }
     }
 }
 

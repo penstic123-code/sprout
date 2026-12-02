@@ -1,7 +1,7 @@
 //! AI 连接（design/chat-ai.md「连接」）：三条路（Claude 密钥、本机 Claude Code、本机 Codex）各自现在能不能用，和该用哪一条。
 //! 选择只有一个（settings.toml `[ai] chat_backend`），聊天和每日整理都按这里的 `using` 走：只用选的那条，能用才用；
-//! 不退到别的连接（用户没选的连接不该收到库里的内容）。用不了就是 None：聊天走假模型、不整理；`problem` 说选的那条缺了什么（全局状态条、设置页用）。
-//! 检测只在本机：密钥看凭据管理器里有没有；CLI 看找不找得到、它自己说登没登录（不联网、不花额度；慢，在后台查，见 `logins`）。
+//! 不退到别的连接（用户没选的连接不该收到库里的内容）。用不了就是 None：聊天不发、不整理（没有假模型兜底）；`problem` 说选的那条缺了什么（全局状态条、设置页用）。
+//! 检测只在本机：密钥看凭据管理器里有没有；CLI 看找不找得到、配套的 kb-mcp 在不在、它自己说登没登录（不联网、不花额度；找程序和问登录都可能慢，全在后台查，见 `logins`，`Conns::now` 只读它的结果）。
 
 use crate::{event::Status, settings::Settings, ChatBackend, Local};
 
@@ -14,6 +14,10 @@ pub enum State {
     /// 装了但没登录。
     NoLogin,
     Ready,
+    /// 本机 CLI 的后台检查还没回来：不当作能用，也不说没登录。
+    Checking,
+    /// 本程序没能开本机管道（kb-bridge），CLI 的知识库工具接不回来。
+    NoPipe,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -24,30 +28,35 @@ pub struct Conns {
     states: [State; 3],
 }
 
-/// 两个本机 CLI 各自登没登录（Claude Code、Codex 的顺序）。None = 还没查过，当作没登录（不确定就不用）。
-pub type Logins = Option<[bool; 2]>;
+/// 两个本机 CLI（Claude Code、Codex 的顺序）各自的状态。None = 后台还没查回来（`State::Checking`，不确定就不用）。
+pub type Logins = Option<[State; 2]>;
 
-/// 问两个 CLI"登录了吗"：各起一个小进程，并排跑。每个要三四秒（CLI 自己起得慢），所以只在后台线程上调，
-/// 结果交回命令线程再 `Conns::now`。没装的直接算"否"。
-pub fn logins(settings: &Settings) -> [bool; 2] {
-    let one = |l: Local| l.find(&l.settings(settings).command).is_some_and(|exe| l.logged_in(&exe, settings));
+/// 问两个 CLI：找得到吗、配套的 kb-mcp 在不在、自己说登录了没有：各起一个小进程，并排跑。
+/// 每个要三四秒（CLI 自己起得慢，macOS 上找程序还要问登录 shell 的 PATH），所以只在后台线程上调，
+/// 结果交回命令线程再 `Conns::now`，命令线程从不等它。
+pub fn logins(settings: &Settings) -> [State; 2] {
+    // 本机两条路的工具都靠和本程序放在一起的 kb-mcp：没有它就都用不了。
+    let mcp = std::env::current_exe().ok().is_some_and(|e| crate::local::mcp_beside(&e).is_file());
+    let one = |l: Local| match l.find(&l.settings(settings).command) {
+        Some(exe) if mcp => if l.logged_in(&exe, settings) { State::Ready } else { State::NoLogin },
+        _ => State::Missing,
+    };
     std::thread::scope(|s| {
         let codex = s.spawn(|| one(Local::Codex));
-        [one(Local::ClaudeCode), codex.join().unwrap_or(false)]
+        [one(Local::ClaudeCode), codex.join().unwrap_or(State::Missing)]
     })
 }
 
 impl Conns {
-    /// 此刻的样子：密钥看有没有、CLI 看找不找得到（只看文件，很快），登没登录用上次后台查到的 `logins`。
-    pub fn now(settings: &Settings, has_key: bool, logins: Logins) -> Conns {
-        // 本机两条路的工具都靠和本程序放在一起的 kb-mcp：没有它就都用不了。
-        let mcp = std::env::current_exe().ok().is_some_and(|e| crate::local::mcp_beside(&e).is_file());
-        let local = |l: Local, i: usize| match l.find(&l.settings(settings).command) {
-            Some(_) if mcp => if logins.is_some_and(|ok| ok[i]) { State::Ready } else { State::NoLogin },
-            _ => State::Missing,
+    /// 此刻的样子：密钥看有没有，CLI 只读后台查到的 `logins`（没回来 = 检查中）；`piped` = 本机管道开成了没有（没开成，CLI 都用不了）。
+    pub fn now(chosen: ChatBackend, has_key: bool, logins: Logins, piped: bool) -> Conns {
+        let local = |i: usize| match logins {
+            None => State::Checking,
+            Some(_) if !piped => State::NoPipe,
+            Some(l) => l[i],
         };
         let key = if has_key { State::Ready } else { State::Missing };
-        Conns { chosen: settings.ai.chat_backend, states: [key, local(Local::ClaudeCode, 0), local(Local::Codex, 1)] }
+        Conns { chosen, states: [key, local(0), local(1)] }
     }
 
     /// 截图、测试用：直接给出三条的样子。
@@ -68,6 +77,8 @@ impl Conns {
     pub fn problem(&self) -> Option<Status> {
         match (self.chosen.local(), self.state(self.chosen)) {
             (_, State::Ready) => None,
+            (_, State::Checking) => Some(Status::Checking),
+            (_, State::NoPipe) => Some(Status::Failed("本机管道没开".into())),
             (None, _) => Some(Status::NoKey),
             (Some(l), State::NoLogin) => Some(Status::CliLogin(l)),
             (Some(l), State::Missing) => Some(Status::NoCli(l)),
@@ -92,5 +103,16 @@ mod tests {
         assert_eq!(c.using(), None);
         let c = Conns::new(ChatBackend::Codex, [State::Missing, State::NoLogin, State::Ready]);
         assert_eq!(c.using(), Some(ChatBackend::Codex));
+    }
+
+    /// 隐私：后台检查没回来时本机 CLI 是"检查中"，不是能用也不是没登录；选的是密钥那条则不受影响。
+    #[test]
+    fn checking_is_neither_ready_nor_logged_out() {
+        let c = Conns::now(ChatBackend::ClaudeCode, true, None, true);
+        assert_eq!((c.using(), c.problem()), (None, Some(Status::Checking)));
+        let c = Conns::now(ChatBackend::Api, true, None, true);
+        assert_eq!(c.using(), Some(ChatBackend::Api));
+        let c = Conns::now(ChatBackend::Codex, false, Some([State::Ready, State::Ready]), false);
+        assert_eq!(c.using(), None);
     }
 }

@@ -370,3 +370,25 @@ fn act_undo_pops_history() {
     drop(w);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// 隐私：选的本机 CLI 还在检查（或没装）时发话：不造聊天、不建会话、不写库，只说缺了什么；绝不退到密钥那条路或假模型。
+/// 选择写在临时库的 settings.toml 里，所以不会碰到真的密钥。
+#[test]
+fn saying_with_unusable_connection_writes_nothing() {
+    use crate::ai::{Ai, SayError};
+    let dir = std::env::temp_dir().join(format!("kb-app-test-say-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+    std::fs::write(dir.join("settings.toml"), "[ai]\nchat_backend = \"claude_code\"\n").unwrap();
+    let e = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+    let mut ai = Ai::new(e, dir.clone(), Arc::new(|| {}));
+    let say = |ai: &mut Ai| ai.say(None, None, "你好".into(), Default::default());
+    // 后台还没查回来：检查中。
+    assert!(matches!(say(&mut ai), Err(SayError::NoModel(m)) if m == "正在检查连接"));
+    // 查回来了但没装：说没找到。
+    ai.set_logins([kb_ai::State::Missing, kb_ai::State::Missing]);
+    assert!(matches!(say(&mut ai), Err(SayError::NoModel(m)) if m.contains("没找到")));
+    assert!(vault.sessions().unwrap().is_empty() && vault.snapshot().nodes.is_empty(), "没有连接时一个字也不写进库");
+}

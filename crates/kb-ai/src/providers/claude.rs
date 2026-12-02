@@ -143,16 +143,6 @@ struct Acc {
     tokens: Tokens,
 }
 
-/// 用量字段（官方 prompt-caching 文档 2026-11-25）：message_start.message.usage 带三项输入，
-/// message_delta.usage 带累计的 output_tokens（也可能再带一遍输入）。都是累计值，出现就覆盖。
-fn read_usage(u: &Value, t: &mut Tokens) {
-    for (key, slot) in [("input_tokens", &mut t.input), ("cache_creation_input_tokens", &mut t.cache_write), ("cache_read_input_tokens", &mut t.cache_read), ("output_tokens", &mut t.output)] {
-        if let Some(n) = u[key].as_u64() {
-            *slot = n;
-        }
-    }
-}
-
 impl Acc {
     /// 处理一个事件；返回 true = 收到 message_stop。
     fn event(&mut self, data: &str, emit: &mut dyn FnMut(ModelEvent)) -> Result<bool, ModelError> {
@@ -188,10 +178,10 @@ impl Acc {
                     Slot::Opaque(v) => emit(ModelEvent::Block(Block::Thinking { raw: v.to_string() })),
                 }
             }
-            "message_start" => read_usage(&ev["message"]["usage"], &mut self.tokens),
+            "message_start" => crate::provider::read_usage(&ev["message"]["usage"], &mut self.tokens),
             "message_delta" => {
                 self.stop = ev["delta"]["stop_reason"].as_str().map(String::from).or(self.stop.take());
-                read_usage(&ev["usage"], &mut self.tokens);
+                crate::provider::read_usage(&ev["usage"], &mut self.tokens);
             }
             "error" => return Err(api_error(0, &json!({ "error": ev["error"] }).to_string())),
             "message_stop" => {
@@ -217,7 +207,7 @@ impl Claude {
         let start = Instant::now();
         let deadline = start + Duration::from_secs(self.conn.timeout_secs);
         let poll = Duration::from_secs(self.conn.cancel_poll_secs);
-        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(15)).build().map_err(net_error)?;
+        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(self.conn.connect_timeout_secs)).build().map_err(net_error)?;
         let mut rq = client
             .post(format!("{}/v1/messages", self.conn.base_url.trim_end_matches('/')))
             .header("x-api-key", key)

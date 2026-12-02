@@ -4,6 +4,7 @@
 use std::{fmt, sync::atomic::AtomicBool};
 
 use kb_domain::{Block, Role, Tokens};
+use serde_json::Value;
 
 /// 给模型看的一个工具：定义在命令层，AI 和 MCP 共用。
 pub use kb_command::ToolSpec as ToolDef;
@@ -68,4 +69,27 @@ pub trait ModelProvider: Send + Sync {
     }
     /// 跑一轮：事件经 `emit` 推出，返回结束原因。`cancel` 被置位就尽快返回 `Cancelled`。
     fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError>;
+}
+
+/// 读用量字段（Claude 接口和 Claude Code 的流是同一种写法，官方 prompt-caching 文档 2026-11-25）：
+/// 三项输入 + 输出，都是到此为止的累计值，出现就覆盖先到的。
+pub(crate) fn read_usage(u: &Value, t: &mut Tokens) {
+    for (key, slot) in [("input_tokens", &mut t.input), ("cache_creation_input_tokens", &mut t.cache_write), ("cache_read_input_tokens", &mut t.cache_read), ("output_tokens", &mut t.output)] {
+        if let Some(n) = u[key].as_u64() {
+            *slot = n;
+        }
+    }
+}
+
+/// 不带工具的一次问答：发一段材料，收整段文字回复和这次的用量（压缩摘要、整理里写概念和判断隐藏联系共用）。
+/// 思考块只属于这次请求，不收。
+pub(crate) fn ask_text(provider: &dyn ModelProvider, system: &str, material: String, cancel: &AtomicBool) -> Result<(String, Option<Tokens>), ModelError> {
+    let req = TurnRequest { system: system.into(), tools: Vec::new(), history: vec![(Role::User, vec![Block::Text { text: material }])] };
+    let (mut reply, mut used) = (String::new(), None);
+    provider.stream(&req, cancel, &mut |ev| match ev {
+        ModelEvent::Text(t) => reply.push_str(&t),
+        ModelEvent::Usage(t) => used = Some(t),
+        ModelEvent::Block(_) => {}
+    })?;
+    Ok((reply, used))
 }

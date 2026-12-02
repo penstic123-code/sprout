@@ -151,6 +151,8 @@ fn conn(ui: &mut Ui, conns: &kb_ai::Conns, k: usize, r: Rect) {
         (None, Ready) => "有密钥",
         (None, _) => "没有密钥",
         (Some(_), Ready) => "已登录",
+        (Some(_), Checking) => "检查中",
+        (Some(_), NoPipe) => "不可用",
         (Some(_), _) => "未登录",
     };
     let chosen = conns.chosen == b;
