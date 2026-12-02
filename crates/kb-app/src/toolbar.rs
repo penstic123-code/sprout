@@ -1,12 +1,14 @@
 //! 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸，
-//! 选取 · 卡片 · 画笔 · 文字 · 白板 ｜ 撤销 · ⋯。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
-//! "⋯"里是少用的：橡皮擦、贴纸、套索、表格（工具），传送门、附件（一次性的事），点开在条上方出一张小菜单。
+//! 默认 选取 · 卡片 · 画笔 · 文字 · 白板 ｜ 撤销 · ⋯（上哪些、什么顺序是用户的摆法，toolbar_set.rs `Layout`，存设置 `[toolbar] bar`）。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
+//! "⋯"里是没上条的：默认是橡皮擦、贴纸、套索、表格（工具），传送门、附件（一次性的事），再加"收集盒"（叫出 / 收起托盘）和"自定义"，点开在条上方出一张小菜单。
+//! 自定义：点"自定义"进编辑态，条尾变成"恢复默认"和"完成"，条上方多一张备选架放没上条的；点条上的钮收回"⋯"，点备选架里的上条（放条尾），拖条上的钮排序；
+//! 点完成、Esc、点条外都收起编辑态。每一步都立刻存设置，随时能收回、能恢复默认。
 //! 当前工具：选取的箭头涂黄（`[ui.toolbar_tint]`），画笔钮画的是当前画笔自己的一小段样条（带当前颜色、粗细、透明度），
 //! "⋯"里的工具是当前工具时"⋯"垫底。画笔、贴纸、橡皮擦已选中时再点一次（"⋯"里再选一次），上方弹出一张浮起的小纸（ink_pop.rs）。
 //! "卡片"、"文字"是"放一个"的工具（和画笔同一套当前工具 `Sketcher.tool`）：点钮拿在手里（钮垫底、指针变十字），在白板上点一下（没拖）才建，
 //! 建完回到选取，Esc 或点"选取"放下（建的地方见 canvas.rs `release`、nav.rs `escape`）。已拿着"卡片"时再点，弹出卡面菜单（名单是 `[float_bar] faces`，
 //! 名字在 `[toolbar] faces`；pop_menu.rs），选中的卡面用于之后新建的卡（快捷键 N 也是，N 照旧直接建在光标处），钮上卡片图标的淡彩垫这种卡面的底色。
-//! "白板"：有选中把它们收进新框。收集盒没有钮：条左上角外沿挂着待整理数的小胶囊（没有就不画），轻点叫出 / 收起托盘（同快捷键 I）。
+//! "白板"：有选中把它们收进新框。条上没有收集盒的钮也没有数：入口在"⋯"菜单里（同快捷键 I）；只有正拖着白板卡片时，条左上角外沿才出一枚安静的小胶囊当"收回收集盒"的落点。
 //! 条放在哪只在 layers.rs `toolbar` 定（托盘升起时条坐在托盘上面）。只摆控件、把点了什么变成意图；手势在 sketch.rs，建东西走 canvas.rs / drop_in.rs / ops.rs。
 //! 只在白板上：沉浸编辑页的笔条是 page_pen.rs（同一张小纸 ink_pop.rs、同一份 Sketcher）。
 
@@ -23,29 +25,18 @@ use crate::{
     measure::Measure,
     pop_menu::{PopMenu, Row, column},
     sketch::Sketcher,
+    toolbar_set::{ENTRIES, Item, Layout, entry},
 };
 
 /// 已选中时再点一次弹出小纸的工具。
 const POPS: [InkTool; 3] = [InkTool::Brush, InkTool::Deco, InkTool::Eraser];
-/// "⋯"菜单里的一行：换工具，或做一件一次性的事（放传送门、选附件）。
+/// "⋯"菜单里的一行：做一个工具条名单里的项，或叫出托盘、进自定义。
 #[derive(Clone, Copy, PartialEq)]
-enum Item {
-    Tool(InkTool),
-    Portal,
-    Attach,
+enum MenuAct {
+    Do(Item),
+    Inbox,
+    Custom,
 }
-/// "⋯"里的东西（顺序就是菜单顺序），带它在 `[toolbar] tags` 里的键。
-const MORE: [(Item, Icon, &str); 6] = [
-    (Item::Tool(InkTool::Eraser), Icon::Eraser, "eraser"),
-    (Item::Tool(InkTool::Deco), Icon::Deco, "deco"),
-    (Item::Tool(InkTool::Lasso), Icon::Lasso, "lasso"),
-    (Item::Tool(InkTool::Sheet), Icon::Rows, "sheet"),
-    (Item::Portal, Icon::Portal, "portal"),
-    (Item::Attach, Icon::Clip, "image"),
-];
-/// 竖线前的五颗、后的两颗（钮名就是 `[toolbar] tags` 的键，也是 kb-ui id）。
-const TOOLS: [&str; 5] = ["select", "card", "brush", "text", "board"];
-const TAIL: [&str; 2] = ["undo", "more"];
 /// 便签卡面：新建时还要带上新建便签的颜色（[global] sticky），和以前的便签钮一样黄。
 const STICKY: &str = "sticky";
 
@@ -54,6 +45,8 @@ pub enum Intent {
     Pen(Pick),
     /// 白板上的事（要整个 Cx，intents.rs 做）。
     Board(Act),
+    /// 自定义改了条上的摆法：要存的名字单（intents.rs 写进设置）。
+    Layout(Vec<String>),
     /// 双击"放一个"的钮：拿着这个工具连着放，直到 Esc 或点别的钮（`Sketcher::keep`）。
     Keep(InkTool),
 }
@@ -75,10 +68,9 @@ pub struct In<'a> {
     pub area: Rect,
     pub d: f32,
     pub sk: &'a Sketcher,
-    /// 收集盒待整理几条（0 = 条角上不画数）、托盘升起了几成（条坐在它上面）。
-    pub waiting: usize,
+    /// 托盘升起了几成（条坐在它上面）。
     pub rise: f32,
-    /// 正拖着白板卡：0 条待整理时也画出空胶囊，当拖进收集盒的落点。
+    /// 正拖着白板卡：画出安静的小胶囊，当拖进收集盒的落点（平时不画）。
     pub dragging: bool,
 }
 
@@ -88,12 +80,16 @@ pub struct Toolbar {
     open: Option<InkTool>,
     pop: InkPop,
     /// "⋯"的菜单（一行一个工具）；more_asked：这一帧要开它（点了钮 / 截图），下一次摆条时按当时的条位置开。
-    more: Option<PopMenu<Item, ()>>,
+    more: Option<PopMenu<MenuAct, ()>>,
     more_asked: bool,
     /// "卡片"钮的卡面菜单：一行一种卡面，点了是它的名字（None = 名单第一格，默认卡，不写样式）。
     cards: Option<PopMenu<Option<String>, ()>>,
     /// 新建的卡用哪种卡面（None = 默认卡）。
     face: Option<String>,
+    /// 条上的摆法；edit：自定义编辑态开着；dirty：这一帧拖动排完了，handle 要把新摆法交出去存。
+    layout: Layout,
+    edit: Option<Edit>,
+    dirty: bool,
     /// 这一帧"卡片"钮的位置；条角上待整理数的位置（白板拖卡进收集盒的落点，没有数时是空矩形）；卡面菜单的锚。
     card_at: Rect,
     inbox_at: Rect,
@@ -106,8 +102,27 @@ pub struct Toolbar {
     measure: Measure,
 }
 
+/// 自定义编辑态：上一帧条上每颗钮的位置（拖动排序按它找落点）、正拖的钮、这一帧是不是刚拖完松手（松手那下的点击不算收回）。
+#[derive(Default)]
+struct Edit {
+    slots: Vec<(&'static str, Rect)>,
+    drag: Option<Drag>,
+    swallow: bool,
+}
+
+struct Drag {
+    key: &'static str,
+    start: [f32; 2],
+    moved: bool,
+}
+
 fn id(name: &str) -> UiId {
     UiId::new("toolbar").part(name)
+}
+
+/// 自定义时备选架里那颗钮的 id（和条上同名钮分开）。
+fn shelf_id(name: &str) -> UiId {
+    UiId::new("toolbar").part("shelf").part(name)
 }
 
 /// 在格子正中取一个 size 大的盒子。
@@ -145,6 +160,19 @@ impl Toolbar {
         self.pop.expand(theme, sk);
     }
 
+    /// 截图用：自定义编辑态开着。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn show_edit(&mut self) {
+        self.edit = Some(Edit::default());
+    }
+
+    /// 白板开机 / 设置读回来：条上的摆法（编辑中不换，免得还在路上的旧回复把手上的改动冲掉）。
+    pub fn set_layout(&mut self, keys: Option<&[String]>) {
+        if self.edit.is_none() {
+            self.layout = Layout::read(keys);
+        }
+    }
+
     /// 截图用："⋯"的菜单开着。
     #[cfg(feature = "shots")] // 只有截图用
     pub fn show_more(&mut self) {
@@ -164,7 +192,7 @@ impl Toolbar {
         self.card_at
     }
 
-    /// 上一帧条角上待整理数的位置（拖动白板卡片松在这里即可收回收集盒）。
+    /// 上一帧拖卡落点小胶囊的位置（拖动白板卡片松在这里即可收回收集盒；没在拖时是空矩形）。
     pub fn inbox_at(&self) -> Rect {
         self.inbox_at
     }
@@ -177,10 +205,11 @@ impl Toolbar {
     /// 在白板上按下：卡面菜单、"⋯"菜单及笔刷 / 贴纸 / 橡皮擦浮窗全部收起（点空白处收起）。
     /// 工具条上是否开着弹出层（笔刷/贴纸/橡皮擦调色小纸、"⋯"工具菜单或卡面选择菜单），供 Esc 分层收起。
     pub fn has_popup(&self) -> bool {
-        self.open.is_some() || self.more.is_some() || self.cards.is_some()
+        self.open.is_some() || self.more.is_some() || self.cards.is_some() || self.edit.is_some()
     }
 
     pub fn dismiss(&mut self) {
+        self.edit = None;
         self.cards = None;
         self.more = None;
         self.more_asked = false;
@@ -229,55 +258,137 @@ impl Toolbar {
         self.cards = Some(m);
     }
 
-    /// 摆工具条、开着的小纸或菜单、悬停的名字签、上方那行字；占的地方都登记进命中表。
+    /// 拖动排序（编辑态，每帧开头）：按下在条上某颗钮里、挪过一小段就算拖，之后钮跟着指针换格（直接改摆法，松手那帧才存）。
+    fn drag_step(&mut self, ui: &Ui, d: f32) {
+        let Some(edit) = &mut self.edit else { return };
+        let (inp, p) = (ui.input(), ui.input().pointer);
+        edit.swallow = false;
+        if inp.pressed {
+            edit.drag = p.and_then(|p| edit.slots.iter().find(|(_, r)| kb_ui::geom::contains(*r, p)).map(|(k, _)| Drag { key: k, start: p, moved: false }));
+        }
+        if let (Some(g), Some(p), true) = (&mut edit.drag, p, inp.down) {
+            g.moved |= (p[0] - g.start[0]).hypot(p[1] - g.start[1]) > crate::interact::DOUBLE_SLOP as f32 * d;
+            let near = edit.slots.iter().enumerate().min_by(|a, b| (kb_ui::geom::centre(a.1.1)[0] - p[0]).abs().total_cmp(&(kb_ui::geom::centre(b.1.1)[0] - p[0]).abs()));
+            if let (true, Some((to, _))) = (g.moved, near) {
+                self.layout.move_to(g.key, to);
+            }
+        }
+        if inp.released
+            && let Some(g) = edit.drag.take()
+        {
+            edit.swallow = g.moved;
+            self.dirty |= g.moved;
+        }
+    }
+
+    /// 摆一颗钮（条上和备选架同一个画法）：选取涂黄、画笔画当前笔的样条、卡片垫卡面底色，其余是图标；cell 是它的格子。
+    #[allow(clippy::too_many_arguments)]
+    fn button(&mut self, ui: &mut Ui, theme: &Theme, sk: &Sketcher, d: f32, key: &str, at: UiId, cell: Rect) {
+        let edit = self.edit.is_some();
+        let on = |t: InkTool| Flags { selected: !edit && sk.tool == t, disabled: false };
+        match key {
+            "select" => ui.tool_button(at, cell, Icon::Pointer, "toolbar_tool", "toolbar_tint", on(InkTool::Select)),
+            "brush" => {
+                let sample_box = centered(cell, ui.size("icon"));
+                let brush = sample(theme, &sk.brush, sk.color.as_deref(), sk.pen.size(&sk.brush, theme), sk.pen.alpha(&sk.brush, theme), sample_box, d, 0);
+                ui.stroke_button(at, cell, "toolbar_tool", brush, on(InkTool::Brush));
+            }
+            "card" => {
+                let fill = self.card_fill(theme);
+                self.card_at = cell;
+                ui.filled_button(at, cell, Icon::Card, "toolbar_tool", Some(fill), Flags { selected: !edit && (self.cards.is_some() || sk.tool == InkTool::Card), disabled: false });
+            }
+            "more" => {
+                let in_more = self.layout.rest().any(|e| e.item == Item::Tool(sk.tool));
+                ui.icon_button_as(at, cell, Icon::More, "toolbar_glyph", Flags { selected: self.more.is_some() || in_more, disabled: false });
+            }
+            "reset" => ui.icon_button_as(at, cell, Icon::Reset, "toolbar_glyph", Flags::default()),
+            "done" => ui.icon_button_as(at, cell, Icon::Check, "toolbar_glyph", Flags::default()),
+            _ => {
+                let Some(e) = entry(key) else { return };
+                let selected = !edit && matches!(e.item, Item::Tool(t) if t == sk.tool);
+                ui.icon_button_as(at, cell, e.icon, if e.glyph { "toolbar_glyph" } else { "toolbar_tool" }, Flags { selected, disabled: false });
+            }
+        }
+    }
+
+    /// 摆工具条、开着的小纸或菜单、悬停的名字签；占的地方都登记进命中表。
+    /// 条上依次是：选取、摆法里的工具、尾巴（"⋯"；编辑态是"恢复默认"和"完成"）；竖线画在最后一串字形钮（撤销、"⋯"）前面。
     pub fn frame(&mut self, ui: &mut Ui, a: &In) {
         let (theme, d, sk) = (a.theme, a.d, a.sk);
+        self.drag_step(ui, d);
         let btn = ui.size("toolbar_tool");
         let pad = theme.ui_style("toolbar_tool", &[]).padding * d;
-        let tools = TOOLS.len();
-        // 一道竖线（两边各留一份空）。
+        let tail: &[&'static str] = if self.edit.is_some() { &["reset", "done"] } else { &["more"] };
+        let order: Vec<&'static str> = std::iter::once("select").chain(self.layout.bar().iter().copied()).chain(tail.iter().copied()).collect();
+        let n = order.len();
+        // 一道竖线（两边各留一份空）：最后一串字形钮之前。
         let rule = pad * 2.0;
-        let w = pad + (tools + TAIL.len()) as f32 * (btn[0] + pad) + rule;
+        let glyphs = order.iter().rev().take_while(|k| entry(k).is_none_or(|e| e.glyph)).count();
+        let split = n - glyphs;
+        let w = pad + n as f32 * (btn[0] + pad) + rule;
         let r = layers::toolbar(theme, a.area, [w, height(theme, d)], d, a.rise);
         ui.surface(id("bg"), r, "toolbar");
         let at = |k: usize| {
-            let x = r[0] + pad + k as f32 * (btn[0] + pad) + if k >= tools { rule } else { 0.0 };
+            let x = r[0] + pad + k as f32 * (btn[0] + pad) + if k >= split { rule } else { 0.0 };
             [x, r[1] + pad, x + btn[0], r[1] + pad + btn[1]]
         };
-        let on = |t: InkTool| Flags { selected: sk.tool == t, disabled: false };
-        ui.tool_button(id("select"), at(0), Icon::Pointer, "toolbar_tool", "toolbar_tint", on(InkTool::Select));
-        let sample_box = centered(at(2), ui.size("icon"));
-        let brush = sample(theme, &sk.brush, sk.color.as_deref(), sk.pen.size(&sk.brush, theme), sk.pen.alpha(&sk.brush, theme), sample_box, d, 0);
-        ui.stroke_button(id("brush"), at(2), "toolbar_tool", brush, on(InkTool::Brush));
-        ui.icon_button_as(id("text"), at(3), Icon::Text, "toolbar_tool", on(InkTool::Text));
-        let fill = self.card_fill(theme);
-        self.card_at = at(1);
-        ui.filled_button(id("card"), at(1), Icon::Card, "toolbar_tool", Some(fill), Flags { selected: self.cards.is_some() || sk.tool == InkTool::Card, disabled: false });
-        ui.icon_button_as(id("board"), at(4), Icon::Board, "toolbar_tool", on(InkTool::Board));
-        let x = at(tools)[0] - rule / 2.0 - pad / 2.0;
+        self.card_at = [0.0; 4];
+        let cells: Vec<Rect> = (0..n).map(at).collect();
+        for (key, cell) in order.iter().zip(&cells) {
+            self.button(ui, theme, sk, d, key, id(key), *cell);
+        }
+        let x = at(split)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
-        ui.icon_button_as(id("undo"), at(tools), Icon::Undo, "toolbar_glyph", Flags::default());
-        let in_more = MORE.iter().any(|(t, ..)| *t == Item::Tool(sk.tool));
-        ui.icon_button_as(id("more"), at(tools + 1), Icon::More, "toolbar_glyph", Flags { selected: self.more.is_some() || in_more, disabled: false });
-        // 收集盒没有钮：待整理数的小胶囊挂在条的左上角外沿，轻点叫出 / 收起托盘；没有待整理且没在拖卡就不画（拖卡时画空胶囊当落点）。
+        // 编辑态：条上方一张备选架放没上条的，点一颗就上条。
+        let (mut top, mut bounds) = (r[1], r);
+        let mut shelf: Vec<(&'static str, Rect)> = Vec::new();
+        if self.edit.is_some() {
+            let rest: Vec<&'static str> = self.layout.rest().map(|e| e.key).collect();
+            if !rest.is_empty() {
+                let sw = pad + rest.len() as f32 * (btn[0] + pad);
+                let (cx, h) = ((r[0] + r[2]) / 2.0, r[3] - r[1]);
+                let edge = theme.ui_style("toolbar", &[]).padding * d;
+                let sr = [cx - sw / 2.0, r[1] - edge - h, cx + sw / 2.0, r[1] - edge];
+                ui.surface(id("shelf_bg"), sr, "toolbar");
+                ui.claim(sr);
+                for (j, key) in rest.into_iter().enumerate() {
+                    let x = sr[0] + pad + j as f32 * (btn[0] + pad);
+                    let cell = [x, sr[1] + pad, x + btn[0], sr[1] + pad + btn[1]];
+                    self.button(ui, theme, sk, d, key, shelf_id(key), cell);
+                    shelf.push((key, cell));
+                }
+                top = sr[1];
+                bounds = [bounds[0].min(sr[0]), sr[1], bounds[2].max(sr[2]), r[3]];
+            }
+        }
+        // 拖卡时的落点：安静的小胶囊挂在条的左上角外沿（平时不画、也没有数）。
         let gap = theme.ui_style("toolbar_note", &[]).padding * d;
         self.inbox_at = [0.0; 4];
-        if a.waiting > 0 || a.dragging {
+        if a.dragging {
             let b = theme.ui_style("toolbar_badge", &[]);
-            let corner = [r[0] + b.padding * d * 2.0, r[1] - b.size[1] * d / 2.0 - b.padding * d];
-            self.inbox_at = ui.badge(id("inbox"), corner, &if a.waiting > 0 { a.waiting.to_string() } else { String::new() }, "toolbar_badge", &mut self.measure);
+            let corner = [r[0] + b.padding * d * 2.0, top - b.size[1] * d / 2.0 - b.padding * d];
+            self.inbox_at = ui.badge(id("inbox"), corner, "", "toolbar_badge", &mut self.measure);
             let tag = [(self.inbox_at[0] + self.inbox_at[2]) / 2.0, self.inbox_at[1] - gap];
             ui.hover_tag(id("inbox_tag"), self.inbox_at, tag, theme.toolbar.tag("inbox"), "toolbar_tag", &mut self.measure);
         }
         ui.claim(r);
-        // 名字签坐在条上方 gap 处；那行字再往上隔一层签高。
+        // 名字签坐在最上面那张纸上方 gap 处。
         self.menu_at = [self.card_at[0], r[1] - gap, self.card_at[0], r[1] - gap];
         // "⋯"菜单右边和条对齐、落在条上方（放不下的翻转夹紧由 PopMenu 管）。
         let x = r[2] - ui.size("board_menu")[0];
         self.more_at = [x, r[1] - gap, x, r[1] - gap];
-        for (k, name) in TOOLS.iter().chain(TAIL.iter()).enumerate() {
-            let c = at(k);
-            ui.hover_tag(id(name), c, [(c[0] + c[2]) / 2.0, r[1] - gap], theme.toolbar.tag(name), "toolbar_tag", &mut self.measure);
+        for (key, cell) in order.iter().zip(&cells) {
+            ui.hover_tag(id(key), *cell, [(cell[0] + cell[2]) / 2.0, top - gap], theme.toolbar.tag(key), "toolbar_tag", &mut self.measure);
+        }
+        for (key, cell) in &shelf {
+            ui.hover_tag(shelf_id(key), *cell, [(cell[0] + cell[2]) / 2.0, top - gap], theme.toolbar.tag(key), "toolbar_tag", &mut self.measure);
+        }
+        if let Some(edit) = &mut self.edit {
+            edit.slots = order.iter().zip(&cells).filter(|(k, _)| **k != "select" && entry(k).is_some()).map(|(k, c)| (*k, *c)).collect();
+            if ui.pressed_outside(bounds) {
+                self.edit = None;
+            }
         }
         if let Some(t) = self.open.filter(|t| *t == sk.tool) {
             _ = self.pop.frame(ui, theme, r, d, t, sk);
@@ -295,9 +406,12 @@ impl Toolbar {
         self.cards = self.cards.take().filter(PopMenu::is_open);
     }
 
-    /// "⋯"菜单：一行一项（图标 + 名字），当前工具那行垫底。
+    /// "⋯"菜单：没上条的工具一行一项（图标 + 名字），当前工具那行垫底；末尾是收集盒和自定义。
     fn open_more(&mut self, theme: &Theme, sk: &Sketcher) {
-        let rows = MORE.iter().map(|(t, icon, key)| Row { act: *t, icon: Some(*icon), label: theme.toolbar.tag(key).to_string(), selected: *t == Item::Tool(sk.tool) }).collect();
+        let row = |act, icon, key: &str, selected| Row { act, icon: Some(icon), label: theme.toolbar.tag(key).to_string(), selected };
+        let mut rows: Vec<_> = self.layout.rest().map(|e| row(MenuAct::Do(e.item), e.icon, e.key, e.item == Item::Tool(sk.tool))).collect();
+        rows.push(row(MenuAct::Inbox, Icon::Inbox, "inbox", false));
+        rows.push(row(MenuAct::Custom, Icon::Settings, "custom", false));
         let mut m = PopMenu::new("toolbar_more");
         m.open(self.more_at, column(rows), None, ());
         self.more = Some(m);
@@ -331,20 +445,67 @@ impl Toolbar {
         Some(self.pick(InkTool::Card, sk))
     }
 
+    /// 做一项：工具就换过去，一次性的事交给白板。
+    fn run(&mut self, item: Item, sk: &Sketcher) -> Intent {
+        let act = match item {
+            Item::Tool(t) => return self.pick(t, sk),
+            Item::Portal => Act::Portal,
+            Item::Attach => Act::Attach,
+            Item::Undo => Act::Undo,
+        };
+        self.dismiss();
+        Intent::Board(act)
+    }
+
+    /// 自定义编辑态里点了什么：完成、恢复默认、条上的钮收回"⋯"、备选架里的上条。
+    fn edit_click(&mut self, i: UiId) -> Option<Intent> {
+        if i == id("done") {
+            self.edit = None;
+            return None;
+        }
+        if i == id("reset") {
+            self.layout = Layout::default();
+        } else if let Some(e) = ENTRIES.iter().find(|e| i == id(e.key) || i == shelf_id(e.key)) {
+            if self.layout.has(e.key) {
+                self.layout.unpin(e.key);
+            } else {
+                self.layout.pin(e.key);
+            }
+        } else {
+            return None;
+        }
+        Some(Intent::Layout(self.layout.keys()))
+    }
+
     /// 这一帧点了什么。小纸里的事交给 ink_pop；卡面菜单里点了一行就记下卡面（卡片工具还拿着）。
     pub fn handle(&mut self, events: &[Event], theme: &Theme, sk: &Sketcher) -> Option<Intent> {
+        if std::mem::take(&mut self.dirty) {
+            return Some(Intent::Layout(self.layout.keys()));
+        }
+        if let Some(edit) = &self.edit {
+            let swallow = edit.swallow;
+            return events.iter().find_map(|e| match *e {
+                Event::Clicked(i) if !swallow => self.edit_click(i),
+                _ => None,
+            });
+        }
         if let Some((face, ())) = self.cards.as_mut().and_then(|m| m.handle(events)) {
             (self.face, self.cards) = (face, None);
             return None;
         }
-        if let Some((item, ())) = self.more.as_mut().and_then(|m| m.handle(events)) {
-            return Some(match item {
-                Item::Tool(tool) => self.pick(tool, sk),
-                Item::Portal | Item::Attach => {
+        if let Some((act, ())) = self.more.as_mut().and_then(|m| m.handle(events)) {
+            return match act {
+                MenuAct::Do(item) => Some(self.run(item, sk)),
+                MenuAct::Inbox => {
                     self.dismiss();
-                    Intent::Board(if item == Item::Portal { Act::Portal } else { Act::Attach })
+                    Some(Intent::Board(Act::Tray))
                 }
-            });
+                MenuAct::Custom => {
+                    self.dismiss();
+                    self.edit = Some(Edit::default());
+                    None
+                }
+            };
         }
         events.iter().find_map(|e| {
             if let Event::Clicked(i) = *e {
@@ -360,31 +521,22 @@ impl Toolbar {
                 if i == id("card") {
                     return self.card(theme, sk);
                 }
-                // 点了条上别的钮：卡面菜单收起。
-                if TOOLS.iter().chain(TAIL.iter()).any(|n| i == id(n)) {
-                    self.cards = None;
-                }
-                if i == id("text") {
-                    return Some(self.pick(InkTool::Text, sk));
-                }
-                if i == id("board") {
-                    return Some(self.pick(InkTool::Board, sk));
-                }
-                if i == id("select") {
-                    return Some(self.pick(InkTool::Select, sk));
-                }
-                if i == id("brush") {
-                    return Some(self.pick(InkTool::Brush, sk));
-                }
                 if i == id("more") {
                     (self.more_asked, self.more) = (self.more.is_none(), None);
-                    self.open = None;
+                    (self.open, self.cards) = (None, None);
                     return None;
                 }
-                let act = [("inbox", Act::Tray), ("undo", Act::Undo)];
-                if let Some((_, it)) = act.into_iter().find(|(n, _)| i == id(n)) {
+                if i == id("select") {
+                    self.cards = None;
+                    return Some(self.pick(InkTool::Select, sk));
+                }
+                if i == id("inbox") {
                     self.dismiss();
-                    return Some(Intent::Board(it));
+                    return Some(Intent::Board(Act::Tray));
+                }
+                if let Some(e) = self.layout.bar().iter().filter_map(|k| entry(k)).find(|e| i == id(e.key)) {
+                    self.cards = None;
+                    return Some(self.run(e.item, sk));
                 }
             }
             self.open.and_then(|t| self.pop.handle(e, theme, t, sk)).map(Intent::Pen)
