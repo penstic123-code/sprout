@@ -71,8 +71,10 @@ pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card
         let up = hot.get(i).map_or(0.0, |h| h.lift * d);
         let (r, center) = ([r[0], r[1] - up, r[2], r[3] - up], [center[0], center[1] - up]);
         if dragging_node == Some(c.node) {
-            let clip = [r[0] - 24.0 * d, r[1] - 24.0 * d, r[2] + 24.0 * d, r[3] + 24.0 * d];
-            out.push(Prim::Layer { clip, alpha: 0.25, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
+            let ghost = theme.ui_style("recall_drag", &[]);
+            let m = ghost.band * d;
+            let clip = [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
+            out.push(Prim::Layer { clip, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
             draw_one(out, theme, &f, c, r, center, angle, now, d);
             out.push(Prim::Unlayer);
         } else {

@@ -14,8 +14,8 @@ pub struct Shape {
     pub image: bool,
     pub options: usize,
     pub blanks: usize,
-    /// 揭开后「相关」一行占几行（0 = 没有这一行，答案区不让位）。
-    pub related: usize,
+    /// 揭开后「相关」一行占的高（物理像素，0 = 没有这一行，答案区不让位）。
+    pub related: f32,
 }
 
 pub struct Places {
@@ -84,7 +84,7 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let split = card_r[1] + ch * share;
     let ask = [inner[0], tag[3], inner[2], split];
     // 「相关」一行贴着卡内底边，答案区让出它的高。
-    let rel_h = super::study_related::height(theme, s.related, d);
+    let rel_h = s.related;
     let related = if rel_h > 0.0 { [inner[0], inner[3] - rel_h, inner[2], inner[3]] } else { [0.0; 4] };
     let answer = [inner[0], split + pad / 2.0, inner[2], if rel_h > 0.0 { related[1] - pad / 2.0 } else { inner[3] }];
     // 选项、空、作答框都在答案区里从上往下排。

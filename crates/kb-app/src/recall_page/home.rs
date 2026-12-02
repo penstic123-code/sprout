@@ -116,7 +116,7 @@ impl Recall {
         let page = theme.ui_style("recall", &[]);
         self.plus_rect = p.plus;
         let mut out = Vec::new();
-        paint::text(&mut out, theme, [p.title[0], (p.title[1] + p.title[3] - page.title.line(d)) / 2.0], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
+        paint::text(&mut out, theme, [p.title[0], paint::mid_y(p.title, &page.title, d)], p.title[2] - p.title[0], "闪卡", &page.title, d, Align::Start);
         ui.prims(out);
         ui.icon_button_as(id("plus"), p.plus, Icon::Plus, "recall_plus", Flags::default());
         // 今日复习：跨包连着复习所有到期卡和新卡；没有可学的就灰着。

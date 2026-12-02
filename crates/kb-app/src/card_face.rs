@@ -2,6 +2,8 @@
 //! 版面只有一个函数 `layout`：卡高和卡里每一块的矩形一起算，摆放（place.rs 排列要卡高）和画（`draw`）都用它，量的和画的不会对不上。
 //! 画法小件（样式、面、字、量宽）在 paint.rs，各页共用。
 
+use std::{collections::HashMap, hash::Hash, sync::Arc};
+
 use kb_domain::{Id, Snapshot};
 use kb_scene::{
     content::Content,
@@ -17,7 +19,7 @@ use kb_ui::Icon;
 
 use crate::card_looks::Looks;
 use crate::inbox_page::{Board, Item};
-use crate::{measure::Measure, paint::{lines, raised, sheet, style, text, title, width}};
+use crate::{measure::Measure, paint::{raised, rows, sheet, style, text, title, width}};
 
 /// 一张卡画什么：收集盒里的卡，或一块白板。
 #[derive(Clone, Copy)]
@@ -97,6 +99,11 @@ pub struct Layout {
     pub body: [f32; 3],
     /// 白板名字后面"n 张"的左上角。
     pub count: [f32; 2],
+    /// 以下是排版时一次算好、画时只摆的字：标题每行的字宽（荧光笔条，和卡高同一次折行）、日期字、"n 张"、标题的解析结果。
+    pub title_rows: Arc<[f32]>,
+    pub day: Arc<str>,
+    pub count_text: Arc<str>,
+    pub content: Option<Arc<Content>>,
 }
 
 impl Layout {
@@ -125,24 +132,87 @@ impl Layout {
             title: tx(self.title),
             body: tx(self.body),
             count: if self.count == [0.0; 2] { self.count } else { pt(self.count) },
+            title_rows: self.title_rows.clone(),
+            day: self.day.clone(),
+            count_text: self.count_text.clone(),
+            content: self.content.clone(),
         }
     }
 }
 
+/// 卡版面缓存的键：数据、主题、像素比、列宽（物理像素）、卡带不带日期、是不是托盘小卡。变了整份重排。
+#[derive(Clone, Copy, PartialEq)]
+pub struct LayoutKey {
+    pub serial: u64,
+    pub theme: u64,
+    pub dpr: u32,
+    pub col: u32,
+    pub dated: bool,
+    pub tray: bool,
+}
+
+/// 卡版面缓存（收集盒页、托盘共用同一个）：键不变，每个条目只排一次；只有露过面的条目才排。
+pub struct Layouts<K> {
+    key: Option<LayoutKey>,
+    map: HashMap<K, Layout>,
+}
+
+impl<K> Default for Layouts<K> {
+    fn default() -> Self {
+        Self { key: None, map: HashMap::new() }
+    }
+}
+
+impl<K: Hash + Eq> Layouts<K> {
+    /// 键和上次不同就清空（条目的下标可能全挪了）。
+    pub fn fit(&mut self, key: LayoutKey) {
+        if self.key != Some(key) {
+            self.key = Some(key);
+            self.map.clear();
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.key = None;
+        self.map.clear();
+    }
+
+    /// 取 k 的版面，没排过就用 make 排一次。
+    pub fn get_or(&mut self, k: K, make: impl FnOnce() -> Layout) -> &Layout {
+        self.map.entry(k).or_insert_with(make)
+    }
+
+    pub fn get(&self, k: &K) -> Option<&Layout> {
+        self.map.get(k)
+    }
+}
+
 /// 部件 base；托盘里的小卡再叠上它的 `_tray` 变体（卡 2 行正文 + 最高、照片 / 白板缩略矮一截，ui-redesign.md「白板托盘规矩」）。
-fn skin(base: &'static str, tray: bool) -> Vec<&'static str> {
-    let variant = match base {
-        "inbox_card" => "inbox_card_tray",
-        "inbox_photo" => "inbox_photo_tray",
-        _ => "inbox_board_tray",
-    };
-    if tray { vec![base, variant] } else { vec![base] }
+fn skin(base: &str, tray: bool) -> &'static [&'static str] {
+    match (base, tray) {
+        ("inbox_card", false) => &["inbox_card"],
+        ("inbox_card", true) => &["inbox_card", "inbox_card_tray"],
+        ("inbox_photo", false) => &["inbox_photo"],
+        ("inbox_photo", true) => &["inbox_photo", "inbox_photo_tray"],
+        (_, false) => &["inbox_board"],
+        (_, true) => &["inbox_board", "inbox_board_tray"],
+    }
+}
+
+/// 卡面样式层：卡 + 托盘变体 + 悬停浮起。
+fn card_parts(tray: bool, hover: bool) -> &'static [&'static str] {
+    match (tray, hover) {
+        (false, false) => &["inbox_card"],
+        (false, true) => &["inbox_card", "inbox_card_hover"],
+        (true, false) => &["inbox_card", "inbox_card_tray"],
+        (true, true) => &["inbox_card", "inbox_card_tray", "inbox_card_hover"],
+    }
 }
 
 /// 宽 cw 的一张卡的版面（卡左上角在原点）。tray：白板托盘里的小卡，卡高不超过 `[ui.inbox_card_tray]` size[1]。
 /// dated：角注行带日期（卡不在日期标题下面时，见 `Paint::dated`）。
 pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: bool, dated: bool) -> Layout {
-    let (card, meta, dest) = (style(theme, &skin("inbox_card", tray), None), style(theme, &["inbox_meta"], None), style(theme, &["inbox_dest"], None));
+    let (card, meta, dest) = (style(theme, skin("inbox_card", tray), None), style(theme, &["inbox_meta"], None), style(theme, &["inbox_dest"], None));
     let pad = card.padding * d;
     let inner = cw - 2.0 * pad;
     let (x0, x1) = (pad, cw - pad);
@@ -162,6 +232,10 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     }
     if dated {
         l.date = [left, mid(tl)];
+        l.day = day(w.ts()).into();
+    }
+    if let What::Card(i) = w {
+        l.content = Some(Arc::new(Content::parse(&i.title, "", 0)));
     }
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let nw = width(m, theme, &to.name, &dest.title) * d;
@@ -174,10 +248,11 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     let mut y = if shown { pad + row + card.band * d } else { pad };
     let (ts, bs) = (card.title, card.body);
     let title = |m: &mut Measure, l: &mut Layout, y: &mut f32, s: &str| {
-        let n = lines(m, theme, s, &ts, inner, d);
-        if n > 0.0 {
+        let r = rows(m, theme, s, &ts, inner, d);
+        if !r.is_empty() {
             l.title = [x0, *y, inner];
-            *y += n * ts.line(d) + card.band * d;
+            *y += r.len() as f32 * ts.line(d) + card.band * d;
+            l.title_rows = r.into();
         }
     };
     match shape(w) {
@@ -187,20 +262,21 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
                 What::Board(b) => b.name.as_str(),
                 What::Card(i) => theme.shown_title(&i.title).0,
             };
-            let mut h = style(theme, &skin(part, tray), None).size[1] * d;
+            let mut h = style(theme, skin(part, tray), None).size[1] * d;
             if tray {
                 // 托盘一行有高度上限：缩略只占标题和边距之后剩下的，标题才不会被面板下沿切掉。
-                let room = card.size[1] * d - y - 2.0 * pad - lines(m, theme, name, &ts, inner, d) * ts.line(d);
+                let room = card.size[1] * d - y - 2.0 * pad - rows(m, theme, name, &ts, inner, d).len() as f32 * ts.line(d);
                 h = h.min(room.max(0.0));
             }
             l.bleed = [0.0, y, cw, y + h];
             y += h + pad;
             let top = y;
             title(m, &mut l, &mut y, name);
-            if let What::Board(_) = w {
+            if let What::Board(b) = w {
                 let minor = style(theme, &["inbox_board"], None).minor;
                 let nx = x0 + (width(m, theme, name, &card.title) * d).min(inner) + card.band * d;
                 l.count = [nx, top + (card.title.line(d) - minor.line(d)) / 2.0];
+                l.count_text = format!("{} 张", b.count).into();
             }
         }
         Shape::Audio => {
@@ -232,10 +308,10 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     if let What::Card(i) = w
         && matches!(shape(w), Shape::Plain | Shape::Audio)
     {
-        let n = lines(m, theme, &i.text, &bs, inner, d);
-        if n > 0.0 {
+        let n = rows(m, theme, &i.text, &bs, inner, d).len();
+        if n > 0 {
             l.body = [x0, y, inner];
-            y += n * bs.line(d) + card.band * d;
+            y += n as f32 * bs.line(d) + card.band * d;
         }
     }
     // 最后一块下面多加的那个 band 换成内边距；出血下面没有字时，出血下留一个内边距就收。
@@ -293,8 +369,7 @@ fn card_look<'a>(snap: &Snapshot, looks: &Looks, theme: &'a Theme, it: &Item, ca
 /// 画一张卡（T10：单卡与白板共用白板卡的纸面、卡面纹理、边框、装饰与标题荧光笔）。
 pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     let l = p.l;
-    let parts: Vec<&str> = skin("inbox_card", p.tray).into_iter().chain(p.hover.then_some("inbox_card_hover")).collect();
-    let card = style(theme, &parts, None);
+    let card = style(theme, card_parts(p.tray, p.hover), None);
     // 悬停时整张往上浮（影随高度变），里面的东西一起挪。
     let l = &l.at(raised(l.rect, &card, d));
     let meta = style(theme, &["inbox_meta"], None);
@@ -303,15 +378,25 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     match w {
         What::Card(it) => {
             let (ns, skin) = card_look(p.snap, p.looks, theme, it, &card, l.rect, d);
-            let mut content = Content::parse(&it.title, "", 0);
-            content.flash = p.snap.nodes.get(&it.id).is_some_and(|n| kb_domain::deck::mark(p.snap, n) == Some(kb_domain::deck::Mark::Card));
+            // 排版时解析好的标题；闪卡（少数）才另解析一份带 flash 的。
+            let flash = p.snap.nodes.get(&it.id).is_some_and(|n| kb_domain::deck::mark(p.snap, n) == Some(kb_domain::deck::Mark::Card));
+            let flashed;
+            let content = match (&l.content, flash) {
+                (Some(c), false) => &**c,
+                _ => {
+                    let mut c = Content::parse(&it.title, "", 0);
+                    c.flash = flash;
+                    flashed = c;
+                    &flashed
+                }
+            };
             let view = NodeView {
                 style: &ns,
                 skin,
                 center: [(l.rect[0] + l.rect[2]) / 2.0, (l.rect[1] + l.rect[3]) / 2.0],
                 zoom: 1.0,
                 dpr: d,
-                content: &content,
+                content,
                 kind_name: "",
                 sound: Sound::default(),
                 theme,
@@ -339,7 +424,7 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
         icon_prims(out, theme, icon(w), l.icon, meta_title.color.0, d);
     }
     if p.dated {
-        text(out, theme, l.date, l.rect[2] - l.date[0], &day(w.ts()), &meta_title, d, Align::Start);
+        text(out, theme, l.date, l.rect[2] - l.date[0], &l.day, &meta_title, d, Align::Start);
     }
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let chip = style(theme, &["inbox_dest"], p.tint);
@@ -404,20 +489,18 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
             What::Board(b) => b.name.as_str(),
         };
         if hl.mark.0[3] > 0.0 || hl.line > 0.0 {
-            let shown = theme.shown_title(name).0;
-            let max_lines = (title_st.max_lines as usize).max(1);
-            let wrapped = kb_scene::measure::wrap(shown, title_st.size, title_st.tracking, l.title[2] / d, max_lines);
+            // 每行条宽用排版时和卡高同一次折行量好的（l.title_rows）。
             let lh = title_st.line(d);
-            for (i, line) in wrapped.iter().enumerate() {
-                let lw = (kb_scene::measure::width(line, title_st.size, title_st.tracking) * d).min(l.title[2]);
+            for (i, lw) in l.title_rows.iter().enumerate() {
+                let lw = *lw;
                 decor::line_marks(out, &hl, [l.title[0], lw], [l.title[1] + i as f32 * lh, lh], d, 1.0);
             }
         }
         title(out, theme, [l.title[0], l.title[1]], l.title[2], name, &title_st, d, Align::Start);
         // 白板：名字后面跟"n 张"。
-        if let What::Board(b) = w {
+        if matches!(w, What::Board(_)) {
             let board = style(theme, &["inbox_board"], None);
-            text(out, theme, l.count, l.rect[2] - l.count[0], &format!("{} 张", b.count), &board.minor, d, Align::Start);
+            text(out, theme, l.count, l.rect[2] - l.count[0], &l.count_text, &board.minor, d, Align::Start);
         }
     }
     if l.body != [0.0; 3]
@@ -432,14 +515,14 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
     }
 }
 
-/// 一枚图标画在 rect 正中、边长取 rect 的宽：主题 [doodle.<名>] 的线描（同 kb-ui 控件里的图标，kb-scene doodle.rs），线宽取 [ui.icon]。
-/// 不经 kb-ui：角注的图标比界面图标小（[ui.inbox_meta] size[0]），还要和卡一起进飞走的那一层。
 /// 缩略还没生成：灰块正中垫一枚类型图标（边长 side），免得像坏图。
 fn placeholder_icon(out: &mut Vec<Prim>, theme: &Theme, icon: Icon, in_rect: Rect, side: f32, color: kb_scene::draw::Color, d: f32) {
     let c = [(in_rect[0] + in_rect[2]) / 2.0, (in_rect[1] + in_rect[3]) / 2.0];
     icon_prims(out, theme, icon, [c[0] - side / 2.0, c[1] - side / 2.0, c[0] + side / 2.0, c[1] + side / 2.0], color, d);
 }
 
+/// 一枚图标画在 rect 正中、边长取 rect 的宽：主题 [doodle.<名>] 的线描（同 kb-ui 控件里的图标，kb-scene doodle.rs），线宽取 [ui.icon]。
+/// 不经 kb-ui：角注的图标比界面图标小（[ui.inbox_meta] size[0]），还要和卡一起进飞走的那一层。
 pub fn icon_prims(out: &mut Vec<Prim>, theme: &Theme, icon: Icon, rect: Rect, color: kb_scene::draw::Color, d: f32) {
     let Some(doodle) = theme.doodle.get(icon.doodle()) else { return };
     let size = rect[2] - rect[0];
@@ -465,12 +548,29 @@ mod tests {
         let cw = inner + 2.0 * card.padding * d;
         let text = format!("中文前缀 {word} {word}");
         let est = (width(&mut m, &theme, &text, &card.body) * d / inner).ceil().clamp(1.0, card.body.max_lines.max(1.0));
-        let real = lines(&mut m, &theme, &text, &card.body, inner, d);
+        let real = rows(&mut m, &theme, &text, &card.body, inner, d).len() as f32;
         assert!(real > est, "真实折行数 {real} 应大于宽度估算 {est}，避免中英混排少算行");
         // 同理，卡版面高度应随真实行数增长（至少包含 real 行正文）。
         let item = Item { id: Id(1), title: String::new(), kind: "note".into(), ts: 0, text, file: None, dest: None, tint: None };
         let l = layout(&theme, &mut m, &What::Card(&item), cw, d, false, false);
         let body_bottom = l.body[1] + real * card.body.line(d);
         assert!(l.height() >= body_bottom, "卡高 {} 应容纳真实 {} 行正文底沿 {}", l.height(), real, body_bottom);
+    }
+
+    #[test]
+    fn highlight_rows_come_from_the_same_wrap_as_card_height() {
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let card = style(&theme, &["inbox_card"], None);
+        let mut m = Measure::default();
+        let d = 1.0;
+        let word = "configuration";
+        let inner = width(&mut m, &theme, word, &card.title) * 1.45;
+        let cw = inner + 2.0 * card.padding * d;
+        let title = format!("中文前缀 {word} {word}");
+        let item = Item { id: Id(1), title: title.clone(), kind: "note".into(), ts: 0, text: String::new(), file: None, dest: None, tint: None };
+        let l = layout(&theme, &mut m, &What::Card(&item), cw, d, false, false);
+        let n = rows(&mut m, &theme, theme.shown_title(&title).0, &card.title, inner, d).len() as f32;
+        assert_eq!(l.title_rows.len() as f32, n, "荧光笔条数应等于卡高按的折行数");
+        assert!(l.title_rows.iter().all(|w| *w <= inner + 0.01), "条宽不超过标题宽");
     }
 }

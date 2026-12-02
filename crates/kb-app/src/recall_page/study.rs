@@ -81,6 +81,17 @@ pub struct Item {
 }
 
 /// 飞走：先朝评分方向飞一段（out），再缩进已做堆。
+/// 「相关」一行排版按的东西：变了才重排。
+#[derive(Clone, Copy, PartialEq)]
+struct RelatedKey {
+    rev: u64,
+    node: Id,
+    width: u32,
+    theme: u64,
+    dpr: u32,
+    rows: usize,
+}
+
 #[derive(Clone, Copy)]
 struct Fly {
     item: usize,
@@ -129,7 +140,8 @@ pub struct Study {
     peeks: Vec<Peek>,
     /// 揭开后这张卡的相关卡（按快照版本和卡缓存）、这一帧的排版；点"+N"后在这张卡上展开。
     related: Option<(u64, Id, Vec<Id>)>,
-    related_lay: Option<kb_ui::ChipsLayout>,
+    /// 「相关」一行的排版，连同它按的什么排的（卡、快照版本、答案区宽、主题、像素比、行数）：键不变就不重排。
+    related_lay: Option<(RelatedKey, kb_ui::ChipsLayout)>,
     expanded: Option<usize>,
 }
 
@@ -210,8 +222,8 @@ impl Study {
         std::mem::take(&mut self.asks)
     }
 
-    /// 这张卡的摆放要知道的形状；related = 「相关」一行占几行。
-    fn shape(&self, related: usize) -> Shape {
+    /// 这张卡的摆放要知道的形状；related = 「相关」一行占的高（物理像素）。
+    fn shape(&self, related: f32) -> Shape {
         self.current().and_then(|it| it.face.as_ref()).map_or(Shape { kind: Kind::Qa, image: false, options: 0, blanks: 0, related }, |fc| Shape {
             kind: fc.kind,
             image: !fc.question.images.is_empty(),
@@ -224,9 +236,9 @@ impl Study {
     /// 截图用：「在白板上看」钮和每枚相关小片的矩形（物理像素），点击它们走真路径。
     #[cfg(feature = "shots")] // 只有截图用
     pub fn tool_rects(&self, theme: &Theme, win: [f32; 2], d: f32) -> (Rect, Vec<Rect>) {
-        let rows = self.related_lay.as_ref().map_or(0, |l| study_related::rows_of(theme, l));
-        let p = study_place::places(theme, win, d, &self.shape(rows));
-        let chips = self.related_lay.iter().flat_map(|l| l.rects.iter().chain(l.more.iter().map(|(_, r)| r)));
+        let h = self.related_lay.as_ref().map_or(0.0, |(_, l)| l.h * d);
+        let p = study_place::places(theme, win, d, &self.shape(h));
+        let chips = self.related_lay.iter().flat_map(|(_, l)| l.rects.iter().chain(l.more.iter().map(|(_, r)| r)));
         (p.locate, chips.map(|r| [p.related[0] + r[0] * d, p.related[1] + r[1] * d, p.related[0] + r[2] * d, p.related[1] + r[3] * d]).collect())
     }
 
@@ -235,15 +247,12 @@ impl Study {
     }
 
     /// 这张卡揭开后的相关卡（快照没换、还是这张卡就沿用缓存）；没揭开是空的。
-    fn related_of(&mut self, snap: &Snapshot) -> Vec<Id> {
-        let Some(node) = self.current().filter(|it| it.shown).map(|it| it.ask.node) else { return Vec::new() };
-        match &self.related {
-            Some((rev, n, ids)) if *rev == snap.rev && *n == node => ids.clone(),
-            _ => {
-                let ids = study_related::of(snap, node);
-                self.related = Some((snap.rev, node, ids.clone()));
-                ids
-            }
+    fn sync_related(&mut self, snap: &Snapshot) {
+        let node = self.current().filter(|it| it.shown).map(|it| it.ask.node);
+        match (node, &self.related) {
+            (None, _) => self.related = None,
+            (Some(n), Some((rev, m, _))) if *rev == snap.rev && *m == n => {}
+            (Some(n), _) => self.related = Some((snap.rev, n, study_related::of(snap, n))),
         }
     }
 
@@ -394,7 +403,7 @@ impl Study {
                 self.grade(g);
             }
         }
-        let shape = self.shape(0);
+        let shape = self.shape(0.0);
         let mut p = study_place::places(theme, f.win, d, &shape);
         crate::page_head::back(ui, theme, id("back"), p.back, &mut self.measure);
         let names = crumbs(&self.path, theme.recall.study.crumbs as usize);
@@ -408,16 +417,21 @@ impl Study {
             return self.motion.sweep();
         }
         // 揭开后的「相关」一行：先按答案区的宽排出来，用了几行答案区就让出几行。
-        self.related_lay = None;
-        let ids = self.related_of(f.snap);
-        if !ids.is_empty() {
-            let rows = if self.expanded == Some(self.at) { study_related::MORE_ROWS } else { 1 };
-            let chips = study_related::chips(f.snap, &ids);
-            let (lay, used) = study_related::lay(ui, theme, &mut self.measure, &chips, p.answer[2] - p.answer[0], d, rows);
-            if used > 0 {
-                p = study_place::places(theme, f.win, d, &Shape { related: used, ..shape });
-                self.related_lay = Some(lay);
+        self.sync_related(f.snap);
+        match &self.related {
+            Some((rev, node, ids)) if !ids.is_empty() => {
+                let rows = if self.expanded == Some(self.at) { study_related::MORE_ROWS } else { 1 };
+                let w = p.answer[2] - p.answer[0];
+                let key = RelatedKey { rev: *rev, node: *node, width: w.to_bits(), theme: theme.version, dpr: d.to_bits(), rows };
+                if self.related_lay.as_ref().is_none_or(|(k, _)| *k != key) {
+                    let chips = study_related::chips(f.snap, ids);
+                    self.related_lay = Some((key, study_related::lay(ui, theme, &mut self.measure, &chips, w, d, rows)));
+                }
             }
+            _ => self.related_lay = None,
+        }
+        if let Some((_, lay)) = &self.related_lay {
+            p = study_place::places(theme, f.win, d, &Shape { related: lay.h * d, ..shape });
         }
         let mut out = Vec::new();
         study_end::progress(&mut out, theme, &mut self.measure, &p, &self.items, d);
@@ -577,7 +591,7 @@ impl Study {
             let text = f.theme.toolbar.tag("locate").to_string();
             crate::page_head::tag_below(ui, f.theme, id("locate").part("tag"), b, &text, &mut self.measure);
         }
-        let (Some(lay), Some((_, _, ids))) = (&self.related_lay, &self.related) else { return };
+        let (Some((_, lay)), Some((_, _, ids))) = (&self.related_lay, &self.related) else { return };
         if shown <= 0.0 {
             return;
         }

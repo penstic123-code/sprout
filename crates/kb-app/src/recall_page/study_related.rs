@@ -33,28 +33,10 @@ pub fn chips<'a>(snap: &'a Snapshot, ids: &[Id]) -> Vec<Chip<'a>> {
     ids.iter().map(|id| Chip { title: snap.nodes.get(id).map_or("", |n| n.title.as_str()), frame: false, color: None }).collect()
 }
 
-/// 排成最多 `rows` 行，宽 width 物理像素（d 是像素比）；返回排版（逻辑像素）和实际用了几行。
-pub fn lay(ui: &mut Ui, theme: &Theme, m: &mut dyn Measure, chips: &[Chip], width: f32, d: f32, rows: usize) -> (ChipsLayout, usize) {
+/// 排成最多 `rows` 行，宽 width 物理像素（d 是像素比）；返回排版（逻辑像素；`rows` 实际行数、`h` 高）。
+pub fn lay(ui: &mut Ui, theme: &Theme, m: &mut dyn Measure, chips: &[Chip], width: f32, d: f32, rows: usize) -> ChipsLayout {
     let looks = ui.chip_looks().max_rows(rows);
-    let lay = chips_layout(&looks, theme, width / d, chips, false, false, 0.0, m);
-    let used = rows_of(theme, &lay);
-    (lay, used)
-}
-
-/// 排版占了几行（按小片的 y 起点数）。
-pub fn rows_of(theme: &Theme, lay: &ChipsLayout) -> usize {
-    let (chip, rows) = (theme.ui_style("chat_chip", &[]), theme.ui_style("chat_chips", &[]));
-    let stride = (chip.size[1] + rows.band).max(1e-3);
-    lay.rects.iter().chain(lay.more.iter().map(|(_, r)| r)).map(|r| (r[1] / stride).round() as usize + 1).max().unwrap_or(0)
-}
-
-/// n 行占的高（物理像素）。
-pub fn height(theme: &Theme, n: usize, d: f32) -> f32 {
-    if n == 0 {
-        return 0.0;
-    }
-    let (chip, rows) = (theme.ui_style("chat_chip", &[]), theme.ui_style("chat_chips", &[]));
-    (n as f32 * chip.size[1] + (n - 1) as f32 * rows.band) * d
+    chips_layout(&looks, theme, width / d, chips, false, false, 0.0, m)
 }
 
 #[cfg(test)]

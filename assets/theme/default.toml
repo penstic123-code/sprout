@@ -231,6 +231,7 @@ dur_mid  = 240
 dur_slow = 360
 o_dim   = 0.35
 o_half  = 0.5
+o_ghost = 0.25
 
 
 [global]
@@ -3270,6 +3271,7 @@ ask        = 0.42
 ask_choice = 0.32
 ask_img    = 0.5
 img_w      = 0.46
+img_radius = 0.6
 short      = 6
 peek       = [6, 20]
 side       = 40
@@ -3538,6 +3540,11 @@ fill    = "$ink2"
 [ui.tray_ghost]
 lift    = -2
 opacity = "$o_dim"
+band    = 48
+# 顶栏导航（tray.rs）：size = [「返回」钮宽, 白板名最窄宽]，band = 导航各件之间 / 导航和卡行之间的空。
+[ui.tray_nav]
+size    = [56, 40]
+band    = "$s6"
 # 托盘里的小卡：size = [卡宽, 卡最高]；正文 2 行；照片、白板缩略矮一截（样张照片 84，带标题的卡放不进 150，照片取 64）。
 [ui.inbox_card_tray]
 size    = [228, 150]
@@ -4673,3 +4680,11 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 scale   = 1
 opacity = 1
+
+# 闪卡包页（recall_page）：拖着的卡留下的淡影（band = 影的外扩，opacity = 淡影）；放进卡包时前片外沿的高亮圈（padding = 圈离前片外沿，band = 圈线宽）。
+[ui.recall_drag]
+band    = 24
+opacity = "$o_ghost"
+[ui.recall_drop]
+padding = "$s2"
+band    = 2.2

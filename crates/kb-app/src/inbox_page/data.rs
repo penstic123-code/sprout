@@ -126,7 +126,7 @@ impl Last {
 }
 
 /// 抽屉里的一样东西：items 的第几张卡，或 boards 的第几块白板。
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Entry {
     Card(usize),
     Board(usize),
@@ -262,6 +262,18 @@ pub fn day(ts: i64) -> NaiveDate {
     Local.timestamp_opt(ts, 0).single().map_or_else(NaiveDate::default, |t| t.date_naive())
 }
 
+/// 托盘一行的平铺顺序（和页同一份分组）：时间 = 卡和白板混着按时间新到旧，签是日期（`day_label`，隔天会变，所以随日期重排）；
+/// 主题 = 按主题分段（页里的顺序），签是主题名。
+pub fn flat(inbox: &Inbox, group: Group, drawers: &[Drawer], now: i64) -> Vec<(Entry, String)> {
+    if group == Group::Topics {
+        return drawers.iter().flat_map(|d| d.entries.iter().map(|e| (*e, d.name.clone()))).collect();
+    }
+    let ts = |e: &Entry| super::what(inbox, *e).map_or(0, |w| w.ts());
+    let mut all: Vec<Entry> = (0..inbox.items.len()).map(Entry::Card).chain((0..inbox.boards.len()).map(Entry::Board)).collect();
+    all.sort_by_key(|e| std::cmp::Reverse(ts(e)));
+    all.into_iter().map(|e| (e, match ts(&e) { t if t <= 0 => "更早".into(), t => crate::dates::day_label(t, now) })).collect()
+}
+
 /// 把卡和白板分组。now：现在（Unix 秒），算不算今年、新卡的黄点按它算。
 pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
     let today = day(now);
@@ -354,6 +366,18 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 托盘的日期签「今天 / 昨天」按现在算：隔天同一张卡的签就变（托盘缓存的键里带日期，隔天会重排）。
+    #[test]
+    fn flat_day_labels_follow_the_day() {
+        let ts = 1_700_000_000;
+        let item = Item { id: Id(1), title: String::new(), kind: "note".into(), ts, text: String::new(), file: None, dest: None, tint: None };
+        let inbox = Inbox { items: vec![item], ..Inbox::default() };
+        let today = flat(&inbox, Group::Created, &[], ts);
+        let next_day = flat(&inbox, Group::Created, &[], ts + 86_400);
+        assert_eq!(today[0].1, "今天");
+        assert_eq!(next_day[0].1, "昨天");
+    }
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
