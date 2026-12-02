@@ -298,7 +298,8 @@ graph BT
 
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
-| `kb-ai/local/process.rs` | 75：thread::spawn；77：thread::spawn；84：thread::spawn | 76 |
+| `kb-ai/local/process.rs` | 74：thread::spawn；76：thread::spawn；83：thread::spawn | 75 |
+| `kb-ai/local/process/group.rs` | 27：thread::spawn | 26 |
 | `kb-ai/session.rs` | 250：thread::spawn | 247 |
 | `kb-app/ai.rs` | 167：thread::spawn | — |
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
@@ -314,7 +315,7 @@ graph BT
 | `kb-app/themes.rs` | 93：thread::spawn | — |
 | `kb-app/transfer.rs` | 101：thread::spawn | — |
 | `kb-app/vault.rs` | 78：thread::Builder `kb-extract-scan` | — |
-| `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |
+| `kb-bridge/pipe.rs` | 97：thread::Builder `kb-bridge` | — |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |
 | `kb-import/export/mod.rs` | 135：thread::Builder `kb-export` | — |
@@ -326,7 +327,7 @@ graph BT
 | `kb-store/vault.rs` | 94：thread::spawn | 88、212、246、257、292、299、322、329、341、360、375、420、435 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
-- 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-reader/extract/feed.rs、kb-render/images.rs
+- 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-bridge/pipe/windows.rs、kb-reader/extract/feed.rs、kb-render/images.rs
 - ArcSwap：kb-store/feed.rs
 - 回界面线程的事件（`send_event`）：kb-app/window.rs
 - 文件监听（`notify::`）：kb-import/drop_box.rs、kb-store/vault.rs、kb-store/watch.rs

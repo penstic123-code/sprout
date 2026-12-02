@@ -29,6 +29,7 @@ use crate::{
 
 mod kind;
 mod process;
+pub(crate) use process::mcp_beside;
 mod stream;
 mod text;
 
@@ -186,7 +187,7 @@ impl LocalCli {
         Ok(LocalCli {
             kind,
             vault: std::path::absolute(vault).map_err(|e| e.to_string())?,
-            mcp: exe.with_file_name("kb-mcp.exe"),
+            mcp: process::mcp_beside(&exe),
             command: s.command.clone(),
             model: kind.model(settings, task),
             args: s.args.clone(),

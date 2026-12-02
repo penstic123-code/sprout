@@ -78,12 +78,18 @@ fn style(ctx: &egui::Context) {
 }
 
 /// 输入框和画出来的字同一种：程序自带的楷体（kb_text::fonts::KAI，和主题 font_ui 的 "PB Kai" 同两份）。
-/// 普通字重用 Proportional，500 及以上用 MEDIUM 这一族；自带楷体只裁了常用字，缺的字按系统微软雅黑补（ttc 第 1 号是 "Microsoft YaHei UI"）。
+/// 普通字重用 Proportional，500 及以上用 MEDIUM 这一族；自带楷体只裁了常用字，缺的字按系统中文字体补：Windows 是微软雅黑（ttc 第 1 号是 "Microsoft YaHei UI"），
+/// macOS 是苹方（ttc 第 0 号），找不到苹方再试华文黑体。
 fn load_cjk_font(ctx: &egui::Context) {
     let mut defs = FontDefinitions::default();
-    let fallback = std::fs::read(r"C:\Windows\Fonts\msyh.ttc").ok().map(|bytes| {
+    let candidates: &[(&str, u32)] = if cfg!(windows) {
+        &[(r"C:\Windows\Fonts\msyh.ttc", 1)]
+    } else {
+        &[("/System/Library/Fonts/PingFang.ttc", 0), ("/System/Library/Fonts/STHeiti Medium.ttc", 0), ("/Library/Fonts/Arial Unicode.ttf", 0)]
+    };
+    let fallback = candidates.iter().find_map(|(path, index)| std::fs::read(path).ok().map(|b| (b, *index))).map(|(bytes, index)| {
         let mut data = FontData::from_owned(bytes);
-        data.index = 1;
+        data.index = index;
         defs.font_data.insert("yahei".into(), data.into());
         "yahei".to_string()
     });

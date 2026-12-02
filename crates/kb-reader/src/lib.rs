@@ -9,7 +9,7 @@ mod select;
 mod text;
 mod thread;
 
-pub use pdf::{Bitmap, OutlineItem, SearchHit, Tile};
+pub use pdf::{library_file, Bitmap, OutlineItem, SearchHit, Tile};
 pub use select::{hit, quote, rects, span};
 pub use text::{Char, TextLayer};
 pub use thread::{Client, Reader, Reply};

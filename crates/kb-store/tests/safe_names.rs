@@ -26,19 +26,35 @@ fn awkward_titles_write_and_reopen() {
     }
 }
 
+#[cfg(unix)]
+fn set_notes_mode(dir: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    let notes = dir.join("notes");
+    fs::create_dir_all(&notes).unwrap();
+    fs::set_permissions(&notes, fs::Permissions::from_mode(mode)).unwrap();
+}
+
 #[test]
 fn transient_failure_stays_pending_and_does_not_block() {
     let dir = temp("safe-transient");
     {
         let mut core = Core::open(&dir).unwrap();
-        // 临时文件名被一个文件夹占着：Windows 报"拒绝访问"（os error 5），算暂时占用。
+        // 造一个"暂时写不进去"：Windows 上临时文件名被文件夹占着，报"拒绝访问"（os error 5）；
+        // 类 Unix 上被占着报"是目录"（21，永久错误），所以改成笔记文件夹只读，报"权限不够"（13）。两个都算暂时占用。
+        #[cfg(windows)]
         fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
+        #[cfg(unix)]
+        set_notes_mode(&dir, 0o555);
         assert!(core.apply_until(&op("bad", vec![create(note(1, "卡", "x", vec![]))]), Step::Done).is_err());
     }
     let v = Vault::open(&dir).unwrap(); // 打开时试一次，失败也不挡
+    let status = |v: &Vault| v.ops_after(0).unwrap().iter().find(|r| r.op.id == "bad").unwrap().status;
+    assert_eq!(status(&v), OpStatus::Pending, "留着，不丢");
+    // 类 Unix 上"暂时写不进去"是笔记文件夹只读，要放开别的卡才写得进（Windows 上占着临时名不影响别的卡）。
+    #[cfg(unix)]
+    set_notes_mode(&dir, 0o755);
     v.apply(op("good", vec![create(note(2, "别的", "y", vec![]))])).unwrap();
     assert!(v.snapshot().nodes.values().any(|n| n.title == "别的"));
-    assert_eq!(v.ops_after(0).unwrap().iter().find(|r| r.op.id == "bad").unwrap().status, OpStatus::Pending, "留着，不丢");
 }
 
 #[test]

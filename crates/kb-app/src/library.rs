@@ -146,9 +146,27 @@ pub fn relaunch() {
     if !pending() {
         return;
     }
-    let started = std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg("--relaunch").spawn());
+    let started = std::env::current_exe().and_then(|exe| relaunch_command(&exe).spawn());
     if let Err(e) = started {
         eprintln!("没能重新打开程序：{e}");
+    }
+}
+
+/// 起自己的命令。从 `.app` 里跑的程序（exe 在 `Sprout.app/Contents/MacOS/` 下）要经系统的 `open` 重新打开整个 .app，
+/// 这样 Dock 图标、前台激活都正常（直接起里面的可执行文件会像命令行程序一样没有窗口焦点）；`-n` 开新实例，旧的这时还没退完。
+fn relaunch_command(exe: &Path) -> std::process::Command {
+    let bundle = exe.ancestors().nth(3).filter(|b| cfg!(target_os = "macos") && b.extension().is_some_and(|e| e == "app"));
+    match bundle {
+        Some(app) => {
+            let mut c = std::process::Command::new("open");
+            c.arg("-n").arg(app).args(["--args", "--relaunch"]);
+            c
+        }
+        None => {
+            let mut c = std::process::Command::new(exe);
+            c.arg("--relaunch");
+            c
+        }
     }
 }
 

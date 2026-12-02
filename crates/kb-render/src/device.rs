@@ -5,10 +5,15 @@
 //! 静态链接 DXC（wgpu 的 static-dxc）要在编译时从 GitHub 下载预编译库，不走 crates.io，所以不用。
 //! 设环境变量 WGPU_BACKEND=dx12 可以换回。
 
+/// macOS 只有 Metal（Vulkan / DX12 都不存在）；Windows 照旧 Vulkan 优先、DX12 备用。
+fn default_backends() -> wgpu::Backends {
+    if cfg!(target_os = "macos") { wgpu::Backends::METAL } else { wgpu::Backends::VULKAN | wgpu::Backends::DX12 }
+}
+
 pub fn instance() -> wgpu::Instance {
     wgpu::Instance::new(wgpu::InstanceDescriptor {
         display: None,
-        backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::VULKAN | wgpu::Backends::DX12),
+        backends: wgpu::Backends::from_env().unwrap_or(default_backends()),
         flags: wgpu::InstanceFlags::from_build_config().with_env(),
         memory_budget_thresholds: Default::default(),
         backend_options: wgpu::BackendOptions::from_env_or_default(),

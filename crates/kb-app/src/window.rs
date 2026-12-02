@@ -146,6 +146,7 @@ pub struct Live {
     pub stage: Stage,
     pub cursor: Option<[f64; 2]>,
     pub shift: bool,
+    /// 主修饰键按着：Windows 的 Ctrl，macOS 的 Command（只在 `primary_modifier` 一处定）。
     pub ctrl: bool,
     /// Alt 按着（Ctrl+Alt+N 开空白纸）。
     pub alt: bool,
@@ -311,7 +312,7 @@ impl ApplicationHandler<Changed> for App {
             }
             WindowEvent::ModifiersChanged(m) => {
                 l.shift = m.state().shift_key();
-                l.ctrl = m.state().control_key();
+                l.ctrl = primary_modifier(m.state());
                 l.alt = m.state().alt_key();
                 true
             }
@@ -469,4 +470,9 @@ impl App {
         }
         self.page = i;
     }
+}
+
+/// 快捷键的"主修饰键"：macOS 上是 Command，别处是 Ctrl。全软件只在这里分平台。
+fn primary_modifier(m: winit::keyboard::ModifiersState) -> bool {
+    if cfg!(target_os = "macos") { m.super_key() } else { m.control_key() }
 }

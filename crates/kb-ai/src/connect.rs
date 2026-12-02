@@ -41,7 +41,7 @@ impl Conns {
     /// 此刻的样子：密钥看有没有、CLI 看找不找得到（只看文件，很快），登没登录用上次后台查到的 `logins`。
     pub fn now(settings: &Settings, has_key: bool, logins: Logins) -> Conns {
         // 本机两条路的工具都靠和本程序放在一起的 kb-mcp：没有它就都用不了。
-        let mcp = std::env::current_exe().ok().is_some_and(|e| e.with_file_name("kb-mcp.exe").is_file());
+        let mcp = std::env::current_exe().ok().is_some_and(|e| crate::local::mcp_beside(&e).is_file());
         let local = |l: Local, i: usize| match l.find(&l.settings(settings).command) {
             Some(_) if mcp => if logins.is_some_and(|ok| ok[i]) { State::Ready } else { State::NoLogin },
             _ => State::Missing,

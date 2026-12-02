@@ -72,7 +72,7 @@ fn log_paths(stamp: &str) -> Vec<PathBuf> {
     {
         out.push(dir.join(".kb").join("logs").join(&name));
     }
-    if let Some(base) = std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("APPDATA")).map(PathBuf::from) {
+    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(kb_domain::paths::app_data_dir) {
         let p = base.join("knowledge-engine").join("logs").join(&name);
         if !out.contains(&p) {
             out.push(p);

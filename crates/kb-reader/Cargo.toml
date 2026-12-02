@@ -11,6 +11,9 @@ kb-domain.workspace = true
 kb-settings.workspace = true
 serde.workspace = true
 pdfium-render.workspace = true
-windows.workspace = true
 toml.workspace = true
 image.workspace = true
+
+# OCR 只有 Windows 上有（macOS 暂时没有，见 extract/ocr_none.rs）
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true

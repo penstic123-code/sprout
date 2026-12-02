@@ -3,6 +3,10 @@
 //! `Job::Hash` 读一遍文件算内容哈希（不打开文档），`Job::Pages` 数页，`Job::Extract` 取一页。排队、收结果、交给存储的是 `Extractor`（feed.rs）。
 
 mod feed;
+#[cfg(windows)]
+mod ocr;
+#[cfg(not(windows))]
+#[path = "ocr_none.rs"]
 mod ocr;
 mod pdf;
 mod settings;

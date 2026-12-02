@@ -17,5 +17,9 @@ reqwest.workspace = true
 # 只在 claude.rs 里给单个请求起一个小运行时：等响应头 / 读流都分片醒来看取消
 tokio = { workspace = true, features = ["rt", "time"] }
 keyring.workspace = true
-# claude_code/process.rs：把本机 CLI 和它起的 kb-mcp 装进一个 Job 一起结束、不弹黑窗口
+
+# local/process/：把本机 CLI 和它起的 kb-mcp 当一棵进程树一起结束；Windows 用 Job（windows-sys），类 Unix 用进程组（libc）
+[target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

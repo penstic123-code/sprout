@@ -1,0 +1,37 @@
+# macOS 版：在 GitHub 的 macOS 机器上编、测、打成 Sprout.app 并装进 .dmg（ad-hoc 签名），当 Actions 产物下载。
+# 说明在 docs/design/macos.md。
+name: mac
+on:
+  push:
+    branches: [mac]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust（官方 stable）
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}
+          restore-keys: mac-
+      - name: PDFium
+        run: sh scripts/fetch-pdfium-mac.sh
+      - name: 编译
+        run: cargo build --release -p kb-app -p kb-cli -p kb-mcp
+      - name: 测试（不需要窗口的）
+        run: cargo test --release --workspace --no-fail-fast
+      - name: 打包 .dmg
+        run: sh scripts/package-mac.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sprout-macos-arm64
+          path: dist/Sprout-*-macos-arm64.dmg

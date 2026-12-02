@@ -65,11 +65,10 @@ impl Local {
 
     /// 设置里写了路径就用它；没写按 PATH 找，再看官方安装方式放的位置（Claude Code 的安装脚本、npm 全局目录）。
     pub(crate) fn find(self, configured: &str) -> Option<PathBuf> {
-        let env = |k: &str, sub: &[&str]| std::env::var_os(k).map(|h| sub.iter().fold(PathBuf::from(h), |p, s| p.join(s)));
-        match self {
-            Local::ClaudeCode => process::find(configured, &["claude.exe", "claude.cmd"], &env("USERPROFILE", &[".local", "bin"]).into_iter().collect::<Vec<_>>()),
-            Local::Codex => process::find(configured, &["codex.exe", "codex.cmd"], &env("APPDATA", &["npm"]).into_iter().collect::<Vec<_>>()),
-        }
+        process::find(configured, match self {
+            Local::ClaudeCode => "claude",
+            Local::Codex => "codex",
+        })
     }
 
     /// 拼这一次的命令行（`home` 放临时文件）。

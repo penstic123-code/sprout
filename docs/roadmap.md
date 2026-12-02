@@ -21,7 +21,7 @@
 | 视觉重做（样张 j）与全库审查修复（包 1–20 / 批审 9–10） | 已合 | 纸面编辑视觉语言 [design/visual-language.md](design/visual-language.md)、[design/restyle-v3.md](design/restyle-v3.md)；历史审查归档见 [review/2026-11-25-topdown.md](review/2026-11-25-topdown.md)、[review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)、[review/2026-11-26-batch10.md](review/2026-11-26-batch10.md) |
 | AI 演示板与聊天交互 | 已合 | 演示板、目标白板星芒菜单、选中小片、一轮一撤销、「AI 改了 N 张」撤回、AI 落卡 / 挪卡动画，[design/ai-demo.md](design/ai-demo.md) |
 | P17–P18 备份同步、手机快速记录 | 未开始 | 主人 2026-11-26 定暂不做；设计见 [design/sync.md](design/sync.md) |
-| macOS / Linux 移植 | 未开始 | 待做完 Windows 主线后排期 |
+| macOS 版 | 进行中（`mac` 分支，基于 map-m3） | 主人没有 Mac，推到私有 GitHub 仓库由 macOS 机器编、打成 .app；OCR 暂无；手感要真机试，[design/macos.md](design/macos.md)。Linux 未开始 |
 
 ## 2. 近期主线修复与收口（2026-11-27 ~ 11-28）
 
@@ -59,7 +59,7 @@
 | 分支 | 工作区 | 状态 |
 |---|---|---|
 | `paperdesk` | — | 独立 3D 纸桌面产品线（主人 2026-11-28 定先收工，不反向覆盖 `main`） |
-| `mac` | `C:\rust\wt\mac` | Mac 移植分支（私有仓库 `penstic123-code/knowledge-engine` 只推 `main` 和 `mac`；GitHub 上 Mac 编译/测试/打包绿，产物 `Knowledge-Engine-macos-arm64`，未在真 Mac 开过，OCR 是桩） |
+| `mac` | `C:\rust\wt\mac` | Mac 移植分支（私有仓库 `penstic123-code/knowledge-engine` 只推 `main` 和 `mac`；GitHub 上 Mac 编译/测试/打包绿，产物 `Sprout-macos-arm64`，未在真 Mac 开过，OCR 是桩） |
 | `thumb` | — | 远看缩略图封面，主人 2026-11-30 明确否决（"不要"）；不用、不合、不删 |
 
 ### 下一步与剩余待办
@@ -97,6 +97,8 @@
 - 聊天栏左下"演示白板"小片、闪卡空页与收集盒空页细节待真窗口复核。
 
 ## 一张大地图（[design/map.md](design/map.md)，最新设计已同步在 `main`）
+
+**main 上的地图文档是旧的。** 最新的地图设计和主人决定在分支 `map-m3`（含 map-merge、map-m5）的 `docs/design/map.md` 和 `docs/decisions.md` 2026-11-30 条。main 这份 map.md 里"收起不画封面"、"删 board_picker" 等已作废；"等主人回的"第 2 条"子白板对"已定：不进入，点名字飞过去（2026-11-30）。合并前以分支为准。
 
 | 包 | 内容 | 状态 |
 |---|---|---|

@@ -10,7 +10,7 @@ use kb_store::Vault;
 #[cfg(feature = "shots")]
 /// 只有开发工具（截图、测速）没给文件夹时用：旧的演示库。正式程序开哪个库由 library.rs 定。
 pub fn dev_folder() -> std::path::PathBuf {
-    let base = std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_default();
+    let base = kb_domain::paths::app_data_dir().unwrap_or_default();
     base.join("knowledge-engine").join("demo-vault")
 }
 

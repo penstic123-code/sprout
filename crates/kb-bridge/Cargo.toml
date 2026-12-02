@@ -5,11 +5,18 @@ version.workspace = true
 publish.workspace = true
 
 # 一个库一个主人（docs/architecture.md 3.1）：主人锁在 kb-store，这里是本机管道、转发的调用、"连上主人或者自己当主人"。
-# kb-app、kb-cli、kb-mcp 三个程序共用；windows-sys 只用来开命名管道的服务端（客户端用 std 打开）。
+# kb-app、kb-cli、kb-mcp 三个程序共用。
 [dependencies]
 kb-domain.workspace = true
 kb-command.workspace = true
 kb-store.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+# 命名管道服务端的 Win32 接口，只在 Windows 上编
+[target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+# 套接字放哪：macOS 的每用户临时目录用 confstr 取（不依赖环境变量 TMPDIR，MCP 客户端起 kb-mcp 时不一定传它）
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
