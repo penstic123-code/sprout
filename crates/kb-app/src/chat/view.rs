@@ -38,7 +38,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         pane.width_done |= grip.done;
         if grip.double {
             // 双击这条边：回默认宽（存盘同拖完）。
-            pane.width = layers::chat_open(theme);
+            pane.width = Some(layers::chat_open(theme));
             pane.width_done = true;
         } else if let Some(x) = grip.x {
             // 拖过最窄继续拖：面板停在最窄，松手就收起（同"收起"钮）。

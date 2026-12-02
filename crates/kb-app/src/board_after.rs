@@ -6,7 +6,6 @@ use kb_domain::Id;
 
 use crate::{
     board_picker::Choice,
-    edit::Editing,
     egui_layer::EguiFrame,
     float_window,
     ops::Request,
@@ -119,10 +118,8 @@ impl BoardPage {
         if frame.animating || ai_moving || busy || focus_acted || self.goto.is_some() || typed.0 || l.stage.camera.flying() || out.animating || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
-        // 编辑的卡不在当前空间里了（关掉了它所在的单独的板、开了别的）：输入框没处放，保存并结束。
-        let here = l.stage.camera.here();
-        let left = matches!(&self.editing, Some(Editing::Card(e)) if here.is_some_and(|h| !kb_layout::space::ancestors(snap, e.inst).skip(1).any(|i| i.id == h)));
-        if done || left {
+        // 编辑的卡不在当前空间里（关了它所在的板、开了别的）：这一帧没有输入框的位置，edit::show 自己收口，这里不再另判一遍。
+        if done {
             self.finish_edit(cx);
         }
         if let Some(act) = ai_click {

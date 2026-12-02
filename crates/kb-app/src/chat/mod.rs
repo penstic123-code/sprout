@@ -155,7 +155,7 @@ impl ChatPane {
     /// 展开时的宽（逻辑像素，夹在 `[ui.chat_width]` 范围里，最宽还受窗口宽 win_w 限：`layers::chat_max`）；收起是 None。版面只认这一个（`layers::board_area`、`chat_panel`）。
     pub fn side(&self, theme: &kb_theme::Theme, win_w: f32) -> Option<f32> {
         let r = &theme.ui.chat_width;
-        (!self.folded).then(|| self.width.or(crate::layers::chat_open(theme)).unwrap_or(r.min).clamp(r.min, crate::layers::chat_max(theme, win_w)))
+        (!self.folded).then(|| self.width.unwrap_or_else(|| crate::layers::chat_open(theme)).clamp(r.min, crate::layers::chat_max(theme, win_w)))
     }
 
     /// 白板页每帧告诉聊天栏此刻选中了什么、眼前是哪块白板；选中变了就让小片重新跟着选中走。

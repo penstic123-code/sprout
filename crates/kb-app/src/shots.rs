@@ -207,7 +207,7 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     static AI: std::sync::LazyLock<crate::ai::AiInfo> = std::sync::LazyLock::new(Default::default);
     static IMPORT: crate::transfer::Phase = crate::transfer::Phase::Idle;
     let (win, d) = ([w as f32, h as f32], dpr as f32);
-    let side = layers::chat_open(theme).filter(|_| !layers::chat_auto_fold(theme, win, d));
+    let side = Some(layers::chat_open(theme)).filter(|_| !layers::chat_auto_fold(theme, win, d));
     let area = layers::board_area(theme, side, win, d);
     PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT, floats: false }
 }

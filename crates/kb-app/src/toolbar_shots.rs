@@ -78,7 +78,7 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut view = sh.view(size, 0.8);
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-        let side = if size == crate::shots::NARROW { Some(layers::chat_max(&theme, win[0] / d)) } else { layers::chat_open(&theme) };
+        let side = if size == crate::shots::NARROW { Some(layers::chat_max(&theme, win[0] / d)) } else { Some(layers::chat_open(&theme)) };
         let area = layers::board_area(&theme, side, win, d);
         if let Some(p) = frame {
             // 框的中心对准白板露出来那块的中心。

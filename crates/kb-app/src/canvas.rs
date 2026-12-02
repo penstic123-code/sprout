@@ -507,11 +507,6 @@ impl BoardPage {
         self.create_at(cx, pos, None, style);
     }
 
-    /// 删除、换页之后：右键菜单指着的东西可能没了，收掉。
-    pub fn drop_targets(&mut self) {
-        self.menu.close();
-    }
-
     /// Delete / Backspace：删选中的卡和区域，或删选中的连线。
     pub fn delete_selected(&mut self, cx: &mut Cx) {
         let mut ids: Vec<Id> = self.gesture.sel.cards().iter().copied().collect();

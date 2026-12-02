@@ -335,7 +335,7 @@ impl Page for BoardPage {
             self.search.close();
             self.page.close();
             self.close_popups();
-            self.drop_targets();
+            self.menu.close();
             self.focus.close();
             self.play_view.close();
             for o in self.overlays.all() {
@@ -504,7 +504,7 @@ impl Page for BoardPage {
                 ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
             }
             // 位置栏、右上工具条要在盖层页、聚焦看之前摆：后摆的画在上面。
-            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, place, !back.is_empty(), covered);
+            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, area, here, place, !back.is_empty(), covered);
             // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
             if !page_zen {
                 // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
@@ -662,6 +662,7 @@ impl Page for BoardPage {
         let mut send_key = false;
         let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker, portal_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker, &mut self.portal_picker);
         let mut typed = (false, None);
+        let over_ui = pointer.is_some_and(|p| self.ui.top(p) != kb_ui::Layer::BASE);
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
             if search.open {
@@ -683,7 +684,7 @@ impl Page for BoardPage {
             let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
             typed = (p.0 || f.0, p.1.or(f.1));
             done = match editing.as_mut() {
-                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), dpr) == Ending::Commit,
+                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), over_ui, dpr) == Ending::Commit,
                 Some(Editing::Note(n)) => note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr) == Ending::Commit,
                 Some(Editing::Sheet(s)) => sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr) == Ending::Commit,
                 Some(Editing::Name(n)) => name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr) == Ending::Commit,

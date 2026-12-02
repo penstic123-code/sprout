@@ -88,7 +88,8 @@ impl Editing {
 }
 
 /// boxes 是白板这一帧给的位置（单位物理像素），除以 dpr 就是 egui 的点。卡片在视野外就不画。
-pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Ending {
+/// covered：指针下最上面一层不是白板（聊天、工具条、导航、浮条盖在卡上）——按在它们身上不算按在卡里。
+pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, covered: bool, dpr: f32) -> Ending {
     // 框画不出来（缩到看不清、拖出画面）：第一次摆出来之前先等（新卡的快照还在路上），摆过之后就收口——
     // 没有框 egui 拿不到焦点，留着编辑只会让键盘悬空。
     let Some(b) = boxes else { return if e.fresh { Ending::Keep } else { Ending::Commit } };
@@ -122,7 +123,7 @@ pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: O
     }
     // 按在正编辑的这张卡自己身上（内边距、输入框之间的空隙）：egui 点到没有控件的地方会把焦点放掉，
     // 但这不是"点到外面"——白板那边（board_input.rs on_editing_card）同样不收口；这里也不收，把光标放回正文，空的新卡才不会被当成编辑完而删掉。
-    let pressed_in_card = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| inside(b.card, dpr, p)));
+    let pressed_in_card = !covered && ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| inside(b.card, dpr, p)));
     if pressed_in_card {
         if !title_has && !body.has_focus() {
             grab(&body);
@@ -202,7 +203,7 @@ mod tests {
         let frame = |events: Vec<egui::Event>, e: &mut Edit| {
             let raw = egui::RawInput { events, ..Default::default() };
             let mut end = Ending::Keep;
-            let mut out = ctx.run_pass(raw, |c| end = show(c, &theme, e, Some(&b), 1.0));
+            let mut out = ctx.run_pass(raw, |c| end = show(c, &theme, e, Some(&b), false, 1.0));
             out.textures_delta.clear();
             end
         };

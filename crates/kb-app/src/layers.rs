@@ -119,8 +119,8 @@ pub fn chat_max(theme: &Theme, win_w: f32) -> f32 {
 }
 
 /// 聊天面板展开、还没拖过时的宽（逻辑像素）：`[ui.chat]` size[0]；`board_area` 的 side 参数。
-pub fn chat_open(theme: &Theme) -> Option<f32> {
-    Some(theme.ui_style("chat", &[]).size[0])
+pub fn chat_open(theme: &Theme) -> f32 {
+    theme.ui_style("chat", &[]).size[0]
 }
 
 /// 面板内边缘那条能抓着拖宽的缝（物理像素）：跨在右边缘两侧各 `[ui.chat_width]` grip，高同面板。
@@ -203,15 +203,14 @@ pub fn nav_id() -> kb_ui::Id {
 }
 
 /// 位置栏、右上角工具条、缩放百分比：画在盖层页、聚焦看（COVER）之前——绘制顺序就是上下顺序（见 `Ui::layer`），
-/// 晚摆会盖在聚焦看的卡上、和它自己的按钮叠在一起。zen：编辑页开着或别的页盖住白板时退下（搜索框没有矩形，egui 那边也就不摆）。
+/// 晚摆会盖在聚焦看的卡上、和它自己的按钮叠在一起。area：白板露出来的那块（调用方已算好，不在这里再算一遍）。zen：编辑页开着或别的页盖住白板时退下（搜索框没有矩形，egui 那边也就不摆）。
 #[allow(clippy::too_many_arguments)]
-pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, here: Option<kb_domain::Id>, path: &[kb_domain::Id], has_back: bool, zen: bool) {
+pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &Tools, crumbs_bar: &mut Crumbs, snap: &Arc<Snapshot>, view: &Viewport, area: Rect, here: Option<kb_domain::Id>, path: &[kb_domain::Id], has_back: bool, zen: bool) {
     if zen {
         return;
     }
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
-    let area = board_area(theme, pane.side(theme, win[0] / dpr), win, dpr);
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
     ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
     ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false, &mut bar.measure));
