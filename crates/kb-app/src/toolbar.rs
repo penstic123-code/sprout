@@ -124,6 +124,12 @@ fn style_of(theme: &Theme, face: Option<&str>) -> Option<String> {
     PatchEdit::Tint(Some(theme.global.sticky.clone())).apply(text.as_deref()).ok().flatten()
 }
 
+/// 工具条的高（物理像素）：一颗钮加上下内边距；摆条和别处避开条（浮窗全屏）都只取这一个。
+pub fn height(theme: &Theme, d: f32) -> f32 {
+    let t = theme.ui_style("toolbar_tool", &[]);
+    (t.size[1] + t.padding * 2.0) * d
+}
+
 impl Toolbar {
     /// 开着哪个弹出块（截图用）。
     #[cfg(feature = "shots")] // 只有截图用
@@ -230,7 +236,7 @@ impl Toolbar {
         // 一道竖线（两边各留一份空）。
         let rule = pad * 2.0;
         let w = pad + (tools + TAIL.len()) as f32 * (btn[0] + pad) + rule;
-        let r = layers::toolbar(theme, a.area, [w, btn[1] + pad * 2.0], d, a.rise);
+        let r = layers::toolbar(theme, a.area, [w, height(theme, d)], d, a.rise);
         ui.surface(id("bg"), r, "toolbar");
         let at = |k: usize| {
             let x = r[0] + pad + k as f32 * (btn[0] + pad) + if k >= tools { rule } else { 0.0 };

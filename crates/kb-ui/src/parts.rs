@@ -42,7 +42,7 @@ pub const PARTS: &[&str] = &[
     "search_chip", "search_group", "search_input", "search_row", "search_snippet", "search_swatch",
     "search_tag", "search_veil", "segmented", "segmented_item", "settings", "settings_caption", "settings_desk",
     "settings_desk_card", "settings_desk_sticky", "settings_font_body", "settings_font_title", "settings_label", "settings_name",
-    "settings_row", "settings_section", "settings_stroke", "settings_sub", "settings_tile", "settings_tile_selected",
+    "settings_row", "settings_section", "settings_sub", "settings_tile", "settings_tile_selected",
     "settings_title", "settings_value", "slider", "slider_fill", "slider_knob", "square_button", "study_answer", "study_card",
     "study_progress", "study_field", "study_grade", "study_grade_selected", "study_hint", "study_option", "study_option_hover", "study_option_missed",
     "study_option_off", "study_option_on", "study_pile", "study_under", "title_link", "toggle", "toggle_knob", "toggle_selected",

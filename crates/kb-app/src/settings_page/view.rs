@@ -1,17 +1,13 @@
 //! 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。
-//! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色、画笔块用那支笔的配方画样条）、
+//! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色）、
 //! 分段（`segmented`）、拨钮（`toggle`，每日整理）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
 
-use kb_scene::{
-    draw::{Color, Prim, Rect},
-    ink::paint,
-    pencil,
-};
+use kb_scene::draw::{Color, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{BACKENDS, BRUSH_NAMES, Block, Ctl, Export, Section, id, place::{Placed, Places}};
+use super::{BACKENDS, Block, Ctl, Export, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
@@ -70,14 +66,6 @@ fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k:
             let colors = desks.get(k).copied().unwrap_or_default();
             ui.tile(tid, r, "settings_tile", name, *style == look.style, |ui, inner| ui.prims(desk(theme, inner, d, colors)));
         }
-        Ctl::Brush => {
-            let brush = &theme.stroke.brushes[k];
-            let size = theme.ui_style("settings_stroke", &[]).size.map(|v| v * d);
-            let name = BRUSH_NAMES.iter().find(|(k, _)| k == brush).map_or(brush.as_str(), |(_, n)| n);
-            ui.tile(tid, r, "settings_tile", name, *brush == look.pen.brush, |ui, inner| {
-                ui.prims(stroke(theme, brush, &look.pen.color, centered(inner, size), d, k as u64));
-            });
-        }
         _ => {}
     }
 }
@@ -101,16 +89,6 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
             let labels: Vec<&str> = sizes.iter().map(|(l, _)| l.as_str()).collect();
             let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
-        }
-        Ctl::Ink => {
-            let colors = &p.theme.stroke.colors;
-            let dot = ui.size("ink_dot");
-            let dy = (r[1] + r[3] - dot[1]) / 2.0;
-            for (k, name) in colors.iter().enumerate() {
-                let x = r[2] - (colors.len() - k) as f32 * (dot[0] + gap / 2.0) + gap / 2.0;
-                let c = ink_color(p.theme, name, &look.pen.brush);
-                ui.swatch(id(&format!("ink:{name}")), [x, dy, x + dot[0], dy + dot[1]], c, Flags { selected: *name == look.pen.color, disabled: false });
-            }
         }
         Ctl::Backend => menu(ui, BACKENDS.iter().map(|(l, _)| l.to_string()).collect(), BACKENDS.iter().position(|(_, b)| *b == ai.backend)),
         Ctl::Chat | Ctl::RoutineModel => {
@@ -170,21 +148,6 @@ fn desk(theme: &Theme, inner: Rect, d: f32, [desk, card, sticky]: [Color; 3]) ->
         Prim::Fill { rect: c, radius: cs.radius * d, corner, color: card },
         Prim::Fill { rect: [sx, cy - sh / 2.0, sx + sw, cy + sh / 2.0], radius: ss.radius * d, corner, color: sticky },
     ]
-}
-
-/// 一支笔的样条：用它自己的配方画，颜色取默认颜色（墨色 = 画笔自己的颜色），透明度乘配方的 alpha（同手绘工具条的小纸）。
-fn stroke(theme: &Theme, brush: &str, color: &str, r: Rect, d: f32, seed: u64) -> Vec<Prim> {
-    let mut out = Vec::new();
-    if let Some(b) = theme.brush.get(brush) {
-        let [cr, cg, cb, ca] = ink_color(theme, color, brush);
-        pencil::sample(&mut out, r, b, [cr, cg, cb, ca * b.alpha], d, seed);
-    }
-    out
-}
-
-/// 笔迹同一条取色规则（paint::ink）：色板名取线色；墨色（不在色板里）用画笔自己的颜色。
-fn ink_color(theme: &Theme, name: &str, brush: &str) -> Color {
-    paint::ink(theme, Some(name), theme.brush.get(brush).map(|b| b.color).unwrap_or_default()).0
 }
 
 fn centered(cell: Rect, size: [f32; 2]) -> Rect {

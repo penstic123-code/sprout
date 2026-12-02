@@ -35,8 +35,8 @@ pub struct FloatBar {
     /// 旧版类型菜单保留字段（兼容旧主题文件，默认空）。
     #[serde(default)]
     pub kinds: Vec<String>,
-    /// 框的留白几档（"⋯"里的"留白"点开）：屏上顺序，tier 是命令设置 `[space] pads` 的下标，不写 = 标准。
-    pub pads: Vec<PadStep>,
+    /// 区域浮条"标题"钮列出的封面值（写进区域的 `cover`：`text` 只留大标题、`mark` 荧光笔、`line` 下划线）；名字取 `names.heading` 的前几个，顺序一一对应 `headings`。
+    pub frame_headings: Vec<String>,
     /// 选项胶囊里的样字：`text` 给字号和区域样式用，`heading` 给标题装饰用（真字写在真装饰下面）。
     pub sample: Samples,
     /// 卡面面板每行放几格（多了换行）。
@@ -72,21 +72,6 @@ impl ToolbarNames {
     /// 钮 k 的名字；主题没写就是空串（小签不出）。
     pub fn tag(&self, k: &str) -> &str {
         self.tags.get(k).map_or("", String::as_str)
-    }
-}
-
-/// 留白的一档：名字和它写进实例的档序号（None = 标准）。
-#[derive(Clone, Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PadStep {
-    pub label: String,
-    /// 主题读数都是小数，档序号在 `tier()` 里取整。
-    tier: Option<f32>,
-}
-
-impl PadStep {
-    pub fn tier(&self) -> Option<u8> {
-        self.tier.map(|t| t as u8)
     }
 }
 

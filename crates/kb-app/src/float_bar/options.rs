@@ -19,28 +19,9 @@ pub enum Group {
     Cover,
     PortalLook,
     More,
-    /// "⋯"里的"留白"点开的几档（不是一级钮，不在 `groups`）。
-    Pad,
 }
 
 impl Group {
-    /// 一级钮底下的短名字（2 个字）。
-    pub fn label(self) -> &'static str {
-        match self {
-            Group::Color => "颜色",
-            Group::Face => "卡面",
-            Group::Heading => "标题",
-            Group::HeadingColor => "笔色",
-            Group::Decor => "装饰",
-            Group::Size => "字号",
-            Group::Style => "风格",
-            Group::Cover => "封面",
-            Group::PortalLook => "样式",
-            Group::More => "更多",
-            Group::Pad => "留白",
-        }
-    }
-
     pub fn name(self) -> &'static str {
         match self {
             Group::Color => "color",
@@ -53,17 +34,16 @@ impl Group {
             Group::Cover => "cover",
             Group::PortalLook => "portal_look",
             Group::More => "more",
-            Group::Pad => "pad",
         }
     }
 }
 
 /// 一级有哪几颗钮（ui-redesign.md「白板编辑规矩」浮条）。
-/// 子白板（Frames）去掉一级「颜色」，颜色收进「风格」面板下方（仅可改色样式出现，和卡片「卡面」一致）。
+/// 子白板（Frames）一级是 风格 · 标题（无 / 荧光笔 / 下划线，写 `cover`）· 封面（图片 / 无）· ⋯，去掉一级「颜色」，颜色收进「风格」面板下方（仅可改色样式出现，和卡片「卡面」一致）。
 pub fn groups(mode: Mode) -> &'static [Group] {
     match mode {
         Mode::Cards => &[Group::Face, Group::Heading, Group::Decor, Group::Size, Group::More],
-        Mode::Frames => &[Group::Style, Group::Cover, Group::More],
+        Mode::Frames => &[Group::Style, Group::Heading, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
         Mode::Portal => &[Group::PortalLook, Group::Cover, Group::More],
     }
@@ -96,6 +76,7 @@ fn name_of(theme: &Theme, edit: &PatchEdit) -> String {
     match edit {
         PatchEdit::Face(n) => n.as_ref().and_then(|n| theme.toolbar.faces.get(n)).cloned().unwrap_or_default(),
         PatchEdit::Heading(n) => pick("heading", &b.headings, n, 0),
+        PatchEdit::Cover(n) => pick("heading", &b.frame_headings, n, 0),
         PatchEdit::Skin(n) => pick("decor", &b.decors, n, 0),
         PatchEdit::Text(n) => pick("size", &b.sizes, n, 0),
         PatchEdit::Frame(n) => pick("style", &b.region_styles, n, 1),
@@ -110,11 +91,12 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
     let b = &theme.float_bar;
     Some(match g {
         Group::Face => (&sel.face, PatchEdit::Face, &b.faces),
+        Group::Heading if sel.mode == Mode::Frames => (&sel.cover, PatchEdit::Cover, &b.frame_headings),
         Group::Heading => (&sel.heading, PatchEdit::Heading, &b.headings),
         Group::Decor => (&sel.skin, PatchEdit::Skin, &b.decors),
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
         Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
-        Group::Color | Group::HeadingColor | Group::Cover | Group::PortalLook | Group::More | Group::Pad => return None,
+        Group::Color | Group::HeadingColor | Group::Cover | Group::PortalLook | Group::More => return None,
     })
 }
 
@@ -182,6 +164,14 @@ fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt 
             let mid = card_look(theme, tint, hl_tint, Some(&PatchEdit::Text(Some("m".into())))).title.size;
             let scale = look.title.size / mid;
             (look, scale)
+        }
+        // 区域的"标题"钮写的是 cover，样子按对应的标题装饰画（text = 无装饰）。
+        (PatchEdit::Cover(c), Group::Heading) => {
+            let heading = match c.as_deref() {
+                Some(h @ ("mark" | "line")) => h,
+                _ => "none",
+            };
+            (card_look(theme, tint, hl_tint, Some(&PatchEdit::Heading(Some(heading.into())))), 1.0)
         }
         (PatchEdit::Cover(_), _) => (NodeStyle::default(), 1.0),
         _ => (card_look(theme, tint, hl_tint, Some(&edit)), 1.0),

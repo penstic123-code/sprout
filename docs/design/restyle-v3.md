@@ -211,7 +211,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 - **在哪**：kb-app `settings_page/`（mod 管状态、小节表 `sections` 和点击，place 是唯一的摆放函数，view 画）；层 `SETTINGS` 和闪卡页同一格（同时只开一个），盖白板露出来的那块，聊天面板留着。导航"设置"改成 `Opens::Settings` 打开设置页（`is_place`，亮那一枚）；聊天面板里的设置面板、密钥框、`Request::ClearKey` 删了，设置只有这一处。kb-ui 新 `widgets/tile.rs`（`Ui::tile` 样张块、`Ui::sample_text` 换字体的示范字）。数全在 `[ui.settings*]`。
 - **写设置**：点一下先改页上那一份，再发 `Request::SetLook(路径, 值)` 给命令线程，它 `kb_settings::set` 写知识库 settings.toml、重读，回 `Reply::Look`；外壳（window.rs）按它的 `look` 换主题层（`themes::Files::set_look` → `reload`，版本加一）。AI 那几项仍走 `SetModel` / `SetOrganize` / `SetKey`。kb-app `settings::Look` = `[look] style` + `[fonts]` + 新 `[pen]`，挂在命令线程那一份 `Settings` 上。
-- **设置键**：`[look] style`（`choices` = 三张桌面的名字）、`[fonts] title` `body` `size`（`choices` = 字体块列的几种，默认霞鹜文楷 / 思源宋体 / 微软雅黑）、`[pen] default_brush`（默认 "pen"）`default_color`（默认 "ink" = 画笔自己的墨色），默认值在 `assets/pen/defaults.toml`。白板开机和设置改完时把 Sketcher 的笔、颜色换成它们。
+- **设置键**：`[look] style`（`choices` = 三张桌面的名字）、`[fonts] title` `body` `size`（`choices` = 字体块列的几种，默认霞鹜文楷 / 思源宋体 / 微软雅黑）、`[pen] default_brush`（默认 "pen"）`default_color`（默认 "ink" = 画笔自己的墨色），默认值在 `assets/pen/defaults.toml`。白板开机和设置改完时把 Sketcher 的笔、颜色换成它们；这两项只由白板工具条的画笔小纸写（选笔、选色就是改默认），设置页没有画笔小节（B7，2026-12-01）。
 - **小桌面**：每张按内置主题 + 那一份 styles/ 合一份主题，读 `[ui.settings_desk]` `_card` `_sticky` 的底色（主题版本变时重算）。
 - **和样张不同**：备份与同步、导出两节没画（等 B 包、EX1 的界面；导出后端在，缺选文件夹）；便签色三颗没做（没有这项设置）；"没有手写笔时按住哪个键画"没做（白板没有这个功能）；"+ 字体文件"没做（缺选文件，且用户字体只在开窗前装一次）；"建卡时连线"开关没做（AI 设置里没有这一项），所以这几节现在没有拨钮；画笔块不写名字（主题配方没有中文名，样条就是它）；值的触发器是胶囊钮（`menu`），不是样张的纯字 + 小箭头；密钥只能换不能清。R6 说的三处 `Measure` 已由 `kb_text::fonts::install` 解决，没再动。
 - **截图**：`--fake --shots settings` 的 `settings/<尺寸>-top.png`、`-bottom.png`、`1280x800-dark.png`。
@@ -328,7 +328,7 @@ event = { into = "$face", t = 0.07 }      # 周历事件块的底
 
 ### 1.32 boardwire 落地（2026-11-26）
 
-- **样子**：卡页脚的 ⋯ 是真控件；框的 ⋯ 里"留白"三档（紧 / 标准 / 松，没有悬停预览，见 ui-redesign.md「白板编辑规矩」）。
+- **样子**：卡页脚的 ⋯ 是真控件；框的留白不在浮条里（拖边，B6）。
 
 ### 1.33 B4c 落地（2026-11-26）
 

@@ -1,5 +1,5 @@
 //! 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）：
-//! "⋯"放常用的（复制、闪卡，单选再加连线、改名、移到…，删除；留白档 `Act::Pad` 只在这里），右键后面再加浮窗、移成地图、锁定、看相关、播放、叠着时的放到底层。
+//! "⋯"放常用的（复制、闪卡，单选再加连线、改名、移到…，删除），右键后面再加浮窗、移成地图、锁定、看相关、播放、叠着时的放到底层。
 //! 打开是双击，从连接点拖也能连线，不进菜单。清单只看选区（`Sel`）：区域没有闪卡，看相关只给单张卡。删除和移到…弹"已…　撤销"条（notice.rs）。删卡连线一起删、删区域卡留下，在命令 `delete` 里（kb-command）。
 
 use kb_domain::Id;
@@ -34,8 +34,6 @@ pub enum Act {
     /// 移到另一块白板（白板选择器挑，gather 命令）。
     MoveTo,
     Delete,
-    /// 框的留白档（浮条"⋯"里的"留白"，右键菜单没有）：None = 标准。
-    Pad(Option<u8>),
 }
 
 pub struct Item {
@@ -139,7 +137,6 @@ impl BoardPage {
                 _ = cx.out.send(Request::Act("duplicate", json!({ "instances": targets, "offset": [off, off] })));
             }
             (Act::Lock(on), _) => _ = cx.out.send(Request::Act("lock", json!({ "nodes": nodes, "on": on }))),
-            (Act::Pad(tier), _) => _ = cx.out.send(Request::Act("set_pad", json!({ "targets": targets, "tier": tier }))),
             (Act::ToBottom, _) => _ = cx.out.send(Request::Act("to_bottom", json!({ "targets": targets }))),
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {

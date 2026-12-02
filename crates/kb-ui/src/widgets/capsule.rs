@@ -34,23 +34,27 @@ impl Ui<'_> {
         }
     }
 
+    /// 一级钮（浮条第一层）：整块是一颗钮，里面是当前值的小胶囊，没有字；名字靠悬停签（`[toolbar] tags`）。
+    pub fn capsule_button(&mut self, id: Id, rect: Rect, sample: Sample, look: &NodeStyle, text_scale: f32, flags: Flags) {
+        let (r, drawn, _) = self.pressable(id, rect, "float_btn", flags);
+        let m = self.look("float_btn", 0).padding * self.dpr / 2.0;
+        self.capsule_body(geom::inset(drawn, m), sample, look, text_scale);
+        if r.clicked {
+            self.emit(Event::Clicked(id));
+        }
+    }
+
     /// 钮名字行以上剩下的那块：小图画在里面。
-    pub fn caption_rect(&mut self, rect: Rect) -> Rect {
+    fn caption_rect(&mut self, rect: Rect) -> Rect {
         let band = self.look("float_btn", 0).band * self.dpr;
         [rect[0], rect[1], rect[2], rect[3] - band]
     }
 
     /// 钮底下的一行名字（字取 `float_btn` 的标题样式）；要画在钮之后，免得被钮底盖住。
-    pub fn caption(&mut self, rect: Rect, name: &str) {
+    fn caption(&mut self, rect: Rect, name: &str) {
         let s = self.look("float_btn", 0);
         let line = s.band * self.dpr;
         self.draw_text([rect[0], rect[3] - line, rect[2], rect[3]], 0.0, name, &s.title, s.opacity, Align::Center);
-    }
-
-    /// 菜单行里一小块真卡面（和胶囊、白板同一个画法）：画在 rect 正中。
-    pub fn face_swatch(&mut self, rect: Rect, look: &NodeStyle) {
-        let s = self.look("float_cap", 0);
-        self.mini_card(rect, look, s.band, s.opacity, true, None);
     }
 
     /// 胶囊本体：底、边、样子，画在 drawn 里（外观取 `[ui.float_cap]`）。

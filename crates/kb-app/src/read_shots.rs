@@ -144,9 +144,15 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
 /// 演示白板小窗：空的一张、装着一块白板的一张（纸面、淡紫点格底、画布裁剪看这两张）。
 fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board)), ("demo-full", Some(board))] {
         let mut p = crate::float_window::FloatWindows::default();
         p.open_demo(shown);
+        // 放大的窗不盖工具条和最小化小条：再开一张卡、最小化它，窗放大，同帧画出工具条。
+        let full = name == "demo-full";
+        if full {
+            p.open_card(id(0), None);
+            p.shot_full_and_strip();
+        }
         let (mut state, input) = (UiState::default(), Input::default());
         let mut list = None;
         for _ in 0..3 {
@@ -168,6 +174,10 @@ fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board
                 sounds: kb_scene::skins::Sounds::default(),
             };
             p.frame(&mut ui, &cx);
+            if full {
+                let sk = crate::sketch::Sketcher::default();
+                crate::toolbar::Toolbar::default().frame(&mut ui, &crate::toolbar::In { theme, area, d, sk: &sk, waiting: 0, rise: 0.0 });
+            }
             list = Some(ui.finish().list);
         }
         s.save(&format!("{tag}-{name}"), &list.expect("画了一帧"), [size.0, size.1]);
