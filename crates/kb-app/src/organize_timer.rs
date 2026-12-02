@@ -17,10 +17,10 @@ use std::{
 };
 
 use chrono::{Datelike, Local, Timelike};
-use kb_ai::{secret, ChatBackend, Conns, Logins, Models, Task};
+use kb_ai::{providers, ChatBackend, Models, Task};
 use kb_command::Engine;
 
-use crate::{ai::make_provider, settings::Settings};
+use crate::settings::Settings;
 
 /// 多久看一次钟。
 pub const TICK: Duration = Duration::from_secs(30);
@@ -50,25 +50,26 @@ impl Timer {
     }
 
     /// 到了看钟的时刻就看一眼：到点、没有在跑的整理、设置读到了，就起整理线程。
-    /// settings 为 None：设置读不了（原因已经给界面），这次不整理。done 在整理线程上调，带整轮的操作 id（失败是空的）。
-    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, logins: Logins, done: impl FnOnce(Vec<String>) + Send + 'static) {
+    /// settings 为 None：设置读不了（原因已经给界面），这次不整理。`using`：选的连接此刻能用的那条（`Conns::using`），None = 不整理。
+    /// done 在整理线程上调，带整轮的操作 id（失败是空的）。
+    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, using: Option<ChatBackend>, done: impl FnOnce(Vec<String>) + Send + 'static) {
         let now = Instant::now();
         if now < self.next {
             return;
         }
         self.next = now + TICK;
-        let force = std::mem::take(&mut self.force);
         let Some(settings) = settings else { return };
         if self.running.is_some() {
             return;
         }
+        let force = std::mem::take(&mut self.force);
         let clock = Local::now();
         let today = i64::from(clock.date_naive().num_days_from_ce());
         if !force && !kb_ai::due(&settings.ai.organize, kb_ai::last_run(vault), today, clock.hour() * 60 + clock.minute()) {
             return;
         }
-        // 一条能用的连接都没有就不整理，也不记今天跑过：不拿假模型去改真库。「现在整理」那一下会先问 `backend`，没有就在状态条说（ops/mod.rs），这里只是不起。
-        let Some(using) = backend(&settings.ai, logins).using() else { return };
+        // 选的连接用不了就不整理，也不记今天跑过：不拿假模型去改真库。「现在整理」那一下会先问连接，没有就当场说（ops/mod.rs），这里只是不起。
+        let Some(using) = using else { return };
         let cancel = Arc::new(AtomicBool::new(false));
         let (engine, stop, vault) = (engine.clone(), cancel.clone(), vault.to_path_buf());
         let handle = thread::spawn(move || {
@@ -85,8 +86,11 @@ impl Timer {
         self.running = Some(Running { handle, cancel });
     }
 
-    /// 「现在整理」：立刻看一次钟，并且这一次不管到没到点。
+    /// 「现在整理」：立刻看一次钟，并且这一次不管到没到点。正在跑时什么也不记：否则这一下会留着，等这轮跑完又起一轮。
     pub fn now(&mut self) {
+        if self.running.is_some() {
+            return;
+        }
         self.force = true;
         self.next = Instant::now();
     }
@@ -107,17 +111,12 @@ impl Timer {
     }
 }
 
-/// 整理按哪条连接走：和聊天同一个选择（kb_ai::Conns）；`using()` 是 None 就是选的那条用不了。
-pub fn backend(settings: &kb_ai::Settings, logins: Logins) -> Conns {
-    Conns::now(settings, secret::get().ok().flatten().is_some(), logins)
-}
-
 /// 整理线程上：造模型、跑一轮，返回整轮的操作 id；失败打印原因返回 None。
 fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, using: ChatBackend, vault: &Path, cancel: &AtomicBool) -> Option<Vec<String>> {
-    let make = |task| make_provider(settings, true, task).map(|(p, _)| p).inspect_err(|e| eprintln!("整理造不出模型：{e}")).ok();
+    let make = |task| Arc::from(providers::claude(settings, task));
     let models = match using.local() {
         Some(kind) => Models::Local(kind),
-        None => Models::Api { routine: make(Task::Routine)?, hard: make(Task::Hard)? },
+        None => Models::Api { routine: make(Task::Routine), hard: make(Task::Hard) },
     };
     kb_ai::organize_with(engine, models, settings, vault, cancel).inspect_err(|e| eprintln!("整理失败：{e}")).ok().map(|r| r.ops)
 }

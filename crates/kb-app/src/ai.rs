@@ -1,10 +1,10 @@
 //! AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话；
 //! 发一句话（需要时先建会话）；存密钥、换模型后按新设置重建。都会碰磁盘或凭据管理器，所以不在界面线程。
-//! 没有密钥时用假模型（不联网），界面角上显示一个安静的标记，不弹窗。
+//! 只用设置里选的那条连接：它用不了（没密钥、没装、没登录、还在检查）就不造聊天，发话时说缺了什么，绝不退到别的连接，也没有假模型。
 
 use std::{path::PathBuf, sync::Arc};
 
-use kb_ai::{Chat, ChatBackend, Conns, Logins, ModelProvider, Settings, Task, TurnHandle, providers, secret};
+use kb_ai::{Chat, ChatBackend, Conns, Logins, Settings, Task, TurnHandle, providers, secret};
 
 use crate::settings::Settings as AppSettings;
 use kb_command::Engine;
@@ -21,8 +21,6 @@ pub struct AiInfo {
     pub choices: Vec<String>,
     /// 模型 ID → 界面上的名字（`label`）。
     pub labels: std::collections::BTreeMap<String, String>,
-    /// 用的是假模型（没有密钥，或设置里写了 fake）。
-    pub fake: bool,
     /// 三条连接（密钥、本机 Claude Code、本机 Codex）此刻的样子和设置里选的那条；聊天、整理都按它的 `using` 走。
     pub conns: Conns,
     /// 两个本机 CLI 的官方安装页（Claude Code、Codex 的顺序），设置页"去安装"打开。
@@ -53,14 +51,10 @@ pub fn organize_choices(times: &[String], current: &str) -> Vec<String> {
     v
 }
 
-/// 按设置和密钥造这种任务用的模型。没有密钥时 claude 换成假模型（不联网，只演不改库）。
-/// 会真的转正草稿、合并卡的 fake-organize 只给 `--fake` 和测试，这里绝不造：定时整理没有密钥就不跑（organize_timer.rs）。
-/// 返回（模型, 是不是假的）。
-pub fn make_provider(settings: &Settings, has_key: bool, task: Task) -> Result<(Arc<dyn ModelProvider>, bool), String> {
-    let fake = settings.ai.provider == "claude" && !has_key;
-    let name = if fake { "fake" } else { settings.ai.provider.as_str() };
-    let provider = providers::make(name, settings, task).ok_or_else(|| format!("没有这个模型接入：{name}"))?;
-    Ok((Arc::from(provider), fake || name.starts_with("fake")))
+/// 发话时选的连接用不了：缺了什么（一句话，带"去设置"，ops 回 `Reply::NoModel`），或别的发不出去的原因。
+pub enum SayError {
+    NoModel(String),
+    Failed(String),
 }
 
 pub struct Ai {
@@ -74,8 +68,10 @@ pub struct Ai {
     unread: Option<String>,
     chat: Option<Arc<Chat>>,
     info: Arc<AiInfo>,
-    /// 两个本机 CLI 登没登录：后台查（`check_logins`，一次三四秒），回来前当登录了。
+    /// 两个本机 CLI 的状态：后台查（`check_logins`，一次三四秒）；没回来是 None = 检查中，不当作能用。
     logins: Logins,
+    /// 本机管道（kb-bridge）开成了没有：没开成，本机 CLI 的知识库工具接不回来（`set_piped`）。
+    piped: bool,
 }
 
 /// 新会话的标题取第一句话的前这么多个字。
@@ -84,7 +80,7 @@ const TITLE_CHARS: usize = 20;
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
-        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default(), logins: None };
+        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default(), logins: None, piped: true };
         ai.rebuild();
         ai
     }
@@ -120,17 +116,18 @@ impl Ai {
             None
         });
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
-        let logins = self.logins;
+        let (logins, piped) = (self.logins, self.piped);
         let built = self.reload().and_then(|s| {
-            // 只用选的那条（kb_ai::Conns）；它用不了（含登录状态还没查到）时聊天用假模型（不联网，角上标"假模型"）。
-            let conns = Conns::now(&s.ai, key.is_some(), logins);
-            let (chat, fake) = match conns.using().and_then(ChatBackend::local) {
-                Some(kind) => (Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)?, false),
-                None => {
-                    let (provider, fake) = make_provider(&s.ai, key.is_some(), Task::Chat)?;
-                    let (compactor, _) = make_provider(&s.ai, key.is_some(), Task::Routine)?;
-                    (Chat::new(self.engine.clone(), provider, compactor, &s.ai)?, fake)
+            // 只用选的那条（kb_ai::Conns）：Api 用密钥，本机 CLI 用它自己的登录；它用不了（含还在检查）就不造聊天，
+            // 发话时说缺了什么。不退到别的连接，也不造假模型。
+            let conns = Conns::now(s.ai.ai.chat_backend, key.is_some(), logins, piped);
+            let chat = match conns.using() {
+                Some(ChatBackend::Api) => {
+                    let (provider, compactor) = (providers::claude(&s.ai, Task::Chat), providers::claude(&s.ai, Task::Routine));
+                    Some(Chat::new(self.engine.clone(), Arc::from(provider), Arc::from(compactor), &s.ai)?)
                 }
+                Some(b) => b.local().map(|kind| Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)).transpose()?,
+                None => None,
             };
             let c = &s.ai.claude;
             let install = [kb_ai::Local::ClaudeCode, kb_ai::Local::Codex].map(|l| kb_ai::install_url(&s.ai, l).to_string());
@@ -139,7 +136,6 @@ impl Ai {
                 routine: c.task.routine.model.clone(),
                 choices: c.conn.choices.clone(),
                 labels: c.conn.labels.clone(),
-                fake,
                 conns,
                 install,
                 key_tail: key_tail.clone(),
@@ -151,7 +147,7 @@ impl Ai {
         });
         self.info = Arc::new(match built {
             Ok((chat, info)) => {
-                self.chat = Some(Arc::new(chat));
+                self.chat = chat.map(Arc::new);
                 info
             }
             Err(e) => {
@@ -162,13 +158,13 @@ impl Ai {
     }
 
     /// 在后台问两个本机 CLI 登没登录（一次三四秒，不能卡命令线程）；查完 `done` 在那条线程上调，命令线程收到后 `set_logins`。
-    pub fn check_logins(&self, done: impl FnOnce([bool; 2]) + Send + 'static) {
+    pub fn check_logins(&self, done: impl FnOnce([kb_ai::State; 2]) + Send + 'static) {
         let settings = self.settings.clone();
         std::thread::spawn(move || done(kb_ai::logins(&settings.ai)));
     }
 
     /// 后台查到的登录情况：变了才重建（聊天可能要换一条连接）；返回给界面的新状态，没变是 None。
-    pub fn set_logins(&mut self, logins: [bool; 2]) -> Option<Arc<AiInfo>> {
+    pub fn set_logins(&mut self, logins: [kb_ai::State; 2]) -> Option<Arc<AiInfo>> {
         if self.logins == Some(logins) {
             return None;
         }
@@ -177,9 +173,11 @@ impl Ai {
         Some(self.info())
     }
 
-    /// 上次查到的登录情况（定时整理挑连接用）。
-    pub fn logins(&self) -> Logins {
-        self.logins
+    /// 本机管道没开成（启动时 kb-bridge 起不来）：本机 CLI 那两条都用不了，重建后 `info().conns` 里是问题。
+    pub fn set_piped(&mut self, piped: bool) -> Arc<AiInfo> {
+        self.piped = piped;
+        self.rebuild();
+        self.info()
     }
 
     /// 所有会话，从旧到新。
@@ -232,13 +230,19 @@ impl Ai {
         self.settings()
     }
 
-    pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks) -> Result<(Session, TurnHandle), String> {
-        let chat = self.chat.clone().ok_or_else(|| self.info.error.clone().unwrap_or_default())?;
+    pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks) -> Result<(Session, TurnHandle), SayError> {
+        // 没造出聊天：设置读不了（原因在 error），或选的连接用不了（说缺了什么）。不换别的连接代发。
+        let Some(chat) = self.chat.clone() else {
+            return Err(match &self.info.error {
+                Some(e) => SayError::Failed(e.clone()),
+                None => SayError::NoModel(self.info.conns.problem().map_or_else(String::new, |p| p.to_string())),
+            });
+        };
         let session = match session {
             Some(id) => Session { id, title: String::new() },
             None => {
                 let title: String = text.trim().chars().take(TITLE_CHARS).collect();
-                Session { id: chat.new_session(&title)?, title }
+                Session { id: chat.new_session(&title).map_err(SayError::Failed)?, title }
             }
         };
         let turn = chat.start(session.id, canvas, text, picks, self.wake.clone());

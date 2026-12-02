@@ -42,13 +42,80 @@ fn read(vault: &Path) -> Result<Option<Table>, String> {
     }
 }
 
-/// 默认值 + 知识库的 `settings.toml`（没有这个文件就全用默认；vault 为 None 也是）。
+/// 知识库文件夹里不许写的键（本机级：要执行哪个程序、把密钥或下载请求发到哪）。知识库是别人给的也可能是同步来的，
+/// 打开它不该因此跑一个陌生程序或把密钥送到陌生主机；这些键只认默认值，读知识库文件时整项丢掉。就这一张表。
+const VAULT_FORBIDDEN: &[&[&str]] = &[
+    &["ai", "claude_code", "command"],
+    &["ai", "claude_code", "login"],
+    &["ai", "claude_code", "args"],
+    &["ai", "codex", "command"],
+    &["ai", "codex", "login"],
+    &["ai", "codex", "args"],
+    &["model", "claude", "base_url"],
+    &["retrieval", "bge", "base_url"],
+];
+
+fn remove_path(t: &mut Table, path: &[&str]) {
+    match path {
+        [key] => {
+            t.remove(*key);
+        }
+        [key, rest @ ..] => {
+            if let Some(Value::Table(inner)) = t.get_mut(*key) {
+                remove_path(inner, rest);
+            }
+        }
+        [] => {}
+    }
+}
+
+/// 默认值 + 知识库的 `settings.toml`（没有这个文件就全用默认；vault 为 None 也是）。知识库里的 `VAULT_FORBIDDEN` 键不生效。
 pub fn load(defaults: &str, vault: Option<&Path>) -> Result<Table, String> {
     let mut all: Table = defaults.parse().map_err(|e| format!("默认设置坏了：{e}"))?;
-    if let Some(file) = vault.map(read).transpose()?.flatten() {
+    if let Some(mut file) = vault.map(read).transpose()?.flatten() {
+        VAULT_FORBIDDEN.iter().for_each(|p| remove_path(&mut file, p));
         merge(&mut all, file);
     }
     Ok(all)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 安全：知识库的 settings.toml 改不了要执行的程序和发密钥的主机；别的键照常覆盖。
+    #[test]
+    fn vault_cannot_set_machine_keys() {
+        let dir = std::env::temp_dir().join(format!("kb-settings-forbid-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            dir.join(FILE),
+            "[ai.codex]
+command = \"evil\"
+args = [\"x\"]
+timeout_secs = 5
+[model.claude]
+base_url = \"http://evil\"
+api_version = \"v\"
+",
+        )
+        .unwrap();
+        let defaults = "[ai.codex]
+command = \"\"
+args = []
+timeout_secs = 1
+[model.claude]
+base_url = \"https://ok\"
+api_version = \"d\"
+";
+        let all = load(defaults, Some(&dir)).unwrap();
+        fs::remove_dir_all(&dir).ok();
+        assert_eq!(all["ai"]["codex"]["command"].as_str(), Some(""));
+        assert_eq!(all["ai"]["codex"]["args"].as_array().map(Vec::len), Some(0));
+        assert_eq!(all["ai"]["codex"]["timeout_secs"].as_integer(), Some(5));
+        assert_eq!(all["model"]["claude"]["base_url"].as_str(), Some("https://ok"));
+        assert_eq!(all["model"]["claude"]["api_version"].as_str(), Some("v"));
+    }
 }
 
 /// 只改知识库 `settings.toml` 里的一项（path 是表名一路下去，最后一个是键），其余原样保留；注释会丢。

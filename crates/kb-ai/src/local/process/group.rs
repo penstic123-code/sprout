@@ -20,7 +20,8 @@ fn login_path() -> &'static OsString {
     PATH.get_or_init(|| {
         let current = std::env::var_os("PATH").unwrap_or_default();
         let shell = std::env::var_os("SHELL").unwrap_or_else(|| "/bin/zsh".into());
-        let spawned = Command::new(shell).args(["-lc", "printf %s \"$PATH\""]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        // 自成进程组：超时要连 shell 起的子进程（rc 文件里的东西）一起杀，否则它们握着管道，读线程永远等不到 EOF。
+        let spawned = Command::new(shell).args(["-lc", "printf %s \"$PATH\""]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).process_group(0).spawn();
         let Ok(mut child) = spawned else { return current };
         let mut out = child.stdout.take().expect("接了管道");
         let (tx, rx) = mpsc::channel();
@@ -30,7 +31,7 @@ fn login_path() -> &'static OsString {
             let _ = tx.send(bytes);
         });
         let got = rx.recv_timeout(Duration::from_secs(3));
-        let _ = child.kill();
+        Tree.kill(&child);
         let _ = child.wait();
         let login = got.map(OsString::from_vec).unwrap_or_default();
         // 登录 shell 的在前，当前的补在后面（去重不必要：重复项无害）。

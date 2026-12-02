@@ -32,7 +32,7 @@ use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
 use serde_json::{json, Value};
 
-use crate::{ai::Ai, attach_files, board_steps as steps, organize_timer};
+use crate::{ai::{Ai, SayError}, attach_files, board_steps as steps, organize_timer};
 use history::History;
 use transfer::Jobs;
 
@@ -97,7 +97,7 @@ impl Ops {
                     Err(RecvTimeoutError::Timeout) => {}
                 }
                 let back = back.clone();
-                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.logins(), move |ops| _ = back.send(Request::Organized(ops)));
+                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.info().conns.using(), move |ops| _ = back.send(Request::Organized(ops)));
             }
             w.timer.stop();
             // 聊天轮是游离线程：不停它们，本机 CLI 和 kb-mcp 在退出后会留成孤儿进程。等两个取消轮询周期，够线程醒来杀进程树。
@@ -113,6 +113,10 @@ impl Ops {
         })
         .inspect_err(|e| eprintln!("开不了本机管道，kb 命令和 MCP 要等程序关掉才能用这个库：{e}"))
         .ok();
+        // 没开成：本机 CLI 的知识库工具接不回来，让它们在 AI 连接里显示成问题，不显示"可用"。
+        if bridge.is_none() {
+            let _ = tx.send(Request::NoPipe);
+        }
         Self { tx, worker: Some(worker), bridge }
     }
 
@@ -206,7 +210,9 @@ impl Worker {
             }
             Request::Say { session, canvas, text, picks } => match self.ai.say(session, canvas, text, picks) {
                 Ok((session, turn)) => return Reply::Turn { session, turn, canvas },
-                Err(e) => self.fail(format!("发不出去：{e}")),
+                // 选的连接用不了：说缺了什么（带"去设置"），和「现在整理」同一个说法。
+                Err(SayError::NoModel(problem)) => return Reply::NoModel(problem),
+                Err(SayError::Failed(e)) => self.fail(format!("发不出去：{e}")),
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
@@ -285,14 +291,17 @@ impl Worker {
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
             Request::OrganizeNow => {
-                if let Some(st) = self.ai.organize_settings() {
-                    let conns = organize_timer::backend(&st.ai, self.ai.logins());
-                    if conns.using().is_none() {
-                        return Reply::NoModel(conns.problem().map_or_else(String::new, |p| p.to_string()));
-                    }
+                // 不能整理就当场说原因，不悄悄吞掉这一下：设置读不了、选的连接用不了。
+                if self.ai.organize_settings().is_none() {
+                    return Reply::NoModel(self.ai.info().error.clone().unwrap_or_default());
+                }
+                let conns = &self.ai.info().conns;
+                if conns.using().is_none() {
+                    return Reply::NoModel(conns.problem().map_or_else(String::new, |p| p.to_string()));
                 }
                 self.timer.now();
             }
+            Request::NoPipe => return Reply::Ai(self.ai.set_piped(false)),
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {
                 self.jobs.drop_scan();

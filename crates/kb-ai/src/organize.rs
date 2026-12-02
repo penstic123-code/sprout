@@ -47,8 +47,7 @@ fn session(engine: &Engine) -> Result<Id, String> {
     if let Some(s) = found {
         return Ok(s.id);
     }
-    let out = engine.exec("chat_session", json!({ "title": SESSION_TITLE }), &Ctx::new(Actor::User)).map_err(|e| e.to_string())?;
-    out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
+    crate::session::new_session(engine, SESSION_TITLE)
 }
 
 /// 从操作记录数：草稿转正几张、新提议几条关系，和这轮动过的卡（节点 id，先后顺序、不重复）。

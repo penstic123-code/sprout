@@ -8,7 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use kb_domain::{Block, Tokens};
 use serde_json::Value;
 
-use crate::local::{failure, Event, Local, Parse, SERVER};
+use crate::local::{failure, plain, Event, Local, Parse, SERVER};
 
 pub(crate) struct Parser {
     /// 调用 id 的前缀：Codex 的 item id（item_0、item_1……）每轮从头数，续聊时会和历史里的重名；
@@ -32,13 +32,13 @@ impl Parse for Parser {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
         match v["type"].as_str() {
             // Codex 不在流里报模型，也不报知识库工具接没接上（接不上时工具表里就没有，模型照常回话）。
-            Some("thread.started") => vec![Event::Init { session: text(&v["thread_id"]), model: String::new(), connected: true }],
+            Some("thread.started") => vec![Event::Init { session: plain(&v["thread_id"]), model: String::new(), connected: true }],
             Some("item.started") => self.call(&v["item"]).into_iter().collect(),
             Some("item.completed") => {
                 let item = &v["item"];
                 match item["type"].as_str() {
                     Some("agent_message") => {
-                        let t = text(&item["text"]);
+                        let t = plain(&item["text"]);
                         if t.is_empty() { Vec::new() } else { vec![Event::Delta(t.clone()), Event::Blocks(vec![Block::Text { text: t }])] }
                     }
                     Some("mcp_tool_call") if item["server"] == SERVER => self.call(item).into_iter().chain([Event::Results(vec![self.result(item)])]).collect(),
@@ -51,7 +51,7 @@ impl Parse for Parser {
                 vec![Event::End { failed: Some(failure(Local::Codex, None, false, &said)) }]
             }
             Some("error") => {
-                self.error = Some(text(&v["message"]));
+                self.error = Some(plain(&v["message"]));
                 Vec::new()
             }
             _ => Vec::new(),
@@ -62,28 +62,24 @@ impl Parse for Parser {
 impl Parser {
     /// 一次知识库工具调用开始：第一次见到这个 item 时发调用块。
     fn call(&mut self, item: &Value) -> Option<Event> {
-        let id = text(&item["id"]);
+        let id = plain(&item["id"]);
         if item["type"] != "mcp_tool_call" || item["server"] != SERVER || self.started.contains(&id) {
             return None;
         }
         self.started.push(id.clone());
         let input = if item["arguments"].is_null() { "{}".into() } else { item["arguments"].to_string() };
-        Some(Event::Blocks(vec![Block::ToolUse { id: format!("{}{id}", self.prefix), name: text(&item["tool"]), input }]))
+        Some(Event::Blocks(vec![Block::ToolUse { id: format!("{}{id}", self.prefix), name: plain(&item["tool"]), input }]))
     }
 
     fn result(&self, item: &Value) -> Block {
         let failed = item["status"] == "failed" || !item["error"].is_null();
         let output = if failed {
-            text(&item["error"]["message"])
+            plain(&item["error"]["message"])
         } else {
             item["result"]["content"].as_array().into_iter().flatten().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n")
         };
-        Block::ToolResult { id: format!("{}{}", self.prefix, text(&item["id"])), output, is_error: failed }
+        Block::ToolResult { id: format!("{}{}", self.prefix, plain(&item["id"])), output, is_error: failed }
     }
-}
-
-fn text(v: &Value) -> String {
-    v.as_str().unwrap_or_default().to_string()
 }
 
 /// Codex 报的是这一轮的合计；输入里含缓存读到的部分，拆开记（和 Claude 那边的口径一样：input 只算没命中缓存的）。

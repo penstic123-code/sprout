@@ -400,9 +400,10 @@ impl App {
             Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),
-            // 选的 AI 连接用不了（没密钥、没装、没登录）：缺的是什么变了才说一句（这时用的是别的连接或假模型），带"去设置"。
+            // 选的 AI 连接用不了（没密钥、没装、没登录）：缺的是什么变了才说一句（这时聊天和整理都不用别的连接），带"去设置"。
+            // 启动后几秒的"正在检查"不说：发话时才会碰到它。
             Reply::Ai(ai) | Reply::Opened { ai, .. } => {
-                let problem = ai.conns.problem();
+                let problem = ai.conns.problem().filter(|p| *p != kb_ai::Status::Checking);
                 if problem.is_some() && problem != self.chat.ai.conns.problem() {
                     self.nav.notice.say(problem.map(|p| p.to_string()).unwrap_or_default(), crate::notice::Tail::Settings);
                 }

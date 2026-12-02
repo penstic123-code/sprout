@@ -13,7 +13,7 @@ use std::sync::atomic::AtomicBool;
 
 use kb_domain::{Block, Message, Role, Tokens};
 
-use crate::provider::{ModelError, ModelEvent, ModelProvider, TurnRequest};
+use crate::provider::{ask_text, ModelError, ModelProvider};
 
 const PROMPT: &str = include_str!("../../../assets/prompts/compact.md");
 /// 存下的摘要的第一行：告诉聊天模型这段是什么。它是存进会话的字节，改了不影响旧会话（旧摘要原样重发）。
@@ -80,14 +80,7 @@ pub(crate) fn summarize(
     cancel: &AtomicBool,
 ) -> Result<(Option<Block>, Option<Tokens>), ModelError> {
     let upto = folded.last().expect("fold_count 保证至少折一条").seq;
-    let req = TurnRequest { system: PROMPT.into(), tools: Vec::new(), history: vec![(Role::User, vec![Block::Text { text: material(prev, folded, clip_chars) }])] };
-    let (mut text, mut used) = (String::new(), None);
-    provider.stream(&req, cancel, &mut |ev| match ev {
-        ModelEvent::Text(t) => text.push_str(&t),
-        ModelEvent::Usage(t) => used = Some(t),
-        // 摘要请求不带工具；思考块只属于这次请求，不存。
-        ModelEvent::Block(_) => {}
-    })?;
+    let (text, used) = ask_text(provider, PROMPT, material(prev, folded, clip_chars), cancel)?;
     let text = text.trim();
     Ok(((!text.is_empty()).then(|| Block::Compact { upto, text: format!("{HEAD}\n{text}") }), used))
 }

@@ -25,6 +25,8 @@ pub enum Status {
     NoCli(Local),
     CliLogin(Local),
     CliLimit(Local),
+    /// 选的本机 CLI 还在后台检查（装没装、登没登录），这时不发，也不退到别的连接。
+    Checking,
     Failed(String),
 }
 
@@ -43,6 +45,7 @@ impl fmt::Display for Status {
             Self::NoCli(c) => write!(f, "没找到 {}", c.name()),
             Self::CliLogin(c) => write!(f, "{} 未登录", c.name()),
             Self::CliLimit(c) => write!(f, "{} 额度用完", c.name()),
+            Self::Checking => f.write_str("正在检查连接"),
             Self::Failed(m) => write!(f, "失败：{m}"),
         }
     }

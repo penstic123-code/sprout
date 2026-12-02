@@ -240,7 +240,7 @@ fn pick_bar(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, n: usize) -> f32 {
     rect[1]
 }
 
-/// 角上的状态标记：假模型、设置出错、上一轮的问题（没有密钥、密钥无效、离线、超时）。正常时没有。
+/// 角上的状态标记：设置出错、上一轮的问题（没有密钥、密钥无效、离线、超时）。正常时没有。
 fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<String> {
     use kb_ai::Status::*;
     if ai.error.is_some() {
@@ -253,12 +253,9 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     None
 }
 
-/// 状态行：左边假模型标记，右边每日整理的时刻（设置里关了就没有）：钟 + 时间是一颗钮，点了现在整理（整理在跑时点不动）。
+/// 状态行：右边每日整理的时刻（设置里关了就没有）：钟 + 时间是一颗钮，点了现在整理（整理在跑时点不动）。
 /// 待整理数和托盘入口在白板工具条的收集盒钮上（toolbar.rs）。
 fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, ai: &super::AiInfo, idle: bool, measure: &mut dyn Measure) {
-    if ai.fake {
-        ui.label(row, "假模型", "chat_status");
-    }
     if !ai.organize.is_empty() {
         let w = ui.labelled_width("chat_organize", &ai.organize);
         let r = [row[2] - w, row[1], row[2], row[3]];

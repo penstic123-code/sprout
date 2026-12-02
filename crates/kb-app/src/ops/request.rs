@@ -59,7 +59,9 @@ pub enum Request {
     /// 换 AI 走哪条连接（Claude 密钥 / 本机 Claude Code / 本机 Codex），聊天和整理共用。
     SetBackend(kb_ai::ChatBackend),
     /// 内部：后台查完两个本机 CLI 登没登录（Claude Code、Codex），命令线程按它重挑连接（ai.rs `set_logins`）。
-    Logins([bool; 2]),
+    Logins([kb_ai::State; 2]),
+    /// 内部：本机管道没开成（`Ops::spawn`），命令线程把本机 CLI 连接标成有问题。
+    NoPipe,
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
     SetOrganize(String),
     /// 聊天选中的几轮留成卡 / 做成白板（keep 命令的参数，intents.rs 拼好）。一次动作，可撤销。
