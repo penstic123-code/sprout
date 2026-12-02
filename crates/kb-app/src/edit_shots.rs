@@ -5,7 +5,7 @@
 use std::{collections::HashSet, sync::Arc};
 
 use kb_domain::{Id, Snapshot};
-use kb_scene::{Ui, Viewport, draw::Rect, marks::{Handles, Marks}};
+use kb_scene::{fit, Ui, Viewport, draw::Rect, marks::{Handles, Marks}};
 use kb_theme::Theme;
 
 use crate::{
@@ -28,6 +28,19 @@ fn find(snap: &Snapshot, title: &str) -> Id {
 fn rect(v: &Viewport, c: [f64; 2], z: [f64; 2]) -> Rect {
     let (a, b) = (v.to_screen([c[0] - z[0] / 2.0, c[1] - z[1] / 2.0]), v.to_screen([c[0] + z[0] / 2.0, c[1] + z[1] / 2.0]));
     [a[0] as f32, a[1] as f32, b[0] as f32, b[1] as f32]
+}
+
+/// 把"十一月"换成一段自由文字（功能 text，皮肤 bare：没有纸）：正文 body，宽 280、高一行。
+fn free_text(theme: &Theme, snap: &Snapshot, id: Id, body: &str) -> Arc<Snapshot> {
+    let mut b = snap.clone();
+    let i = b.instances.iter_mut().find(|i| i.id == id).expect("刚找到");
+    let node = b.nodes.get_mut(&i.node).expect("卡的笔记");
+    (node.kind, node.title, node.body) = ("text".into(), body.lines().next().unwrap_or("").into(), body.into());
+    // 高度和保存时同一条规矩（edit.rs into_requests）：按字算；空的新建文字是皮肤的默认一行高 40。
+    let h = if body.is_empty() { 40.0 } else { fit::height(theme, "text", &node.title, body, 280.0, None) };
+    (i.size, i.style) = (Some([280.0, h]), None);
+    b.rev += 1;
+    Arc::new(b)
 }
 
 pub fn run(c: &Env) {
@@ -90,5 +103,30 @@ pub fn run(c: &Env) {
         // 新建的卡还没写标题：卡上标题位写灰的"无标题"（kb-theme untitled.rs），选中着。
         let ui = || Ui { selected: &one, ..plain(None) };
         s.shoot_with(&format!("untitled-{tag}"), &blank, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
+
+        // 自由文字（没有纸）：选中着、刚用文字工具建好（空，只有光标）、写了几个字。
+        // 编辑那两张在输入框的位置补一道细竖线代替 egui 的光标（截图不跑 egui）：它该落在字要写的那一行里。
+        let quiet_text = free_text(&theme, &snap, id, "写一行字");
+        s.shoot_with(&format!("text-select-{tag}"), &quiet_text, &theme, &[(v, ui(), 0.0), (v, ui(), 1.0)]);
+        let plain_card = snap.clone();
+        for (name, body) in [("text-new", ""), ("text-typed", "写一行字"), ("card-edit", "")] {
+            let t = if name == "card-edit" { plain_card.clone() } else { free_text(&theme, &snap, id, body) };
+            let ui = || Ui { selected: &one, editing: Some(id), ..plain(None) };
+            let mut stage = Shooter::stage(v);
+            let mut frame = None;
+            for now in [0.0, 1.0] {
+                stage.view = v;
+                frame = Some(stage.draw(&t, &theme, &ui(), now));
+            }
+            let mut frame = frame.expect("两帧");
+            let e = frame.edit.take().expect("编辑中的卡在视野里");
+            let b = e.body.rect;
+            for slot in if name == "card-edit" { vec![&e.title, &e.body] } else { vec![&e.body] } {
+                let r = slot.rect;
+                frame.list.items.push(kb_scene::draw::Prim::Fill { rect: [r[0], r[1], r[0] + 2.0, r[1] + slot.size * 1.3], radius: 0.0, corner: 1.0, color: [0.0, 0.0, 0.0, 1.0] });
+            }
+            println!("{name}-{tag}: 卡 {:?} 正文槽 {:?}", e.card, b);
+            s.save(&format!("{name}-{tag}"), &frame.list, [v.size[0] as u32, v.size[1] as u32]);
+        }
     }
 }

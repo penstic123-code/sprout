@@ -118,11 +118,26 @@ pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: O
     if esc_focused(ctx, focused) {
         return Ending::Commit;
     }
+    // 按在正编辑的这张卡自己身上（内边距、输入框之间的空隙）：egui 点到没有控件的地方会把焦点放掉，
+    // 但这不是"点到外面"——白板那边（board_input.rs on_editing_card）同样不收口；这里也不收，把光标放回正文，空的新卡才不会被当成编辑完而删掉。
+    let pressed_in_card = ctx.input(|i| i.pointer.any_pressed() && i.pointer.interact_pos().is_some_and(|p| inside(b.card, dpr, p)));
+    if pressed_in_card {
+        if !title_has && !body.has_focus() {
+            grab(&body);
+        }
+        return Ending::Keep;
+    }
     // 失焦（例如点进 AI 聊天框或导航栏）自动提交释放编辑态，排除标题↔正文内部切换和刚打开的首帧。
     if !was_fresh && !jump_to_body && ((title_lost && !body.has_focus()) || (body.lost_focus() && !title_has)) {
         return Ending::Commit;
     }
     Ending::Keep
+}
+
+/// 屏幕点 p（egui 的点）落没落在卡的矩形 card（物理像素）里。
+fn inside(card: kb_scene::draw::Rect, dpr: f32, p: egui::Pos2) -> bool {
+    let r = card.map(|v| v / dpr);
+    p.x >= r[0] && p.x < r[2] && p.y >= r[1] && p.y < r[3]
 }
 
 /// 在 slot 的位置放一个无框输入框；字号、字重、颜色跟着卡片上同一段文字（egui_layer::field）。
@@ -172,5 +187,33 @@ mod tests {
         assert!(editing.is_card(Uid(1)) && !editing.is_card(Uid(3)));
         let reqs = editing.into_requests(&theme, &Snapshot::default());
         assert!(matches!(reqs.as_slice(), [Request::Discard(n)] if *n == Uid(2)), "空的新卡收口 = 删除，所以拖它之前不能收口");
+    }
+
+    /// 按在正编辑的卡自己身上、输入框外面（内边距）：egui 把焦点放掉，但编辑不收口、光标回到正文；按在卡外面才收口。
+    #[test]
+    fn pressing_card_padding_keeps_editing_but_outside_commits() {
+        let theme = kb_theme::load(&[]).unwrap();
+        let ctx = egui::Context::default();
+        let slot = |rect| Slot { rect, size: 16.0, weight: 400.0, color: [0.0, 0.0, 0.0, 1.0] };
+        let b = EditBox { card: [0.0, 0.0, 200.0, 100.0], title: slot([20.0, 20.0, 180.0, 40.0]), body: slot([20.0, 40.0, 180.0, 80.0]) };
+        let mut e = Edit::new(Uid(1), Uid(2), String::new(), String::new(), true);
+        let mut frame = |events: Vec<egui::Event>, e: &mut Edit| {
+            let raw = egui::RawInput { events, ..Default::default() };
+            let mut end = Ending::Keep;
+            let mut out = ctx.run_pass(raw, |c| end = show(c, &theme, e, Some(&b), 1.0));
+            out.textures_delta.clear();
+            end
+        };
+        let click = |x: f32, y: f32| {
+            let pos = egui::pos2(x, y);
+            let button = egui::PointerButton::Primary;
+            vec![egui::Event::PointerMoved(pos), egui::Event::PointerButton { pos, button, pressed: true, modifiers: Default::default() }, egui::Event::PointerButton { pos, button, pressed: false, modifiers: Default::default() }]
+        };
+        for _ in 0..3 {
+            frame(vec![], &mut e);
+        }
+        assert!(frame(click(5.0, 5.0), &mut e) == Ending::Keep, "按在卡的内边距上不收口");
+        assert!(frame(vec![], &mut e) == Ending::Keep);
+        assert!(frame(click(500.0, 500.0), &mut e) == Ending::Commit, "按在卡外面才收口");
     }
 }

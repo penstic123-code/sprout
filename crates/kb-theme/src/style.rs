@@ -132,7 +132,8 @@ style!(
     /// 选中光晕（ui-redesign.md「白板编辑规矩」选中）：纸四周向外 spread 的一圈柔光、模糊 blur，没有线。圆角 = 纸的圆角 + spread。
     /// blur、spread、lock 是屏幕逻辑像素（乘 dpr，不随缩放变）。锁住的卡换 faint 色，右上角外一枚 lock 大、笔画 lock_width 宽的小锁（doodle `lock`）。
     /// 平时全是 0 / 透明，[state.selected] 写上；状态过渡时跟着淡入。画在 kb-scene marks.rs `glow`。
-    GlowStyle / GlowPatch { blur: f32, spread: f32, color: Rgba, faint: Rgba, lock: f32, lock_width: f32 }
+    /// 没有纸（底色透明，自由文字）的选中：用 faint 色，贴着排好的字的外框、外扩 bare_pad、模糊 bare_blur（屏幕逻辑像素），不是整个框。
+    GlowStyle / GlowPatch { blur: f32, spread: f32, color: Rgba, faint: Rgba, lock: f32, lock_width: f32, bare_pad: f32, bare_blur: f32 }
 );
 
 style!(TextStyle / TextPatch {
