@@ -588,8 +588,7 @@ impl Overlay for InboxPage {
                             paint::sheet(&mut out, at, &st, d);
                             card::icon_prims(&mut out, theme, Icon::FolderMove, at, st.title.color.alpha(st.title.opacity * st.opacity), d);
                             ui.prims(std::mem::take(&mut out));
-                            let tag = ui.size("toolbar_tag")[1];
-                            ui.hover_tag(put, at, [(at[0] + at[2]) / 2.0, at[3] + tag], theme.toolbar.tag("put"), "toolbar_tag", measure);
+                            crate::page_head::tag_below(ui, theme, put, at, theme.toolbar.tag("put"), measure);
                         }
                     }
                 }

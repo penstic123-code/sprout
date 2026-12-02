@@ -262,7 +262,7 @@ impl<'a> Shot<'a> {
     fn char_at(&self, layer: &kb_reader::TextLayer, size: [f32; 2], i: usize, at: f32) -> [f32; 2] {
         let (win, d) = self.win();
         let r = &self.theme.ui.read;
-        let rc = read_page::pages(r, read_page::column(r, win, false), &[size], r.zoom[0], false, d)[0];
+        let rc = read_page::pages(r, read_page::column(r, win, false), &[size], false, d)[0];
         let c = layer.chars[i].rect;
         read_page::to_screen(rc, size, [c[0] + c[2] * at, c[1] + c[3] / 2.0])
     }

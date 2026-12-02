@@ -37,6 +37,17 @@ impl Reading {
     pub fn handle(&mut self, events: &[Event], snap: &Snapshot, outline: &[OutlineItem], marks: &[Mark]) -> Handled {
         let mut out = Handled { back: false, excerpt: None, pick: None, crop: None, open_board: false, focus_card: self.clicked_mark.take() };
         for e in events {
+            if let Event::Picked(i, k) = *e {
+                // 粗细三档（样式面板里的分段钮）：当前开着哪种笔就改哪种。
+                if i == id("pop_width") && k < WIDTHS.len() {
+                    match self.style_pop {
+                        Some(ReadTool::Highlighter) => self.hl_width = k,
+                        Some(ReadTool::Pen) => self.pen_width = k,
+                        _ => {}
+                    }
+                }
+                continue;
+            }
             let Event::Clicked(i) = *e else { continue };
             if i == id("back") {
                 out.back = true;
@@ -48,19 +59,18 @@ impl Reading {
             } else if i == id("toc") {
                 self.toc_open = !self.toc_open;
             } else if i == id("search") {
-                self.search.open = !self.search.open;
                 if self.search.open {
-                    self.search.fresh = true;
+                    self.close_search();
                 } else {
-                    self.search.hits.clear();
+                    self.search.open = true;
+                    self.search.fresh = true;
                 }
             } else if i == id("search_prev") {
                 self.step_search(-1);
             } else if i == id("search_next") {
                 self.step_search(1);
             } else if i == id("search_close") {
-                self.search.open = false;
-                self.search.hits.clear();
+                self.close_search();
             } else if i == id("tool_crop") {
                 self.style_pop = None;
                 self.tool = if self.tool == ReadTool::Crop { ReadTool::Select } else { ReadTool::Crop };
@@ -101,15 +111,6 @@ impl Reading {
                             self.hl_color = (*name).to_string();
                         } else if self.style_pop == Some(ReadTool::Pen) {
                             self.pen_color = (*name).to_string();
-                        }
-                    }
-                }
-                for (wi, &(_, wval)) in WIDTHS.iter().enumerate() {
-                    if i == id("pop_width").child(wi) {
-                        if self.style_pop == Some(ReadTool::Highlighter) {
-                            self.hl_size = wval;
-                        } else if self.style_pop == Some(ReadTool::Pen) {
-                            self.pen_size = wval;
                         }
                     }
                 }

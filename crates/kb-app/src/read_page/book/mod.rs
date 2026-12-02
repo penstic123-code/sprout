@@ -6,11 +6,19 @@
 //! - 选区正上方浮出 MarginNote 风格动作条：[●黄 ●绿 ●蓝 ●粉 ●紫] [摘] [注]；
 //!   文字摘录在原文留对应颜色半透明高亮条，框选摘录真正裁出高清 PNG 截图并在原文留彩色半透明实线框；点原文标注可定位对应卡片。
 
+mod dock;
+mod dots;
 mod excerpt;
 mod field;
 mod input;
+mod pages;
 mod place;
+mod search_bar;
+mod sel_bar;
 mod state;
+mod toc;
+mod top_bar;
+mod touch;
 mod view;
 
 use kb_ui::id::Id as UiId;
@@ -30,7 +38,7 @@ mod tests {
 
     use kb_domain::{Id, Snapshot, Stroke, page_anchor::{At, PageAnchor}};
 
-    use super::{Sel, excerpt::picks, input::hit_pdf_strokes};
+    use super::{Reading, Sel, excerpt::picks, id, input::hit_pdf_strokes};
 
     /// 选中即摘的扳机：关着不摘；开着只摘够长的文字选区，框区域（图）要明确按摘。
     #[test]
@@ -42,6 +50,36 @@ mod tests {
         assert!(!picks(true, &sel("单", false)));
         assert!(!picks(true, &sel("", false)));
         assert!(!picks(true, &sel("", true)));
+    }
+
+    /// 书内搜索：再点放大镜、点关钮、Esc 三条关法都把查询、已交出的查询、命中一起清；再开是空的，不留旧字和旧数。
+    #[test]
+    fn every_way_of_closing_search_clears_query_submitted_and_hits() {
+        use kb_reader::SearchHit;
+        use kb_ui::Event;
+
+        let snap = Snapshot::default();
+        let opened = || {
+            let mut r = Reading::new(super::Book { id: Id(1), title: "书".into(), file: "files/b.pdf".into() });
+            r.search.open = true;
+            r.search.query = "字".into();
+            r.search.submitted = "字".into();
+            r.search.hits = vec![SearchHit { page: 0, rects: vec![], snippet: String::new() }];
+            r
+        };
+        let cleared = |r: &Reading| !r.search.open && r.search.query.is_empty() && r.search.submitted.is_empty() && r.search.hits.is_empty();
+
+        for close in [id("search"), id("search_close")] {
+            let mut r = opened();
+            r.handle(&[Event::Clicked(close)], &snap, &[], &[]);
+            assert!(cleared(&r));
+        }
+        let mut r = opened();
+        assert!(r.escape());
+        assert!(cleared(&r));
+        // 再点放大镜重开：是空条。
+        r.handle(&[Event::Clicked(id("search"))], &snap, &[], &[]);
+        assert!(r.search.open && r.search.query.is_empty() && r.search.hits.is_empty());
     }
 
     /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。

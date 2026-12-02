@@ -575,8 +575,7 @@ impl Study {
             let b = p.locate;
             ui.icon_button_as(id("locate"), b, Icon::Locate, "chat_tool_button", Flags::default());
             let text = f.theme.toolbar.tag("locate").to_string();
-            let tag_h = ui.size("toolbar_tag")[1];
-            ui.hover_tag(id("locate").part("tag"), b, [(b[0] + b[2]) / 2.0, b[3] + tag_h], &text, "toolbar_tag", &mut self.measure);
+            crate::page_head::tag_below(ui, f.theme, id("locate").part("tag"), b, &text, &mut self.measure);
         }
         let (Some(lay), Some((_, _, ids))) = (&self.related_lay, &self.related) else { return };
         if shown <= 0.0 {

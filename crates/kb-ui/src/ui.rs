@@ -153,6 +153,11 @@ impl<'a> Ui<'a> {
         self.events.push(e);
     }
 
+    /// 屏幕缩放（逻辑像素 → 屏幕像素）。
+    pub fn dpr(&self) -> f32 {
+        self.dpr
+    }
+
     /// 某个部件在主题里的默认尺寸（物理像素）；排版时用。
     pub fn size(&self, part: &str) -> [f32; 2] {
         self.theme.ui.parts.get(part).and_then(|p| p.size).map_or([0.0, 0.0], |s| s.map(|v| v * self.dpr))

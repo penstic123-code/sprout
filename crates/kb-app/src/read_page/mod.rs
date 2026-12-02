@@ -6,7 +6,9 @@
 //! 回信不叫醒窗口：有活没回来时 `frame` 返回 true，白板页面接着画。
 
 mod book;
+mod cache;
 mod data;
+mod pick;
 mod shelf;
 mod side_switch;
 
@@ -62,8 +64,10 @@ pub struct ReadPage {
     /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
     open_after: bool,
-    /// 刚摘的这张是「选中即摘」摘的：状态条说「已摘」带撤销。
-    picked: bool,
+    /// 「选中即摘」摘的那一次摘录的标签：它的回信说「已摘」带撤销，别的摘录说「已加入」。
+    pick_tag: pick::PickTag,
+    /// 书和摘录标记按快照版本缓存（不每帧重扫）。
+    cache: cache::Cache,
     /// 「选中即摘」开关（设置里记着，开书时交给阅读页；点顶栏钮时这里跟着变）。
     pub pick: bool,
     /// 最近摘下的那张卡：状态条的"跳过去"再把镜头带到它。
@@ -94,7 +98,8 @@ impl ReadPage {
             board: None,
             placed: None,
             open_after: false,
-            picked: false,
+            pick_tag: pick::PickTag::default(),
+            cache: cache::Cache::default(),
             pick: false,
             added: None,
             pending_crops: HashMap::new(),
@@ -135,12 +140,6 @@ impl ReadPage {
         Some((r.book.id, &r.book.title, r.target.clone()))
     }
 
-    /// 当前阅读中的书名与白板目标（供右侧白板切换器显示）。
-    pub fn reading_target(&self) -> Option<(&str, BoardTarget)> {
-        let r = self.reading.as_ref().filter(|_| self.open)?;
-        Some((&r.book.title, r.target.clone()))
-    }
-
     /// 当前阅读区分屏宽度占比（0.26..=1.0）。
     pub fn split_ratio(&self, default: f32) -> f32 {
         self.reading.as_ref().map_or(default, |r| r.split_ratio(default))
@@ -155,7 +154,7 @@ impl ReadPage {
 
     /// 打开这本书的阅读页（书架的钮、收集盒里点读书白板）；镜头对到它的读书白板。
     pub fn open_book(&mut self, snap: &Snapshot, book: Id) {
-        let Some(b) = data::books(snap, &self.recent_reads).into_iter().find(|b| b.id == book) else { return };
+        let Some(b) = self.cache.books(snap, &self.recent_reads).iter().find(|b| b.id == book).cloned() else { return };
         self.open = true;
         self.board = kb_domain::board::book_frame(snap, book)
             .and_then(|fid| snap.instances.iter().find(|i| i.parent == Some(fid)).map(|i| i.node))
@@ -320,7 +319,7 @@ impl Overlay for ReadPage {
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
         self.poll(f.theme.ui.read.text_cap as usize);
         self.tick += 1;
-        let books = data::books(f.snap, &self.recent_reads);
+        let books = self.cache.books(f.snap, &self.recent_reads);
         self.ensure(f.root, &books);
         let pages = |docs: &HashMap<Id, Doc>, id: Id| docs.get(&id).and_then(|d| d.sizes.as_ref()).map_or(0, Vec::len);
         let busy = match self.reading.as_mut() {
@@ -331,9 +330,20 @@ impl Overlay for ReadPage {
             Some(r) => {
                 let empty = HashMap::new();
                 let (sizes, layers, outline) = self.docs.get(&r.book.id).map_or((&[][..], &empty, &[][..]), |d| (d.sizes.as_deref().unwrap_or(&[]), &d.layers, d.outline.as_slice()));
-                let drawn = r.frame(ui, f, sizes, layers, &data::marks(f.snap, r.book.id), outline);
-                self.out.extend(drawn.requests);
-                self.picked |= drawn.picked;
+                let marks = self.cache.marks(f.snap, r.book.id);
+                let drawn = r.frame(ui, f, sizes, layers, &marks, outline);
+                for req in drawn.requests {
+                    match req {
+                        // 选中即摘发出的那一条摘录带标签，回信才认得它。
+                        Request::Act("excerpt", args) if drawn.picked => {
+                            let tag = self.next_token;
+                            self.next_token += 1;
+                            self.pick_tag.set(tag);
+                            self.out.push(Request::ActTagged("excerpt", args, tag));
+                        }
+                        req => self.out.push(req),
+                    }
+                }
                 let id = r.book.id;
                 let busy = drawn.busy;
                 let visible = drawn.visible;
@@ -361,7 +371,7 @@ impl Overlay for ReadPage {
             Some(r) => {
                 let bid = r.book.id;
                 let outline = self.docs.get(&bid).map_or(&[][..], |d| d.outline.as_slice());
-                let marks = data::marks(f.snap, bid);
+                let marks = self.cache.marks(f.snap, bid);
                 let h = r.handle(events, f.snap, outline, &marks);
                 if let Some((req, open_note)) = h.excerpt {
                     self.open_after = open_note;
@@ -444,13 +454,16 @@ impl Overlay for ReadPage {
     }
 
     /// 命令线程的回答：书架更新最近读过的顺序；阅读页恢复上次页码；刚摘的卡记下，等它上了白板镜头对过去；点了"注"的立即打开批注。
-    fn reply(&mut self, name: &str, v: &serde_json::Value, _tag: u64) {
+    fn reply(&mut self, name: &str, v: &serde_json::Value, tag: u64) {
         if name == "readings" {
+            self.cache.forget();
             self.recent_reads = v.as_array().into_iter().flatten().filter_map(|m| m["book"].as_str()?.parse().ok()).collect();
             if let Some(r) = self.reading.as_mut() {
                 r.resume(crate::panel_rows::read_marks(v).iter().find(|(book, _)| *book == r.book.id).map(|m| m.1));
             }
         }
+        // 成败都要认标签（失败的回信没有 id），免得标签留着，被后来的普通摘录借用。
+        let picked = name == "excerpt" && self.pick_tag.take(tag);
         if name == "excerpt"
             && let Some(id) = v["id"].as_str().and_then(|s| s.parse().ok())
         {
@@ -460,7 +473,7 @@ impl Overlay for ReadPage {
                 self.effects.push(Effect::Open(id, crate::page_view::Origin::Inbox));
             } else {
                 // 摘完安静说一声，右边的卡已经被镜头带到；走开了的话点"跳过去"再带一次。
-                let (text, tail) = if std::mem::take(&mut self.picked) { ("已摘", Tail::Undo) } else { ("已加入", Tail::Jump) };
+                let (text, tail) = if picked { ("已摘", Tail::Undo) } else { ("已加入", Tail::Jump) };
                 self.effects.push(Effect::Say(text.into(), tail));
             }
         }
