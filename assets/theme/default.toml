@@ -1916,6 +1916,8 @@ scale   = 1
 [ui.chat_width]
 min       = 220
 max       = 560
+# board_min：窗口窄时白板露出来那块至少留这么宽（放得下浮窗最小宽加两边空和底部工具条），面板最宽因此跟着窗口让。
+board_min = 440
 grip      = 8
 fold      = 60
 double_secs = 0.35

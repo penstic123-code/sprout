@@ -95,7 +95,7 @@ pub fn run(c: &crate::shots::Env) {
         let mut tall = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         tall.entries.extend([Entry::User(ASK.into()), Entry::Ai(ANSWER.into())].iter().cycle().take(12).cloned());
         let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-        let panel = crate::layers::chat_panel(theme, tall.side(theme).unwrap_or(0.0), win, d);
+        let panel = crate::layers::chat_panel(theme, tall.side(theme, win[0] / d).unwrap_or(0.0), win, d);
         let near = Input { pointer: Some([panel[2] - 4.0 * d, (panel[1] + panel[3]) / 2.0]), ..Input::default() };
         shoot_in(s, &snap, theme, size, &format!("chat-scrollbar-{tag}"), &mut tall, &[], &[near.clone(), near.clone(), near.clone(), near]);
 

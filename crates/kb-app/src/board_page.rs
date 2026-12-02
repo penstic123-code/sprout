@@ -265,7 +265,7 @@ impl BoardPage {
     pub fn board_area(&self, cx: &Cx) -> [f64; 4] {
         let Some(l) = cx.live.as_ref() else { return [0.0; 4] };
         let v = &l.stage.view;
-        layers::board_area(cx.theme, cx.chat.side(cx.theme), [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
+        layers::board_area(cx.theme, cx.chat.side(cx.theme, v.size[0] as f32 / v.dpr as f32), [v.size[0] as f32, v.size[1] as f32], v.dpr as f32).map(f64::from)
     }
 
     /// 阅读页右边的白板对到这张卡：镜头跳过去（不留选中），一半时再挪到右半边的中间。
@@ -298,7 +298,7 @@ impl Page for BoardPage {
     }
 
     fn wants_text_input(&self) -> bool {
-        !self.search.open && (self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
+        !self.search.open && (self.card_editing() || self.page.typing() || self.focus.typing() || self.page.armed() || self.focus.armed())
     }
 
     /// 切去别的页面：卡内编辑、没发的写入现在交出去（页面离开后不再画帧，自动保存不会再触发）。

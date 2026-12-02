@@ -8,7 +8,7 @@ use kb_scene::draw::Rect;
 use kb_ui::{Event, Flags, Icon, Ui};
 
 use super::id;
-use crate::{image_pick::Pick, library, ops::Request, overlays::PageIn};
+use crate::{image_pick::Pick, library, ops::{Reply, Request}, overlays::PageIn};
 
 /// 固定的几行（最近的库是 `Ctl::LibRecent(k)`，名字取文件夹名）。
 #[derive(Clone, Copy, PartialEq)]
@@ -93,34 +93,36 @@ impl Library {
     }
 
     /// 点击：新建 / 选择 / 教程 / 最近的某个 → 换库。
-    pub fn handle(&mut self, e: &Event) {
-        let Event::Clicked(i) = *e else { return };
+    /// 失败的话变成一个 `Push(Said)`，走全局状态条（同备份）。
+    pub fn handle(&mut self, e: &Event) -> Option<Request> {
+        let Event::Clicked(i) = *e else { return None };
         let docs = library::documents();
         if i == id(Row::New.name()) {
-            match library::create_own(&docs) {
-                Ok(folder) => library::switch(&folder),
-                Err(msg) => eprintln!("{msg}"),
-            }
+            return said(library::create_own(&docs).and_then(|folder| library::switch(&folder)));
         } else if i == id(Row::Open.name()) {
             self.pick.start(|d| d.pick_folder());
         } else if i == id(Row::Tutorial.name()) {
-            library::switch(&library::tutorial_folder(&docs));
+            return said(library::switch(&library::tutorial_folder(&docs)));
         } else if i == id(Row::Backup.name()) {
             self.backup.start(|d| d.set_title("备份到").pick_folder());
         } else if i == id(Row::Restore.name()) {
             self.restore.start(|d| d.set_title("从备份恢复").add_filter("备份", &["zip"]).pick_file());
         } else if let Some(path) = (0..self.recent.len()).find(|k| i == id(&format!("lib_recent:{k}"))).map(|k| self.recent[k].clone()) {
-            library::switch(&path);
+            return said(library::switch(&path));
         }
+        None
     }
 
     /// 选框关了（每帧调一次，页关着也要收）：选了库文件夹就换过去；选了备份位置 / 备份文件就是一个请求。
     pub fn poll(&mut self) -> Vec<Request> {
-        if let Some(Some(folder)) = self.pick.take() {
-            library::switch(&folder);
-        }
+        let switched = self.pick.take().flatten().and_then(|folder| said(library::switch(&folder)));
         let backup = self.backup.take().flatten().map(Request::Backup);
         let restore = self.restore.take().flatten().map(Request::Restore);
-        backup.into_iter().chain(restore).collect()
+        switched.into_iter().chain(backup).chain(restore).collect()
     }
+}
+
+/// 换库失败的话 → 状态条请求；成功没有话说（窗口随后重启）。
+fn said(r: Result<(), String>) -> Option<Request> {
+    r.err().map(|msg| Request::Push(Reply::Said(msg)))
 }

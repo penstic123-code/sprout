@@ -89,7 +89,9 @@ impl Editing {
 
 /// boxes 是白板这一帧给的位置（单位物理像素），除以 dpr 就是 egui 的点。卡片在视野外就不画。
 pub fn show(ctx: &egui::Context, theme: &kb_theme::Theme, e: &mut Edit, boxes: Option<&EditBox>, dpr: f32) -> Ending {
-    let Some(b) = boxes else { return Ending::Keep };
+    // 框画不出来（缩到看不清、拖出画面）：第一次摆出来之前先等（新卡的快照还在路上），摆过之后就收口——
+    // 没有框 egui 拿不到焦点，留着编辑只会让键盘悬空。
+    let Some(b) = boxes else { return if e.fresh { Ending::Keep } else { Ending::Commit } };
     let body_id = Id::unique("edit-body");
     let was_fresh = e.fresh;
     let mut jump_to_body = false;

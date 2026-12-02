@@ -112,6 +112,12 @@ pub fn chat_panel(theme: &Theme, width: f32, win: [f32; 2], dpr: f32) -> Rect {
     [m, nav_strip(theme, win, dpr)[3], m + width * dpr, win[1] - m]
 }
 
+/// 聊天面板此刻最宽能拖到多少（逻辑像素）：`[ui.chat_width]` max，窗口窄时让给白板（至少留 board_min），但不窄过 min。
+pub fn chat_max(theme: &Theme, win_w: f32) -> f32 {
+    let r = &theme.ui.chat_width;
+    r.max.min(win_w - theme.ui_style("chat", &[]).size[1] - r.board_min).max(r.min)
+}
+
 /// 聊天面板展开、还没拖过时的宽（逻辑像素）：`[ui.chat]` size[0]；`board_area` 的 side 参数。
 pub fn chat_open(theme: &Theme) -> Option<f32> {
     Some(theme.ui_style("chat", &[]).size[0])
@@ -205,7 +211,7 @@ pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &
     }
     let dpr = view.dpr as f32;
     let win = [view.size[0] as f32, view.size[1] as f32];
-    let area = board_area(theme, pane.side(theme), win, dpr);
+    let area = board_area(theme, pane.side(theme, win[0] / dpr), win, dpr);
     ui.layer(CRUMBS, |ui| crumbs_bar.frame(ui, theme, snap, here, path, has_back, area, dpr));
     ui.layer(TOOLBAR, |ui| bar.frame(ui, theme, area, dpr, tools));
     ui.layer(TOOLBAR, |ui| crate::board_list::switch(ui, theme, area, dpr, false, &mut bar.measure));

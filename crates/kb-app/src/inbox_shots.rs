@@ -68,6 +68,10 @@ pub fn run(c: &Env) {
     sh.pointer = None;
     sh.inbox.toggle_node(0);
     sh.shoot(&mut s, "1280x800-topics-fold");
+    // 最小窗口、聊天栏拖到最宽。
+    let mut sh = Shot::spread(&theme, crate::shots::NARROW, Arc::new(regions()));
+    sh.wide_chat = true;
+    sh.shoot(&mut s, "800x560-wide-chat");
 }
 
 fn middle(r: kb_scene::draw::Rect) -> [f32; 2] {
@@ -79,6 +83,7 @@ struct Shot<'a> {
     size: (u32, u32, f64),
     cover: Rig,
     inbox: InboxPage,
+    wide_chat: bool,
     snap: Arc<Snapshot>,
     now: f64,
     /// 截图时指针停在哪（None = 没有指针）。
@@ -95,7 +100,7 @@ impl<'a> Shot<'a> {
         let (data, last) = fake(group);
         inbox.fill(data, last, 0);
         let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
-        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None }
+        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None, wide_chat: false }
     }
 
     /// 时间视图跨很多日子的一份：今年几个月（本月几周）和往年两年。
@@ -147,6 +152,15 @@ impl<'a> Shot<'a> {
 
     fn step(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
         let f = PageIn { now: self.now, unix: now(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
+        let f = if self.wide_chat {
+            let (pane, f) = crate::shots::widest_chat(f);
+            self.cover.pane.width = pane.width;
+            self.cover.pane.narrow = true;
+            self.cover.pane.folded = false;
+            f
+        } else {
+            f
+        };
         let inbox = &mut self.inbox;
         let (out, busy) = self.cover.frame(&f, false, |ui| inbox.frame(ui, &f));
         self.inbox.handle(&out.events, &f);

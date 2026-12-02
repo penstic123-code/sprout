@@ -114,12 +114,14 @@ pub fn create_own(docs: &Path) -> Result<PathBuf, String> {
 static RELAUNCH: AtomicBool = AtomicBool::new(false);
 
 /// 换到这个库：记下，请外壳关窗口（window.rs 每轮看 `pending`），退出后 `relaunch`。
-pub fn switch(folder: &Path) {
+/// 记下要换的库并请外壳重启；记不下就不重启，错误交给调用的页面说出来（发行版没有控制台）。
+pub fn switch(folder: &Path) -> Result<(), String> {
     let state = state_dir();
     let mut libs = Libraries::load(&state);
     libs.remember(folder);
-    libs.save(&state).unwrap_or_else(|e| eprintln!("{e}"));
+    libs.save(&state)?;
     RELAUNCH.store(true, Ordering::Relaxed);
+    Ok(())
 }
 
 pub fn pending() -> bool {
