@@ -7,6 +7,7 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
+    time::{Duration, Instant},
 };
 
 use kb_domain::{link, Change, Id, Note, OpStatus, Operation, Relation, RelationKind, Snapshot, StoreError};
@@ -14,7 +15,7 @@ use rayon::prelude::*;
 use rusqlite::Connection;
 
 use crate::{
-    err::{fail, Res},
+    err::{fail, is_transient, Res},
     feed::Feed,
     filename::Reserved,
     names::Names,
@@ -53,7 +54,17 @@ pub struct Core {
     reserved: Reserved,
     /// 不挡使用的问题（problems.rs）：读不了的笔记、被隔离的写入。
     problems: Problems,
+    /// 因暂时占用而没补完的 pending（版本号 → 试了几次、下次什么时候再试），只在本次运行里有效。
+    retry: HashMap<u64, Retry>,
 }
+
+struct Retry {
+    tries: u32,
+    next: Instant,
+}
+
+/// 暂时性失败试满这么多次才报给界面。
+const TRANSIENT_TRIES: u32 = 5;
 
 pub fn db_path(vault: &Path) -> PathBuf {
     vault.join(".kb").join("kb.sqlite")
@@ -96,6 +107,7 @@ impl Core {
             attach_dirty: Arc::default(),
             reserved: Reserved::default(),
             problems: Problems::default(),
+            retry: HashMap::new(),
         };
         let rescan = core.rebuild()?;
         core.settle()?;
@@ -359,9 +371,26 @@ impl Core {
     /// 标成 failed 隔离起来（记录和改动原样留在日志里），报给界面，继续。`finish` 失败时已按磁盘重读过快照。
     fn settle(&mut self) -> Res<()> {
         for rec in op_log::pending(&self.conn)? {
-            if let Err(e) = self.finish(rec.rev, &rec.op, Step::Done) {
-                op_log::mark_rev(&self.conn, rec.rev, OpStatus::Failed)?;
-                self.problems.report(format!("有一次修改没能写进文件，已搁置（操作 {}）：{e}", rec.op.id));
+            if self.retry.get(&rec.rev).is_some_and(|r| Instant::now() < r.next) {
+                continue; // 还在退避，先放着，不挡别的写入
+            }
+            match self.finish(rec.rev, &rec.op, Step::Done) {
+                Ok(()) => {
+                    self.retry.remove(&rec.rev);
+                }
+                // 暂时占着：留着 pending，之后每次 settle 再试，间隔加倍到 30 秒；试满 TRANSIENT_TRIES 次还不行才报给界面。
+                Err(e) if is_transient(&e) => {
+                    let r = self.retry.entry(rec.rev).or_insert(Retry { tries: 0, next: Instant::now() });
+                    r.tries += 1;
+                    r.next = Instant::now() + Duration::from_secs(1 << r.tries.min(5)).min(Duration::from_secs(30));
+                    if r.tries == TRANSIENT_TRIES {
+                        self.problems.report(format!("有一次修改一直没能写进文件，还会再试（操作 {}）：{e}", rec.op.id));
+                    }
+                }
+                Err(e) => {
+                    op_log::mark_rev(&self.conn, rec.rev, OpStatus::Failed)?;
+                    self.problems.report(format!("有一次修改没能写进文件，已搁置（操作 {}）：{e}", rec.op.id));
+                }
             }
         }
         Ok(())

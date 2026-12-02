@@ -27,21 +27,34 @@ fn awkward_titles_write_and_reopen() {
 }
 
 #[test]
-fn unsettleable_pending_does_not_block_open_or_writes() {
-    let dir = temp("safe-pending");
+fn transient_failure_stays_pending_and_does_not_block() {
+    let dir = temp("safe-transient");
     {
         let mut core = Core::open(&dir).unwrap();
-        // 临时文件名被一个文件夹占着：这篇的写文件必失败。
+        // 临时文件名被一个文件夹占着：Windows 报"拒绝访问"（os error 5），算暂时占用。
         fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
         assert!(core.apply_until(&op("bad", vec![create(note(1, "卡", "x", vec![]))]), Step::Done).is_err());
     }
-    let v = Vault::open(&dir).unwrap(); // 以前这里永远失败
+    let v = Vault::open(&dir).unwrap(); // 打开时试一次，失败也不挡
     v.apply(op("good", vec![create(note(2, "别的", "y", vec![]))])).unwrap();
     assert!(v.snapshot().nodes.values().any(|n| n.title == "别的"));
-    assert!(!v.problems().is_empty(), "报出来了");
-    let rec = v.ops_after(0).unwrap();
-    assert_eq!(rec.iter().find(|r| r.op.id == "bad").unwrap().status, OpStatus::Failed);
-    assert!(rec.iter().any(|r| matches!(r.op.changes[0], Change::Note { .. })), "记录留着");
+    assert_eq!(v.ops_after(0).unwrap().iter().find(|r| r.op.id == "bad").unwrap().status, OpStatus::Pending, "留着，不丢");
+}
+
+#[test]
+fn permanent_failure_is_quarantined() {
+    let dir = temp("safe-permanent");
+    let mut core = Core::open(&dir).unwrap();
+    core.apply_until(&op("bad", vec![create(note(1, "卡", "x", vec![]))]), Step::Logged).unwrap();
+    fs::remove_dir_all(dir.join("notes")).unwrap(); // 路径不存在（os error 3）：重试没有用
+    assert!(core.apply(&op("g1", vec![create(note(2, "别的", "y", vec![]))])).is_err());
+    fs::create_dir_all(dir.join("notes")).unwrap();
+    core.apply(&op("g2", vec![create(note(3, "又一篇", "z", vec![]))])).unwrap();
+    drop(core);
+    let v = Vault::open(&dir).unwrap();
+    let status = |id: &str| v.ops_after(0).unwrap().into_iter().find(|r| r.op.id == id).unwrap().status;
+    assert_eq!(status("bad"), OpStatus::Failed);
+    assert!(v.snapshot().nodes.values().any(|n| n.title == "又一篇"));
 }
 
 #[test]
