@@ -106,6 +106,8 @@ pub struct BoardPage {
     pub probe: Probe,
     pub player: Player,
     pub scrub: Option<(std::sync::Arc<str>, kb_scene::draw::Rect, f32)>,
+    /// 按在已选中表格的格子 / ＋上：松手没拖才生效（canvas.rs `release`）。
+    pub tap: Option<kb_scene::components::Hit>,
     /// 视图组件的行（后台出数，views.rs）。
     pub views: Views,
     /// 页面上的组件（快照换了才在后台解析，comps.rs）。
@@ -193,6 +195,7 @@ impl BoardPage {
             probe: Probe::default(),
             player: Player::default(),
             scrub: None,
+            tap: None,
             views: Views::default(),
             comps: Default::default(),
             focus: FocusView::default(),
