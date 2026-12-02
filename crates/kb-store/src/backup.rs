@@ -132,13 +132,15 @@ fn unpack(zip: &Path, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(to.parent().unwrap_or(dir)).map_err(|e| e.to_string())?;
         io::copy(&mut f, &mut File::create(&to).map_err(|e| e.to_string())?).map_err(|e| format!("写 {} 失败：{e}", to.display()))?;
     }
-    let db = dir.join(DB);
-    let c = rusqlite::Connection::open_with_flags(&db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| "备份里没有数据库".to_string())?;
-    let ok: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0)).map_err(|e| e.to_string())?;
-    if ok != "ok" {
-        return Err("备份里的数据库是坏的".into());
-    }
+    quick_check(&dir.join(DB)).map_err(|e| format!("备份里{e}"))?;
     Ok(())
+}
+
+/// 数据库文件过一遍 `quick_check`（只读打开）：打不开、不是 ok 各回一句原因。恢复和移动库共用这一份。
+pub fn quick_check(db: &Path) -> Result<(), String> {
+    let c = rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|_| "没有数据库".to_string())?;
+    let ok: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0)).map_err(|e| e.to_string())?;
+    if ok == "ok" { Ok(()) } else { Err("数据库是坏的".into()) }
 }
 
 /// 备份旁边第一个没被占的恢复文件夹名：`Sprout 备份 2026-12-02 0830 恢复`、`… 恢复 2`……

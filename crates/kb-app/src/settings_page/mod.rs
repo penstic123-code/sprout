@@ -97,7 +97,7 @@ fn sections(look: &Look, ai: &ai::AiInfo, recent: usize) -> Vec<Section> {
 /// 知识库一节：当前、新建、打开、教程，再是最近的库（每个一行，行名在 library.rs 里画库名）。
 fn library_blocks(recent: usize) -> Vec<Block> {
     use library::Row::*;
-    [Block::Row("当前", Ctl::Lib(Current)), Block::Row("我自己的库", Ctl::Lib(New)), Block::Row("其他位置", Ctl::Lib(Open)), Block::Row("教程库", Ctl::Lib(Tutorial)), Block::Row("备份", Ctl::Lib(Backup)), Block::Row("从备份恢复", Ctl::Lib(Restore))]
+    [Block::Row("当前", Ctl::Lib(Current)), Block::Row("我自己的库", Ctl::Lib(New)), Block::Row("其他位置", Ctl::Lib(Open)), Block::Row("移动当前库", Ctl::Lib(Move)), Block::Row("教程库", Ctl::Lib(Tutorial)), Block::Row("备份", Ctl::Lib(Backup)), Block::Row("从备份恢复", Ctl::Lib(Restore))]
         .into_iter()
         .chain((0..recent).map(|k| Block::Row("", Ctl::LibRecent(k))))
         .collect()

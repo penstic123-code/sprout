@@ -41,6 +41,8 @@ pub fn own_folder(home: &Path) -> PathBuf {
 pub struct Libraries {
     pub last: Option<PathBuf>,
     pub recent: Vec<PathBuf>,
+    /// 等着在下次启动、库还关着时挪：（库，目标的上级文件夹）。启动时先取走再做，挪不成也不会每次重试。
+    pub moving: Option<(PathBuf, PathBuf)>,
 }
 
 impl Libraries {
@@ -51,12 +53,16 @@ impl Libraries {
         Libraries {
             last: table.get("last").and_then(path),
             recent: table.get("recent").and_then(|r| r.as_array()).into_iter().flatten().filter_map(path).collect(),
+            moving: table.get("moving").and_then(|m| m.as_table()).and_then(|m| Some((m.get("from").and_then(path)?, m.get("to").and_then(path)?))),
         }
     }
 
     fn save(&self, state: &Path) -> Result<(), String> {
         let text = |p: &Path| toml::Value::String(p.to_string_lossy().into_owned());
         let mut table = toml::Table::new();
+        if let Some((from, to)) = &self.moving {
+            table.insert("moving".into(), toml::Value::Table([("from".to_string(), text(from)), ("to".to_string(), text(to))].into_iter().collect()));
+        }
         if let Some(l) = &self.last {
             table.insert("last".into(), text(l));
         }
@@ -77,6 +83,19 @@ impl Libraries {
         self.last = Some(folder.to_path_buf());
     }
 
+    /// 挪库成了：记录里的旧路径换成新路径（最近列表、上次开的）。
+    fn relocated(&mut self, from: &Path, to: &Path) {
+        let swap = |p: &PathBuf| if p == from { to.to_path_buf() } else { p.clone() };
+        self.last = self.last.as_ref().map(swap);
+        let mut recent: Vec<PathBuf> = Vec::new();
+        for p in self.recent.iter().map(swap) {
+            if !recent.contains(&p) {
+                recent.push(p);
+            }
+        }
+        self.recent = recent;
+    }
+
     /// 切换菜单里列的：还在的、不是眼下这个的。
     pub fn others(&self, current: Option<&Path>) -> Vec<PathBuf> {
         self.recent.iter().filter(|p| Some(p.as_path()) != current && p.is_dir()).cloned().collect()
@@ -93,19 +112,34 @@ fn empty_or_missing(dir: &Path) -> bool {
 /// 这时不改 `last`，盘插回去下次又能开到它。
 pub fn startup(state: &Path, home: &Path) -> Result<(PathBuf, Option<String>), String> {
     let mut libs = Libraries::load(state);
+    let moved = libs.moving.take().map(|(from, parent)| finish_move(state, &mut libs, &from, &parent));
     let tutorial = tutorial_folder(home);
     let missing = libs.last.clone().filter(|p| !p.is_dir());
     let folder = if missing.is_some() { tutorial.clone() } else { libs.last.clone().unwrap_or_else(|| tutorial.clone()) };
     if folder == tutorial && empty_or_missing(&folder) {
         build_tutorial(&folder)?;
     }
-    let notice = missing.map(|p| format!("找不到知识库「{}」，先打开了{TUTORIAL}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())));
-    if notice.is_none() {
+    let lost = missing.is_some();
+    let notice = moved.or_else(|| missing.map(|p| format!("找不到知识库「{}」，先打开了{TUTORIAL}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned()))));
+    if !lost {
         libs.remember(&folder);
         // 记不下不挡着打开：下次启动回到教程库而已。
         libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
     }
     Ok((folder, notice))
+}
+
+/// 启动时做记下的挪库（库此刻没人开）：先把"要挪"从记录里清掉再动手，成了换路径，败了原库不动；回一句状态条的话。
+fn finish_move(state: &Path, libs: &mut Libraries, from: &Path, parent: &Path) -> String {
+    libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
+    match crate::library_move::move_library(from, parent) {
+        Ok(to) => {
+            libs.relocated(from, &to);
+            libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
+            format!("已移到 {}", to.display())
+        }
+        Err(e) => format!("没能移动知识库：{e}"),
+    }
 }
 
 /// 在空文件夹里建教程库；建到一半出错就把这个本来是空的文件夹清掉，下次重来。
@@ -131,6 +165,18 @@ pub fn switch(folder: &Path) -> Result<(), String> {
     let state = state_dir();
     let mut libs = Libraries::load(&state);
     libs.remember(folder);
+    libs.save(&state)?;
+    RELAUNCH.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
+/// 把当前库挪到 `parent` 里：先当场查目标行不行（库外、不是原地），再记下要挪并请外壳重启，
+/// 新进程在打开库之前动手（`startup`）。窗口关闭路径会等进行中的备份做完、放开库，所以挪的时候库一定是关着的。
+pub fn request_move(current: &Path, parent: &Path) -> Result<(), String> {
+    crate::library_move::destination(current, parent)?;
+    let state = state_dir();
+    let mut libs = Libraries::load(&state);
+    libs.moving = Some((current.to_path_buf(), parent.to_path_buf()));
     libs.save(&state)?;
     RELAUNCH.store(true, Ordering::Relaxed);
     Ok(())
@@ -221,5 +267,26 @@ mod tests {
         assert_eq!(Libraries::load(&state).last, Some(own));
         _ = std::fs::remove_dir_all(&state);
         _ = std::fs::remove_dir_all(&docs);
+    }
+
+    #[test]
+    fn startup_performs_a_recorded_move_and_opens_the_new_place() {
+        let (state, docs, to) = (temp("mv-state"), temp("mv-docs"), temp("mv-to"));
+        let own = create_own(&docs).unwrap();
+        std::fs::write(own.join("a.md"), "x").unwrap();
+        let mut libs = Libraries::default();
+        libs.remember(&own);
+        libs.moving = Some((own.clone(), to.clone()));
+        libs.save(&state).unwrap();
+        let (folder, notice) = startup(&state, &docs).unwrap();
+        let moved = std::fs::canonicalize(&to).unwrap().join("Sprout");
+        assert_eq!(std::fs::canonicalize(&folder).unwrap(), moved);
+        assert!(notice.is_some_and(|n| n.starts_with("已移到")));
+        assert!(!own.exists() && folder.join("a.md").exists());
+        let back = Libraries::load(&state);
+        assert_eq!((back.moving, back.recent), (None, vec![folder]));
+        for d in [&state, &docs, &to] {
+            _ = std::fs::remove_dir_all(d);
+        }
     }
 }

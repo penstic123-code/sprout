@@ -52,3 +52,6 @@ winresource.workspace = true
 # 开发工具：离屏截图（--shots）、基准（--bench）、假数据（--fake）。正式程序不带；
 # 构建命令 `cargo build -p kb-app --features shots`（scripts/check-shots*.ps1、perf-gate.ps1 已按它构建）。
 shots = []
+
+[dev-dependencies]
+rusqlite.workspace = true

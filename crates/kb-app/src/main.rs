@@ -218,6 +218,7 @@ mod progress_row;
 mod ui_input;
 mod restore;
 mod library;
+mod library_move;
 mod vault;
 #[cfg(feature = "shots")]
 mod wall;
