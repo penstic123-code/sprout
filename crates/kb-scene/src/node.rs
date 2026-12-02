@@ -74,7 +74,9 @@ impl NodeView<'_> {
         let r = self.rect();
         let (b, decors) = self.geometry(s, k);
         let info = self.info(0.0);
-        let mut area = b.rect;
+        // 和画字（paint_near）同一个内容区：先让出圆角吃掉的角上空间，再让出装饰；少了这一步光标就比画出来的字高一截。
+        let inset = slots::inset(b.r);
+        let mut area = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
         for d in &decors {
             area = d.area(area, &b, s, &info);
         }
@@ -231,9 +233,12 @@ impl NodeView<'_> {
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
         // 选中光晕垫在最底下（柔光是阴影，画在纸上会把纸盖灰）：纸四周一圈，圆角跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中）；平时透明，不画。
-        // 没有纸（底色透明，自由文字）就没有光晕：光晕是纸的柔影、本该被纸盖住中间，没纸盖就成了一整块灰糊（sheet.rs 同一条规矩）。
-        if s.fill.0[3] > 0.0 {
-            crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        // 没有纸（底色透明，自由文字）：光晕是纸的柔影，中间本该被纸盖住；没纸盖就改用锁住那一档的淡色，只留一抹淡淡的底托着字，选中仍看得出。
+        // 正在打字时连这抹也不画：输入框里的光标就是"在这儿"，再垫一块灰就成了一条灰糊块。
+        let paper = s.fill.0[3] > 0.0;
+        if paper || !self.editing {
+            let glow = if paper { s.glow } else { kb_theme::GlowStyle { color: s.glow.faint, ..s.glow } };
+            crate::marks::glow(&mut *p.out, b.rect, b.r, &glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         }
         decors.iter().for_each(|d| d.under(p, &b, s));
         // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。
