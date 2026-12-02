@@ -191,7 +191,7 @@ impl ApplicationHandler<Changed> for App {
             let [w, h] = self.theme.ui_style(n, &[]).size;
             (w as f64, h as f64)
         });
-        let attrs = Window::default_attributes().with_title(crate::brand::NAME).with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
+        let attrs = Window::default_attributes().with_title(crate::brand::NAME).with_window_icon(crate::brand::window_icon()).with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
         crate::background::set_ui_wake(window.clone());
         let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);

@@ -44,6 +44,10 @@ opener.workspace = true
 dirs.workspace = true
 kb-tutorial.workspace = true
 
+# Windows 上把图标写进 kb-app.exe（build.rs），资源管理器、快捷方式、任务栏都认它。
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
 [features]
 # 开发工具：离屏截图（--shots）、基准（--bench）、假数据（--fake）。正式程序不带；
 # 构建命令 `cargo build -p kb-app --features shots`（scripts/check-shots*.ps1、perf-gate.ps1 已按它构建）。
