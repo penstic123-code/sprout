@@ -434,7 +434,6 @@ impl Board {
         };
         let focus_changed = self.pull.refocus(ui.focus);
         self.ask(snap, theme);
-        let waiting = self.cull.as_ref().map(|c| c.key) != self.asked;
         let (zoom, dpr) = (view.zoom, view.dpr as f32);
         let screen = [0.0, 0.0, view.size[0] as f32, view.size[1] as f32];
         let mut layers = Layers::default();
@@ -443,7 +442,7 @@ impl Board {
         let paper_len = layers.items.len();
         // 第一份缓存还没做好（刚打开）：先只画纸。
         let Some(cull) = self.cull.clone() else {
-            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: true, hover_wait };
+            return Frame { list: DrawList { background: theme.global.background.0, items: layers.items }, drag: Vec::new(), edit: None, animating: false, hover_wait };
         };
         let (snap, sp) = (&*cull.snap, &cull.spaces);
         // 当前框没了（删掉、撤销）：先画根空间（相机换上这份缓存时自己回地图，camera.rs `sync`）。
@@ -537,7 +536,7 @@ impl Board {
         marks::paint(&mut items, &ui.marks, theme, dpr);
         reach(&mut self.phase, Phase::Hit);
         self.opened = shown.release();
-        let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep() | waiting;
+        let animating = self.cards.sweep() | self.edge_sel.sweep() | self.pull.sweep() | self.walk.unfold.sweep();
         reach(&mut self.phase, Phase::Rest);
         Frame { list: DrawList { background: theme.global.background.0, items }, drag, edit: laid.edit, animating, hover_wait }
     }

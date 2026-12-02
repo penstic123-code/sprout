@@ -61,6 +61,8 @@ pub struct ReadRule {
     /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
     pub add: String,
     pub slot: [f32; 2],
+    /// 一本书最多留几页的文字层（按最近看过的页留，超出的丢最久没看的；翻回去再取）。
+    pub text_cap: usize,
     /// 阅读页顶栏热区高占 top 的比例；手绘采样最小步长（PDF 点）；框选最小宽高（PDF 点）；橡皮擦命中半径（PDF 点）。
     pub top_bar_ratio: f32,
     pub ink_step: f32,

@@ -68,6 +68,7 @@ mod chat_import_shots;
 #[cfg(feature = "shots")]
 mod import_face_shots;
 mod recall_page;
+mod region_crop;
 mod region_color;
 #[cfg(feature = "shots")]
 mod recall_shots;

@@ -31,9 +31,9 @@ impl Books {
     }
 
     /// 阅读页的口子：文档线程上一个客户端（打开书取页尺寸、取文字层）和书 id → 路径的登记表（位图来源按它找文件）。
-    /// 回信不叫醒窗口：阅读页等回信时自己接着画（read_page/）。
-    pub fn reading(&mut self) -> (Client, Receiver<Reply>, Paths) {
-        let (client, replies) = self.reader.client(|| {});
+    /// 回信到了由 wake 叫窗口醒来取（阅读页不再自己满帧轮询等回信）。
+    pub fn reading(&mut self, wake: impl Fn() + Send + 'static) -> (Client, Receiver<Reply>, Paths) {
+        let (client, replies) = self.reader.client(wake);
         (client, replies, self.paths.clone())
     }
 

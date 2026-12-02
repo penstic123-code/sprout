@@ -52,6 +52,8 @@ pub(super) struct FloatWin {
     pub stage: Option<Stage>,
     pub opened_key: Option<Id>,
     pub region_snap: Option<RegionSnap>,
+    /// 读书窗按书名找到的那块白板的框实例，按快照版本缓存（`by_title` 是整库哈希表，不能每帧建）。
+    book_frame: std::cell::Cell<Option<(u64, Option<Id>)>>,
     /// 逻辑像素位置（None = 首次按默认规则摆位）。
     pub pos: Option<[f32; 2]>,
     /// 逻辑像素尺寸（None = 按默认尺寸）。
@@ -88,6 +90,7 @@ impl FloatWin {
             stage: None,
             opened_key: None,
             region_snap: None,
+            book_frame: std::cell::Cell::new(None),
             pos: None,
             size: None,
             minimized: false,
@@ -165,7 +168,14 @@ impl FloatWin {
         match &self.content {
             Content::Demo { board } => (board.and_then(shown_frame), None),
             Content::Read { book_title, board, .. } => {
-                let fid = board.and_then(shown_frame).or_else(|| book_frame_by_title(snap, book_title));
+                let fid = board.and_then(shown_frame).or_else(|| match self.book_frame.get() {
+                    Some((rev, fid)) if rev == snap.rev => fid,
+                    _ => {
+                        let fid = book_frame_by_title(snap, book_title);
+                        self.book_frame.set(Some((snap.rev, fid)));
+                        fid
+                    }
+                });
                 let rid = if fid.is_none() {
                     board.filter(|id| snap.regions.contains_key(id)).or_else(|| snap.region_named(book_title).map(|r| r.id))
                 } else {
@@ -186,12 +196,4 @@ fn book_frame_by_title(snap: &Snapshot, title: &str) -> Option<Id> {
         .iter()
         .find(|i| kb_domain::shelf::holds(i) && i.parent.is_none() && same_title.contains(&i.node) && snap.nodes.get(&i.node).is_some_and(|n| n.kind == kb_domain::board::KIND))
         .map(|i| i.id)
-}
-
-/// 构造只含指定 `region` 实例的过滤快照（仅给老库 Region 读书白板用，避免把整张根空间画进浮窗）。
-pub(super) fn filter_region(snap: &Snapshot, region: Id) -> Snapshot {
-    let mut out = snap.clone();
-    out.instances.retain(|i| i.region == region);
-    out.components.retain(|_, c| c.region == region);
-    out
 }

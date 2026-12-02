@@ -60,6 +60,8 @@ pub struct In<'a> {
     /// 主白板的区域名（`[space] default_board`），白板选择器里"主地图"对的是它。
     pub main_board: &'a str,
     pub sounds: Sounds<'a>,
+    /// 浮窗白板的后台缓存做好后用它叫窗口重画；离屏截图没有窗口（None），白板缓存当场建。
+    pub window: Option<&'a Arc<winit::window::Window>>,
 }
 
 /// 浮窗管理器：统一维护全部已开浮窗的堆叠顺序、选白板弹层与卡片排版器。

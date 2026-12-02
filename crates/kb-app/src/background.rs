@@ -13,6 +13,28 @@ use std::{
 
 use arc_swap::ArcSwapOption;
 
+/// 窗口的唤醒口：后台算好后叫界面醒来取（`ui_wake`）。窗口建好时登记一次；
+/// 为什么用一个全局口：十来处后台活要用它，逐层把窗口句柄传进每个页面的入参只会越传越乱；离屏截图没登记，叫了也什么都不发生。
+static WINDOW: ArcSwapOption<winit::window::Window> = ArcSwapOption::const_empty();
+
+pub fn set_ui_wake(window: Arc<winit::window::Window>) {
+    WINDOW.store(Some(window));
+}
+
+/// 没有窗口可叫（离屏截图、基准）：等后台结果只能自己一帧帧轮询；窗口里为 false，靠 wake 醒来，不轮询。
+pub fn polling() -> bool {
+    WINDOW.load().is_none()
+}
+
+/// 给 `submit_waking` 用的唤醒：算好之后请求窗口重画一帧。
+pub fn ui_wake() -> impl FnOnce() + Send + 'static {
+    || {
+        if let Some(w) = WINDOW.load_full() {
+            w.request_redraw();
+        }
+    }
+}
+
 type Task<T> = Box<dyn FnOnce() -> T + Send>;
 /// 算好、放进 ArcSwap 之后调（在后台线程上）：叫界面醒来取。
 type Wake = Box<dyn FnOnce() + Send>;

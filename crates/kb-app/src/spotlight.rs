@@ -63,7 +63,8 @@ impl Spotlight {
         }
     }
 
-    /// 后台还在排。
+    /// 后台还在排（窗口里靠 wake 醒来，只有截图要等）。
+    #[cfg(feature = "shots")]
     pub fn busy(&self) -> bool {
         self.work.busy()
     }
@@ -94,10 +95,10 @@ impl Spotlight {
         let (snap, edge, spacing, depth, filter) = (snap.clone(), theme.edge.clone(), theme.layout.spacing, self.depth, FILTERS[self.filter].1);
         let (here, geometry) = (here.0, here.1.geometry);
         self.space = here;
-        self.work.submit((Some(center), here), move || {
+        self.work.submit_waking((Some(center), here), move || {
             let c = snap.instances.iter().find(|i| i.id == center);
             c.map(|c| arrange(c, &snap, &edge, spacing, depth, filter, here, geometry))
-        });
+        }, crate::background::ui_wake());
     }
 }
 

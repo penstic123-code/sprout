@@ -364,6 +364,8 @@ impl Page for BoardPage {
         let Some(Scene { area, side, covers, picker_open, drop_n, now, reduced, here, ai_moving, pointer, track, hop, dragging, board_held, board_hover, frame, mut drag_prims, sizing_inst, spot_free }) = self.scene(cx) else { return };
         let (theme, snap) = (cx.theme, cx.snap);
         let Some(l) = cx.live.as_deref_mut() else { return };
+        self.page.set_focused(l.focused);
+        self.focus.set_focused(l.focused);
         let audio_playing = playing(&track, &self.probe);
         let input = l.uin.take();
         let dpr = l.stage.view.dpr as f32;
@@ -452,6 +454,7 @@ impl Page for BoardPage {
             space_cfg: cx.space,
             main_board: &cx.cmd.space.default_board,
             sounds,
+            window: Some(&l.window),
         };
         let (fields, out) = layers::run(&pass, st, cx.nav, |ui| {
             if let Some(c) = board_held {

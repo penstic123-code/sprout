@@ -44,7 +44,7 @@ enum Changed {
     Data,
     /// 命令线程做完了一个请求（快照已经发布）。
     Applied(Reply),
-    /// AI 一轮里来了新事件：醒来重画时取走。
+    /// 只叫醒重画：AI 一轮里来了新事件、文档线程回了信（醒来重画时取走）。
     Ai,
 }
 
@@ -65,7 +65,12 @@ pub fn run(feed: Arc<Feed>, engine: Option<(Arc<Engine>, PathBuf)>, files: Files
     // 用户字体在建页面之前装上：页面里量字的、编辑页排字的、渲染器画字的都从 kb-text 取同一批字体。
     kb_text::fonts::install(folder.as_deref().map(|f| files.fonts.read_files(f)).unwrap_or_default());
     let mut books = Books::start(reader);
-    let pages = page::pages(crate::read_page::ReadPage::new(books.reading()));
+    let pages = page::pages(crate::read_page::ReadPage::new({
+        let wake = proxy.clone();
+        books.reading(move || {
+            let _ = wake.send_event(Changed::Ai);
+        })
+    }));
     let mut nav = Nav::new();
     if let Some(n) = notice {
         nav.notice.show(n, false);
@@ -146,9 +151,34 @@ pub struct Live {
     pub alt: bool,
     /// egui 要求的下一次重绘时间（光标闪烁）。
     pub next_repaint: Option<Instant>,
+    /// 窗口有没有焦点（没焦点光标不闪，page_typing.rs）。
+    pub focused: bool,
+    /// 窗口被盖住（Occluded 事件）：和最小化一样不画、不定时醒（取不到下一张图时 16ms 重试会满帧空转重建场景）。
+    pub occluded: bool,
+    /// 连着几帧没取到下一张图（`retry`）。
+    present_fails: u32,
     /// 待合并的窗口尺寸：拖改大小或最大化/还原连发多次 Resized 时，只在真正画那一帧前重建一次交换链。
     pending_size: Option<[u32; 2]>,
     pub start: Instant,
+}
+
+impl Live {
+    /// 最小化或被盖住：不画、不定时醒。
+    fn hidden(&self) -> bool {
+        self.occluded || self.window.is_minimized() == Some(true)
+    }
+
+    /// 这一帧没取到下一张图（被盖住、交换链过期）时多久后再试：16ms 起每连败一次翻倍，到约 1 秒封顶，
+    /// 免得盖住的窗口满帧重建场景空转；画上了就清零、不再试。
+    pub fn retry(&mut self, presented: bool) -> Option<std::time::Duration> {
+        if presented {
+            self.present_fails = 0;
+            return None;
+        }
+        let wait = std::time::Duration::from_millis(16 << self.present_fails.min(6));
+        self.present_fails += 1;
+        Some(wait)
+    }
 }
 
 impl ApplicationHandler<Changed> for App {
@@ -163,6 +193,7 @@ impl ApplicationHandler<Changed> for App {
         });
         let attrs = Window::default_attributes().with_title("Knowledge Engine").with_inner_size(LogicalSize::new(w, h)).with_min_inner_size(LogicalSize::new(mw, mh));
         let window = Arc::new(el.create_window(attrs).expect("建窗口"));
+        crate::background::set_ui_wake(window.clone());
         let surface = Surface::new(window.clone(), self.folder.clone(), &mut self.books);
         let [w, h] = surface.size();
         let view = stage::start_view(&self.theme, &self.snap, window.scale_factor(), [w as f64, h as f64]);
@@ -182,6 +213,9 @@ impl ApplicationHandler<Changed> for App {
             ctrl: false,
             alt: false,
             next_repaint: None,
+            focused: true,
+            occluded: false,
+            present_fails: 0,
             pending_size: None,
             start: Instant::now(),
         });
@@ -221,7 +255,7 @@ impl ApplicationHandler<Changed> for App {
             }
         }
         if let (true, Some(l)) = (redraw, &self.live)
-            && l.window.is_minimized() != Some(true)
+            && !l.hidden()
         {
             l.window.request_redraw();
         }
@@ -232,7 +266,7 @@ impl ApplicationHandler<Changed> for App {
         // RedrawRequested 必须早于 egui_winit 处理：egui_winit 对 RedrawRequested 固定返回 repaint = true，
         // 若喂给 egui 并落入下方 `redraw || egui_resp.repaint`，会每画一帧立刻请求下一帧，静止时吃满 CPU/GPU。
         if matches!(event, WindowEvent::RedrawRequested) {
-            if l.window.is_minimized() == Some(true) {
+            if l.hidden() {
                 l.next_repaint = None;
             } else {
                 self.redraw();
@@ -247,6 +281,9 @@ impl ApplicationHandler<Changed> for App {
             el.exit();
             return;
         }
+        if let WindowEvent::Occluded(o) = event {
+            l.occluded = o;
+        }
         let egui_resp = l.egui.on_event(&l.window, &event);
         let consumed = egui_resp.consumed;
         let typing = l.egui.ctx().egui_wants_keyboard_input() || self.pages[self.page].wants_text_input();
@@ -254,6 +291,7 @@ impl ApplicationHandler<Changed> for App {
         let suppress_repaint = matches!(event, WindowEvent::Occluded(true) | WindowEvent::Destroyed);
         let redraw = match event {
             WindowEvent::Focused(false) => {
+                l.focused = false;
                 l.shift = false;
                 l.ctrl = false;
                 l.alt = false;
@@ -281,11 +319,16 @@ impl ApplicationHandler<Changed> for App {
                 l.cursor = None;
                 true
             }
-            e => self.to_page(Event::Window(&e, consumed)),
+            e => {
+                if let WindowEvent::Focused(true) = e {
+                    l.focused = true;
+                }
+                self.to_page(Event::Window(&e, consumed))
+            }
         };
         if !suppress_repaint
             && let (true, Some(l)) = (redraw || egui_resp.repaint, &self.live)
-            && l.window.is_minimized() != Some(true)
+            && !l.hidden()
         {
             l.window.request_redraw();
         }
@@ -296,7 +339,7 @@ impl ApplicationHandler<Changed> for App {
             return el.exit();
         }
         // 最小化时不跑闪烁定时器，否则 RedrawRequested 被挡掉、next_repaint 永远不清，事件循环会空转吃满 CPU。
-        let minimized = self.live.as_ref().is_some_and(|l| l.window.is_minimized() == Some(true));
+        let minimized = self.live.as_ref().is_some_and(|l| l.hidden());
         let blink = if minimized { None } else { self.live.as_ref().and_then(|l| l.next_repaint) };
         if let (Some(t), Some(l)) = (blink, &self.live)
             && Instant::now() >= t
@@ -380,10 +423,6 @@ impl App {
         page.frame(&mut cx);
         let open = cx.open.or(self.chat.take_settings().then_some(Opens::Settings));
         self.chat.report_view(&self.out);
-        // 预览、链接匹配在后台算着时继续画，算好那帧换上。
-        if let (true, Some(l)) = (self.chat.busy(), &self.live) {
-            l.window.request_redraw();
-        }
         self.route(open);
     }
 

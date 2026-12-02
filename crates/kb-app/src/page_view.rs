@@ -193,6 +193,10 @@ impl PageView {
         self.typing.rewrote(node, ok);
     }
 
+    pub fn set_focused(&mut self, focused: bool) {
+        self.typing.set_focused(focused);
+    }
+
     /// 停手写回的时刻（并进下一次重画）。
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
         self.typing.wake(theme, now)

@@ -34,9 +34,9 @@ impl DocFetch {
         (self.doc, self.key) = (None, None);
     }
 
-    /// 交了还没取回。
+    /// 交了还没取回，且得自己轮询（窗口里结果会叫醒重画，不用每帧问）。
     pub fn busy(&self) -> bool {
-        self.docs.busy()
+        crate::background::polling() && self.docs.busy()
     }
 
     /// 每帧：要的不是手里这份就交后台，取回了就换上。返回 false = 笔记被删了。
@@ -53,7 +53,7 @@ impl DocFetch {
                 _ => None,
             };
             self.asked = Some(want);
-            self.docs.submit(want, move || {
+            self.docs.submit_waking(want, move || {
                 // 路径小字：从这张卡往上找它的各层框，名字和白板位置栏同一份（crumbs::names）。
                 let mut path: Vec<Id> = std::iter::successors(inst.and_then(|i| snap.instance(i)), |i| i.parent.and_then(|p| snap.instance(p))).map(|i| i.id).collect();
                 path.reverse();
@@ -61,7 +61,7 @@ impl DocFetch {
                 // 照片的画面比例只读文件头（几 KB），比例先定，后台解码完版面不跳。
                 let mut aspect = |src: &str| root.as_ref().and_then(|r| image::image_dimensions(r.join(src)).ok()).map(|(w, h)| w as f32 / h as f32);
                 Doc::build(&snap, &theme, &mentions.unwrap_or_default(), node, inst, crumbs, &mut aspect).map(Arc::new)
-            });
+            }, crate::background::ui_wake());
         }
         match self.docs.take(&want) {
             Some(None) => false,

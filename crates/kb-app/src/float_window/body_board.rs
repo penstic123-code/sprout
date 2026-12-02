@@ -10,7 +10,7 @@ use kb_ui::geom::contains;
 
 use super::{
     In,
-    win::{FloatWin, RegionSnap, filter_region},
+    win::{FloatWin, RegionSnap},
 };
 use crate::stage::Stage;
 
@@ -31,7 +31,17 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
     let show_key = frame_id.or(book_region);
     let cw = (canvas[2] - canvas[0]).max(1.0) as f64;
     let ch = (canvas[3] - canvas[1]).max(1.0) as f64;
-    let stage = w.stage.get_or_insert_with(|| Stage::new(Board::new(f.space_cfg), Viewport { pan: [0.0, 0.0], zoom: 1.0, size: [cw, ch], dpr: d as f64 }));
+    let stage = w.stage.get_or_insert_with(|| {
+        // 和主窗口同一套：缓存在后台重建，做好了叫窗口醒来（不落在界面线程上）。
+        let view = Viewport { pan: [0.0, 0.0], zoom: 1.0, size: [cw, ch], dpr: d as f64 };
+        match f.window {
+            Some(win) => {
+                let win = win.clone();
+                Stage::new(Board::new(f.space_cfg).background(), view).with_wake(move || win.request_redraw())
+            }
+            None => Stage::new(Board::new(f.space_cfg), view),
+        }
+    });
     stage.view.size = [cw, ch];
     stage.view.dpr = d as f64;
     stage.take_built();
@@ -39,7 +49,7 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
     // 老库 Region 读书白板：按该区域过滤快照，绝不把整张根空间画进来。
     let draw_snap: Arc<Snapshot> = if let Some(rid) = book_region {
         if w.region_snap.as_ref().is_none_or(|rs| rs.region != rid || rs.rev != f.snap.rev) {
-            w.region_snap = Some(RegionSnap { region: rid, rev: f.snap.rev, snap: Arc::new(filter_region(f.snap, rid)) });
+            w.region_snap = Some(RegionSnap { region: rid, rev: f.snap.rev, snap: Arc::new(crate::region_crop::crop(f.snap, rid)) });
         }
         w.region_snap.as_ref().expect("刚建好").snap.clone()
     } else {
@@ -90,7 +100,8 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
         ..Default::default()
     };
     let frame = show_key.map(|_| stage.draw(&draw_snap, f.theme, &board_ui, f.now));
-    let animating = show_key != w.opened_key || frame.as_ref().is_some_and(|x| x.animating) || stage.camera.flying();
+    // 白板缓存还在后台建时不轮询：做好了会叫窗口醒来（with_wake）。
+    let animating = (show_key != w.opened_key && stage.board.drawn().is_some()) || frame.as_ref().is_some_and(|x| x.animating) || stage.camera.flying();
     Drawn { frame, view: stage.view, animating }
 }
 
