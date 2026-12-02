@@ -10,6 +10,8 @@ kb-scene.workspace = true
 wgpu.workspace = true
 vello.workspace = true
 kb-text.workspace = true
+# 字形轮廓（glyphs.rs）：和 vello、parley 用的是同一版，不多编译
+skrifa.workspace = true
 pollster.workspace = true
 png.workspace = true
 # 卡片上的位图（png、jpeg），后台解码、缩小（images.rs）
