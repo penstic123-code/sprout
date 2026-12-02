@@ -3345,38 +3345,7 @@ fill    = "$sink"
 elev    = "sink"
 stroke  = { color = "$clear", width = 0 }
 sep     = { color = "$hair", width = "$w_hair" }
-# 抽屉面：size = [最窄, 高]，padding = 面距，band = 标签槽离面边；title = 名字，body = 张数，minor = 日期；fill2 = 标签槽。
-[ui.inbox_face]
-size    = [150, 106]
-radius  = "$r_m"
-padding = "$s14"
-band    = "$s10"
-fill    = "$face"
-fill2   = "$sink"
-elev    = "card"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_body", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-body    = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-# 指着的那格：浮起、影深一些、指扣深一点（[ui.inbox_pull_hover]），三样都明显比拉开的轻；面不换色、不描边。
-# 拉开的那格：面抬起、影深一档，指扣换成墨色长扣（[ui.inbox_pull_selected]）——"开着"不只靠高度认。
-# 标签：插在槽里的小卡；size = [离槽左右, 高]，下面的指扣 = [ui.inbox_pull]。
-[ui.inbox_label]
-size    = [12, 52]
-radius  = "$r_s"
-fill    = "$face"
-elev    = "flat"
-stroke  = { color = "$hair", width = "$w_hair" }
-[ui.inbox_pull]
-size    = [40, 8]
-radius  = "$r_pill"
-fill    = "$sink"
-[ui.inbox_pull_hover]
-fill    = "$ink4"
-[ui.inbox_pull_selected]
-size    = [64, 8]
-fill    = "$ink2"
-# 有今天新卡的那格：标签角上的黄点。
+# 有今天新卡的那格：小格角上的黄点。
 [ui.inbox_dot]
 size    = [8, 8]
 radius  = "$r_pill"
@@ -3406,25 +3375,20 @@ fill    = "$ink2"
 # 月节点比年节点往里缩多少（size[0]；圆点还在线上）。
 [ui.inbox_indent]
 size    = [36, 0]
-# 节点里的小格：缩小的抽屉面（标签、指扣、黄点同一副画法）。size = 宽高，padding = 格距，band = 标签槽离面边、小格到卡；
-# 指着 / 开着的样子同大格。
+# 小格（节点里的一周、主题视图的一个主题，同一副）：一张小纸，只写名字（日期范围 / 主题名）。size = 宽高，padding = 黄点离角，band = 小格到卡；
+# 平放的字浅（title）、开着 / 指着的浮起（state.*_card）字变墨色；纸面不描边，只靠影。
 [ui.inbox_box]
-size    = [104, 78]
+size    = [88, 40]
 radius  = "$r_m"
 padding = "$s10"
 band    = "$s6"
 fill    = "$face"
-fill2   = "$sink"
 elev    = "card"
+# 平放时不带影（浮起的影由 state.hover_card / selected_card 给）。
+shadow  = "$sh_none"
+shadow2 = "$sh_none"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$u_meta", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-minor   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-[ui.inbox_box_label]
-size    = [6, 42]
-radius  = "$r_s"
-fill    = "$face"
-elev    = "flat"
-stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$u_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 周格里一天的小标题：size[1] = 行高，padding = 一天的卡到下一天的小标题。
 [ui.inbox_day]
 size    = [0, 30]

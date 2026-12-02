@@ -79,9 +79,11 @@ fn icon(w: &What) -> Icon {
 #[derive(Clone, Default)]
 pub struct Layout {
     pub rect: Rect,
-    /// 角注行：图标、时间字的左上角、去处（色签 + 名字，整块是按钮）、色签、名字的左上角。
+    /// 角注行的整行（悬停钮摆它右端）；行里没东西（普通文字卡）高为 0。
+    pub row: Rect,
+    /// 角注行：图标（只有附件类有）、日期字的左上角（只有 dated 有）、去处（色签 + 名字，整块是按钮）、色签、名字的左上角。
     pub icon: Rect,
-    pub time: [f32; 2],
+    pub date: [f32; 2],
     pub dest: Rect,
     pub chip: Rect,
     pub dest_name: [f32; 2],
@@ -110,8 +112,9 @@ impl Layout {
         let tx = |p: [f32; 3]| if p == [0.0; 3] { p } else { [p[0] + dx, p[1] + dy, p[2]] };
         Layout {
             rect: mv(self.rect),
+            row: mv(self.row),
             icon: mv(self.icon),
-            time: pt(self.time),
+            date: if self.date == [0.0; 2] { self.date } else { pt(self.date) },
             dest: mv(self.dest),
             chip: mv(self.chip),
             dest_name: pt(self.dest_name),
@@ -137,19 +140,29 @@ fn skin(base: &'static str, tray: bool) -> Vec<&'static str> {
 }
 
 /// 宽 cw 的一张卡的版面（卡左上角在原点）。tray：白板托盘里的小卡，卡高不超过 `[ui.inbox_card_tray]` size[1]。
-pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: bool) -> Layout {
+/// dated：角注行带日期（卡不在日期标题下面时，见 `Paint::dated`）。
+pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: bool, dated: bool) -> Layout {
     let (card, meta, dest) = (style(theme, &skin("inbox_card", tray), None), style(theme, &["inbox_meta"], None), style(theme, &["inbox_dest"], None));
     let pad = card.padding * d;
     let inner = cw - 2.0 * pad;
     let (x0, x1) = (pad, cw - pad);
     let mut l = Layout::default();
-    // 角注行：左图标 + 时间，右去处（色签 + 区域名）。
+    // 角注行：左图标（附件类才有）+ 日期（dated 才有），右去处（色签 + 区域名）。三样都没有就没有这一行（普通文字卡）。
+    let (has_icon, has_dest) = (shape(w) != Shape::Plain, matches!(w, What::Card(Item { dest: Some(_), .. })));
+    let shown = has_icon || dated || has_dest;
     let row = meta.size[1] * d;
     let ic = meta.size[0] * d;
     let mid = |h: f32| pad + (row - h) / 2.0;
-    l.icon = [x0, mid(ic), x0 + ic, mid(ic) + ic];
     let tl = meta.title.line(d);
-    l.time = [l.icon[2] + meta.padding * d, mid(tl)];
+    l.row = [x0, pad, x1, pad + if shown { row } else { 0.0 }];
+    let mut left = x0;
+    if has_icon {
+        l.icon = [x0, mid(ic), x0 + ic, mid(ic) + ic];
+        left = l.icon[2] + meta.padding * d;
+    }
+    if dated {
+        l.date = [left, mid(tl)];
+    }
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let nw = width(m, theme, &to.name, &dest.title) * d;
         let (chh, gap) = (dest.size[1] * d, dest.padding * d);
@@ -158,7 +171,7 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
         l.dest_name = [left + gap, mid(tl)];
         l.dest = [left - gap, pad, x1 + gap, pad + row];
     }
-    let mut y = pad + row + card.band * d;
+    let mut y = if shown { pad + row + card.band * d } else { pad };
     let (ts, bs) = (card.title, card.body);
     let title = |m: &mut Measure, l: &mut Layout, y: &mut f32, s: &str| {
         let n = lines(m, theme, s, &ts, inner, d);
@@ -227,17 +240,9 @@ pub fn layout(theme: &Theme, m: &mut Measure, w: &What, cw: f32, d: f32, tray: b
     l
 }
 
-/// 记录时间的写法：当天 5 分钟内"刚才"，否则 HH:MM（本地时间）；dated 且不是今天记的，前面带上几月几日。
-fn when(ts: i64, now: i64, dated: bool) -> String {
-    use crate::dates;
-    if dates::just_now(ts, now) {
-        return "刚才".into();
-    }
-    dates::local(ts).map_or_else(String::new, |t| {
-        let other_day = dated && dates::local(now).is_some_and(|n| n.date_naive() != t.date_naive());
-        let hm = t.format("%H:%M").to_string();
-        if other_day { format!("{} {hm}", dates::md(t.date_naive())) } else { hm }
-    })
+/// 记录日期的写法：几月几日（本地时间）。角注不写钟点：钟点对"回头翻"没用。
+fn day(ts: i64) -> String {
+    crate::dates::local(ts).map_or_else(String::new, |t| crate::dates::md(t.date_naive()))
 }
 
 /// 波形第 k 根的高（0–1）：按卡 id 和 k 哈希定，每次画都一样，不随机（真波形以后从录音探测接）。
@@ -254,9 +259,8 @@ pub struct Paint<'a> {
     pub l: &'a Layout,
     pub hover: bool,
     pub tint: Option<&'a str>,
-    pub now: i64,
     pub tray: bool,
-    /// 角注的时间要不要带日期（收集盒时间视图）。
+    /// 角注带不带日期：卡不在日期标题下面时（主题视图、白板目录、托盘）带，在日期标题下面（收集盒时间视图）不带。
     pub dated: bool,
     /// 去处色签被指着时垫的一层底（过渡中的当前色）；签不是钮时 None。
     pub chip: Option<kb_scene::draw::Color>,
@@ -317,13 +321,21 @@ pub fn draw(out: &mut Vec<Prim>, theme: &Theme, w: &What, p: &Paint, d: f32) {
                 meta_title.color = ns.tag.color;
             }
             hl = ns.hl;
+            // 标题荧光笔跟去处区域的色（和去处色签同一个色板）；没去处沿用卡面原色。
+            if let Some(t) = p.tint {
+                theme.tint_heading(&mut hl, t);
+            }
         }
         What::Board(_) => {
             sheet(out, l.rect, &card, d);
         }
     }
-    icon_prims(out, theme, icon(w), l.icon, meta_title.color.0, d);
-    text(out, theme, l.time, l.rect[2] - l.time[0], &when(w.ts(), p.now, p.dated), &meta_title, d, Align::Start);
+    if l.icon != [0.0; 4] {
+        icon_prims(out, theme, icon(w), l.icon, meta_title.color.0, d);
+    }
+    if p.dated {
+        text(out, theme, l.date, l.rect[2] - l.date[0], &day(w.ts()), &meta_title, d, Align::Start);
+    }
     if let What::Card(Item { dest: Some(to), .. }) = w {
         let chip = style(theme, &["inbox_dest"], p.tint);
         if let Some(color) = p.chip.filter(|c| c[3] > 0.0) {
@@ -452,7 +464,7 @@ mod tests {
         assert!(real > est, "真实折行数 {real} 应大于宽度估算 {est}，避免中英混排少算行");
         // 同理，卡版面高度应随真实行数增长（至少包含 real 行正文）。
         let item = Item { id: Id(1), title: String::new(), kind: "note".into(), ts: 0, text, file: None, dest: None, tint: None };
-        let l = layout(&theme, &mut m, &What::Card(&item), cw, d, false);
+        let l = layout(&theme, &mut m, &What::Card(&item), cw, d, false, false);
         let body_bottom = l.body[1] + real * card.body.line(d);
         assert!(l.height() >= body_bottom, "卡高 {} 应容纳真实 {} 行正文底沿 {}", l.height(), real, body_bottom);
     }

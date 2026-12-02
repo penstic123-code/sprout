@@ -72,7 +72,7 @@ pub struct InboxPage {
     faces: Vec<Rect>,
     titles: Vec<Rect>,
     /// 上一帧摆了点按块的卡：(第几组, 组里第几样)；点击按它认。
-    shown: Vec<(usize, usize)>,
+    shown: Vec<(usize, usize, Rect)>,
     stamp: Option<Stamp>,
     /// 按 (第几组, 组里第几样) 记；只有露过面的卡才排。
     layouts: Option<(LayoutKey, HashMap<(usize, usize), card::Layout>)>,
@@ -122,6 +122,8 @@ struct LayoutKey {
     theme: u64,
     dpr: u32,
     col: u32,
+    /// 卡带不带日期（主题视图）：占不占角注行跟它走。
+    dated: bool,
 }
 
 /// 点开一样（收集盒页、托盘共用）：卡沉浸打开；白板关掉这一页、白板跳到它的 first 节点；读书白板打开那本书的阅读页。
@@ -247,6 +249,13 @@ impl InboxPage {
         self.faces.get(k).copied().unwrap_or_default()
     }
 
+    /// 截图用：上一帧第一张没有去处的普通文字卡（没有角注行的那种）摆在哪；没有是零矩形。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub(crate) fn bare_card_at(&self) -> Rect {
+        let bare = |g: usize, k: usize| matches!(self.entry(g, k), Some(card::What::Card(it)) if it.dest.is_none() && it.file.is_none() && !matches!(it.kind.as_str(), "audio" | "photo" | "video"));
+        self.shown.iter().find(|(g, k, _)| bare(*g, *k)).map_or([0.0; 4], |s| s.2)
+    }
+
     #[cfg(feature = "shots")] // 只有截图用
     pub(crate) fn title_at(&self, i: usize) -> Rect {
         self.titles.get(i).copied().unwrap_or_default()
@@ -259,7 +268,7 @@ impl InboxPage {
 
     /// 这一下点的是上一帧哪张卡（name："card" 卡本身，"dest" 它的去处色签）：(第几组, 组里第几样)。
     fn clicked_card(&self, e: &Event, name: &str) -> Option<(usize, usize)> {
-        self.shown.iter().copied().find(|(g, k)| *e == Event::Clicked(id(name).child(*g).child(*k)))
+        self.shown.iter().copied().find(|(g, k, _)| *e == Event::Clicked(id(name).child(*g).child(*k))).map(|(g, k, _)| (g, k))
     }
 
     /// 开"放到…"选白板的小弹层；选完把这张卡摆上去。
@@ -270,7 +279,7 @@ impl InboxPage {
 
     /// 这一下点的是上一帧哪张卡的"放到…"钮：那张卡的 id。
     fn put_clicked(&self, e: &Event) -> Option<Id> {
-        let (g, k) = self.shown.iter().copied().find(|(g, k)| *e == Event::Clicked(id("put").child(*g).child(*k)))?;
+        let (g, k, _) = self.shown.iter().copied().find(|(g, k, _)| *e == Event::Clicked(id("put").child(*g).child(*k)))?;
         match self.entry(g, k)? {
             card::What::Card(it) => Some(it.id),
             card::What::Board(_) => None,
@@ -345,7 +354,7 @@ impl Overlay for InboxPage {
         // 折起 / 展开：按节点、小格认轨道，第一次看到直接落在目标上。
         self.fold.reduced = f.reduced;
         let mut nodes = Vec::new();
-        let Self { drawers, folds, fold, .. } = self;
+        let Self { drawers, folds, fold, measure, .. } = self;
         let mut reveal = |key: &data::Fold, target: bool| {
             let mut hash = DefaultHasher::new();
             key.hash(&mut hash);
@@ -358,7 +367,7 @@ impl Overlay for InboxPage {
             if !topics && !dr.nested {
                 // 年节点只有名字一行，自己下面没有内容：开合就是它的月节点出不出。
                 year_open = on;
-                nodes.push(place::NodeIn { drawer: i, titled: true, nested: false, all: false, reveal: 0.0, boxes: 0, cards: None });
+                nodes.push(place::NodeIn { drawer: i, titled: true, nested: false, all: false, reveal: 0.0, boxes: Vec::new(), cards: None });
                 continue;
             }
             if !topics && !year_open {
@@ -366,7 +375,7 @@ impl Overlay for InboxPage {
             }
             let shown = reveal(&dr.key, on);
             let (boxes, cards) = if topics {
-                (0, (shown > 0.0).then(|| place::CardsIn { days: vec![(false, 0..dr.entries.len())], reveal: 1.0 }))
+                (Vec::new(), (shown > 0.0).then(|| place::CardsIn { days: vec![(false, 0..dr.entries.len())], reveal: 1.0 }))
             } else if shown > 0.0 {
                 let picked = folds.picked(dr);
                 let mut cards = None;
@@ -377,26 +386,26 @@ impl Overlay for InboxPage {
                         cards = Some(place::CardsIn { days: day_ranges(sec), reveal: r });
                     }
                 }
-                (dr.sections.len(), cards)
+                (dr.sections.iter().map(|s| box_width(measure, theme, &s.title, d)).collect(), cards)
             } else {
-                (0, None)
+                (Vec::new(), None)
             };
             nodes.push(place::NodeIn { drawer: i, titled: !topics, nested: dr.nested, all: dr.suggest && (topics || on), reveal: shown, boxes, cards });
         }
-        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.len() } else { 0 }, progress: *f.import != Phase::Idle, nodes };
+        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.iter().map(|dr| box_width(&mut self.measure, theme, &dr.name, d)).collect() } else { Vec::new() }, progress: *f.import != Phase::Idle, nodes };
         let import = f.import;
         let Self { looks, data, last, drawers, folds, measure, flying, fly: motion, layouts, serial, shown, .. } = self;
         shown.clear();
         let mut p = place::places(theme, f.area, d, &n, |i, range, cw| {
             // 只给露着的卡排版（place.rs 只问它们：几千张卡折着时不白排）；排过的缓存着。
-            let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), col: cw.to_bits() };
+            let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), col: cw.to_bits(), dated: topics };
             if layouts.as_ref().is_none_or(|(k, _)| *k != key) {
                 *layouts = Some((key, HashMap::new()));
             }
             let (Some((_, cache)), Some(dr)) = (layouts.as_mut(), drawers.get(i)) else { return Vec::new() };
             range
                 .map(|k| {
-                    let l = cache.entry((i, k)).or_insert_with(|| what(data, dr.entries[k]).map(|w| card::layout(theme, measure, &w, cw, d, false)).unwrap_or_default());
+                    let l = cache.entry((i, k)).or_insert_with(|| what(data, dr.entries[k]).map(|w| card::layout(theme, measure, &w, cw, d, false, topics)).unwrap_or_default());
                     l.height()
                 })
                 .collect()
@@ -430,9 +439,9 @@ impl Overlay for InboxPage {
             ui.prims(std::mem::take(&mut out));
             let pointed = |r: Rect| over.is_some_and(|q| contains(r, q));
             for (i, (dr, r)) in drawers.iter().zip(&p.faces).enumerate() {
-                let face = ui.hit(id("face").child(i), *r, "inbox_face", Flags { selected: i == open, disabled: false }, Cursor::Hand);
-                let sub = Face { label: "inbox_label", name: &format!("{}  {}", dr.name, dr.entries.len()), sub: &dr.date, fresh: dr.fresh };
-                draw_face(&mut out, theme, &sub, *r, &face, pull(i == open, pointed(*r)), d);
+                let face = ui.hit(id("face").child(i), *r, "inbox_box", Flags { selected: i == open, disabled: false }, Cursor::Hand);
+                draw_box(&mut out, theme, &dr.name, dr.fresh, *r, &face, d);
+                ui.prims(std::mem::take(&mut out));
             }
             if let (true, Some(dr)) = (p.head != [0.0; 4], drawers.get(open)) {
                 out.push(Prim::Line { points: vec![[p.cab[0] + cab.padding * d, p.sep], [p.cab[2] - cab.padding * d, p.sep]], color: cab.sep.color.0, width: cab.sep.width * d });
@@ -482,8 +491,7 @@ impl Overlay for InboxPage {
                 for (s, (sec, r)) in dr.sections.iter().zip(&np.boxes).enumerate() {
                     let on = picked == Some(s);
                     let face = ui.hit(id("box").child(i).child(s), *r, "inbox_box", Flags { selected: on, disabled: false }, Cursor::Hand);
-                    let sub = Face { label: "inbox_box_label", name: &sec.title, sub: &format!("{} 张", sec.range.len()), fresh: sec.fresh };
-                    draw_face(&mut out, theme, &sub, *r, &face, pull(on, pointed(*r)), d);
+                    draw_box(&mut out, theme, &sec.title, sec.fresh, *r, &face, d);
                     ui.prims(std::mem::take(&mut out));
                     boxes_at.push(*r);
                 }
@@ -515,21 +523,26 @@ impl Overlay for InboxPage {
                         }
                         // 色签压在卡上：先摆它，按下才归它。
                         let chip = (l.dest != [0.0; 4] && flown == 0.0 && np.settled).then(|| ui.hit(id("dest").child(i).child(k), l.dest, "inbox_dest", Flags::default(), Cursor::Hand).fill.0);
-                        // 悬停出"放到…"图标钮（名字悬停才出）：摆在角注行右端，有去处色签就让在它左边；先摆它，按下才归它。
+                        // 悬停出"放到…"图标钮（名字悬停才出）：摆在角注行右端，有去处色签就让在它左边；命中先摆它（按下才归它），
+                        // 画要等卡画完（不然卡纸盖住它）。
+                        let mut put_btn = None;
                         if hover && np.settled && let card::What::Card(_) = w {
                             let side = ui.size("icon_button");
-                            let right = if l.dest == [0.0; 4] { r[2] - (l.icon[0] - r[0]) } else { l.dest[0] };
-                            let cy = (l.icon[1] + l.icon[3]) / 2.0;
-                            let at = [right - side[0], cy - side[1] / 2.0, right, cy + side[1] / 2.0];
+                            // 没有角注行的卡（普通文字卡）：钮坐在右上角、底边贴着内边距的上沿，字从内边距里面起，钮压不到字，悬停也不挪版面。
+                            let at = if l.row[3] > l.row[1] {
+                                let right = if l.dest == [0.0; 4] { l.row[2] } else { l.dest[0] };
+                                let cy = (l.row[1] + l.row[3]) / 2.0;
+                                [right - side[0], cy - side[1] / 2.0, right, cy + side[1] / 2.0]
+                            } else {
+                                [l.row[2] - side[0] + (l.row[1] - l.rect[1]) / 2.0, l.row[1] - side[1], l.row[2] + (l.row[1] - l.rect[1]) / 2.0, l.row[1]]
+                            };
                             let put = id("put").child(i).child(k);
-                            ui.icon_button(put, at, Icon::FolderMove, Flags::default());
-                            let tag = ui.size("toolbar_tag")[1];
-                            ui.hover_tag(put, at, [(at[0] + at[2]) / 2.0, at[3] + tag], theme.toolbar.tag("put"), "toolbar_tag", measure);
+                            put_btn = Some((put, at, ui.hit(put, at, "icon_button", Flags::default(), Cursor::Hand)));
                         }
                         if np.settled {
                             ui.cursor_over(*r, Cursor::Arrow);
                             ui.hit(id("card").child(i).child(k), *r, "inbox_card", Flags::default(), Cursor::Arrow);
-                            shown.push((i, k));
+                            shown.push((i, k, *r));
                         }
                         let region = match w {
                             card::What::Card(it) => it.tint.as_deref(),
@@ -542,11 +555,18 @@ impl Overlay for InboxPage {
                             let [dx, dy] = fly_to.size.map(|v| v * d * flown);
                             out.push(Prim::Layer { clip: p.page, alpha: 1.0 - flown, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                         }
-                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
+                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: region, tray: false, dated: topics, chip }, d);
                         if flown > 0.0 {
                             out.push(Prim::Unlayer);
                         }
                         ui.prims(std::mem::take(&mut out));
+                        if let Some((put, at, st)) = put_btn {
+                            paint::sheet(&mut out, at, &st, d);
+                            card::icon_prims(&mut out, theme, Icon::FolderMove, at, st.title.color.alpha(st.title.opacity * st.opacity), d);
+                            ui.prims(std::mem::take(&mut out));
+                            let tag = ui.size("toolbar_tag")[1];
+                            ui.hover_tag(put, at, [(at[0] + at[2]) / 2.0, at[3] + tag], theme.toolbar.tag("put"), "toolbar_tag", measure);
+                        }
                     }
                 }
                 if clipped {
@@ -746,52 +766,23 @@ fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::No
     ui.icon(chev, if open { Icon::ChevronUp } else { Icon::ChevronDown }, "inbox_undo");
 }
 
-/// 抽屉面上写什么：标签用哪个部件、两行字、有没有今天记的。
-struct Face<'a> {
-    label: &'a str,
-    name: &'a str,
-    sub: &'a str,
-    fresh: bool,
+/// 小格的宽：名字量出来加两边内边距，最窄 `[ui.inbox_box]` size[0]（内容定宽，不裁名字）。
+fn box_width(m: &mut Measure, theme: &Theme, name: &str, d: f32) -> f32 {
+    let b = paint::style(theme, &["inbox_box"], None);
+    b.size[0].max(paint::width(m, theme, name, &b.title) + 2.0 * b.padding) * d
 }
 
-/// 指扣按哪个状态的部件画：指着深一点，开着换成墨色长扣，两种分得开。
-fn pull(open: bool, pointed: bool) -> &'static [&'static str] {
-    match (open, pointed) {
-        (true, _) => &["inbox_pull", "inbox_pull_selected"],
-        (false, true) => &["inbox_pull", "inbox_pull_hover"],
-        (false, false) => &["inbox_pull"],
-    }
-}
-
-/// 一格抽屉面（主题的大格、节点里的小格同一副）：纸面、中间的标签槽里插一张小卡（两行字）、下面一道指扣；有今天新卡的标签角上
-/// 一颗黄点。face：过渡后的样子（指着浮起、影深一些，开着浮得更高）。
-fn draw_face(out: &mut Vec<Prim>, theme: &Theme, what: &Face, r: Rect, face: &kb_theme::NodeStyle, pull: &[&str], d: f32) {
+/// 一格抽屉面（节点里的周小格、主题视图的主题格同一副）：一张小纸、只写名字（周的日期范围 / 主题名），有今天记的角上一颗黄点。开着 / 指着由 face 带来的浮起和字色表达（平放的字浅，浮起的字深），不另画扣。
+fn draw_box(out: &mut Vec<Prim>, theme: &Theme, name: &str, fresh: bool, r: Rect, face: &kb_theme::NodeStyle, d: f32) {
     let r = paint::raised(r, face, d);
     paint::sheet(out, r, face, d);
-    let (label, pull, dot) = (paint::style(theme, &[what.label], None), paint::style(theme, pull, None), paint::style(theme, &["inbox_dot"], None));
-    let b = face.band * d;
-    let lh = label.size[1] * d;
-    // 槽：面的左右各留 band，上下按标签高加 band；标签插在槽里，左右再收 label.size[0]。
-    let slot = [r[0] + b, r[1] + b, r[2] - b, r[1] + 2.0 * b + lh];
-    out.push(Prim::Fill { rect: slot, radius: face.radius * d / 2.0, corner: 1.0, color: face.fill2.0 });
-    let li = label.size[0] * d;
-    let lab = [slot[0] + li, slot[1] + b / 2.0, slot[2] - li, slot[1] + b / 2.0 + lh];
-    out.push(Prim::Fill { rect: lab, radius: label.radius * d, corner: 1.0, color: label.fill.0 });
-    paint::outline(out, theme, lab, &label, d);
-    // 标签里两行，居中。
-    let (t1, t2) = (face.title.line(d), face.minor.line(d));
-    let top = (lab[1] + lab[3] - t1 - t2) / 2.0;
-    let lw = lab[2] - lab[0];
-    paint::text(out, theme, [lab[0], top], lw, what.name, &face.title, d, Align::Center);
-    paint::text(out, theme, [lab[0], top + t1], lw, what.sub, &face.minor, d, Align::Center);
-    // 指扣：标签槽下面居中。
-    let [pw, ph] = pull.size.map(|v| v * d);
-    let py = (slot[3] + r[3] - ph) / 2.0;
-    let cx = (r[0] + r[2]) / 2.0;
-    out.push(Prim::Fill { rect: [cx - pw / 2.0, py, cx + pw / 2.0, py + ph], radius: ph / 2.0, corner: 1.0, color: pull.fill.0 });
-    if what.fresh {
+    let t = &face.title;
+    paint::text(out, theme, [r[0], (r[1] + r[3] - t.line(d)) / 2.0], r[2] - r[0], name, t, d, Align::Center);
+    if fresh {
+        let dot = paint::style(theme, &["inbox_dot"], None);
         let [dw, dh] = dot.size.map(|v| v * d);
-        out.push(Prim::Fill { rect: [lab[2] - dw / 2.0, lab[1] - dh / 2.0, lab[2] + dw / 2.0, lab[1] + dh / 2.0], radius: dw / 2.0, corner: 1.0, color: dot.fill.0 });
+        let (cx, cy) = (r[2] - face.padding * d, r[1] + face.padding * d);
+        out.push(Prim::Fill { rect: [cx - dw / 2.0, cy - dh / 2.0, cx + dw / 2.0, cy + dh / 2.0], radius: dw / 2.0, corner: 1.0, color: dot.fill.0 });
     }
 }
 
