@@ -82,7 +82,7 @@ Knowledge Engine 程序入口。
 | `src/books.rs` | 191 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
-| `src/canvas.rs` | 565 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 570 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
 | `src/card_face.rs` | 459 | 卡面（收集盒页、托盘、白板目录共用）：一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
 | `src/card_looks.rs` | 52 | 卡面的样式覆盖缓存（收集盒页、白板托盘、白板列表三处画 `card_face` 共用）：一张卡画哪份实例样式（架子上的优先）， |
 | `src/chat/derived.rs` | 81 | 聊天列表里从快照派生的几张表（AI 建的卡的小条、整理结果展开的行、待收卡的当前样子）：只在快照版本、条目、主题、展开状态变了才重算， |
@@ -249,7 +249,7 @@ Knowledge Engine 程序入口。
 | `src/settings_page/view.rs` | 156 | 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。 |
 | `src/settings_shots.rs` | 59 | 设置页的离屏截图（`kb-app --fake --shots settings <目录>`，ui-redesign.md「设置规矩」，对照样张 `?s=settings&v=j`）： |
 | `src/sheet_edit.rs` | 60 | 表格格子上的编辑：egui 单行输入框盖在那一格上，字号颜色跟着格子里的字（照 note_edit.rs 的做法）。 |
-| `src/sheet_shots.rs` | 49 | 表格组件在白板上的离屏截图（`kb-app --fake --shots board <目录>` 的 sheet 场景，design/views.md「表格组件」）： |
+| `src/sheet_shots.rs` | 55 | 表格组件在白板上的离屏截图（`kb-app --fake --shots board <目录>` 的 sheet 场景，design/views.md「表格组件」）： |
 | `src/shot_seed.rs` | 20 | 截图往知识库里造素材的命令：以用户身份走命令层（和用户、AI 用的是同一条路）。只给 `--shots chat` 用； |
 | `src/shots.rs` | 299 | 离屏截图的唯一入口：`kb-app --shots <组> <目录>`，不开窗口，各组各场景画成 PNG（检查外观用，不进正式流程）。 |
 | `src/sketch.rs` | 275 | 白板上的手绘手势（design/ink.md）：画笔、贴纸、橡皮擦、套索。拖动过程只在这里（ui::Sketch），每帧不写库； |

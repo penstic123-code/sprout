@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
+use kb_scene::{Board, Viewport, components::Hit, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
 use kb_theme::{Lod, Theme};
 
 use crate::{
@@ -141,8 +141,13 @@ impl BoardPage {
                 return;
             }
             // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
+            // 表格的格子和＋要表格先被选中才生效：没选中时按下和卡一样走手势（单击选中、拖动移走），否则格子铺满表身，表永远选不上。
+            let armed = |h: &Hit| match h {
+                Hit::Cell(c, ..) | Hit::Add(c, _) => self.gesture.sel.contains(c),
+                _ => true,
+            };
             if board.index().top(pf).is_none()
-                && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(&h, snap))
+                && let Some(e) = board.hits().hit_at(pf).filter(armed).and_then(|h| Effect::of_hit(&h, snap))
             {
                 self.apply(cx, e);
                 return;

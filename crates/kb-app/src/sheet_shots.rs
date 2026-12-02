@@ -8,6 +8,7 @@ use std::sync::Arc;
 use kb_domain::{sheet::{Col, Sheet, SheetRow}, Component, Id};
 
 use crate::shots::{plain, Env, Shooter, SIZES};
+use kb_scene::Ui;
 
 const ZOOMS: [(&str, f64); 3] = [("card", 1.25), ("label", 0.6), ("far", 0.25)];
 
@@ -43,7 +44,12 @@ pub fn run(c: &Env) {
         for (name, zoom) in ZOOMS {
             let mut v = s.view(size, zoom);
             v.center_on([at[0] + 260.0, at[1] + 150.0]);
-            s.shoot(&format!("{}-sheet-{name}", crate::shots::tag(size)), &theme, &[(v, plain(None), 0.0)]);
+            s.shoot(&format!("{}-sheet-{name}", crate::shots::tag(size)), &theme, &[(v.clone(), plain(None), 0.0)]);
+            // 选中了的表（点表身先选中，再点格子才打字：canvas.rs press）。
+            if name == "card" {
+                let picked = std::collections::HashSet::from([id]);
+                s.shoot(&format!("{}-sheet-selected", crate::shots::tag(size)), &theme, &[(v, Ui { selected: &picked, ..plain(None) }, 0.0)]);
+            }
         }
     }
 }
