@@ -9,6 +9,7 @@
 
 mod body_board;
 mod body_card;
+mod body_memo;
 mod chrome;
 mod place;
 mod win;
@@ -30,6 +31,7 @@ use crate::{
     chat::target,
     measure::Measure,
     page_doc::DocFetch,
+    ops::Request,
     page_text::PageText,
 };
 use chrome::{Bar, Inside};
@@ -69,6 +71,8 @@ pub struct FloatWindows {
     page_text: PageText,
     measure: Measure,
     card_prims: Vec<Prim>,
+    /// 关掉的「记一笔」窗里写下的卡请求，等外壳取走发出去（关窗的路不止一条：×、Esc、切页、退出）。
+    written: Vec<Request>,
 }
 
 impl Default for FloatWindows {
@@ -81,6 +85,7 @@ impl Default for FloatWindows {
             page_text: PageText::default(),
             measure: Measure::default(),
             card_prims: Vec::new(),
+            written: Vec::new(),
         }
     }
 }
@@ -208,6 +213,23 @@ impl FloatWindows {
         }
     }
 
+    /// 开「记一笔」小窗（已开就置顶）。
+    pub fn open_memo(&mut self) {
+        if !self.raise(|w| matches!(w.content, Content::Memo { .. })) {
+            self.push(Content::Memo { text: String::new(), fresh: true });
+        }
+    }
+
+    /// 关掉的「记一笔」窗写下的卡请求（取走）。
+    pub fn take_written(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.written)
+    }
+
+    /// 把开着的「记一笔」都关了（切页、退出前：字不丢），写下的进 `take_written`。
+    pub fn close_memos(&mut self) {
+        self.close_where(|w| matches!(w.content, Content::Memo { .. }));
+    }
+
     /// 关闭 AI 演示窗（切回主地图或主地图上的区域时）。
     pub fn close_demo(&mut self) {
         self.close_where(|w| w.is_demo());
@@ -223,6 +245,11 @@ impl FloatWindows {
             && self.windows.iter().any(|w| w.id == owner && pred(w))
         {
             self.close_picker();
+        }
+        for w in self.windows.iter().filter(|w| pred(w)) {
+            if let Content::Memo { text, .. } = &w.content {
+                self.written.extend(body_memo::request(text));
+            }
         }
         self.windows.retain(|w| !pred(w));
     }
@@ -326,6 +353,8 @@ impl FloatWindows {
                 let (ready, busy) = body_card::paint(&mut w.content, f, bar.canvas, active, picker_open, &mut self.page_text, &mut self.card_prims);
                 animating |= busy;
                 (if ready { Inside::Card(&mut self.card_prims) } else { Inside::Empty }, None)
+            } else if matches!(w.content, Content::Memo { .. }) {
+                (Inside::Empty, None)
             } else {
                 let drawn = body_board::draw(w, f, bar.canvas, bar.grip, active, picker_open);
                 animating |= drawn.animating;
@@ -437,6 +466,9 @@ impl FloatWindows {
     pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32) {
         if self.picker.is_open() {
             self.picker.field(ctx, theme, dpr);
+        }
+        for w in self.windows.iter_mut().filter(|w| !w.minimized && !w.keeping) {
+            body_memo::show(ctx, w, theme, dpr);
         }
     }
 }

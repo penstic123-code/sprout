@@ -35,6 +35,8 @@ pub(super) enum Content {
     Board { frame: Id },
     /// 单张卡片对照看（只读纸面排版 + 滚轮翻页）。
     Card { node: Id, inst: Option<Id>, fetch: DocFetch, scroll: f32, content_h: f32, photos: Vec<(usize, [f32; 2])> },
+    /// 「记一笔」：一张新卡片的字（第一行是标题）。关窗时有字就落进收集盒，没字什么都不建。fresh：刚开，第一帧把光标放进去。
+    Memo { text: String, fresh: bool },
 }
 
 /// 老库 Region 读书白板的过滤快照缓存（避免把整张根空间画进读书浮窗）。
@@ -144,6 +146,7 @@ impl FloatWin {
             },
             Content::Board { frame } => shown(snap.instance(*frame).and_then(|i| snap.nodes.get(&i.node)).map_or("", |n| &n.title)),
             Content::Card { node, .. } => shown(snap.nodes.get(node).map_or("", |n| &n.title)),
+            Content::Memo { .. } => crate::page::MEMO.into(),
         }
     }
 
@@ -171,7 +174,7 @@ impl FloatWin {
                 (fid, rid)
             }
             Content::Board { frame } => (snap.instance(*frame).map(|i| i.id), None),
-            Content::Card { .. } => (None, None),
+            Content::Card { .. } | Content::Memo { .. } => (None, None),
         }
     }
 }

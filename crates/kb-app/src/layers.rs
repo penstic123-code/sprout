@@ -57,7 +57,8 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
     let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
     let r = draw(&mut ui);
     nav.items.clear();
-    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner, raised: r.corner && matches!(r.opens, crate::page::Opens::Page(_)) }));
+    let memo = nav.memo_here();
+    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: if memo && r.opens == crate::page::Opens::New { crate::page::MEMO } else { r.name }, icon: r.icon, current: i == nav.current, corner: r.corner, raised: r.corner && matches!(r.opens, crate::page::Opens::Page(_)) }));
     // 沉浸里指针落进导航那一条（整条的高，同窗口宽）才浮出来；浮出后条盖着指针，所以不会闪。
     let near = p.peek && p.input.pointer.is_some_and(|pt| kb_scene::draw::contains(nav_strip(p.theme, p.win, p.dpr), pt));
     if !p.zen || near {

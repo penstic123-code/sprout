@@ -1,4 +1,4 @@
-//! deck_move：搬进一个卡包（design/recall.md「卡包」）。搬闪卡（`cards`，不写目标是回收集盒）或搬一个卡包
+//! deck_move：搬进一个卡包（design/recall.md「卡包」）。搬闪卡（`cards`，不写目标是回未分类）或搬一个卡包
 //! （`move_deck`，不写目标是回顶层）。所在的包只有 `deck` 一个属性，所以搬就是改它；能不能放进去只问 `Decks::check_nest`。
 
 use kb_domain::{
@@ -27,7 +27,7 @@ impl Command for DeckMove {
 
     fn schema(&self) -> Value {
         obj(
-            "把一批闪卡，或一个卡包，搬进另一个卡包。cards 和 move_deck 只写一个。不写 deck：闪卡回收集盒，卡包回顶层。卡包层数不限，里面的子卡包跟着一起搬；卡包不能放进自己或自己下面。",
+            "把一批闪卡，或一个卡包，搬进另一个卡包。cards 和 move_deck 只写一个。不写 deck：闪卡回未分类，卡包回顶层。卡包层数不限，里面的子卡包跟着一起搬；卡包不能放进自己或自己下面。",
             &[("cards", ids("闪卡 id 或标题")), ("move_deck", id("要搬的卡包 id 或名字")), ("deck", id("目标卡包 id 或名字，可省略"))],
             &[],
         )

@@ -152,6 +152,9 @@ pub struct View {
     /// 排好序后只留前几行（主页"最近"）；不写就全留。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<usize>,
+    /// 待办画法不画行首的圈（主页"今天"：卡片不是待办，不该像清单；也就没有点圈写 done）。
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain: bool,
 }
 
 impl View {

@@ -14,8 +14,6 @@ pub enum Touch {
     Card { block: Id, node: Id },
     /// 点在某块里没有卡的地方（屏幕像素）：在这里新写一项。
     Blank { block: Id, at: [f32; 2] },
-    /// 点了某块右上的＋。
-    Plus { block: Id },
     /// 条目菜单：改名（就地编辑）、删除。
     Rename { node: Id },
     Delete { node: Id },

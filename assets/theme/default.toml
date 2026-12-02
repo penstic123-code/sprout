@@ -4005,6 +4005,7 @@ opacity = 1
 [ui.window]
 default_size = [560, 440]
 card_size    = [460, 520]
+memo_size    = [380, 260]
 min_size     = [360, 280]
 read_min_w   = 380
 demo         = 0.84
@@ -4021,6 +4022,16 @@ wheel        = 60
 tray_max_w   = 220
 veil         = "$veil"
 # 小窗最小化后贴底的小条（kb-app float_window.rs）：纸面 + s-ctl，点一下恢复。
+# 「记一笔」小浮窗里打字的区域：padding = 字离窗边，title = 字（颜色、字号、行高）。
+[ui.window_memo]
+size    = [0, 0]
+radius  = 0
+padding = "$s16"
+fill    = "$clear"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_text", max_lines = 0 }
+opacity = 1
+scale   = 1
 [ui.window_bar]
 size    = [160, 32]
 radius  = "$r_pill"

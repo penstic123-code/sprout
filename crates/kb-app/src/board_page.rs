@@ -234,6 +234,8 @@ impl BoardPage {
         out.extend(self.overlays.plan.flush_edit());
         out.append(&mut self.page.flush());
         out.append(&mut self.focus.flush());
+        self.float_windows.close_memos();
+        out.append(&mut self.float_windows.take_written());
         out
     }
 
@@ -347,6 +349,7 @@ impl Page for BoardPage {
             Opens::List(at) => o.list.show(at),
             Opens::Search => self.search.show(self.overlays.recall.open),
             Opens::New => self.new_paper = true,
+            Opens::Memo => self.float_windows.open_memo(),
             // 要快照的几样留到下一帧开头做（那时有 `Cx`；在画之前，不闪一帧）。
             Opens::Jump(_) | Opens::JumpInst(_) | Opens::Focus(_) | Opens::Book(_) | Opens::Demo(_) => self.goto = Some(what),
         }
@@ -524,6 +527,12 @@ impl Page for BoardPage {
             self.focus.open(inst, node, from);
         }
         let float_act = self.float_windows.handle(&out.events, snap);
+        // 「记一笔」小窗关了（×、Esc）：有字就落进收集盒一张新卡，状态条给撤销（空的什么都不建）。
+        for req in self.float_windows.take_written() {
+            if cx.out.send(req) {
+                cx.nav.notice.show("已记入收集盒", true);
+            }
+        }
         let read_side_pick = self.read_board_picker.handle(&out.events);
         if let Some(choice) = self.portal_picker.handle(&out.events) {
             let target = match choice {

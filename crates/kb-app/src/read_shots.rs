@@ -144,9 +144,14 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
 /// 演示白板小窗：空的一张、装着一块白板的一张（纸面、淡紫点格底、画布裁剪看这两张）。
 fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board))] {
+    // 「记一笔」小窗（右上＋在主页、收集盒页点开的）：空白的一张；打字区是 egui 画的，离屏看不到字。
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board)), ("memo", None)] {
         let mut p = crate::float_window::FloatWindows::default();
-        p.open_demo(shown);
+        if name == "memo" {
+            p.open_memo();
+        } else {
+            p.open_demo(shown);
+        }
         let (mut state, input) = (UiState::default(), Input::default());
         let mut list = None;
         for _ in 0..3 {

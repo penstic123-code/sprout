@@ -1,6 +1,6 @@
 //! 个人页"我"（design/ui-redesign.md「个人页规矩」，restyle-v3 S8）：右上圆钮"我"进。只摆状态，两张卡：
 //! 记录（全部卡片、连续记录、本月；近一年按天的格子只用墨色深浅；各区域分段条 + 图例）、AI（本月花费、按天的柱、两种活的合计）、
-//! 备份与同步主人先不做，不摆这张卡。唯一的按钮是顶行的"设置"。
+//! 备份与同步主人先不做，不摆这张卡。页内没有按钮（设置在顶部导航）。
 //! 数据只走命令：快照一变就向命令线程要 `note_stats`、`usage_days`（ops.rs `Request::Stats`），回来读成 `MeData`（me_data.rs）。
 //! 摆放在 me_layout.rs 一个函数；颜色、尺寸都取主题（[ui.me] 和 me_* 部件，区域色取各区域色板的 solid）。
 //! 聊天面板和样张一样画在左边（状态归外壳，`Cx::chat`，画它用 layers.rs `chat`）；版面在它右边那块里居中，面板收起时在整个窗口里居中。
@@ -8,7 +8,7 @@
 use kb_domain::Snapshot;
 use kb_scene::{components::view::heat, draw::Rect};
 use kb_theme::{NodeStyle, Theme};
-use kb_ui::{Flags, Icon, Measure as _, Ui, UiState};
+use kb_ui::{Measure as _, Ui, UiState};
 use winit::event::WindowEvent;
 
 use crate::{
@@ -74,7 +74,6 @@ impl Page for MePage {
             draw(ui, theme, snap, data, area, win, dpr, measure);
             layers::chat(ui, pane, snap, theme, win, dpr)
         });
-        let settings = out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == id("settings")));
         let mut send_key = false;
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| send_key = cx.chat.fields(ctx, &fields, theme, dpr));
         // 聊天里点了白板上的东西：回白板去（外壳切页面）。
@@ -88,7 +87,7 @@ impl Page for MePage {
             }),
             _ => None,
         });
-        cx.open = cx.nav.clicked(&out.events).or(settings.then_some(Opens::Settings)).or(goto);
+        cx.open = cx.nav.clicked(&out.events).or(goto);
         // 全局状态条上的撤销图标：等于 Ctrl+Z。
         if cx.nav.notice.undo_clicked(&out.events) {
             cx.out.send(Request::Undo);
@@ -116,7 +115,7 @@ impl Page for MePage {
     }
 }
 
-/// 画整页（窗口和截图共用）；"设置"点了发 Clicked(id("settings"))。
+/// 画整页（窗口和截图共用）；
 pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
     let top = layers::nav_strip(theme, win, d)[3];
     ui.surface(id("bg"), [0.0, 0.0, win[0], win[1]], "me_page");
@@ -126,7 +125,6 @@ pub fn draw(ui: &mut Ui, theme: &Theme, snap: &Snapshot, data: &MeData, area: Re
         ui.scroll(id("scroll"), view, height, |ui, dy| {
             let g = me_layout::place(theme, [view[0], view[1] - dy, view[2], view[3]], data.regions.len(), d);
             ui.label(g.name, "我", "me_name");
-            ui.button(id("settings"), g.settings, Some(Icon::Settings), "设置", Flags::default());
             let mut pen = Pen { theme, snap, d, m };
             pen.record(ui, &g.rec, data);
             pen.ai(ui, &g.ai, data);
@@ -283,7 +281,7 @@ impl Pen<'_> {
             let nx = r[0] + dot + self.px(me.row_gap);
             ui.label([nx, y, r[2], y + row], name, "me_row");
             let sx = nx + self.width(name, "me_row") + self.px(me.row_gap);
-            ui.label([sx, y, r[2], y + row], &format!("{} 次 · {} token", t.requests, me_data::short(t.tokens)), "me_meta");
+            ui.label([sx, y, r[2], y + row], &format!("{} 次", t.requests), "me_meta");
             self.right(ui, r, &format!("${:.2}", t.cost), "me_meta");
         }
     }

@@ -149,12 +149,9 @@ pub fn run(c: &Env) {
 /// 依次：四象限块的＋新写 → 回车接着写 → 长期栏点＋写一个目标 → 勾一张卡 → 改一张卡的字 → 右键菜单 → 删除 → 本周档待安排的＋新写。
 fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_command::Settings, size: (u32, u32, f64), s: &mut Shooter, tag: &str) {
     let mut sh = Shot::new(theme, snap, feeds, settings, size);
-    let block = |sh: &Shot, i: usize| sh.page.blocks()[i];
     // 四象限块的＋：新写一项（点空白不新建）。
-    let (bid, _) = block(&sh, 2);
-    let plus = sh.page.plus_rect(bid).expect("块有＋");
-    sh.click(mid(plus));
-    sh.step(Input::default());
+    sh.open_add(s, &format!("{tag}-add-menu"));
+    sh.pick_add(2);
     assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("给妈妈打电话");
     sh.shoot(s, &format!("{tag}-add-quad"), Input::default());
@@ -165,11 +162,8 @@ fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_comma
     sh.enter();
     sh.page.back();
     // 长期栏的＋：写一个目标。
-    let (long, _) = block(&sh, 0);
-    let plus = sh.page.plus_rect(long).expect("块有＋");
-    sh.click(mid(plus));
-    // 钮的点击事件晚一帧到，再走一帧页面才收到。
-    sh.step(Input::default());
+    sh.open_add(s, &format!("{tag}-add-menu-long"));
+    sh.pick_add(0);
     assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("学会游泳");
     sh.shoot(s, &format!("{tag}-add-long"), Input::default());
@@ -192,15 +186,11 @@ fn write(theme: &Theme, snap: &Arc<Snapshot>, feeds: &Feeds, settings: &kb_comma
     sh.step(hover(p));
     sh.step(Input { pointer: Some(p), context: true, ..Input::default() });
     sh.shoot(s, &format!("{tag}-menu"), hover(p));
-    let _ = bid;
     // 本周档：待安排的＋。
     let mut sh = Shot::new(theme, snap, feeds, settings, size);
     sh.click_week();
-    let (todo, _) = block(&sh, 2);
-    let plus = sh.page.plus_rect(todo).expect("块有＋");
-    sh.click(mid(plus));
-    // 钮的点击事件晚一帧到，再走一帧页面才收到。
-    sh.step(Input::default());
+    sh.open_add(s, &format!("{tag}-add-menu-week"));
+    sh.pick_add(2);
     assert!(sh.page.editing(), "点＋没开始新写");
     sh.page.type_in("买一盏台灯");
     sh.shoot(s, &format!("{tag}-add-todo"), Input::default());
@@ -344,6 +334,22 @@ impl<'a> Shot<'a> {
         let at = self.center(node);
         let area = layers::board_area(self.theme, layers::chat_open(self.theme), [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32);
         self.step(Input { pointer: Some(at), wheel: at[1] - area[1] - 90.0 * self.size.2 as f32, ..Input::default() });
+        self.step(Input::default());
+    }
+
+    /// 点顶行＋，选单开着存一张。
+    fn open_add(&mut self, s: &mut Shooter, name: &str) {
+        let plus = self.page.plus_rect().expect("顶行有＋");
+        self.click(mid(plus));
+        self.shoot(s, name, Input::default());
+    }
+
+    /// 在开着的选单里点第 k 行（块名），事件晚一帧到，再走一帧页面才收到。
+    fn pick_add(&mut self, k: usize) {
+        let m = self.page.add_menu_rect().expect("选单开着");
+        let (pad, ih) = (self.theme.ui_style("board_menu", &[]).padding, self.theme.ui_style("board_item", &[]).size[1]);
+        let d = self.size.2 as f32;
+        self.click([(m[0] + m[2]) / 2.0, m[1] + (pad + (k as f32 + 0.5) * ih) * d]);
         self.step(Input::default());
     }
 

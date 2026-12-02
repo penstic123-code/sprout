@@ -55,7 +55,7 @@ mod tests {
     use super::*;
 
     fn view(show: Show, span: Option<Span>) -> View {
-        View { title: String::new(), source: Default::default(), query: Default::default(), show, span, fields: Default::default(), columns: Vec::new(), limit: None }
+        View { title: String::new(), source: Default::default(), query: Default::default(), show, span, fields: Default::default(), columns: Vec::new(), limit: None, plain: false }
     }
 
     #[test]

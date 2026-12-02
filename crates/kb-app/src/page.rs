@@ -89,6 +89,8 @@ pub enum Opens {
     Settings,
     /// 新建一张空纸（＋、Ctrl+Alt+N）：建一张不摆上白板的草稿（就在收集盒里），沉浸打开它。
     New,
+    /// 主页、收集盒页上的＋（`Nav::clicked` 换的）：就地开「记一笔」小浮窗，不跳页。
+    Memo,
     /// 闪卡首页：盖在白板露出来的那块上（同编辑页），聊天面板留着。
     Cards,
     /// 主页（第一张自建页面，user_page/）：同闪卡页盖在白板露出来的那块上。
@@ -118,7 +120,7 @@ pub enum Opens {
 impl Opens {
     /// 去一个地方（页面，或盖在白板上的闪卡页、设置页、收集盒页）：导航上亮这一行。搜索、＋只是动作，不换亮的那一行。
     pub fn is_place(self) -> bool {
-        !matches!(self, Opens::Search | Opens::New)
+        !matches!(self, Opens::Search | Opens::New | Opens::Memo)
     }
 }
 
@@ -143,6 +145,9 @@ pub struct Nav {
 
 /// 收集盒的名字：导航那一行、收集盒新纸的路径共用。
 pub const INBOX: &str = "收集盒";
+
+/// 右上"＋"在主页和收集盒页的名字：点了就地开一张小浮窗写一笔（落进收集盒），不跳页；别的页（白板……）还是"新建"。
+pub const MEMO: &str = "记一笔";
 
 /// 打开程序时亮的那一行（也就打开它的东西）：主人定先看主页（restyle-v3.md 第 5 节）。
 pub const START: &str = "主页";
@@ -172,10 +177,18 @@ impl Nav {
         self.current = self.rows.iter().position(|r| r.opens == row).expect("每个去处在页面表里有一行");
     }
 
+    /// 现在亮着的页面里，右上"＋"是不是"记一笔"（主页、收集盒）。导航上的名字和点了打开什么都问这一处。
+    pub fn memo_here(&self) -> bool {
+        matches!(self.rows[self.current].opens, Opens::Home | Opens::Inbox)
+    }
+
     /// 这一帧事件里点了页面表的哪一行，打开什么。
     pub fn clicked(&self, events: &[kb_ui::Event]) -> Option<Opens> {
         events.iter().find_map(|e| match *e {
-            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(self.rows[i].opens),
+            kb_ui::Event::Picked(id, i) if id == crate::layers::nav_id() => Some(match self.rows[i].opens {
+                Opens::New if self.memo_here() => Opens::Memo,
+                o => o,
+            }),
             _ => None,
         })
     }
