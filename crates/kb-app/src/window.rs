@@ -389,9 +389,16 @@ impl App {
     fn reply(&mut self, r: Reply) {
         match &r {
             Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
-            Reply::NoModel => return self.nav.notice.say("没有密钥，也没装 Claude Code", crate::notice::Tail::Settings),
+            Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),
+            // 选的 AI 连接用不了（没密钥、没装、没登录）：缺的是什么变了才说一句（这时用的是别的连接或假模型），带"去设置"。
+            Reply::Ai(ai) | Reply::Opened { ai, .. } => {
+                let problem = ai.conns.problem();
+                if problem.is_some() && problem != self.chat.ai.conns.problem() {
+                    self.nav.notice.say(problem.map(|p| p.to_string()).unwrap_or_default(), crate::notice::Tail::Settings);
+                }
+            }
             _ => {}
         }
         if let Some(r) = self.chat.reply(r) {

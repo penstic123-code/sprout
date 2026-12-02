@@ -42,7 +42,7 @@
 | 每日整理的上次日期 | kb-ai `organize_due.rs`，命令线程看钟到点时写（起整理线程之前） | 同一线程 | 跑完一次整理写一次 | 定时器到点 | `.kb/organize-last`；整理跑完时 `organize` 自己另写 `.kb/organize-rev`（快照版本号，整理线程） |
 | API 密钥 | kb-ai（命令线程上调） | 命令线程 | 存密钥的请求经命令线程 | 请求时 | Windows 凭据管理器，不进文件 |
 | 本机 Claude Code 一轮的写入凭据（`crates/kb-command/src/grant.rs`） | kb-ai 轮次线程（开、作废） | 主人的 `kb_bridge::answer` 按令牌查 | `TurnGrant::call` 是带令牌的调用唯一的写法 | 一轮开始开，进程停掉后作废 | 内存 |
-| Claude Code 的会话记录 | CLI 自己 | 软件不读不删，只在消息里记它的 id（`Block::ClaudeSession`） | — | — | `%USERPROFILE%\.claude\projects\` |
+| 本机 CLI（Claude Code / Codex）的会话记录 | CLI 自己 | 软件不读不删，只在消息里记是哪个 CLI 和它的 id（`Block::CliSession`） | — | — | `%USERPROFILE%\.claude\projects\`、`%USERPROFILE%\.codex\sessions\` |
 | AI 演示板（[design/ai-demo.md](design/ai-demo.md)） | 数据同"笔记"和"实例、区域"两行：`kind: ai_demo` 的枢纽卡 + 根空间一个框实例；"是不是演示板"只在 kb-domain `demo.rs`；不画进主白板只在 kb-scene `space.rs` 一处 | 快照；步骤从会话里的 `Block::DemoStep` 现算（界面）；收集盒里的一条由 kb-command `inbox` 的 `boards` 列出（带 `frame`，界面经 `Opens::Demo` 开） | AI：非命令工具 `demo_step`（kb-ai 会话线程，经命令层 `create` / `place`，actor = AI）；用户：保留、拿掉（kb-app 命令线程，各一次撤销）。聊天 AI 能动、能删任何白板上的东西（design/commands.md 4.3） | 一轮 AI 写入记一次撤销（`Request::Record`），「AI 改了 N 张」的撤回走 `Request::Revert` 整轮撤 | `notes/`、SQLite `instance`；步骤在 `block` |
 | 收集盒（P11c，[design/inbox.md](design/inbox.md)） | 没有自己的数据：= 存好的查询 `[views.inbox]`（没摆到白板上的非主题卡），主人是 kb-command `query.rs` | 任何人 `query { view: "inbox" }` | 进盒 = 建一张不摆的卡（`create`、不带位置的 `attach`、导入）或从白板拖回 `unplace`（含子白板整棵子树原子撤回）；出盒 = `place` | 每次查询现算 | 不存 |
 | 卡本身的查询键（`created`、`updated`、`boards`、`topics` 等） | kb-command `query.rs`；登记只在 [design/properties.md](design/properties.md)「卡本身的键」 | 查询、视图出数 | 加键改那张表和 `query.rs`，别的设计只链过去 | 查询时现算 | 不存 |

@@ -1,4 +1,5 @@
-//! 找到用户装的 Claude Code，起它、读它、停它。只用它公开的命令行；登录和凭据全归它自己，这里不读、不传任何密钥。
+//! 找到用户装的本机 CLI（Claude Code、Codex），起它、读它、停它；两种共用这一份。只用它们公开的命令行；
+//! 登录和凭据全归它们自己，这里不读、不传任何密钥。
 
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -10,6 +11,7 @@ use std::{
     process::{Child, Command, Stdio},
     sync::mpsc::{self, Receiver},
     thread::{self, JoinHandle},
+    time::{Duration, Instant},
 };
 
 use windows_sys::Win32::System::{
@@ -20,17 +22,36 @@ use windows_sys::Win32::System::{
     Threading::CREATE_NO_WINDOW,
 };
 
-/// 设置里写了路径就用它；没写就按 PATH 找，再看官方安装脚本放的位置。
-pub fn find(configured: &str) -> Option<PathBuf> {
+/// 设置里写了路径就用它；没写就按 PATH 找 `names`，再看官方安装方式放的位置 `extra`（软件从开始菜单起时 PATH 不一定带上它们）。
+pub fn find(configured: &str, names: &[&str], extra: &[PathBuf]) -> Option<PathBuf> {
     if !configured.is_empty() {
         return Some(PathBuf::from(configured)).filter(|p| p.is_file());
     }
     let path = std::env::var_os("PATH").unwrap_or_default();
-    let home = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join(".local").join("bin"));
-    std::env::split_paths(&path).chain(home).flat_map(|dir| ["claude.exe", "claude.cmd"].map(|name| dir.join(name))).find(|p| p.is_file())
+    std::env::split_paths(&path).chain(extra.iter().cloned()).flat_map(|dir| names.iter().map(move |name| dir.join(name))).find(|p| p.is_file())
 }
 
-/// 跑着的 CLI。丢掉它 = 连它起的子进程（kb-mcp）一起结束：都装在一个 Job 里，软件崩了系统也会照样收掉。
+/// 跑一个只报状态的子命令（"登录了吗"），`wait` 内说完且退出码为 0 就是"是"。超时也算"否"，进程树照样收掉。
+pub fn ok(mut command: Command, wait: Duration) -> bool {
+    let Ok(job) = job() else { return false };
+    let Ok(mut child) = command.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() else { return false };
+    // SAFETY：两个句柄都有效。
+    unsafe { AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _) };
+    let end = Instant::now() + wait;
+    while Instant::now() < end {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => thread::sleep(Duration::from_millis(50)),
+            Err(_) => break,
+        }
+    }
+    // SAFETY：job 是自己建的有效句柄；丢掉 job 时 KILL_ON_JOB_CLOSE 也会收，这里先收干净再等。
+    unsafe { TerminateJobObject(job.as_raw_handle() as _, 1) };
+    let _ = child.wait();
+    false
+}
+
+/// 跑着的 CLI。丢掉它 = 连它起的子进程（kb-mcp；Codex 从 npm 装时还有 cmd、node 两层）一起结束：都装在一个 Job 里，软件崩了系统也会照样收掉。
 pub(crate) struct Running {
     child: Child,
     job: OwnedHandle,
@@ -43,7 +64,7 @@ pub(crate) fn spawn(mut command: Command, input: String) -> io::Result<Running> 
     let job = job()?;
     // 不弹黑窗口。kb-mcp 继承这个看不见的控制台。
     let mut child = command.creation_flags(CREATE_NO_WINDOW).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
-    // SAFETY：两个句柄都有效。CLI 要几百毫秒后才起 kb-mcp，进 Job 一定在它之前。
+    // SAFETY：两个句柄都有效。CLI 要几百毫秒后才起 kb-mcp，进 Job 一定在它之前（子进程默认跟进同一个 Job）。
     if unsafe { AssignProcessToJobObject(job.as_raw_handle() as _, child.as_raw_handle() as _) } == 0 {
         let e = io::Error::last_os_error();
         let _ = child.kill();

@@ -24,10 +24,10 @@ use serde_json::{json, Value};
 
 use crate::{
     board_context,
-    claude_code::{self, ClaudeCode},
     compact, demo_step,
     event::{SessionEvent, Status},
     instant_suggest,
+    local::{self, Local, LocalCli},
     picks::Picks,
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     settings::{AiSettings, Settings, Task},
@@ -36,7 +36,7 @@ use crate::{
 
 /// 聊天的系统提示 = 聊天专用的几条 + 和外部工具（kb-mcp）共用的操作指南。
 const SYSTEM_PROMPT: &str = concat!(include_str!("../../../assets/prompts/system.md"), include_str!("../../../assets/prompts/guide.md"));
-/// 走本机 Claude Code 时多出来的一条。
+/// 走本机 CLI（Claude Code / Codex）时多出来的一条。
 const CLI_PROMPT: &str = include_str!("../../../assets/prompts/system-cli.md");
 /// 成功后在聊天里插入组件卡的工具（工具名，组件 kind）：加一种组件就在这里加一行。
 const COMPONENT_TOOLS: &[(&str, &str)] = &[("update_progress", kb_domain::progress::KIND), ("update_relation_board", kb_domain::relation_board::KIND)];
@@ -45,8 +45,8 @@ const COMPONENT_TOOLS: &[(&str, &str)] = &[("update_progress", kb_domain::progre
 enum Backend {
     /// 我们自己跑：每次请求问一次模型接入。
     Api(Arc<dyn ModelProvider>),
-    /// 本机 Claude Code 自己跑（claude_code/）。
-    ClaudeCode(ClaudeCode),
+    /// 本机 CLI 自己跑（local/）。
+    Local(LocalCli),
 }
 
 pub struct Chat {
@@ -170,22 +170,17 @@ impl Chat {
         Ok(Chat::with(engine, provider, settings.ai.clone(), SYSTEM_PROMPT, Task::Chat)?.compactor(compactor))
     }
 
-    /// 走本机 Claude Code 的聊天（`vault` 是知识库文件夹，kb-mcp 按它找回本进程）。用的主人进程要开着本机管道（kb-bridge `serve`）。
+    /// 走本机 CLI 的聊天（`vault` 是知识库文件夹，kb-mcp 按它找回本进程）。用的主人进程要开着本机管道（kb-bridge `serve`）。
     /// 对话由 CLI 自己续、自己压缩，所以这里不压缩。
-    pub fn claude_code(engine: Arc<Engine>, vault: &Path, settings: &Settings) -> Result<Chat, String> {
-        let backend = Backend::ClaudeCode(ClaudeCode::new(vault, settings, Task::Chat, true)?);
+    pub fn local(kind: Local, engine: Arc<Engine>, vault: &Path, settings: &Settings) -> Result<Chat, String> {
+        let backend = Backend::Local(LocalCli::new(kind, vault, settings, Task::Chat, true)?);
         Chat::build(engine, backend, settings.ai.clone(), &format!("{SYSTEM_PROMPT}{CLI_PROMPT}"), Task::Chat)
     }
 
-    /// 本机 Claude Code 版的 `with`（每日整理没有密钥时用）：换系统提示、换工具排除表和上限，模型按 `task`；
+    /// 本机 CLI 版的 `with`（每日整理走本机 CLI 时用）：换系统提示、换工具排除表和上限，模型按 `task`；
     /// 每一轮都新开 CLI 会话，不续上一步或昨天的（整理每步的材料都在自己的开场白里）。
-    pub fn claude_code_with(engine: Arc<Engine>, vault: &Path, settings: &Settings, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
-        Chat::build(engine, Backend::ClaudeCode(ClaudeCode::new(vault, settings, task, false)?), ai, system, task)
-    }
-
-    /// 本机 Claude Code 能用吗（找得到 CLI 和 kb-mcp）：聊天走它的判断，没有密钥时整理也看这个。
-    pub fn claude_code_ready(settings: &Settings) -> bool {
-        ClaudeCode::ready(settings)
+    pub fn local_with(kind: Local, engine: Arc<Engine>, vault: &Path, settings: &Settings, ai: AiSettings, system: &str, task: Task) -> Result<Chat, String> {
+        Chat::build(engine, Backend::Local(LocalCli::new(kind, vault, settings, task, false)?), ai, system, task)
     }
 
     /// 换系统提示、换工具排除表和上限的会话（每日整理用）；其余循环完全一样。`task` 是用量表里的活的种类。
@@ -199,11 +194,16 @@ impl Chat {
         Ok(Chat { engine, backend, ai, tools, system: system.into(), task, since: 0, held: Default::default(), compactor: None, deny, demo: Default::default() })
     }
 
+    /// 用量表里记的活的种类。
+    pub(crate) fn task(&self) -> Task {
+        self.task
+    }
+
     /// 具体的模型名（记进用量和 AI 提议的关系来源）。
     fn model(&self) -> &str {
         match &self.backend {
             Backend::Api(p) => p.model(),
-            Backend::ClaudeCode(c) => &c.model,
+            Backend::Local(c) => c.label(),
         }
     }
 
@@ -334,9 +334,9 @@ impl Chat {
                 *self.demo.lock().expect("演示板记录锁坏了") = demo_step::Turn { session, target: picks.target, board: None };
                 self.turn_loop(provider.as_ref(), session, &window, cancel, emit, &mut done_ops, &mut created)
             }
-            Backend::ClaudeCode(cli) => {
+            Backend::Local(cli) => {
                 let history = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-                let resume = claude_code::resume(&history).filter(|_| cli.resumable());
+                let resume = local::resume(&history, cli.kind).filter(|_| cli.resumable);
                 let since = resume.as_ref().map_or_else(|| history.last().map_or(0, |m| m.seq), |r| r.1);
                 self.open(session, canvas, text, picks, Some(since), cancel)?;
                 let mut calls: Vec<Done> = Vec::new();
@@ -461,7 +461,7 @@ impl Chat {
         render(&json!({ "held": true, "summary": label }), self.engine.store(), &self.engine.settings().output)
     }
 
-    /// 本机 Claude Code 那一轮里凭据记下的待确认并进来（和 `hold` 同样的块、同样只记一次）。
+    /// 本机 CLI 那一轮里凭据记下的待确认并进来（和 `hold` 同样的块、同样只记一次）。
     pub(crate) fn hold_all(&self, calls: Vec<(String, Value, String)>) {
         let mut held = self.held.lock().expect("待确认表锁坏了");
         for (tool, args, label) in calls {

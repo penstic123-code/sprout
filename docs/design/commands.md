@@ -44,7 +44,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
   - `reads_store`：读存储或历史回放、不读工作快照的命令，以各命令的 `Traits` 为准。
   - `compound`：`batch` 自己。
 - `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
-- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 Claude Code 起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 Claude Code」）。
+- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 CLI（Claude Code / Codex）起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 CLI」）。
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。
 
 ## 4.4 样式和移动的字段

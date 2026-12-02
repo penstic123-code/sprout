@@ -2,8 +2,11 @@
 
 use kb_domain::{Block, Tokens};
 
-use super::stream::{failure, Event, Parser};
-use crate::event::Status;
+use super::Parser;
+use crate::{
+    event::Status,
+    local::{failure, Event, Local, Parse},
+};
 
 #[test]
 fn recorded_stream_becomes_events() {
@@ -25,9 +28,10 @@ fn recorded_stream_becomes_events() {
 
 #[test]
 fn failures_are_told_apart() {
-    assert_eq!(failure(Some("authentication_failed"), false, ""), Status::CliLogin);
-    assert_eq!(failure(None, false, "Not logged in · Please run /login"), Status::CliLogin);
-    assert_eq!(failure(None, true, "x"), Status::CliLimit);
-    assert_eq!(failure(None, false, "Claude AI usage limit reached|1796126400"), Status::CliLimit);
-    assert_eq!(failure(None, false, "boom"), Status::Failed("boom".into()));
+    let c = Local::ClaudeCode;
+    assert_eq!(failure(c, Some("authentication_failed"), false, ""), Status::CliLogin(c));
+    assert_eq!(failure(c, None, false, "Not logged in · Please run /login"), Status::CliLogin(c));
+    assert_eq!(failure(c, None, true, "x"), Status::CliLimit(c));
+    assert_eq!(failure(c, None, false, "Claude AI usage limit reached|1796126400"), Status::CliLimit(c));
+    assert_eq!(failure(c, None, false, "boom"), Status::Failed("boom".into()));
 }

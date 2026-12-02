@@ -13,29 +13,40 @@
 - 聊天栏的样子（浮动面板、选取、收起）见 [ui-redesign.md](ui-redesign.md)「导航和对话栏」。选取模式的"做成白板""放进收集盒"走命令 `keep`（[commands.md](commands.md) 4.6）：按钮报 `chat::Intent::Keep`，kb-app `intents.rs` 用 `ChatPane::keep_args` 把选中的几轮（一句用户的话 + 到下一句之前的 AI 文字）拼成参数，发 `Request::Keep`，是一次可撤销的操作；完整对话页的入口和样子待主人定，见 restyle-v3.md 第 5 节。
 - 版本冲突原样作为工具结果返回，模型重新读再改。
 
-## 本机 Claude Code（聊天的另一条路，2026-11-29）
+## 连接（2026-12-02）
 
-给没有 API 密钥、本机装了 Claude Code 并自己登录过的人（本人自用）。设置页 AI 节"连接"两选一：API 密钥（默认，不自动切换）/ 本机 Claude Code，写进 `[ai] chat_backend`。聊天走它；每日整理没有密钥时也走它（见下「每日整理走本机 Claude Code」）。软件不读、不存、不转发它的任何登录凭据；用原版 CLI 的公开命令行，不用 `--bare`（要密钥），不加任何放开权限的参数。
+AI 走哪条路只有一个选择，聊天和每日整理共用：settings.toml `[ai] chat_backend` = `api`（Claude 密钥）/ `claude_code`（本机 Claude Code）/ `codex`（本机 Codex）。
 
-- **接缝**：CLI 自己跑工具循环，所以不是 `ModelProvider`，而是和 API 工具循环并列的一条（`kb-ai/src/claude_code/`）。写用户消息、附白板概要和选中、当场建议、整轮一次撤销（`SessionEvent::Action`）、事件流、消息怎么存，都是同一份代码；消息形状和 API 那条一样（工具名去掉 `mcp__knowledge__` 前缀），两条路可以在一个会话里换着用。
-- **起法**：`claude -p --output-format stream-json --verbose --include-partial-messages --mcp-config <本轮生成> --strict-mcp-config --tools "" --allowedTools mcp__knowledge --setting-sources "" --disable-slash-commands --system-prompt-file <本轮生成> --model <聊天模型> [--resume <id>]`。用户的话走标准输入。工作目录是临时目录下固定的空文件夹 `knowledge-engine-claude\cwd`（CLI 按工作目录归档会话）。它能用的只有知识库工具。
-- **系统提示**：整个替换（`--system-prompt-file`），内容 = API 那条路的 `system.md` + `guide.md`，再加 `system-cli.md`。不用追加：CLI 自带的提示讲写代码、读文件，那些工具这里全关了。kb-mcp 带着令牌时不再把指南当 MCP 说明发，所以指南只有一份。
+- **设置页**：AI 一节小字"连接"下三行，行名是连接，右边一颗钮写它此刻的样子：有密钥 / 没有密钥、已登录 / 未登录；选中的那颗平纸浮起、前面一个勾（主题 `[ui.settings_conn]`）。点了就选它（`Request::SetBackend`），写进 settings.toml，不用重启，下一句起生效。本机 CLI 没装时那颗换成"去安装"，点了在浏览器里打开官方安装页（`[ai.claude_code] install`、`[ai.codex] install`）。没有说明文字。
+- **检测**（`crates/kb-ai/src/connect.rs`，只在本机，不联网、不花额度）：密钥看凭据管理器里有没有（有效与否要等第一轮请求才知道，出错时聊天栏的状态点说"密钥无效"）；CLI 看找不找得到（设置里的路径 → PATH → 官方安装位置：Claude Code 的 `~/.local/bin`、npm 全局的 `%APPDATA%
+pm`）以及配套的 kb-mcp；登没登录问 CLI 自己（`claude auth status`、`codex login status`，退出码 0 = 登录了，子命令在设置里 `login`）。问一次要三四秒，所以在后台线程查（启动时、每次点选连接时），回来前当登录了；查完变了就重挑（`Request::Logins` → `Ai::set_logins`）。
+- **挑哪条**（`Conns::using`）：选的那条能用就用它；用不了按 api → claude_code → codex 用第一条能用的；一条都没有时聊天用假模型（角上"假模型"），定时整理不跑（也不记今天跑过），"现在整理"在全局状态条说缺了什么。选的那条用不了时（`Conns::problem`：没有密钥 / 没找到 X / X 未登录），全局状态条说一次，尾巴是设置图标；缺的东西变了才再说。聊天（`kb-app/src/ai.rs` `rebuild`）和整理（`organize_timer::backend`）读同一个 `Conns`。
+
+## 本机 CLI：Claude Code 和 Codex（2026-11-29 / 2026-12-02）
+
+给没有 API 密钥、本机装了 Claude Code 或 Codex 并自己登录过的人。软件不读、不存、不转发它们的任何登录凭据；只用原版 CLI 的公开命令行，不加任何放开权限的参数。
+
+- **接缝**：CLI 自己跑工具循环，所以不是 `ModelProvider`，而是和 API 工具循环并列的一条（`kb-ai/src/local/`）。两种 CLI 共用这里的一切：找程序、起进程（Windows Job）、读流、取消和总时限、落库、用量、续聊记号；各自只管命令行怎么拼、输出怎么读（`claude_code/`、`codex/`，由 `local::Local` 一张分派表选），输出都先读成同一种 `local::Event`。写用户消息、附白板概要和选中、当场建议、整轮一次撤销（`SessionEvent::Action`）、事件流、消息怎么存，和 API 那条是同一份代码；消息形状和 API 那条一样（工具名去掉服务器前缀），几条路可以在一个会话里换着用。
+- **Claude Code 起法**：`claude -p --output-format stream-json --verbose --include-partial-messages --mcp-config <本轮生成> --strict-mcp-config --tools "" --allowedTools mcp__knowledge --setting-sources "" --disable-slash-commands --system-prompt-file <本轮生成> --model <任务的模型> [--resume <id>]`。不用 `--bare`（要密钥）。工作目录是临时目录下固定的空文件夹 `knowledge-engine-claude\cwd`（CLI 按工作目录归档会话）。
+- **Codex 起法**：`codex exec --json --skip-git-repo-check --ignore-user-config --ignore-rules -s read-only -C <空文件夹> -c model_instructions_file='<本轮生成>' [-m <模型>] <[ai.codex] args> -c mcp_servers.knowledge.command=… -c mcp_servers.knowledge.args=[…] -c mcp_servers.knowledge.env={…} -c mcp_servers.knowledge.default_tools_approval_mode='approve' [--ephemeral] [resume <id>] -`。知识库工具和系统提示都是这一次命令行上的覆盖，`--ignore-user-config` 不读也不改用户自己的 `~/.codex/config.toml`（登录照旧用它自己的）。内置能力（终端、联网、插件、记忆……）由 `[ai.codex] args` 一张表关掉，沙箱只读；exec 模式没人点"允许"，所以知识库工具预先放行。模型 `[ai.codex] model`，空 = 随它登录的账号的默认，三种任务共用。值用 TOML 单引号写法：npm 装的 `codex.cmd` 会过一道 cmd。工作目录 `knowledge-engine-codex\cwd`。exec 的 JSON 不分段吐字，一段话说完才整段出来。
+- 两种都是：用户的话走标准输入；它能用的只有知识库工具。
+- **系统提示**：整个替换，内容 = API 那条路的 `system.md` + `guide.md`，再加 `system-cli.md`。不用追加：CLI 自带的提示讲写代码、读文件，那些工具这里全关了。kb-mcp 带着令牌时不再把指南当 MCP 说明发，所以指南只有一份。
 - **写入身份和限制**：软件每轮开一张凭据（`crates/kb-command/src/grant.rs`），令牌经 MCP 配置里的环境变量给 kb-mcp，kb-mcp 随每次调用出示。身份（actor = ai + 聊天会话 id + 模型）、禁用名单（`tools_exclude` + `hold`）、`max_tool_calls` 都在软件这头按令牌定，和软件内 AI 一样；这一轮结束或取消即作废。带令牌的 kb-mcp 从不自己开库。
-- **续聊**：回答里存一块 `ClaudeSession { session, since }`（不画，不发给模型接口）。上一轮带着它就 `--resume`，白板概要按 `since` 之后发过的算变化；上一轮走的是 API、或失败得认不出原因，就开新的（CLI 那边看不到更早的话；坏掉的续聊下一句自己好，不重试）。**CLI 在磁盘上存整份对话**（含它读到的卡片内容）：`%USERPROFILE%\.claude\projects\<工作目录名>\<id>.jsonl`，由它自己管理，软件不读不删。
-- **停下和出错**：取消、总时限（`[ai.claude_code] timeout_secs`）都是结束整棵进程树（Windows Job：CLI 和它起的 kb-mcp）。状态：没找到 Claude Code、Claude Code 未登录、Claude Code 额度用完、超时、其他失败（原话），不自动重试。用量按每次模型请求记进 `ai_usage`（task = chat）。
-- **这条路上没有**：`embed`（对话里嵌白板）、`demo_step`（演示步骤、星芒钮的"演示板"目标；指定了目标白板时 AI 直接用普通命令在那块上做）；长对话压缩由 CLI 自己做。
-- 命令行验证入口：`kb <库> chat "话" --model claude-code [--session <id>]`。
+- **续聊**：回答里存一块 `CliSession { cli, session, since }`（不画，不发给模型接口；旧库的 `claude_session` 照读，当作 Claude Code）。上一轮是同一个 CLI 带着它就续（Claude Code `--resume`，Codex `exec resume`），白板概要按 `since` 之后发过的算变化；上一轮走的是 API 或另一个 CLI、或失败得认不出原因，就开新的（CLI 那边看不到更早的话；坏掉的续聊下一句自己好，不重试）。**CLI 在磁盘上存整份对话**（含它读到的卡片内容）：Claude Code 在 `%USERPROFILE%\.claude\projects\<工作目录名>\<id>.jsonl`，Codex 在 `%USERPROFILE%\.codex\sessions\` 下，由它们自己管理，软件不读不删。Codex 的调用 id 每轮从 item_0 数起，存进消息时每轮加一个不同的前缀，免得续聊后和历史里的重名。
+- **停下和出错**：取消、总时限（`[ai.claude_code]` / `[ai.codex] timeout_secs`）都是结束整棵进程树（Windows Job：CLI、它起的 kb-mcp，npm 装的 Codex 还有 cmd、node 两层）。状态：没找到 X、X 未登录、X 额度用完、超时、其他失败（原话），不自动重试；两种 CLI 的说法在 `crates/kb-ai/src/local/stream.rs` 一张词表里归类。用量按 CLI 报的记进 `ai_usage`（Claude Code 每次模型请求一条；Codex 每轮一条合计，输入里命中缓存的部分拆到 cache_read；模型没写时记 CLI 的名字）。
+- **这条路上没有**：`embed`（对话里嵌白板）、`demo_step`（演示步骤、星芒钮的"演示板"目标；指定了目标白板时 AI 直接用普通命令在那块上做）；长对话压缩由 CLI 自己做。向量检索、当场建议用的是本机向量，不经任何一条连接，照常可用。
+- 命令行验证入口：`kb <库> chat "话" --model claude-code|codex [--session <id>]`。
 - AI 新建的正文默认 `status: draft`。
-- 每日整理（P7）：一个没有界面的会话，用同一套工具，列出草稿，决定哪些 `SetStatus → confirmed`、连到哪里。整轮是一个 `batch`，可以一次撤销。触发时间写在 `settings.toml`。已做后端（d0daaed）：`kb_ai::organize(engine, provider, settings)`，系统提示 `assets/prompts/organize.md`；没有草稿就不请模型；整理会话的标题固定为"整理"，摘要是这一轮 AI 说的话，待确认的大改动在最后一条消息里（两步和待确认见 [organize.md](organize.md)）；`[organize] time` 默认关，`due(..)` 判断今天该不该跑，上次运行日期在 `.kb/organize-last`，另有 `.kb/organize-rev` 记上次整理完时的快照版本号，整理只看这之后新建或改过的草稿；手动 `kb <库> organize`（`--model claude` 走真模型，`--model claude-code` 走本机 Claude Code）。界面已接（33a5689）：`kb-app/src/organize_timer.rs` 每 30 秒看一次钟，到点在后台线程跑整理（`organize(.., cancel)` 带取消标志，关窗口时置位，整理在当前一步停下，定时器线程被等到退出，知识库有序关闭）；整轮操作经 `Request::Organized` 记成一次撤销动作；"整理"会话在聊天栏的会话列表里（钟面按钮）；设置面板可选整理时间；定时整理有密钥走接口，没有密钥但本机 Claude Code 可用（找得到 CLI 和 kb-mcp，聊天用的同一个判断）就走它，两样都没有才不跑（也不记今天跑过）：`fake-organize` 会真的转正草稿、合并卡，只给 `--fake`、手动 `kb organize` 和测试用，绝不碰真库的定时整理。建议关系写成 `status: suggested`，用户在白板上点确认或拒绝（见 [organize.md](organize.md) 自动连接）。
+- 每日整理（P7）：一个没有界面的会话，用同一套工具，列出草稿，决定哪些 `SetStatus → confirmed`、连到哪里。整轮是一个 `batch`，可以一次撤销。触发时间写在 `settings.toml`。已做后端（d0daaed）：`kb_ai::organize(engine, provider, settings)`，系统提示 `assets/prompts/organize.md`；没有草稿就不请模型；整理会话的标题固定为"整理"，摘要是这一轮 AI 说的话，待确认的大改动在最后一条消息里（两步和待确认见 [organize.md](organize.md)）；`[organize] time` 默认关，`due(..)` 判断今天该不该跑，上次运行日期在 `.kb/organize-last`，另有 `.kb/organize-rev` 记上次整理完时的快照版本号，整理只看这之后新建或改过的草稿；手动 `kb <库> organize`（`--model claude` 走真模型，`--model claude-code` 走本机 Claude Code）。界面已接（33a5689）：`kb-app/src/organize_timer.rs` 每 30 秒看一次钟，到点在后台线程跑整理（`organize(.., cancel)` 带取消标志，关窗口时置位，整理在当前一步停下，定时器线程被等到退出，知识库有序关闭）；整轮操作经 `Request::Organized` 记成一次撤销动作；"整理"会话在聊天栏的会话列表里（钟面按钮）；设置面板可选整理时间；定时整理按「连接」挑出的那条走（和聊天同一个判断），一条能用的都没有才不跑（也不记今天跑过）：`fake-organize` 会真的转正草稿、合并卡，只给 `--fake`、手动 `kb organize` 和测试用，绝不碰真库的定时整理。建议关系写成 `status: suggested`，用户在白板上点确认或拒绝（见 [organize.md](organize.md) 自动连接）。
 
-### 每日整理走本机 Claude Code（2026-12-01）
+### 每日整理走本机 CLI（2026-12-01，Codex 2026-12-02）
 
-入口只有一个：`kb_ai::organize_with(engine, Models, ..)`（`organize(.., routine, hard, ..)` 是 `Models::Api` 的简写）。`Models::ClaudeCode` 时整理里的两类请求这样走，其余逻辑（出发集合、两步顺序、工具排除、调用上限、待确认 hold、整轮一次撤销、只改草稿和建议）一行没变，只换谁来答：
+整理按「连接」里挑出的那条走。入口只有一个：`kb_ai::organize_with(engine, Models, ..)`（`organize(.., routine, hard, ..)` 是 `Models::Api` 的简写）。`Models::Local(Claude Code / Codex)` 时整理里的两类请求这样走，其余逻辑（出发集合、两步顺序、工具排除、调用上限、待确认 hold、整轮一次撤销、只改草稿和建议）一行没变，只换谁来答：
 
-- 带工具的两步（连接、去重/过时/主题）：`Chat::claude_code_with`，就是聊天那条 CLI 工具循环（kb-mcp 回到本进程，凭据由命令层按整理的 `tools_exclude`、`max_tool_calls`、`confirm` 定），系统提示是 `organize.md`；模型按设置里 routine / hard 两种任务。每一轮都新开 CLI 会话，不续昨天或上一步的（`ClaudeCode.resumable = false`），所以提示体量和 API 路一样。
-- 不带工具的问答（写概念、判断隐藏联系）：`claude_code::Text`，一个普通 `ModelProvider`，同一套找 CLI / 起进程 / 读流的代码，只是不连 kb-mcp、不给任何工具；一条材料进、一段回复出，用量照记。
+- 带工具的两步（连接、去重/过时/主题）：`Chat::local_with`，就是聊天那条 CLI 工具循环（kb-mcp 回到本进程，凭据由命令层按整理的 `tools_exclude`、`max_tool_calls`、`confirm` 定），系统提示是 `organize.md`；模型按设置里 routine / hard 两种任务。每一轮都新开 CLI 会话，不续昨天或上一步的（`LocalCli.resumable = false`；Codex 还加 `--ephemeral` 不留档），所以提示体量和 API 路一样。
+- 不带工具的问答（写概念、判断隐藏联系）：`local::Text`，一个普通 `ModelProvider`，同一套找 CLI / 起进程 / 读流的代码，只是不连 kb-mcp、不给任何工具；一条材料进、一段回复出，用量照记。
 
-整理要求本进程开着本机管道（kb-bridge）：软件里跑的定时整理满足；`kb organize --model claude-code` 自己开管道，和 `kb chat` 一样。
+整理要求本进程开着本机管道（kb-bridge）：软件里跑的定时整理满足；`kb organize --model claude-code|codex` 自己开管道，和 `kb chat` 一样。
 
 ## 标题自动链接（P9 包 ①）
 
@@ -47,4 +58,4 @@
 - AI 的 `propose_card` 调用画成待收卡小纸条组（W9-D，`Entry::Suggest`）：每张两枚图标钮收下 / 不要，多于一张有「全部收下」；状态从快照现算，点钮走 `batch` 命令可撤销。样子和闪卡页的待收清单同一份，详见 [recall.md](recall.md)「AI 出的卡」。
 - 白板上卡片正文里的链接还没做：卡片正文由渲染器整段排版，没有逐段的文字图元，要先在 kb-scene 里自己断行；等白板外观和裁剪两个分支合入后再做。
 - 截图：`kb-app <库> --shots chat <目录>`（图在 `chat/link/`）。
-- 聊天栏显示（PX3）：头下一行状态行，左边假模型标记，右边一颗钮：钟 + "HH:MM"（`AiInfo.organize`，关了就没有），点了现在整理（`Request::OrganizeNow`，不等到点，没有在跑的才起；没密钥也没装 Claude Code 就不起，全局状态条出一句「没有密钥，也没装 Claude Code」，尾巴一枚设置图标（`Tail::Settings`，悬停名「去设置」），点了打开设置页，不静默；`Reply::NoModel`，判断同一处 `organize_timer::backend`）。头里的两枚钮（收起、选取）和状态点悬停才出名字（主题 `[toolbar] tags` 里 `chat_*` 键）；上一轮出了问题（没有密钥、密钥无效、离线……）头里多一枚状态点，名字就是问题本身，点了打开设置页。换了一天的第一句话前插日期分隔（`Entry::Day`；消息没存时间，所以只对这次打开期间发的话有）。AI 的 `create` 工具调用画成卡片小条（区域色竖条 + 卡名 + 区域名，`[ui.chat_ref]`），其余工具调用不显示。发送钮是墨色实心圆。卡片小条前面是卡图标，白板名前面是白板图标；根区域在屏上一律写"主地图"（`board_picker::shown`，库里的内部名 main 不外露）。嵌入的白板没有"第 N 版"字样，角上的刷新钮悬停出"看最新"。会话列表只列用户自己的对话，每日整理的系统会话在列表底下单独一颗钮。整理会话里给 AI 的开场提示和卡片表（`ORGANIZE_KICKOFF`、`AGENDA_HEAD` 开头的用户消息）不显示，只显示 AI 的结果。
+- 聊天栏显示（PX3）：头下一行状态行，左边假模型标记，右边一颗钮：钟 + "HH:MM"（`AiInfo.organize`，关了就没有），点了现在整理（`Request::OrganizeNow`，不等到点，没有在跑的才起；一条能用的连接都没有就不起，全局状态条说选的那条缺了什么（如「没有密钥」「没找到 Codex」），尾巴一枚设置图标（`Tail::Settings`，悬停名「去设置」），点了打开设置页，不静默；`Reply::NoModel`，判断同一处 `organize_timer::backend`，见「连接」）。头里的两枚钮（收起、选取）和状态点悬停才出名字（主题 `[toolbar] tags` 里 `chat_*` 键）；上一轮出了问题（没有密钥、密钥无效、离线……）头里多一枚状态点，名字就是问题本身，点了打开设置页。换了一天的第一句话前插日期分隔（`Entry::Day`；消息没存时间，所以只对这次打开期间发的话有）。AI 的 `create` 工具调用画成卡片小条（区域色竖条 + 卡名 + 区域名，`[ui.chat_ref]`），其余工具调用不显示。发送钮是墨色实心圆。卡片小条前面是卡图标，白板名前面是白板图标；根区域在屏上一律写"主地图"（`board_picker::shown`，库里的内部名 main 不外露）。嵌入的白板没有"第 N 版"字样，角上的刷新钮悬停出"看最新"。会话列表只列用户自己的对话，每日整理的系统会话在列表底下单独一颗钮。整理会话里给 AI 的开场提示和卡片表（`ORGANIZE_KICKOFF`、`AGENDA_HEAD` 开头的用户消息）不显示，只显示 AI 的结果。

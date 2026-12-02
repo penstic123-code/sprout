@@ -1,6 +1,6 @@
 //! `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。
 //! 默认用假模型（不联网）；`--model claude` 才走真 API，没有密钥就打印一行状态。
-//! `--model claude-code` 走本机装的 Claude Code（用它自己的登录，模型取设置里的聊天模型）。`--session <id>` 接着一个会话说。
+//! `--model claude-code` / `--model codex` 走本机装的 Claude Code / Codex（用它自己的登录，模型取设置里的）。`--session <id>` 接着一个会话说。
 
 use std::{io::Write, path::Path, sync::Arc};
 
@@ -27,12 +27,12 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
         return Err("用法：kb <知识库文件夹> chat \"一句话\" [--model claude]".into());
     }
     let settings = Settings::load(Some(vault))?;
-    // 本机 Claude Code 起的 kb-mcp 要经管道回到本进程写库，这一轮里开着它。
+    // 本机 CLI 起的 kb-mcp 要经管道回到本进程写库，这一轮里开着它。
     let mut _pipe = None;
-    let chat = if model == "claude-code" {
+    let chat = if let Some(kind) = crate::local(&model) {
         let owner = engine.clone();
         _pipe = Some(kb_bridge::serve(vault, move |call| kb_bridge::answer(&owner, &call, None).reply)?);
-        Chat::claude_code(engine, vault, &settings)?
+        Chat::local(kind, engine, vault, &settings)?
     } else {
         let provider = providers::make(&model, &settings, Task::Chat).ok_or_else(|| format!("没有这个模型：{model}"))?;
         let compactor = providers::make(&model, &settings, Task::Routine).ok_or_else(|| format!("没有这个模型：{model}"))?;

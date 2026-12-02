@@ -29,7 +29,8 @@ enum Ctl {
     FontBody,
     Size,
     Desk,
-    Backend,
+    /// 一条 AI 连接（`CONNS` 里第几条）。
+    Conn(usize),
     Chat,
     RoutineModel,
     Routine,
@@ -48,7 +49,7 @@ impl Ctl {
             Ctl::Size => "size",
             Ctl::Desk => "desk",
             Ctl::Chat => "chat",
-            Ctl::Backend => "backend",
+            Ctl::Conn(_) => "conn",
             Ctl::RoutineModel => "routine_model",
             Ctl::Routine => "routine",
             Ctl::Organize => "organize",
@@ -72,8 +73,8 @@ struct Section {
     blocks: Vec<Block>,
 }
 
-/// 聊天的两条路：菜单里的字和它的值。
-const BACKENDS: [(&str, kb_ai::ChatBackend); 2] = [("API 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode)];
+/// AI 的三条连接：行名和它的值，顺序同 `ChatBackend::ALL`（聊天和整理共用这一个选择，design/chat-ai.md「连接」）。
+const CONNS: [(&str, kb_ai::ChatBackend); 3] = [("Claude 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode), ("本机 Codex", kb_ai::ChatBackend::Codex)];
 
 /// 小节表：摆放和画都按它走，加一项只改这里。
 fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
@@ -81,10 +82,16 @@ fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
     vec![
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
-        // 每日整理是开关，开了才出时间。
-        Section { name: "AI", blocks: [Block::Row("连接", Ctl::Backend), Block::Row("聊天", Ctl::Chat), Block::Row("整理用", Ctl::RoutineModel), Block::Row("每日整理", Ctl::Routine)].into_iter().chain((!ai.organize.is_empty()).then_some(Block::Row("整理时间", Ctl::Organize))).chain([Block::Row("密钥", Ctl::Key)]).collect() },
+        Section { name: "AI", blocks: ai_blocks(ai) },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
     ]
+}
+
+/// AI 一节：连接三行（小字"连接"下面），模型，每日整理（开关，开了才出时间），密钥。
+fn ai_blocks(ai: &ai::AiInfo) -> Vec<Block> {
+    let conns = CONNS.iter().enumerate().map(|(k, (name, _))| Block::Row(name, Ctl::Conn(k)));
+    let organize = (!ai.organize.is_empty()).then_some(Block::Row("整理时间", Ctl::Organize));
+    [Block::Sub("连接")].into_iter().chain(conns).chain([Block::Row("聊天", Ctl::Chat), Block::Row("整理用", Ctl::RoutineModel), Block::Row("每日整理", Ctl::Routine)]).chain(organize).chain([Block::Row("密钥", Ctl::Key)]).collect()
 }
 
 #[derive(Default)]
@@ -214,6 +221,11 @@ impl Overlay for SettingsPage {
                     } else if let Some(k) = picked(Ctl::Desk, look.styles.len()) {
                         look.style = look.styles[k][0].clone();
                         out.push(text(&["look", "style"], &look.style));
+                    } else if let Some(k) = picked(Ctl::Conn(0), CONNS.len()) {
+                        out.push(Request::SetBackend(CONNS[k].1));
+                    } else if let Some(url) = (0..CONNS.len()).find(|k| i == id(&format!("install:{k}"))).and_then(|k| CONNS[k].1.local()).map(|l| ai.install[l as usize].clone()) {
+                        // 官方安装页交给系统浏览器（ShellExecute 可能要一会儿，不在界面线程上等）。
+                        std::thread::spawn(move || opener::open_browser(&url).inspect_err(|e| eprintln!("打不开安装页：{e}")));
                     } else if i == id(Ctl::Routine.name()) {
                         // 开：先用时刻表第一个；关：空。
                         let time = if ai.organize.is_empty() { ai.times.first().cloned().unwrap_or_default() } else { String::new() };
@@ -237,9 +249,6 @@ impl Overlay for SettingsPage {
                         look.fonts.size = f;
                         out.push(Request::SetLook(&["fonts", "size"], Value::Float(f)));
                     }
-                }
-                Event::Picked(i, k) if i == id(Ctl::Backend.name()) => {
-                    out.extend(BACKENDS.get(k).map(|(_, b)| Request::SetBackend(*b)));
                 }
                 Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::RoutineModel.name()) => {
                     let task = if i == id(Ctl::Chat.name()) { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
