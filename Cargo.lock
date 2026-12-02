@@ -2629,6 +2629,7 @@ dependencies = [
  "kb-import",
  "kb-layout",
  "kb-retrieval",
+ "kb-settings",
  "kb-store",
  "kb-tutorial",
  "rusqlite",
