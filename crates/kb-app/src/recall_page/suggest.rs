@@ -40,22 +40,29 @@ impl Recall {
     pub(super) fn suggest_list(&mut self, ui: &mut Ui, f: &PageIn) {
         let Some(chip) = self.suggest_chip.filter(|_| self.suggest_open) else { return };
         let (theme, d) = (f.theme, f.dpr);
-        let pending: Vec<(Id, &str)> = deck::cards(f.snap).into_iter().filter(|(_, m)| *m == Mark::Suggested).filter_map(|(n, _)| Some((n, f.snap.nodes.get(&n)?.title.as_str()))).collect();
+        if self.suggest_cache.as_ref().is_none_or(|(rev, _)| *rev != f.snap.rev) {
+            let pending = deck::cards(f.snap).into_iter().filter(|(_, m)| *m == Mark::Suggested).filter_map(|(n, _)| Some((n, f.snap.nodes.get(&n)?.title.clone()))).collect();
+            self.suggest_cache = Some((f.snap.rev, pending));
+        }
+        let pending = &self.suggest_cache.as_ref().expect("上面刚填").1;
         self.suggest_nodes = pending.iter().map(|(n, _)| *n).collect();
         let rows: Vec<SuggestRow> = pending.iter().map(|(_, t)| SuggestRow { title: t, accepted: false }).collect();
+        let total = rows.len();
         let card = theme.ui_style("chat_ref", &[]);
         let width = theme.ui_style("recall_side", &[]).size[0] * d;
         let x = (chip[2] - width).max(f.area[0]);
         let top = chip[3] + card.band * d;
-        let shown = rows.len().min((((f.area[3] - top) / d + card.band) / (card.size[1] + card.band)).floor().max(1.0) as usize);
+        // 放得下几行（总条也占一行）；总条数全部待收的，「全部收下」收全部。
+        let fit = (((f.area[3] - top) / d + card.band) / (card.size[1] + card.band)).floor().max(1.0) as usize;
+        let shown = total.min(fit.saturating_sub(usize::from(total > 1)).max(1));
         let rows = &rows[..shown];
-        let h = kb_ui::suggest_height(&card, rows) * d;
+        let h = kb_ui::suggest_height_of(&card, rows, total) * d;
         if f.input.pressed && let Some(q) = f.pointer && !contains(chip, q) && !contains([x, top, x + width, top + h], q) {
             self.suggest_open = false;
             return;
         }
         ui.claim([x, top, x + width, top + h]);
-        ui.suggest_strip(list_id(), [x, top], width, rows, 1.0, &mut self.measure);
+        ui.suggest_strip_of(list_id(), [x, top], width, rows, total, 1.0, &mut self.measure);
     }
 
     /// 点了清单的钮或小钮。

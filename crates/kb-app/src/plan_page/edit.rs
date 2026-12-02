@@ -12,7 +12,7 @@ use serde_json::json;
 use crate::{egui_layer::{line_field, Ending as Done, LineEdit}, ops::Request};
 
 pub enum Target {
-    /// 新写一项：写在哪一块里、离块左上角多远（屏幕像素）、写出来带的属性（块的 `fresh` 压上点的位置的落点）。
+    /// 新写一项：写在哪一块里、离块左上角多远（屏幕像素）、写出来带的属性（块的 `fresh`）。
     New { block: NodeId, at: [f32; 2], props: Vec<(String, String)> },
     /// 改已有的一张卡的标题；was 是开始时的字（没改就不发）。
     Old { node: NodeId, was: String },
@@ -83,7 +83,9 @@ pub fn show(ctx: &egui::Context, e: &mut ItemEdit, rect: Rect, theme: &Theme, dp
     });
     // 回车、Esc、点到别处都存（空字的新项 `request` 本来就不存，等于放弃）；空着的新项再按退格 = 放弃。
     if e.line.end(ctx, &resp) == Done::Commit {
-        return Ending::Save { next: false };
+        // 新项上按回车（且写了字）接着写下一项；Esc、点到别处只存。
+        let next = e.is_new() && ctx.input(|i| i.key_pressed(Key::Enter)) && !e.line.text.trim().is_empty();
+        return Ending::Save { next };
     }
     if resp.has_focus() && was_empty && e.is_new() && ctx.input(|i| i.key_pressed(Key::Backspace)) {
         return Ending::Cancel;

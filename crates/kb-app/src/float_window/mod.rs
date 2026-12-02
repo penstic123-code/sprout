@@ -73,6 +73,8 @@ pub struct FloatWindows {
     card_prims: Vec<Prim>,
     /// 关掉的「记一笔」窗里写下的卡请求，等外壳取走发出去（关窗的路不止一条：×、Esc、切页、退出）。
     written: Vec<Request>,
+    /// 上一帧最小化小条各项的矩形（小条画在浮窗之上：指针在里面时，下面的浮窗不该被点到、拖到）。
+    tray_rects: Vec<kb_ui::Rect>,
 }
 
 impl Default for FloatWindows {
@@ -86,6 +88,7 @@ impl Default for FloatWindows {
             measure: Measure::default(),
             card_prims: Vec::new(),
             written: Vec::new(),
+            tray_rects: Vec::new(),
         }
     }
 }
@@ -143,6 +146,11 @@ impl FloatWindows {
             self.close_id(wid);
         }
         false
+    }
+
+    /// 指针是不是在最小化小条的某一项上（上一帧的位置）。
+    fn on_tray(&self, p: [f32; 2]) -> bool {
+        self.tray_rects.iter().any(|r| contains(*r, p))
     }
 
     /// 新开一个浮窗并放在最上面。
@@ -318,6 +326,7 @@ impl FloatWindows {
         if f.input.pressed
             && !self.picker.is_open()
             && let Some(p) = f.input.pointer
+            && !self.on_tray(p)
         {
             self.press_at(p);
             if self.windows.is_empty() {
@@ -331,7 +340,7 @@ impl FloatWindows {
             .iter()
             .rev()
             .find(|w| !w.minimized && !w.keeping && (w.moving.is_some() || w.resizing.is_some() || w.panning.is_some()))
-            .or_else(|| f.input.pointer.and_then(|p| self.windows.iter().rev().find(|w| !w.minimized && !w.keeping && contains(w.panel_rect, p))))
+            .or_else(|| f.input.pointer.filter(|&p| !self.on_tray(p)).and_then(|p| self.windows.iter().rev().find(|w| !w.minimized && !w.keeping && contains(w.panel_rect, p))))
             .map(|w| w.id);
 
         let mut animating = false;
@@ -380,7 +389,7 @@ impl FloatWindows {
 
         // 3) 右边竖排的最小化小条。
         let tray = self.windows.iter().filter(|w| w.minimized).map(|w| (w.id, w.title(f.theme, f.snap, f.target))).collect();
-        chrome::draw_tray(ui, f, &lim, tray);
+        self.tray_rects = chrome::draw_tray(ui, f, &lim, tray);
 
         // 4) 选白板弹层（居中盖整窗，摆在所有浮窗之上）。
         if let Some(owner_id) = self.picker_owner
@@ -479,10 +488,20 @@ impl FloatWindows {
         if self.picker.is_open() {
             self.picker.field(ctx, theme, dpr);
         }
-        for w in self.windows.iter_mut().filter(|w| !w.minimized && !w.keeping) {
-            body_memo::show(ctx, w, theme, dpr);
+        // egui 打字区画在 kb-ui 所有内容之上：后面（更高层）的浮窗盖住了这块画布，就不显示它，免得透出来、抢点击。
+        for i in 0..self.windows.len() {
+            let w = &self.windows[i];
+            if w.minimized || w.keeping || self.windows[i + 1..].iter().any(|o| !o.minimized && overlaps(o.panel_rect, w.canvas_rect)) {
+                continue;
+            }
+            body_memo::show(ctx, &mut self.windows[i], theme, dpr);
         }
     }
+}
+
+/// 两个矩形有没有交叠。
+fn overlaps(a: kb_ui::Rect, b: kb_ui::Rect) -> bool {
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]
 }
 
 /// 判断某个目标白板是否属于收集盒里的独立演示板（true = 弹演示窗；false = 主地图上的白板，直接跳转）。

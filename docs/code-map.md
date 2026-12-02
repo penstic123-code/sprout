@@ -111,7 +111,7 @@ Knowledge Engine 程序入口。
 | `src/edit.rs` | 176 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
 | `src/edit_shots.rs` | 94 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
 | `src/egui_layer.rs` | 242 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
-| `src/escape.rs` | 121 | Esc：一次按键只有一个消费者，顺序固定（design/ui-redesign.md「Esc 与返回」）： |
+| `src/escape.rs` | 122 | Esc：一次按键只有一个消费者，顺序固定（design/ui-redesign.md「Esc 与返回」）： |
 | `src/fake.rs` | 426 | 假数据，只给性能测试用（`kb-app --fake`）：平时画的是知识库里的真实数据。默认 2000 个节点（`--nodes N` 改数量）分在六个区域（六种色板）。 |
 | `src/float_bar/enter.rs` | 15 | 角上的圆钮（钮 30px，离角 10px）：聚焦看的卡右上角的"展开"（focus_view.rs）。 |
 | `src/float_bar/mod.rs` | 594 | 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。 |
@@ -122,8 +122,8 @@ Knowledge Engine 程序入口。
 | `src/float_window/body_board.rs` | 107 | 浮窗里的白板：一块独立 `Stage`（`here = Some(frame)` 只画该框内容；老库 Region 读书白板按区域过滤快照，不画整张根空间）。 |
 | `src/float_window/body_card.rs` | 48 | 浮窗里的单张卡片对照看：后台取文档（`DocFetch`），用纸面排版（`page::paint`，`Mode::Focus`）排进窗内容区，滚轮翻页。 |
 | `src/float_window/body_memo.rs` | 40 | 浮窗里的「记一笔」：一块空白，egui 打字区盖在内容区上；关窗时有字就建一张卡落进收集盒，没字什么都不建。 |
-| `src/float_window/chrome.rs` | 202 | 浮窗的外壳：标题栏（左边白板名或切换器，右边按钮）、纸面、分隔线、右下角抓手、演示蒙层与点格底纹。 |
-| `src/float_window/mod.rs` | 594 | 浮窗（主人起的名字，design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。 |
+| `src/float_window/chrome.rs` | 205 | 浮窗的外壳：标题栏（左边白板名或切换器，右边按钮）、纸面、分隔线、右下角抓手、演示蒙层与点格底纹。 |
+| `src/float_window/mod.rs` | 613 | 浮窗（主人起的名字，design/map.md 第 7 节）：对照看卡片/区域、收集盒单张白板、阅读页读书白板、AI 演示窗共用这一个部件。 |
 | `src/float_window/place.rs` | 155 | 浮窗摆在哪、多大：默认尺寸、标题栏拖动与右下角改大小、目标矩形、窗口动效。只算矩形，不画。 |
 | `src/float_window/win.rs` | 197 | 单个浮窗的状态：装什么内容（`Content`）、位置尺寸、拖动状态、上一帧的命中矩形。只存数据和"这个窗现在叫什么、画哪块白板"的判断，不画、不排版。 |
 | `src/focus.rs` | 35 | 视口一开始对准哪里：规则，不画东西。 |
@@ -160,11 +160,11 @@ Knowledge Engine 程序入口。
 | `src/notice.rs` | 104 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
 | `src/ops/board.rs` | 100 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
 | `src/ops/chat.rs` | 21 | 搜索：找笔记和找对话（聊天的读写在 ai.rs，这里只放搜索的命令调用）。 |
-| `src/ops/history.rs` | 134 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
-| `src/ops/mod.rs` | 322 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops/history.rs` | 129 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
+| `src/ops/mod.rs` | 329 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/ops/read.rs` | 63 | 只读和转发：kb-bridge 转来的调用，历史版本的白板和组件（预览、截图用）。 |
 | `src/ops/request.rs` | 229 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
-| `src/ops/tests.rs` | 349 | 命令线程的测试：撤销分组、建卡、拖动落点、AI 一轮的撤回。 |
+| `src/ops/tests.rs` | 372 | 命令线程的测试：撤销分组、建卡、拖动落点、AI 一轮的撤回。 |
 | `src/ops/transfer.rs` | 122 | 导入、导出的线程：清点、起、停、把进度排回自己的队列（`Jobs` 记着正在跑的那几个）。 |
 | `src/organize_timer.rs` | 121 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
 | `src/os_motion.rs` | 38 | 系统"减少动态效果"开关：Windows 的"显示动画"设置（设置 > 辅助功能 > 视觉效果 > 动画效果）。 |
@@ -187,7 +187,7 @@ Knowledge Engine 程序入口。
 | `src/paste.rs` | 37 | 粘贴（Ctrl+V）读剪贴板：在命令线程上调（读剪贴板、编 PNG、复制文件都可能慢，不卡界面）。 |
 | `src/peek_shots.rs` | 80 | 框收起 / 摊开的离屏截图（`kb-app --fake --shots space <目录>` 里的 peek，design/space.md 规则 7）： |
 | `src/pen.rs` | 115 | 画笔小纸里用户调过的东西（设置 `[pen]`，design/editor.md「画笔种类和颜色」）：每种画笔的粗细、透明度，橡皮擦大小， |
-| `src/plan_page/edit.rs` | 92 | 日程页就地写一项（design/views.md「日程页」）：新写的（点块里的空处、点块右上的＋）和点字改的，都是一张浮着的小纸里一行字，像在纸上直接打。 |
+| `src/plan_page/edit.rs` | 94 | 日程页就地写一项（design/views.md「日程页」）：新写的（点块里的空处、点块右上的＋）和点字改的，都是一张浮着的小纸里一行字，像在纸上直接打。 |
 | `src/plan_page/mod.rs` | 374 | 日程页（导航的"日程"，design/views.md「目标层级」、restyle-v3.md 第 5 节主人定的摆法）：上面两栏长期目标 \| 中期目标， |
 | `src/plan_shots.rs` | 374 | 日程页的离屏截图（`kb-app --fake --shots plan <目录>`，design/views.md「目标层级」，restyle-v3.md 第 5 节主人定的摆法）： |
 | `src/play_order.rs` | 40 | 播放的顺序（规则，不画东西；画在 play_view.rs）：一块白板或一个框里直接放着的东西，按读的顺序排—— |
@@ -220,8 +220,8 @@ Knowledge Engine 程序入口。
 | `src/recall_page/grid.rs` | 191 | 卡包里：顶上返回钮 + 卡包名（普通包点名字可改名）+ 右侧「⋯」、「＋」、「开始复习」； |
 | `src/recall_page/home.rs` | 200 | 闪卡首页（ui-redesign.md「闪卡规矩」）：顶行（标题、今日复习、＋）、左栏卡包文件夹、右栏锁定预览当前包。 |
 | `src/recall_page/menus.rs` | 215 | 闪卡页的两个弹出菜单：「＋」新建菜单、卡包「⋯」/ 右键菜单（卡包操作 + 一行颜色点、筛选、排序、闪卡操作）。 |
-| `src/recall_page/mod.rs` | 645 | 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。 |
-| `src/recall_page/mover.rs` | 171 | 「移到…」弹层（卡包和单张闪卡共用，tree_popup.rs 的浏览式）：左边只列下面还有卡包可看的层级，点它只是打开看； |
+| `src/recall_page/mod.rs` | 647 | 闪卡页（restyle-v3.md P12b，ui-redesign.md「闪卡规矩」）：盖住白板露出来的那块（聊天面板留着）。 |
+| `src/recall_page/mover.rs` | 180 | 「移到…」弹层（卡包和单张闪卡共用，tree_popup.rs 的浏览式）：左边只列下面还有卡包可看的层级，点它只是打开看； |
 | `src/recall_page/mover_tiles.rs` | 124 | 「移到…」弹层右边那一片：小文件夹一块一块从左到右、从上到下铺开，放不下就滚动。第一块可以不是文件夹（"放在这里"）。 |
 | `src/recall_page/place.rs` | 114 | 闪卡页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、文件夹个数，输出每一块的矩形（物理像素）。 |
 | `src/recall_page/study.rs` | 640 | 闪卡复习页（restyle-v3.md P12c，ui-redesign.md「闪卡规矩」复习那几行）：沉浸（导航、聊天退下，同编辑页外壳），左上返回 + 路径、右上进度点， |
@@ -229,7 +229,7 @@ Knowledge Engine 程序入口。
 | `src/recall_page/study_data.rs` | 115 | 复习页的数据：只从命令的回答里读（`review_queue`、`card`、`review`，design/recall.md「命令」），回答的字段名只在这个文件里出现。 |
 | `src/recall_page/study_end.rs` | 69 | 复习页的小件和结束页：右上进度字（3 / 6）、右下已做堆、结束页三堆（厚度跟张数走，落下时错开）+ 张数 / 分钟一行。 |
 | `src/recall_page/study_place.rs` | 114 | 复习页的摆放：唯一的函数 `places`，输入整窗、主题、这张卡要几块（选项、空），输出每一块的矩形（物理像素）。 |
-| `src/recall_page/suggest.rs` | 82 | 闪卡页的待收卡入口（design/recall.md「AI 出的卡」）：顶行「今日复习」左边一枚小钮（星芒 + 待收张数，悬停出名）， |
+| `src/recall_page/suggest.rs` | 89 | 闪卡页的待收卡入口（design/recall.md「AI 出的卡」）：顶行「今日复习」左边一枚小钮（星芒 + 待收张数，悬停出名）， |
 | `src/recall_page/transition.rs` | 53 | 首页右栏换卡包 / 换时间档的过渡：旧卡原地淡出，新卡从右侧滑入并淡入。 |
 | `src/recall_shots.rs` | 339 | 闪卡首页的离屏截图（`kb-app --fake --shots cards <目录>`，ui-redesign.md「闪卡规矩」，对照样张 `?s=cards&v=j`）： |
 | `src/region_color.rs` | 13 | 区域色的唯一入口：按区域 id 查样式、再走 `Theme::region_solid` / `region_tint`。页、搜索、聊天、视图色签都问这里，不各自拼 `snap.regions.get(..)?.style`。 |
@@ -255,7 +255,7 @@ Knowledge Engine 程序入口。
 | `src/study_shots.rs` | 135 | 闪卡复习页的离屏截图（`kb-app --fake --shots cards <目录>` 里的 study 那一份，ui-redesign.md「闪卡规矩」复习那几行， |
 | `src/surface.rs` | 120 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
 | `src/themes.rs` | 121 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
-| `src/toolbar.rs` | 391 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
+| `src/toolbar.rs` | 393 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
 | `src/toolbar_shots.rs` | 120 | 白板底部工具条的离屏截图（`kb-app <库> --shots toolbar <目录>`，design/ink.md「工具条」）： |
 | `src/tools.rs` | 57 | 开发工具的入口（只在 `--features shots` 的构建里有，正式程序不编进去）：假数据窗口、离屏基准、离屏截图。 |
 | `src/transfer.rs` | 120 | 导入、导出两件后台活在界面上的样子（design/inbox.md 第 5 节、design/export.md、ui-redesign.md「导入导出规矩」）。 |
@@ -938,7 +938,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/slider.rs` | 30 | 滑杆：一条横着的浅槽（部件 slider，size[1] 是槽高，槽在 rect 里竖着居中），槽里左边一段墨色（slider_fill）， |
 | `src/widgets/star_chip.rs` | 56 | 星芒片（design/ai-demo.md「目标白板」）：输入框上方那一排最前面的一枚，星芒 + 目标白板的短名。没选目标时安静（`[ui.chat_target]`）， |
-| `src/widgets/suggest_strip.rs` | 96 | AI 出的待收闪卡：一组小纸条（`chat_ref`），每条左边卡图标 + 问题，右边两枚图标钮（✕ 不要、✓ 收下，悬停出名）； |
+| `src/widgets/suggest_strip.rs` | 111 | AI 出的待收闪卡：一组小纸条（`chat_ref`），每条左边卡图标 + 问题，右边两枚图标钮（✕ 不要、✓ 收下，悬停出名）； |
 | `src/widgets/surface.rs` | 56 | 不可点的静态块：一块底（某个部件的样子），或一行字（某个部件的 title 样式）。 |
 | `src/widgets/tag.rs` | 71 | 两种小签：悬停名字签（不可点；指针停在一颗钮上一会儿，钮上方出它的名字；按下就收）和角上的数字签（一枚小胶囊，可点）。 |
 | `src/widgets/tile.rs` | 29 | 样张块（设置页的字体、桌面、画笔，ui-redesign.md「设置规矩」）：平放时一块淡底，当前那块拿起来（部件 `<part>_selected`：卡面 + e1 + 上浮）。 |

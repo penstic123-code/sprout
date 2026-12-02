@@ -312,7 +312,14 @@ impl Worker {
     }
 
     /// 执行一次写入，成功就记成一次新动作（新动作让"重做"作废）。
+    /// `undo` 走和 Ctrl+Z 同一条路（`undo_group`）：撤掉的操作从撤销栈里拿掉、进重做栈，撤销本身不当新动作记。
     fn act(&mut self, name: &str, args: Value) -> Option<Value> {
+        if name == "undo" {
+            let ops = args["ops"].as_array()?.iter().filter_map(|o| o.as_str().map(String::from)).collect();
+            self.undo_group(ops);
+            self.forget_turn();
+            return None;
+        }
         let out = self.run(name, args)?;
         if let Some(op) = out["op"].as_str() {
             self.record(vec![op.to_string()]);

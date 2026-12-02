@@ -90,7 +90,7 @@ pub fn run(c: &Env) {
             if c.more {
                 bar.show_more();
             }
-            let a = In { theme: &theme, area, d, sk: &sk, waiting: 3, rise: f32::from(c.look == Look::Tray) };
+            let a = In { theme: &theme, area, d, sk: &sk, waiting: 3, rise: f32::from(c.look == Look::Tray), dragging: false };
             shoot(&mut sh, &theme, size, &format!("{tag}-{}", c.name), &base, &mut bar, &a, c.look);
         }
     }

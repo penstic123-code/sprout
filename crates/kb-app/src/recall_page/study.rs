@@ -284,7 +284,7 @@ impl Study {
             return;
         }
         if let Some(op) = it.op.take() {
-            self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
+            self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
         }
         if it.grade.is_none() {
             self.graded.push(self.at);
@@ -303,7 +303,7 @@ impl Study {
         let Some(&i) = self.graded.last() else { return false };
         let Some(op) = self.items[i].op.take().filter(|_| self.fly.is_none()) else { return false };
         self.graded.pop();
-        self.asks.push(Request::Act("undo", serde_json::json!({ "op": op })));
+        self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
         let it = &mut self.items[i];
         *it = Self::item(it.ask.clone(), it.face.take());
         (self.at, self.ended, self.judged_at, self.grab) = (i, None, None, true);

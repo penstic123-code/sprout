@@ -179,10 +179,10 @@ pub(super) fn draw(ui: &mut Ui, f: &In, w: &FloatWin, bar: &Bar, panel: Rect, ve
     });
 }
 
-/// 最小化小条：所有最小化的浮窗在可用区右边竖着叠成一列、垂直居中（不压白板底下的工具条），点一下恢复并置顶。`tray` 是 (窗 id, 标题)。
-pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, String)>) {
+/// 最小化小条：所有最小化的浮窗在可用区右边竖着叠成一列、垂直居中（不压白板底下的工具条），点一下恢复并置顶。`tray` 是 (窗 id, 标题)；返回各项的矩形。
+pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, String)>) -> Vec<Rect> {
     if tray.is_empty() {
-        return;
+        return Vec::new();
     }
     let bar_style = f.theme.ui_style("window_bar", &[]);
     let bar_sz = ui.size("window_bar");
@@ -191,12 +191,15 @@ pub(super) fn draw_tray(ui: &mut Ui, f: &In, lim: &Limits, tray: Vec<(u64, Strin
     let total_h = bar_sz[1] * tray.len() as f32 + lim.gap * (tray.len() - 1) as f32;
     let mut y = ((f.area[1] + f.area[3] - total_h) * 0.5).max(f.area[1] + lim.pad);
     let x1 = f.area[2] - lim.pad;
+    let mut rects = Vec::new();
     ui.layer(COVER, |ui| {
         for ((wid, title), bw) in tray.into_iter().zip(widths) {
             let r: Rect = [x1 - bw, y, x1, y + bar_sz[1]];
             ui.button_as(bar_id(wid), r, None, &title, "window_bar", Flags::default());
             ui.claim(r);
+            rects.push(r);
             y += bar_sz[1] + lim.gap;
         }
     });
+    rects
 }

@@ -100,6 +100,8 @@ pub struct Recall {
     suggest_chip: Option<Rect>,
     suggest_open: bool,
     suggest_nodes: Vec<Id>,
+    /// 待收卡的 (id, 标题)，按快照版本缓存：每帧都扫全部闪卡太贵，快照没换就不重算。
+    suggest_cache: Option<(u64, Vec<(Id, String)>)>,
     /// 开着的「移到…」弹层。
     mover: Option<Mover>,
     /// 更换卡包封面时的系统选图弹窗（目标卡包 id + 选图结果通道）。

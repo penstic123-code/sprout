@@ -347,3 +347,26 @@ fn push_replies_skip_pending() {
     assert!(!super::Reply::Failed("x".into()).is_push());
 }
 
+
+/// 界面请求的 `undo`（收集盒一行的撤销、闪卡改评）和 Ctrl+Z 走同一条路：撤掉的操作出撤销栈、进重做栈，撤销本身不当新动作记，Ctrl+Z 不会卡死。
+#[test]
+fn act_undo_pops_history() {
+    let dir = std::env::temp_dir().join(format!("kb-app-test-actundo-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+    let vault = Arc::new(kb_store::Vault::open(&dir).unwrap());
+    let e = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
+    let (tx, _rx) = std::sync::mpsc::channel();
+    let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
+    let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
+    w.handle(super::Request::Act("create", json!({ "title": "甲" })));
+    let op = w.history.undo.last().unwrap()[0].clone();
+    w.handle(super::Request::Act("create", json!({ "title": "乙" })));
+    w.handle(super::Request::Act("undo", json!({ "ops": [op] })));
+    assert_eq!((w.history.undo.len(), w.history.redo.len()), (1, 1), "撤掉的出撤销栈进重做栈，撤销本身不入栈");
+    w.handle(super::Request::Undo);
+    assert_eq!((w.history.undo.len(), w.history.redo.len()), (0, 2), "Ctrl+Z 还能继续撤");
+    drop(w);
+    std::fs::remove_dir_all(&dir).ok();
+}

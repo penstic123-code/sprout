@@ -78,6 +78,8 @@ pub struct In<'a> {
     /// 收集盒待整理几条（0 = 条角上不画数）、托盘升起了几成（条坐在它上面）。
     pub waiting: usize,
     pub rise: f32,
+    /// 正拖着白板卡：0 条待整理时也画出空胶囊，当拖进收集盒的落点。
+    pub dragging: bool,
 }
 
 #[derive(Default)]
@@ -257,13 +259,13 @@ impl Toolbar {
         ui.icon_button_as(id("undo"), at(tools), Icon::Undo, "toolbar_glyph", Flags::default());
         let in_more = MORE.iter().any(|(t, ..)| *t == Item::Tool(sk.tool));
         ui.icon_button_as(id("more"), at(tools + 1), Icon::More, "toolbar_glyph", Flags { selected: self.more.is_some() || in_more, disabled: false });
-        // 收集盒没有钮：待整理数的小胶囊挂在条的左上角外沿，轻点叫出 / 收起托盘；没有待整理就不画。
+        // 收集盒没有钮：待整理数的小胶囊挂在条的左上角外沿，轻点叫出 / 收起托盘；没有待整理且没在拖卡就不画（拖卡时画空胶囊当落点）。
         let gap = theme.ui_style("toolbar_note", &[]).padding * d;
         self.inbox_at = [0.0; 4];
-        if a.waiting > 0 {
+        if a.waiting > 0 || a.dragging {
             let b = theme.ui_style("toolbar_badge", &[]);
             let corner = [r[0] + b.padding * d * 2.0, r[1] - b.size[1] * d / 2.0 - b.padding * d];
-            self.inbox_at = ui.badge(id("inbox"), corner, &a.waiting.to_string(), "toolbar_badge", &mut self.measure);
+            self.inbox_at = ui.badge(id("inbox"), corner, &if a.waiting > 0 { a.waiting.to_string() } else { String::new() }, "toolbar_badge", &mut self.measure);
             let tag = [(self.inbox_at[0] + self.inbox_at[2]) / 2.0, self.inbox_at[1] - gap];
             ui.hover_tag(id("inbox_tag"), self.inbox_at, tag, theme.toolbar.tag("inbox"), "toolbar_tag", &mut self.measure);
         }

@@ -71,13 +71,15 @@ pub struct Mover {
     tiles: Vec<DeckKey>,
     /// 刚打开：把现在待着的那一块滚到看得见。
     fresh: bool,
+    /// 卡包规则，按快照版本缓存（每帧重读整个快照太贵，快照没换就不重算）。
+    rules: Option<(u64, std::rc::Rc<deck::Decks>)>,
 }
 
 impl Mover {
     pub fn open(what: Moving) -> Self {
         let mut pop = TreePopup::new("recall_mover", "搜索卡包…", "没有匹配的卡包");
         pop.open();
-        Self { what, pop, tiles: Vec::new(), fresh: true }
+        Self { what, pop, tiles: Vec::new(), fresh: true, rules: None }
     }
 
     pub fn is_open(&self) -> bool {
@@ -92,7 +94,14 @@ impl Mover {
 
     #[allow(clippy::too_many_arguments)]
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, win: [f32; 2], snap: &Snapshot, shown: &DeckList, pointer: Option<[f32; 2]>) {
-        let rules = deck::Decks::read(snap);
+        let rules = match &self.rules {
+            Some((rev, r)) if *rev == snap.rev => r.clone(),
+            _ => {
+                let r = std::rc::Rc::new(deck::Decks::read(snap));
+                self.rules = Some((snap.rev, r.clone()));
+                r
+            }
+        };
         // moving：在搬的卡包；home：现在待着的地方。
         let (moving, home) = match self.what {
             Moving::Deck(id) => {

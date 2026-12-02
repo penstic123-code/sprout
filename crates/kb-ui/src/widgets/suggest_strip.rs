@@ -19,19 +19,35 @@ pub struct SuggestRow<'a> {
 }
 
 /// 总条要不要：待收的多于一张。
-fn head(rows: &[SuggestRow]) -> bool {
-    rows.iter().filter(|r| !r.accepted).count() > 1
+fn head(pending: usize) -> bool {
+    pending > 1
+}
+
+/// 待收的张数（没收下的行）。
+pub fn pending_of(rows: &[SuggestRow]) -> usize {
+    rows.iter().filter(|r| !r.accepted).count()
 }
 
 /// 整组的高（排版单位）：每条 size[1]，条之间 band；没有行是 0。
 pub fn suggest_height(card: &NodeStyle, rows: &[SuggestRow]) -> f32 {
-    let n = rows.len() + usize::from(head(rows));
+    suggest_height_of(card, rows, pending_of(rows))
+}
+
+/// 同上，总条的张数由调用方给。
+pub fn suggest_height_of(card: &NodeStyle, rows: &[SuggestRow], pending: usize) -> f32 {
+    let n = rows.len() + usize::from(head(pending));
     if n == 0 { 0.0 } else { n as f32 * card.size[1] + (n - 1) as f32 * card.band }
 }
 
 impl Ui<'_> {
     /// 在 origin（左上，物理像素）画这一组，宽 width（物理像素）；返回占的高（物理像素）。
     pub fn suggest_strip(&mut self, id: Id, origin: [f32; 2], width: f32, rows: &[SuggestRow], fade_by: f32, m: &mut dyn Measure) -> f32 {
+        self.suggest_strip_of(id, origin, width, rows, pending_of(rows), fade_by, m)
+    }
+
+    /// 同上，总条的张数由调用方给（列表放不下被截短时，总条仍数全部待收的）。
+    #[allow(clippy::too_many_arguments)]
+    pub fn suggest_strip_of(&mut self, id: Id, origin: [f32; 2], width: f32, rows: &[SuggestRow], pending: usize, fade_by: f32, m: &mut dyn Measure) -> f32 {
         let d = self.dpr;
         let c = self.look("chat_ref", 0);
         let strip = NodeStyle { opacity: c.opacity * fade_by, ..c.clone() };
@@ -39,8 +55,7 @@ impl Ui<'_> {
         let ic = self.size("icon")[0];
         let pad = c.padding * d;
         let (h, stride) = (c.size[1] * d, (c.size[1] + c.band) * d);
-        let all = head(rows);
-        let pending = rows.iter().filter(|r| !r.accepted).count();
+        let all = head(pending);
         let mut y = origin[1];
         // 一条的外壳：画底，返回条的矩形。
         let shell = |ui: &mut Ui, key: Id, y: f32| -> Rect {
@@ -50,7 +65,7 @@ impl Ui<'_> {
         };
         // 一枚图标钮压在条上：右缘 right，发 Picked(event, i)，悬停出 tag 名。
         let button = |ui: &mut Ui, bid: Id, r: Rect, right: f32, icon: Icon, tag: &str, event: Id, i: usize, m: &mut dyn Measure| {
-            let b = [right - side[0] * d, (r[1] + r[3] - side[1] * d) / 2.0, right, (r[1] + r[3] + side[1] * d) / 2.0];
+            let b = [right - side[0], (r[1] + r[3] - side[1]) / 2.0, right, (r[1] + r[3] + side[1]) / 2.0];
             let (resp, drawn, s) = ui.pressable(bid, b, "chat_tool_button", Flags::default());
             ui.draw_icon(icon, drawn, fade(s.title.color.0, s.title.opacity * s.opacity));
             let tag_h = ui.size("toolbar_tag")[1];

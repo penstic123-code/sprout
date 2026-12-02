@@ -46,9 +46,9 @@ impl BoardPage {
         self.close_menu() || self.float.back()
     }
 
-    /// 白板页内退一级，退了返回 true：编辑页、浮窗、聚焦看、播放 → 聚焦 → 放下工具 → 清选中 → 关掉单独打开的板。
+    /// 白板页内退一级，退了返回 true：编辑页、聚焦看、播放 → 聚焦 → 放下工具 → 清选中 → 关掉单独打开的板。
     fn step_board(&mut self, cx: &mut Cx) -> bool {
-        if self.page.close() || self.float_windows.esc() || self.focus.escape() || self.play_view.escape() {
+        if self.page.close() || self.focus.escape() || self.play_view.escape() {
             return true;
         }
         if self.spot.active() {
@@ -77,7 +77,8 @@ impl BoardPage {
     pub fn escape(&mut self, cx: &mut Cx) {
         if self.search.open {
             self.search.close();
-        } else if self.close_popup() {
+        } else if self.close_popup() || self.float_windows.esc() {
+            // 浮窗盖在所有页之上：盖层页开着时 Esc 也先关它。
         } else if !self.page.zen()
             && let Some(o) = self.overlays.top()
         {

@@ -80,14 +80,9 @@ impl Worker {
             let done: Vec<String> = group.iter().rev().filter(|op| self.run("undo", json!({ "ops": [op] })).is_some()).cloned().collect();
             done.into_iter().rev().collect()
         };
-        if let Some(at) = self.history.undo.iter().position(|g| *g == group) {
-            let rest: Vec<String> = group.iter().filter(|op| !undone.contains(op)).cloned().collect();
-            if rest.is_empty() {
-                self.history.undo.remove(at);
-            } else {
-                self.history.undo[at] = rest;
-            }
-        }
+        // 撤成的操作从栈里拿掉（不一定正好是一整组：收件箱一行的撤销只撤批里的一条）；撤不动的留在原位。
+        self.history.undo.iter_mut().for_each(|g| g.retain(|op| !undone.contains(op)));
+        self.history.undo.retain(|g| !g.is_empty());
         if !undone.is_empty() {
             self.history.redo.push(undone);
         }
