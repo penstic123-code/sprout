@@ -169,12 +169,13 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/nav.rs` | 534 | 白板上的镜头和跳转：搜索跳到一张卡、飞到区域和位置栏（camera.rs 管飞和单独打开的板）、聚焦开关、 |
 | `src/note_edit.rs` | 40 | 线上的批注输入框：egui 输入框盖在线的中点上（衬底由白板铺），跟着平移缩放走，照卡片编辑（edit.rs）的做法。 |
 | `src/notice.rs` | 104 | 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。 |
+| `src/ops/backup_job.rs` | 37 | 手动备份和从备份恢复的后台线程（design/data.md「备份和恢复」）。界面不阻塞：线程做完把一句话（或要打开的文件夹）排回自己的队列， |
 | `src/ops/board.rs` | 100 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
 | `src/ops/chat.rs` | 21 | 搜索：找笔记和找对话（聊天的读写在 ai.rs，这里只放搜索的命令调用）。 |
 | `src/ops/history.rs` | 129 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
-| `src/ops/mod.rs` | 347 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops/mod.rs` | 351 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/ops/read.rs` | 63 | 只读和转发：kb-bridge 转来的调用，历史版本的白板和组件（预览、截图用）。 |
-| `src/ops/request.rs` | 231 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
+| `src/ops/request.rs` | 241 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
 | `src/ops/tests.rs` | 372 | 命令线程的测试：撤销分组、建卡、拖动落点、AI 一轮的撤回。 |
 | `src/ops/transfer.rs` | 122 | 导入、导出的线程：清点、起、停、把进度排回自己的队列（`Jobs` 记着正在跑的那几个）。 |
 | `src/organize_timer.rs` | 123 | 每日整理的定时检查（chat-ai.md「每日整理」）。检查由命令线程（ops.rs）做：按截止时刻每隔 `TICK` 看一眼钟， |
@@ -253,7 +254,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/selection.rs` | 70 | 白板上的选择：选中的卡（或区域）集合，或者选中的一条线，两者互斥。 |
 | `src/settings.rs` | 174 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
 | `src/settings_page/export.rs` | 111 | 设置页"导出"一节（design/export.md、ui-redesign.md「导入导出规矩」导出）：导什么（分段：全部 / 笔记 / 白板）、导到哪（选文件夹，rfd）、 |
-| `src/settings_page/library.rs` | 109 | 设置页"知识库"一节（design/library.md）：当前库的名字，新建自己的库、打开别处的库、回教程库，下面是最近开过的库。 |
+| `src/settings_page/library.rs` | 126 | 设置页"知识库"一节（design/library.md）：当前库的名字，新建自己的库、打开别处的库、回教程库，下面是最近开过的库。 |
 | `src/settings_page/mod.rs` | 338 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/settings_page/place.rs` | 111 | 设置页的摆放（唯一的函数）：一列居中、不随窗口变宽；左边小节名，右边一块块往下排（小字、一排样张块、一行"名字 …… 值"）。 |
 | `src/settings_page/view.rs` | 179 | 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。 |
@@ -291,7 +292,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/views.rs` | 173 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 102 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
-| `src/window.rs` | 466 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
+| `src/window.rs` | 467 | 窗口外壳：winit 回调和事件路由。窗口自己的事（建窗口、改大小、缩放比、修饰键、鼠标离开、关窗、主题变了重读、换快照）在这里做， |
 
 ## kb-bridge
 
@@ -317,13 +318,14 @@ Sprout 程序入口（名字在 brand.rs）。
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `examples/synth.rs` | 355 | `cargo run --example synth -- <空文件夹> [cards=10000] [dry=true] [layout=nested levels=5]`：写一个假知识库给多层枢纽量性能、给实验室看样（design/space.md）。 |
+| `src/backup.rs` | 20 | `kb <知识库> backup <备份.zip>` 做一份备份；`kb restore <备份.zip> <新文件夹>` 恢复成新文件夹（不碰任何现有库）。 |
 | `src/chat.rs` | 67 | `kb <知识库> chat "一句话" [--model claude]`：不开界面跑一轮 AI 对话，在终端打印文字、工具调用和结束状态。 |
 | `src/export.rs` | 46 | `kb <知识库> export <目录> [--notes] [--boards]`：把知识库导出成库外的 Markdown 文件夹和 JSON Canvas（design/export.md）。 |
 | `src/help.rs` | 29 | 不写命令时的帮助：从各命令自己声明的 JSON Schema 生成，每个命令一行用途，每个参数一行"名（类型，必填）说明"。 |
 | `src/here.rs` | 29 | `kb <知识库文件夹> here`：打印用户在软件里正看着的白板和选中的卡，给 AI 客户端的"用户发话"钩子用。 |
 | `src/import.rs` | 23 | `kb <知识库> import <路径> [<路径> ...]`：把库外的文件、文件夹、Obsidian 库导入成收集盒里的卡（design/inbox.md 第 5 节）。 |
 | `src/key.rs` | 32 | `kb key set [密钥]`：存 API 密钥（不写在命令后面时从标准输入读一行，免得进命令历史）；`kb key clear`：删掉。 |
-| `src/main.rs` | 109 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
+| `src/main.rs` | 115 | 命令行：`kb <知识库文件夹> [命令 [名=值 ...]]`，走和界面、AI 同一套命令层（plan.md 4）。 |
 | `src/organize.rs` | 27 | `kb <知识库> organize [--model claude]`：立刻跑一次每日整理，打印摘要和统计。 |
 | `src/pivots.rs` | 78 | `kb <知识库> pivots [--json]`：算一遍多层枢纽（kb-ai 的 pivot_map，和整理用的同一份）， |
 | `src/usage.rs` | 26 | `kb <知识库> usage [--days N]`：按任务、模型汇总模型用量（design/tokens.md 第 7 节），默认最近 7 天。 |
@@ -513,7 +515,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/sheet.rs` | 154 | 表格组件的数据和纯规则（design/views.md「表格组件」）：格子是组件自己的数据，不是卡。存在 Component::data 里（kind = "sheet"）。 |
 | `src/shelf.rs` | 20 | 架子（design/map.md 第 9 节、design/inbox.md 第 4 节）：放所有不在主地图上的整块（独立地图 `kind: map`、收集盒单张与读书白板 `kind: group`）以及收回收集盒的单张卡，原样留着。 |
 | `src/snapshot.rs` | 199 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
-| `src/store.rs` | 161 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
+| `src/store.rs` | 163 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 | `src/stroke.rs` | 73 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 201 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 36 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
@@ -799,10 +801,11 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `examples/bench.rs` | 68 | 十万节点基准（不是测试）：生成十万张卡、二十万条关系，量批量写入、打开（含增量索引）、全文搜索、库文件大小。 |
 | `examples/kill_drill.rs` | 210 | 强杀演练（P8 包 ②）：反复让子进程对同一个库连续写（建、改、移、连、删、撤销）， |
 | `src/attach_index.rs` | 115 | 附件文字进检索（design/inbox.md 5.6）：卡引用的 `files/` 名字 → `extract_file` 里那个名字现在的内容哈希 → `extract` 表的文字 → `fts_file`（一页一行）。 |
+| `src/backup.rs` | 135 | 手动备份和从备份恢复（docs/design/data.md「备份和恢复」）。一个 zip 装下恢复整个库要的一切： |
 | `src/board_state.rs` | 32 | 从 SQLite 读组件、笔迹和线的弯法（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。 |
 | `src/chat_state.rs` | 53 | 从 SQLite 读会话、消息、内容块（chat-ai.md；写在 persist.rs）。和笔记不同，它们只存在库里，没有 Markdown。 |
 | `src/concept.rs` | 65 | 概念表 concept（隐藏联系，design/organize.md「数据和主人」）：一条概念一行，slot 从 0 数。 |
-| `src/core.rs` | 596 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core.rs` | 601 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
 | `src/core/external.rs` | 183 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
 | `src/core/write.rs` | 56 | 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。 |
 | `src/embedding.rs` | 48 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
@@ -814,7 +817,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/files.rs` | 63 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
 | `src/gist.rs` | 23 | 要点表 gist（design/tokens.md 第 6 节）：每张卡一行一句话，只给 AI 看。 |
 | `src/index.rs` | 137 | 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。 |
-| `src/lib.rs` | 44 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
+| `src/lib.rs` | 45 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
 | `src/map_state.rs` | 72 | 每张地图的镜头、最后到访、排序（design/map.md 第 9、11 节）。 |
 | `src/md.rs` | 234 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
@@ -833,11 +836,12 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/sql_state.rs` | 39 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
 | `src/updated_index.rs` | 56 | 卡的 `updated` 键（design/properties.md「卡本身的键」）：卡 → 最后一次改它的操作的版本号。 |
 | `src/usage.rs` | 55 | 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。 |
-| `src/vault.rs` | 440 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
+| `src/vault.rs` | 451 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 18 | 监听 notes/：把动静报给 `on_change`。只管报，合并突发事件、认出哪些是自己写的，都在写入线程那边做。 |
 | `tests/archive.rs` | 124 | 操作日志归档和中文全文检索。 |
 | `tests/attach.rs` | 93 | attach（design/canvas-objects.md「交互」）：复制文件 → 建笔记 → 摆实例是一次撤销；撤销不删 files/ 里的文件； |
 | `tests/attach_text.rs` | 67 | 附件文字进检索（design/inbox.md 5.6）：取完字后引用它的卡搜得到、带文件和页；附件比卡后到、被原地替换也接得上； |
+| `tests/backup.rs` | 54 | 备份往返：库里有一张卡、一条复习记录、一个阅读位置 → 备份 → 恢复到别的文件夹 → 打开 → 笔记、复习状态、阅读位置都一样； |
 | `tests/common/mod.rs` | 58 | 两个存储测试共用的小工具。 |
 | `tests/crash.rs` | 66 | 崩溃恢复（plan.md 第 10 节）：在写入流程的每一步之间中断，重启后 pending 操作被重做， |
 | `tests/excerpt.rs` | 89 | 摘录（design/reading.md 第 3 节）：Markdown ↔ 索引重建结果一致；`excerpt` 一次撤销；旧库升级后表补齐、索引重新填好。 |

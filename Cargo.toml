@@ -101,6 +101,8 @@ reqwest = { version = "=0.13.5", default-features = false, features = ["blocking
 keyring = "=4.2.0"
 # 每日整理的定时器要本地日期和时刻（2026-11-24 查 crates.io；已是依赖树里的传递依赖）
 chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
+# 手动备份 / 恢复的压缩包（kb-store backup.rs）：只要 deflate（zlib-rs 已在依赖树里），不带加密、bzip2 等
+zip = { version = "=9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 # MCP 服务器（P7 包 ③）：stdio；tokio 只在 kb-mcp 里用，命令层照旧同步。2026-11-24 查 crates.io 最新稳定版
 rmcp = { version = "=3.11.0", default-features = false }

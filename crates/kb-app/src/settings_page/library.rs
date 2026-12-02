@@ -8,7 +8,7 @@ use kb_scene::draw::Rect;
 use kb_ui::{Event, Flags, Icon, Ui};
 
 use super::id;
-use crate::{image_pick::Pick, library, overlays::PageIn};
+use crate::{image_pick::Pick, library, ops::Request, overlays::PageIn};
 
 /// 固定的几行（最近的库是 `Ctl::LibRecent(k)`，名字取文件夹名）。
 #[derive(Clone, Copy, PartialEq)]
@@ -17,6 +17,9 @@ pub enum Row {
     New,
     Open,
     Tutorial,
+    /// 备份整个库存成一个 zip，和从备份恢复成新库（design/data.md「备份和恢复」）：同一节，因为都是在管"库"。
+    Backup,
+    Restore,
 }
 
 impl Row {
@@ -26,6 +29,8 @@ impl Row {
             Row::New => "lib_new",
             Row::Open => "lib_open",
             Row::Tutorial => "lib_tutorial",
+            Row::Backup => "lib_backup",
+            Row::Restore => "lib_restore",
         }
     }
 }
@@ -36,6 +41,9 @@ pub struct Library {
     recent: Vec<PathBuf>,
     read: bool,
     pick: Pick<Option<PathBuf>>,
+    /// 备份存到哪个文件夹、从哪个 zip 恢复的两个选框。
+    backup: Pick<Option<PathBuf>>,
+    restore: Pick<Option<PathBuf>>,
 }
 
 fn folder_name(p: &Path) -> String {
@@ -73,6 +81,8 @@ impl Library {
             Ok(Row::New) => button(ui, Row::New.name(), Icon::Plus, "新建"),
             Ok(Row::Open) => button(ui, Row::Open.name(), Icon::ChevronRight, "选择"),
             Ok(Row::Tutorial) => button(ui, Row::Tutorial.name(), Icon::ChevronRight, "打开"),
+            Ok(Row::Backup) => button(ui, Row::Backup.name(), Icon::Copy, "备份"),
+            Ok(Row::Restore) => button(ui, Row::Restore.name(), Icon::History, "恢复"),
             Err(k) => {
                 if let Some(path) = self.recent.get(k) {
                     ui.label([r[0], r[1], r[2] - bw - gap, r[3]], &folder_name(path), "settings_label");
@@ -95,15 +105,22 @@ impl Library {
             self.pick.start(|d| d.pick_folder());
         } else if i == id(Row::Tutorial.name()) {
             library::switch(&library::tutorial_folder(&docs));
+        } else if i == id(Row::Backup.name()) {
+            self.backup.start(|d| d.set_title("备份到").pick_folder());
+        } else if i == id(Row::Restore.name()) {
+            self.restore.start(|d| d.set_title("从备份恢复").add_filter("备份", &["zip"]).pick_file());
         } else if let Some(path) = (0..self.recent.len()).find(|k| i == id(&format!("lib_recent:{k}"))).map(|k| self.recent[k].clone()) {
             library::switch(&path);
         }
     }
 
-    /// 选文件夹框关了：选了就换过去（每帧调一次，页关着也要收）。
-    pub fn poll(&mut self) {
+    /// 选框关了（每帧调一次，页关着也要收）：选了库文件夹就换过去；选了备份位置 / 备份文件就是一个请求。
+    pub fn poll(&mut self) -> Vec<Request> {
         if let Some(Some(folder)) = self.pick.take() {
             library::switch(&folder);
         }
+        let backup = self.backup.take().flatten().map(Request::Backup);
+        let restore = self.restore.take().flatten().map(Request::Restore);
+        backup.into_iter().chain(restore).collect()
     }
 }

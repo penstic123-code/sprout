@@ -389,7 +389,8 @@ impl App {
     /// 命令线程的回复：失败的一句话进全局状态条，聊天的那部分收进聊天面板（不管开着哪一页），其余交给管它的那一页（`page::owner`）。
     fn reply(&mut self, r: Reply) {
         match &r {
-            Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Failed(msg) | Reply::Said(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Restored(dir) => return crate::library::switch(dir),
             Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),

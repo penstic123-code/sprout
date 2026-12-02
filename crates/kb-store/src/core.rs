@@ -150,6 +150,11 @@ impl Core {
         usage::put(&self.conn, u).map_err(fail)
     }
 
+    /// 一致地复制整个库到 `dest`（`VACUUM INTO`：读一个事务内的完整快照，WAL 里没合进主文件的内容也在，写入线程上跑所以不会有写到一半的事务）。
+    pub fn backup_db(&mut self, dest: &std::path::Path) -> Res<()> {
+        self.conn.execute("VACUUM INTO ?1", [dest.to_string_lossy().as_ref()]).map(drop).map_err(fail)
+    }
+
     /// 给还没有号的 id 分配短编号（vault.rs 的写入线程调用）。
     pub fn short_ids(&mut self, ids: &[Id]) -> Res<Vec<u32>> {
         self.txn(|s| short_id::assign(&s.conn, ids).map_err(fail))
