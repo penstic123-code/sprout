@@ -153,6 +153,8 @@ pub struct Reading {
     pub(super) area: Motion<[f32; 4]>,
     pub(super) drag: Option<Drag>,
     pub(super) sel: Option<Sel>,
+    /// 「选中即摘」开着：松开文字选区就摘（excerpt.rs `picks`）。开关记在设置里，ReadPage 开书时交进来。
+    pub pick: bool,
     /// 选区正上方浮条矩形（按在上面不算重新选字）。
     pub(super) bar_rect: Option<Rect>,
     /// 书页上已有摘录标注的屏幕命中区（点击可定位对应白板卡片）。
@@ -170,6 +172,8 @@ pub struct Reading {
 /// 这一帧画完的结果：还要不要接着画、看得见的页（要文字层）、本帧产生的持久化请求。
 pub struct Drawn {
     pub busy: bool,
+    /// 本帧由「选中即摘」摘了一张（状态条说「已摘」带撤销）。
+    pub picked: bool,
     pub visible: Vec<u32>,
     pub requests: Vec<Request>,
     pub crop: Option<CropJob>,
@@ -180,6 +184,8 @@ pub struct Drawn {
 pub struct Handled {
     pub back: bool,
     pub excerpt: Option<(Request, bool)>,
+    /// 点了顶栏「选中即摘」：新的开关值（ReadPage 记进设置）。
+    pub pick: Option<bool>,
     pub crop: Option<CropJob>,
     /// 点击顶栏「本书白板」：呼出可缩放独立白板弹窗（或聚焦右侧白板）。
     pub open_board: bool,
@@ -219,6 +225,7 @@ impl Reading {
             area: Motion::default(),
             drag: None,
             sel: None,
+            pick: false,
             bar_rect: None,
             mark_hits: Vec::new(),
             clicked_mark: None,

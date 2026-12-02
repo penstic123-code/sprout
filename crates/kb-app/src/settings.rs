@@ -25,6 +25,8 @@ pub struct Look {
     pub chat_width: Option<f32>,
     /// `[toolbar] bar`：白板工具条上放哪些工具、什么顺序；没写过是 None（用默认，toolbar_set.rs）。
     pub toolbar: Option<Vec<String>>,
+    /// `[reader] pick`：阅读页「选中即摘」开着没有（read_page/，默认关）。
+    pub pick_take: bool,
 }
 
 impl Look {
@@ -35,7 +37,8 @@ impl Look {
         let reveal = all.get("recall").and_then(|t| t.get("reveal")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[recall] reveal 要写文字")?;
         let chat_width = all.get("chat").and_then(|t| t.get("width")).and_then(|v| v.as_float()).map(|w| w as f32);
         let toolbar = all.get("toolbar").and_then(|t| t.get("bar")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect());
-        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width, toolbar })
+        let pick_take = all.get("reader").and_then(|t| t.get("pick")).and_then(|v| v.as_bool()).ok_or("[reader] pick 要写 true 或 false")?;
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width, toolbar, pick_take })
     }
 
     /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。

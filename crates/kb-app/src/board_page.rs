@@ -257,6 +257,7 @@ impl BoardPage {
         self.overlays.settings.set_look(&s.look);
         self.sketch.brush.clone_from(&s.look.pen.brush);
         self.sketch.color = s.look.pen.color();
+        self.overlays.read.pick = s.look.pick_take;
         self.toolbar.set_layout(s.look.toolbar.as_deref());
         self.overlays.recall.reveal = recall_page::Reveal::named(&s.look.reveal);
     }

@@ -30,7 +30,19 @@ mod tests {
 
     use kb_domain::{Id, Snapshot, Stroke, page_anchor::{At, PageAnchor}};
 
-    use super::input::hit_pdf_strokes;
+    use super::{Sel, excerpt::picks, input::hit_pdf_strokes};
+
+    /// 选中即摘的扳机：关着不摘；开着只摘够长的文字选区，框区域（图）要明确按摘。
+    #[test]
+    fn pick_take_needs_on_text_and_enough_chars() {
+        let sel = |text: &str, cropped: bool| Sel { page: 0, rects: vec![], text: text.into(), quote: String::new(), cropped };
+        assert!(!picks(false, &sel("选中的一段字", false)));
+        assert!(picks(true, &sel("选中的一段字", false)));
+        assert!(picks(true, &sel("两字", false)));
+        assert!(!picks(true, &sel("单", false)));
+        assert!(!picks(true, &sel("", false)));
+        assert!(!picks(true, &sel("", true)));
+    }
 
     /// P0-11：PDF 橡皮擦按点到线段距离命中（快速直线荧光笔中段也能擦中），且严格隔离页码与书本。
     #[test]

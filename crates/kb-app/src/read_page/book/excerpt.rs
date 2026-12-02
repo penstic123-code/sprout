@@ -19,6 +19,14 @@ pub(super) fn palette_rgba(theme: &Theme, name: &str, fallback: Rgba) -> Rgba {
     theme.family(name).and_then(|f| f.get("solid")).unwrap_or(fallback)
 }
 
+/// 「选中即摘」的扳机：开着、是文字选区（框区域要明确按摘）、至少 `PICK_MIN` 个字（单击、手滑的一两个字不算）。
+pub(super) fn picks(on: bool, s: &Sel) -> bool {
+    on && !s.cropped && s.text.chars().count() >= PICK_MIN
+}
+
+/// 手滑拖出的一两个字不触发（选中即摘）。
+const PICK_MIN: usize = 2;
+
 impl Reading {
     /// 构造 excerpt 命令参数（含目标白板与 MarginNote 标注色）。
     pub(super) fn build_excerpt_args(&self, snap: &Snapshot, s: &Sel) -> Value {

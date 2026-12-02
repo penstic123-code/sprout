@@ -38,7 +38,7 @@ pub const PARTS: &[&str] = &[
     "recall_card_tab", "recall_cover", "recall_deck_ghost", "recall_dot", "recall_due", "recall_enter", "recall_filter", "recall_filter_selected", "recall_float", "recall_float_hover", "recall_folder",
     "recall_folder_hover", "recall_front", "recall_key", "recall_lip", "recall_meter", "recall_mover", "recall_mover_back", "recall_mover_body", "recall_mover_front", "recall_mover_here", "recall_mover_mark",
     "recall_mover_side", "recall_mover_tile", "recall_mover_tile_hover", "recall_peek", "recall_peek_line", "recall_peek_rule",
-    "recall_plus", "recall_search", "recall_side", "recall_start", "recall_tab", "recall_today", "round_button", "scroll", "search",
+    "recall_plus", "recall_search", "recall_side", "recall_start", "recall_tab", "recall_today", "round_button", "round_button_selected", "scroll", "search",
     "search_chip", "search_group", "search_input", "search_row", "search_snippet", "search_swatch",
     "search_tag", "search_veil", "segmented", "segmented_item", "settings", "settings_caption", "settings_conn", "settings_conn_selected", "settings_desk",
     "settings_desk_card", "settings_desk_sticky", "settings_font_body", "settings_font_title", "settings_label", "settings_name",

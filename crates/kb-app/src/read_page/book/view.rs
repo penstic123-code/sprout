@@ -194,6 +194,8 @@ impl Reading {
             }
         }
 
+        // 这一松手结束的是一次选字拖动（下面 drag 就被取走了，先记下来）。
+        let select_up = f.input.released && self.drag.as_ref().is_some_and(|g| g.tool == ReadTool::Select);
         if f.input.released {
             if let Some(st) = self.live_stroke.take()
                 && st.points.len() >= 2
@@ -229,9 +231,10 @@ impl Reading {
             }
         }
 
+        // 摘：回车，或「选中即摘」开着时松开够长的文字选区——同一条路，和点"摘"一样。
+        let picked = select_up && self.sel.as_ref().is_some_and(|s| picks(self.pick, s));
         if self.text_draft.is_none()
-            && !self.search.open
-            && f.input.key(Key::Enter)
+            && (picked || (!self.search.open && f.input.key(Key::Enter)))
             && self.sel.is_some()
         {
             let (req, crop) = self.trigger_excerpt(f.snap, false);
@@ -370,8 +373,9 @@ impl Reading {
         let toc_r = [search_r[0] - gap - w, b[1], search_r[0] - gap, b[3]];
         let board_label = self.target.label().to_string();
         let board_r = [toc_r[0] - gap - w, b[1], toc_r[0] - gap, b[3]];
+        let pick_r = [board_r[0] - gap - w, b[1], board_r[0] - gap, b[3]];
         let [pw, ph] = theme.ui_style("read_pages", &[]).size.map(|v| v * d);
-        let pages_r = [board_r[0] - gap - pw, mid - ph / 2.0, board_r[0] - gap, mid + ph / 2.0];
+        let pages_r = [pick_r[0] - gap - pw, mid - ph / 2.0, pick_r[0] - gap, mid + ph / 2.0];
 
         crate::page_head::back(ui, theme, id("back"), b, &mut self.measure);
         let path_x = b[2] + theme.ui.page.bar_gap * d;
@@ -390,11 +394,12 @@ impl Reading {
         }
         ui.label(pages_r, &r.pages.replacen("{}", &current.to_string(), 1).replacen("{}", &sizes.len().to_string(), 1), "read_pages");
         // 顶栏全是图标钮，名字悬停才出（落在钮下面；本书白板钮的名字就是当前目标白板的名字）。
+        ui.icon_button_as(id("pick"), pick_r, Icon::Quote, "round_button", Flags { selected: self.pick, disabled: false });
         ui.icon_button_as(id("board_open"), board_r, Icon::Board, "round_button", Flags::default());
         ui.icon_button_as(id("toc"), toc_r, Icon::Rows, "round_button", Flags { selected: self.toc_open, disabled: false });
         ui.icon_button_as(id("search"), search_r, Icon::Search, "round_button", Flags { selected: self.search.open, disabled: false });
         let tag_gap = theme.ui_style("toolbar_note", &[]).padding * d + ui.size("toolbar_tag")[1];
-        for (k, (rect, name)) in [(board_r, board_label.as_str()), (toc_r, theme.toolbar.tag("toc")), (search_r, theme.toolbar.tag("read_search"))].into_iter().enumerate() {
+        for (k, (rect, name)) in [(pick_r, theme.toolbar.tag("pick_take")), (board_r, board_label.as_str()), (toc_r, theme.toolbar.tag("toc")), (search_r, theme.toolbar.tag("read_search"))].into_iter().enumerate() {
             ui.hover_tag(id("top_tag").child(k), rect, [(rect[0] + rect[2]) / 2.0, rect[3] + tag_gap], name, "toolbar_tag", &mut self.measure);
         }
 
@@ -647,6 +652,6 @@ impl Reading {
         if flash.is_some_and(|(_, p)| p >= 1.0) {
             self.flash = None;
         }
-        Drawn { busy, visible, requests, crop: crop_job, search_query: self.want_search.take() }
+        Drawn { busy, picked, visible, requests, crop: crop_job, search_query: self.want_search.take() }
     }
 }

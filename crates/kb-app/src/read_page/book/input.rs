@@ -35,13 +35,16 @@ impl Reading {
 
     /// 处理顶栏、底栏、二级样式面板、选区动作条、目录、搜索按钮点击。
     pub fn handle(&mut self, events: &[Event], snap: &Snapshot, outline: &[OutlineItem], marks: &[Mark]) -> Handled {
-        let mut out = Handled { back: false, excerpt: None, crop: None, open_board: false, focus_card: self.clicked_mark.take() };
+        let mut out = Handled { back: false, excerpt: None, pick: None, crop: None, open_board: false, focus_card: self.clicked_mark.take() };
         for e in events {
             let Event::Clicked(i) = *e else { continue };
             if i == id("back") {
                 out.back = true;
             } else if i == id("board_open") {
                 out.open_board = true;
+            } else if i == id("pick") {
+                self.pick = !self.pick;
+                out.pick = Some(self.pick);
             } else if i == id("toc") {
                 self.toc_open = !self.toc_open;
             } else if i == id("search") {

@@ -248,6 +248,7 @@ impl Worker {
                 let path: Vec<&str> = std::iter::once("pen").chain(path.iter().map(String::as_str)).collect();
                 _ = self.ai.set_look(&path, value);
             }
+            Request::ReadPick(on) => _ = self.ai.set_look(&["reader", "pick"], toml::Value::Boolean(on)),
             Request::ChatWidth(w) => _ = self.ai.set_look(&["chat", "width"], toml::Value::Float(f64::from(w))),
             Request::Page(args) => _ = self.act("update_page", args),
             Request::Blocks(moves) => {

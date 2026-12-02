@@ -62,6 +62,10 @@ pub struct ReadPage {
     /// 刚摘的卡：等它出现在白板上再对过去；open = 批注时立即打开编辑。
     placed: Option<Id>,
     open_after: bool,
+    /// 刚摘的这张是「选中即摘」摘的：状态条说「已摘」带撤销。
+    picked: bool,
+    /// 「选中即摘」开关（设置里记着，开书时交给阅读页；点顶栏钮时这里跟着变）。
+    pub pick: bool,
     /// 最近摘下的那张卡：状态条的"跳过去"再把镜头带到它。
     added: Option<Id>,
     /// 等文档线程裁完高清 PNG 的框选摘录任务（token → CropJob）。
@@ -90,6 +94,8 @@ impl ReadPage {
             board: None,
             placed: None,
             open_after: false,
+            picked: false,
+            pick: false,
             added: None,
             pending_crops: HashMap::new(),
             next_token: 1,
@@ -154,7 +160,9 @@ impl ReadPage {
         self.board = kb_domain::board::book_frame(snap, book)
             .and_then(|fid| snap.instances.iter().find(|i| i.parent == Some(fid)).map(|i| i.node))
             .or_else(|| snap.region_named(&b.title).and_then(|r| snap.instances.iter().find(|i| i.region == r.id)).map(|i| i.node));
-        self.reading = Some(Reading::new(b));
+        let mut reading = Reading::new(b);
+        reading.pick = self.pick;
+        self.reading = Some(reading);
         self.out.push(Request::Reading(None));
     }
 
@@ -325,6 +333,7 @@ impl Overlay for ReadPage {
                 let (sizes, layers, outline) = self.docs.get(&r.book.id).map_or((&[][..], &empty, &[][..]), |d| (d.sizes.as_deref().unwrap_or(&[]), &d.layers, d.outline.as_slice()));
                 let drawn = r.frame(ui, f, sizes, layers, &data::marks(f.snap, r.book.id), outline);
                 self.out.extend(drawn.requests);
+                self.picked |= drawn.picked;
                 let id = r.book.id;
                 let busy = drawn.busy;
                 let visible = drawn.visible;
@@ -357,6 +366,10 @@ impl Overlay for ReadPage {
                 if let Some((req, open_note)) = h.excerpt {
                     self.open_after = open_note;
                     self.out.push(req);
+                }
+                if let Some(on) = h.pick {
+                    self.pick = on;
+                    self.out.push(Request::ReadPick(on));
                 }
                 let crop_job = h.crop;
                 if h.open_board {
@@ -447,7 +460,8 @@ impl Overlay for ReadPage {
                 self.effects.push(Effect::Open(id, crate::page_view::Origin::Inbox));
             } else {
                 // 摘完安静说一声，右边的卡已经被镜头带到；走开了的话点"跳过去"再带一次。
-                self.effects.push(Effect::Say("已加入".into(), Tail::Jump));
+                let (text, tail) = if std::mem::take(&mut self.picked) { ("已摘", Tail::Undo) } else { ("已加入", Tail::Jump) };
+                self.effects.push(Effect::Say(text.into(), tail));
             }
         }
     }
