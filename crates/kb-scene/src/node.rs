@@ -231,7 +231,10 @@ impl NodeView<'_> {
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
         // 选中光晕垫在最底下（柔光是阴影，画在纸上会把纸盖灰）：纸四周一圈，圆角跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中）；平时透明，不画。
-        crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        // 没有纸（底色透明，自由文字）就没有光晕：光晕是纸的柔影、本该被纸盖住中间，没纸盖就成了一整块灰糊（sheet.rs 同一条规矩）。
+        if s.fill.0[3] > 0.0 {
+            crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        }
         decors.iter().for_each(|d| d.under(p, &b, s));
         // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。
         if self.content.flash && mark && s.fill.0[3] > 0.0 {
