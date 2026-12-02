@@ -51,7 +51,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 
 ## kb-app
 
-Knowledge Engine 程序入口。
+Sprout 程序入口（名字在 brand.rs）。
 
 内部依赖：kb-domain、kb-theme、kb-motion、kb-scene、kb-render、kb-text、kb-reader、kb-ui、kb-layout、kb-settings、kb-ai、kb-store、kb-retrieval、kb-command、kb-bridge、kb-import
 
@@ -87,6 +87,7 @@ Knowledge Engine 程序入口。
 | `src/board_status.rs` | 41 | 白板上的一行安静的字（kb-ui 画）：右上缩放百分比。离开 100% 才淡入，点一下回到 100%（board_input.rs `reset_zoom`）。 |
 | `src/board_steps.rs` | 89 | 白板操作的步骤拼装：界面动作 → 命令层 `batch` 的 steps（纯函数，不碰库、不碰线程）。命令线程（ops.rs）发请求时拼。 |
 | `src/books.rs` | 191 | 书页位图的来源（design/reading.md 第 1、7 节）：kb-render 的位图缓存遇到 `page:` 开头的 src 就交给这里， |
+| `src/brand.rs` | 6 | 程序的名字：窗口标题和左上角的字标只从这里取（安装包、Mac 的 Info.plist 各自写同一个名字）。 |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 400 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
 | `src/canvas.rs` | 592 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
@@ -154,7 +155,7 @@ Knowledge Engine 程序入口。
 | `src/layers.rs` | 225 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 268 | Knowledge Engine 程序入口。 |
+| `src/main.rs` | 269 | Sprout 程序入口（名字在 brand.rs）。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 121 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 95 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |

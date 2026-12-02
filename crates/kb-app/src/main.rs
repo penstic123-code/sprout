@@ -1,4 +1,4 @@
-//! Knowledge Engine 程序入口。
+//! Sprout 程序入口（名字在 brand.rs）。
 //!
 //!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
 //!                             空的知识库第一次打开时写进演示笔记）
@@ -14,6 +14,7 @@
 //!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表有哪些组）
 
 mod board_act;
+mod brand;
 mod selection;
 mod board_menu;
 mod board_list;

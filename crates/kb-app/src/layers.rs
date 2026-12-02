@@ -68,7 +68,7 @@ pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut 
             if !p.zen {
                 let (icon, text) = logo(p.theme, p.win, p.dpr);
                 ui.icon_as(icon, Icon::Sprout, "logo_icon");
-                ui.label(text, "brain.", "logo");
+                ui.label(text, crate::brand::WORDMARK, "logo");
             }
         });
     }

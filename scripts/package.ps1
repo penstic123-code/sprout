@@ -30,7 +30,7 @@ Copy-Item -Recurse (Join-Path $root 'assets') (Join-Path $out 'assets')
 
 # 说明用 UTF-8 带 BOM 写，记事本才不会乱码
 $readme = @'
-知识库引擎（便携版）
+Sprout（便携版）
 
 打开：双击 kb-app.exe。第一次打开会在 %APPDATA%\knowledge-engine\demo-vault 里放一套演示笔记。
 
