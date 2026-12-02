@@ -1,4 +1,4 @@
-//! 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
+//! 白板页面各层画完后的意图分发（含托盘落卡、选白板弹层的结果）：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。
 //! 一帧只有一个 kb-ui `Ui`，事件都在同一份 `Output` 里；每层只认自己 id 的事件、报"点了什么"（各自的 handle），
 //! 这里把它变成命令、镜头动作或页面状态的改动。
 
@@ -258,6 +258,74 @@ impl BoardPage {
         }
         if let (true, Some(l)) = (any, cx.live.as_deref()) {
             l.window.request_redraw();
+        }
+    }
+
+    /// 选白板的弹层选定一块：不是在搬卡就是给传送门工具定目的地（之后点哪放哪）；搬卡就整批 `gather` 到那块白板。
+    pub(crate) fn portal_choice(&mut self, cx: &mut Cx, choice: &crate::board_picker::Choice) {
+        use crate::board_picker::{Choice, key_of, space_of};
+        let (snap, main) = (cx.snap, &cx.cmd.space.default_board);
+        let target = match choice {
+            Choice::Main => snap.region_named(main).map(|r| r.id),
+            Choice::Board { id, .. } => Some(*id),
+            _ => None,
+        };
+        let Some(to) = target else { return };
+        let moving = std::mem::take(&mut self.moving);
+        if moving.is_empty() {
+            self.portal_target = Some(to);
+            self.sketch.tool = kb_scene::ui::InkTool::Portal;
+        } else if let Some(space) = space_of(snap, main, key_of(snap, main, choice)) {
+            self.gesture.sel.clear();
+            if cx.out.send(Request::act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<kb_domain::Id>::new(), "region": space.region(), "parent": space.parent() }))) {
+                cx.nav.notice.show("已移走", true);
+            }
+        }
+    }
+
+    /// 收集盒托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
+    fn tray_spot(cx: &Cx, at: [f32; 2]) -> Option<(Option<kb_domain::Id>, [f64; 2])> {
+        let l = cx.live.as_deref()?;
+        let here = l.stage.camera.here();
+        let into = Self::landing(&l.stage.board, at, &std::collections::HashSet::new(), here);
+        let raw = l.stage.view.to_world([at[0] as f64, at[1] as f64]);
+        let pos = if into == here {
+            raw
+        } else if let Some(c) = l.stage.board.drawn() {
+            c.spaces.convert(here, into, raw)
+        } else {
+            kb_layout::space::Spaces::of(cx.snap, cx.space.geometry).convert(here, into, raw)
+        };
+        Some((into, pos))
+    }
+
+    /// 托盘里拖出来松手的卡和整块白板落到白板上。
+    pub(crate) fn tray_drops(&mut self, cx: &mut Cx) {
+        let snap = cx.snap;
+        // 单张卡：收集盒里的散卡 `place`；收集盒白板里的卡已经有实例，`move` 它本身（不多出一个实例，一步、一次撤销）。
+        if let Some((node, from, at)) = self.tray.take_drop()
+            && let Some((into, pos)) = Self::tray_spot(cx, at)
+        {
+            match from {
+                Some(inst) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(inst))]))),
+                None => _ = cx.out.send(Request::act("place", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))]))),
+            }
+        }
+        // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。
+        // 演示板是一个框：保留它并挪到落点；收回的子白板也是一个框（在架子上）：挪回落点；独立的白板是一个区域：nest_board 把它整块搬进来成为子白板。
+        if let Some((board, at)) = self.tray.take_drop_board()
+            && let Some((into, pos)) = Self::tray_spot(cx, at)
+        {
+            match board.frame.and_then(|f| snap.instance(f)) {
+                Some(frame) if snap.nodes.get(&frame.node).is_some_and(kb_domain::demo::is_demo) => {
+                    _ = cx.out.send(Request::act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))])) })))
+                }
+                Some(frame) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))]))),
+                None => {
+                    let args = kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("board", serde_json::json!(board.region))]);
+                    _ = cx.out.send(Request::act("nest_board", args));
+                }
+            }
         }
     }
 }
