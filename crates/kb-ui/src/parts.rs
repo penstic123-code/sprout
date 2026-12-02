@@ -48,7 +48,7 @@ pub const PARTS: &[&str] = &[
     "study_option_off", "study_option_on", "study_pile", "study_under", "title_link", "toggle", "toggle_knob", "toggle_selected",
     "toolbar", "toolbar_badge", "toolbar_glyph", "toolbar_note", "toolbar_tag", "toolbar_tint", "toolbar_tool",
     "tray", "tray_ghost", "tray_handle", "tray_handle_hover", "user_page", "user_page_close", "user_page_ghost", "user_page_plus",
-    "user_page_grip", "user_page_menu_head", "user_page_row", "user_page_empty", "window_bar", "app_window", "app_window_min",
+    "user_page_grip", "user_page_menu_head", "user_page_row", "user_page_empty", "window_bar", "window_memo", "app_window", "app_window_min",
 ];
 
 /// 主题的 `[ui.*]` 部件段和 `PARTS` 逐一对上；对不上的都列出来。

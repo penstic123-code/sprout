@@ -42,6 +42,12 @@ size = [15, 8]
 data = { title = "最近在读", show = "bars", source = "reading", limit = 5 }
 
 # 画法的名字：每种 view::Show 一行。
+[[block]]
+name = "学习进度"
+kind = "view"
+size = [15, 8]
+data = { title = "学习进度", source = "progress", show = "bars" }
+
 [shows]
 list = "列表"
 table = "表格"

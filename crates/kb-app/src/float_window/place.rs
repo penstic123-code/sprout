@@ -49,6 +49,7 @@ pub(super) fn default_size(w: &FloatWin, f: &In, lim: &Limits) -> [f32; 2] {
         ],
         Content::Board { .. } => [(rule.default_size[0] * d).min(max[0]), (rule.default_size[1] * d).min(max[1])],
         Content::Card { .. } => [(rule.card_size[0] * d).min(max[0]), (rule.card_size[1] * d).min(max[1])],
+        Content::Memo { .. } => [(rule.memo_size[0] * d).min(max[0]), (rule.memo_size[1] * d).min(max[1])],
     }
 }
 

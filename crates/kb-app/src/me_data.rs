@@ -16,7 +16,6 @@ pub struct RegionCount {
 #[derive(Default)]
 pub struct TaskSum {
     pub requests: u64,
-    pub tokens: u64,
     pub cost: f64,
 }
 
@@ -103,19 +102,9 @@ fn month_usage(today: &str, usage: &Value) -> (Vec<Option<[f64; 2]>>, [TaskSum; 
         }
         let t = &mut tasks[k];
         t.requests += u["requests"].as_u64().unwrap_or(0);
-        t.tokens += ["input", "cache_write", "cache_read", "output"].iter().map(|f| u[*f].as_u64().unwrap_or(0)).sum::<u64>();
         t.cost += cost;
     }
     (spend, tasks)
-}
-
-/// token 数写短：1.9M、820K。
-pub fn short(n: u64) -> String {
-    match n {
-        n if n >= 1_000_000 => format!("{:.1}M", n as f64 / 1e6),
-        n if n >= 1_000 => format!("{}K", n / 1_000),
-        n => n.to_string(),
-    }
 }
 
 /// 千位分隔：1,284。

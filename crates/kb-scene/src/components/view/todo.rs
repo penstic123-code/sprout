@@ -34,7 +34,8 @@ impl Drawing for Todo {
         let (ring, chip) = (theme.component_style(kb_domain::view::KIND, "ring"), theme.component_style(kb_domain::view::KIND, "chip"));
         let pitch = parts::pitch(st, k);
         let (side, gap) = (ring.size[0] * k, st.padding * k);
-        let (mut lines, mut more) = rows::lay(vx, side, gap);
+        // plain：不留圈的位置，标题顶左。
+        let (mut lines, mut more) = if vx.view.plain { rows::lay(vx, 0.0, 0.0) } else { rows::lay(vx, side, gap) };
         // 拖着的行跟手浮起，它下面的行往上收拢一格，不留空行。
         if let Some(g) = vx.cx.lift.and_then(|(id, _)| lines.iter().position(|l| l.row.id == id)) {
             for l in &mut lines[g + 1..] {
@@ -54,7 +55,9 @@ impl Drawing for Todo {
                 parts::sep(p, st, x0, x1, y, sub);
             }
             let finished = rows::done(l.row);
-            parts::ring(p, &ring, st.fill, [x0, y + (pitch - side) / 2.0], side, finished, sub + 1);
+            if !vx.view.plain {
+                parts::ring(p, &ring, st.fill, [x0, y + (pitch - side) / 2.0], side, finished, sub + 1);
+            }
             // 右边：色签贴边，时间在它左边；标题让出这两块。
             let mut right = x1;
             if let Some(c) = l.row.chip.as_ref().and_then(|c| card::chip_solid(theme, c)) {

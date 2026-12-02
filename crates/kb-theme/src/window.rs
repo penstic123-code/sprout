@@ -12,6 +12,8 @@ pub struct WindowRule {
     pub default_size: [f32; 2],
     /// 单张卡片对照看的默认尺寸 [宽, 高]（逻辑像素）。
     pub card_size: [f32; 2],
+    /// 「记一笔」小浮窗的默认尺寸 [宽, 高]（逻辑像素）。
+    pub memo_size: [f32; 2],
     /// 拖拽改大小时的最小尺寸 [宽, 高]（逻辑像素）。
     pub min_size: [f32; 2],
     /// 阅读模式小窗的最小宽度（逻辑像素）。

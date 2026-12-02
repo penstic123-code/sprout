@@ -1,5 +1,5 @@
 //! deck_cards（只读）：打开一个卡包时的网格（design/recall.md「卡包命令」）。卡包和它下面各层的卡（一篇笔记可以有几张，kb-domain card.rs），各带所在的包，
-//! 页面按包分节；另给待收卡（问题 + 来源笔记）。不写卡包就是收集盒。
+//! 页面按包分节；另给待收卡（问题 + 来源笔记）。不写卡包就是未分类。
 
 use kb_domain::{
     deck::{self, Decks, Mark},
@@ -60,7 +60,7 @@ impl Command for DeckCards {
 
     fn schema(&self) -> Value {
         obj(
-            "一个卡包（含子卡包）里的闪卡：每张给笔记、卡键、题型、问题、所在卡包、状态、下次复习时间，和等收下的 AI 卡。不写 deck 是收集盒。",
+            "一个卡包（含子卡包）里的闪卡：每张给笔记、卡键、题型、问题、所在卡包、状态、下次复习时间，和等收下的 AI 卡。不写 deck 是未分类。",
             &[("deck", id("卡包 id 或名字，可省略")), ("sort", one_of("due 到期先后（默认，新卡最后），created 新建在前", &["due", "created"])), ("created", one_of("只要这段时间新建的卡，可省略", &["today", "week", "month"]))],
             &[],
         )

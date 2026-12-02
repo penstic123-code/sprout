@@ -48,7 +48,7 @@ impl Command for NoteStats {
         for i in snap.instances.iter().filter(|i| live.contains(&i.node)) {
             regions.entry(i.region).or_default().insert(i.node);
         }
-        let mut regions: Vec<_> = regions.into_iter().filter_map(|(r, ns)| Some((snap.regions.get(&r)?, ns.len()))).collect();
+        let mut regions: Vec<_> = regions.into_iter().filter_map(|(r, ns)| Some((snap.regions.get(&r).filter(|r| r.page.is_none())?, ns.len()))).collect();
         regions.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.id.cmp(&b.0.id)));
         Ok(Plan::read(json!({
             "today": now,

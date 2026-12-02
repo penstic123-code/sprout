@@ -4,7 +4,7 @@
 use kb_domain::{Id, recall::State};
 use serde_json::Value;
 
-/// 哪一包：卡包 id；None 是收集盒（没有 `deck` 的闪卡，不是笔记）。
+/// 哪一包：卡包 id；None 是未分类（没有 `deck` 的闪卡，不是笔记）。
 pub type DeckKey = Option<Id>;
 
 /// 一份卡的出处：哪一包、`SORTS` 的第几档、新建时间限（回答缓存的键）。
@@ -40,7 +40,7 @@ impl Within {
 pub struct Deck {
     pub key: DeckKey,
     pub title: String,
-    /// 生效的区域色名（子卡包继承上层；收集盒是 `[recall] inbox_color`）。
+    /// 生效的区域色名（子卡包继承上层；未分类是 `[recall] inbox_color`）。
     pub color: String,
     /// 自定义封面图片路径（库内相对路径，如 `files/xxx.png`）；None 时使用卡包色渐变 + 线图。
     pub cover: Option<String>,
@@ -100,7 +100,7 @@ impl DeckList {
         self.due_total + self.new_total
     }
 
-    /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上收集盒。
+    /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上未分类。
     pub fn top(&self) -> impl Iterator<Item = &Deck> {
         self.list.iter().filter(|d| d.parent.is_none())
     }

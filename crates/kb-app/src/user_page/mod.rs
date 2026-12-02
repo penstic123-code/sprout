@@ -92,7 +92,6 @@ pub struct UserPages {
     touches: Vec<Touch>,
     /// 条目右键菜单、上一帧画出来的各块右上的＋钮（块 id，下标 = 钮的 id 序号）。
     item_menu: ItemMenu,
-    pluses: Vec<(Id, Rect)>,
     scroll: f32,
     drag: Option<Drag>,
     /// 松手后、新快照回来之前按落点画（版本号 = 发出时的快照），免得弹回去一帧。
@@ -375,9 +374,7 @@ impl UserPages {
         {
             if self.fixed.is_some() {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
-                // ＋钮自己收点击（handle），不当成点在空处。
-                if self.pluses.iter().any(|(_, r)| contains(*r, q)) {
-                } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
+                if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                     let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
                     self.press(b, Mode::Move, q, rects, hit);
                 }
@@ -487,20 +484,10 @@ impl UserPages {
         }
     }
 
-    /// 块 block（屏幕矩形 r，页面缩放 k）的＋钮：紧跟在标题和张数后面（右边常有翻页钮、开关，不抢）；样式 `[ui.user_page_plus]`，张数留三位的宽。
-    fn plus_at(&mut self, theme: &Theme, block: Id, r: Rect, k: f32, d: f32) -> Rect {
-        let Some((show, title)) = self.shows.as_ref().and_then(|(_, m)| m.get(&block)) else { return corner_button(theme, r, d) };
-        let st = theme.component_style(kb_domain::view::KIND, show.key());
-        let (pad, s) = (st.padding * k, theme.ui_style("user_page_plus", &[]).size.map(|v| v * d));
-        let words = crate::paint::width(&mut self.measure, theme, title, &st.title) + crate::paint::width(&mut self.measure, theme, "000", &st.tag);
-        let x = r[0] + pad + words * k + pad;
-        let mid = r[1] + pad + st.title.line(k) / 2.0;
-        [x, mid - s[1] / 2.0, x + s[0], mid + s[1] / 2.0]
-    }
-
-    /// 上一帧块 block 的＋钮（截图按它指）。
-    pub fn plus_rect(&self, block: Id) -> Option<Rect> {
-        self.pluses.iter().find(|(b, _)| *b == block).map(|(_, r)| *r)
+    /// 这一帧画着的各块和块名（按位置排）：日程页顶行"＋"问加到哪一块。
+    pub fn titled_blocks(&self) -> Vec<(Id, String)> {
+        let titles = self.shows.as_ref().map(|(_, m)| m);
+        self.blocks.iter().filter_map(|(b, _)| titles?.get(b).filter(|(show, _)| !self.hide.contains(show)).map(|(_, t)| (*b, t.clone()))).collect()
     }
 
     /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
@@ -588,16 +575,6 @@ impl UserPages {
                 ui.hover_tag(id("answer").child(n), *r, [(r[0] + r[2]) / 2.0, r[3] + tag], name, "toolbar_tag", &mut self.measure);
             }
         }
-        // 固定页每块右上一颗安静的＋（在这块里新写一项）；系统页没有块菜单，这个角是空的。
-        self.pluses.clear();
-        if self.fixed.is_some() {
-            let seen: Vec<(Id, Rect)> = self.blocks.iter().filter(|(_, r)| r[3] >= f.area[1] && r[1] <= f.area[3]).copied().collect();
-            for (bid, r) in seen {
-                let at = self.plus_at(theme, bid, r, p.k, d);
-                ui.icon_button_as(id("plus").child(self.pluses.len()), at, Icon::Plus, "user_page_plus", Flags::default());
-                self.pluses.push((bid, at));
-            }
-        }
         // 指着哪块（拖着时就是手里那块）：只有它露出两样小东西，平时页面上什么钮都没有。
         self.hover = self.drag.as_ref().map(|dr| dr.block).or_else(|| over.and_then(|q| self.blocks.iter().rev().find(|(_, r)| contains(*r, q)).map(|(b, _)| *b)));
         if self.fixed.is_some() {
@@ -638,11 +615,6 @@ impl UserPages {
         }
         for e in events {
             match *e {
-                Event::Clicked(i) if (0..self.pluses.len()).any(|n| i == id("plus").child(n)) => {
-                    if let Some(&(block, _)) = (0..self.pluses.len()).find(|n| i == id("plus").child(*n)).and_then(|n| self.pluses.get(n)) {
-                        self.touches.push(Touch::Plus { block });
-                    }
-                }
                 Event::Clicked(i) if i == id("add") => self.picker.add(),
                 Event::Clicked(i) if i == id("more") => {
                     if let Some(b) = self.hover {

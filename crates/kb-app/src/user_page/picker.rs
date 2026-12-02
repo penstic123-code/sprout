@@ -46,7 +46,7 @@ fn looks(data: &str) -> Option<(Show, Source)> {
     serde_json::from_str::<View>(data).ok().map(|v| (v.show, v.source))
 }
 
-/// 组件现在是清单里的第几种（种类相同，视图再比画法和来源）；清单里没有的（旧的“全部卡片”、学习进度）是 None。
+/// 组件现在是清单里的第几种（种类相同，视图再比画法和来源）；清单里没有的（旧的“全部卡片”）是 None。
 pub fn preset_of(c: &Component) -> Option<usize> {
     let mine = looks(&c.data);
     page_template::presets().iter().position(|p| p.block.kind == c.kind && (c.kind != kb_domain::view::KIND || looks(&p.block.data.to_string()) == mine))
@@ -57,6 +57,7 @@ fn icon(b: &page_template::Block) -> Icon {
     match looks(&b.data.to_string()) {
         Some((_, Source::Decks)) => Icon::Cards,
         Some((_, Source::Reading)) => Icon::Book,
+        Some((_, Source::Progress)) => Icon::Pick,
         Some((Show::Gallery, _)) => Icon::History,
         Some((Show::Todo, _)) => Icon::Check,
         Some((Show::Calendar, _)) => Icon::Plan,

@@ -144,11 +144,16 @@ fn picker(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
 /// 演示白板小窗：空的一张、装着一块白板的一张（纸面、淡紫点格底、画布裁剪看这两张）。
 fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board: Id, tag: &str, s: &mut Shooter) {
     let (win, d) = ([size.0 as f32, size.1 as f32], size.2 as f32);
-    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board)), ("demo-full", Some(board))] {
+    // 「记一笔」小窗（右上＋在主页、收集盒页点开的）：空白的一张；打字区是 egui 画的，离屏看不到字。
+    for (name, shown) in [("demo-empty", None), ("demo-board", Some(board)), ("demo-full", Some(board)), ("memo", None)] {
         let mut p = crate::float_window::FloatWindows::default();
-        p.open_demo(shown);
         // 放大的窗不盖工具条和最小化小条：再开一张卡、最小化它，窗放大，同帧画出工具条。
         let full = name == "demo-full";
+        if name == "memo" {
+            p.open_memo();
+        } else {
+            p.open_demo(shown);
+        }
         if full {
             p.open_card(id(0), None);
             p.shot_full_and_strip();
