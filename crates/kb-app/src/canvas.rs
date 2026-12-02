@@ -4,7 +4,7 @@
 use std::{collections::HashSet, time::Instant};
 
 use kb_domain::{Id, Snapshot, media::Media};
-use kb_scene::{Board, Viewport, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
+use kb_scene::{Board, Viewport, components::Hit, edge_hit::EdgeKey, fit, marks::Handles, ui::InkTool};
 use kb_theme::{Lod, Theme};
 
 use crate::{
@@ -110,6 +110,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
+        self.tap = None;
         // 右键菜单、边缘去处签菜单、工具条的弹块开着时点别处：收起，这一下照常往下走（托盘是常驻抽屉，拖卡进去要在白板上按，不收）。
         self.menu.close();
         self.edge_tags.close();
@@ -140,12 +141,20 @@ impl BoardPage {
                 self.gesture.press_row(node, rect, p);
                 return;
             }
-            // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮、表格的格子和＋）：和页面同一份（`Effect::of_hit`）。
-            if board.index().top(pf).is_none()
-                && let Some(e) = board.hits().hit_at(pf).and_then(|h| Effect::of_hit(&h, snap))
-            {
-                self.apply(cx, e);
-                return;
+            // 组件里别的点按处（方框、是非格、✓ / ✗、翻页钮）：和页面同一份（`Effect::of_hit`）。
+            // 表格的格子和＋：表格没选中时和卡一样走手势（单击选中、拖动移走，否则格子铺满表身，表永远选不上）；
+            // 已选中时先当拖动起手、松手没拖才算点它（`release`，同卡：拖 = 移，点 = 用），Shift 点是加减选中。
+            let hit = if board.index().top(pf).is_none() { board.hits().hit_at(pf) } else { None };
+            match &hit {
+                Some(Hit::Cell(c, ..) | Hit::Add(c, _)) if self.gesture.sel.contains(c) && !l.shift => self.tap = hit.clone(),
+                Some(Hit::Cell(..) | Hit::Add(..)) => {}
+                Some(h) => {
+                    if let Some(e) = Effect::of_hit(h, snap) {
+                        self.apply(cx, e);
+                        return;
+                    }
+                }
+                None => {}
             }
             // 音视频卡片上的播放/暂停钮：点它直接播放或暂停。
             if let Some(inst) = board.hits().play_at(pf)
@@ -248,6 +257,7 @@ impl BoardPage {
         if self.scrub.take().is_some() {
             return;
         }
+        let tapped = self.tap.take();
         let Some(l) = cx.live.as_deref_mut() else { return };
         self.pressure = 1.0;
         if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {
@@ -347,6 +357,12 @@ impl BoardPage {
                     let h = Self::here(cx);
                     self.gesture.sel.set([inst]);
                     self.spot.enter(inst, cx.snap, cx.theme, h);
+                }
+            }
+            // 表格已选中、按在格子 / ＋上没拖就松手：打字、加行列。
+            None => {
+                if let Some(e) = tapped.and_then(|h| Effect::of_hit(&h, cx.snap)) {
+                    self.apply(cx, e);
                 }
             }
             _ => {}
