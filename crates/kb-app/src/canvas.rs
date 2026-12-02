@@ -111,10 +111,15 @@ impl BoardPage {
         l.stage.camera.cancel();
         let Some(p) = l.cursor else { return };
         self.tap = None;
-        // 右键菜单、边缘去处签菜单、工具条的弹块开着时点别处：收起，这一下照常往下走（托盘是常驻抽屉，拖卡进去要在白板上按，不收）。
+        // 右键菜单、边缘去处签菜单、工具条的弹块开着时点别处：收起，这一下照常往下走（托盘是常驻抽屉，拖卡进去要在白板上按，不收）；
+        // 只有还没选的贴纸选单例外：这一下只收起，不贴。
         self.menu.close();
         self.edge_tags.close();
+        let picking = self.toolbar.picking_deco();
         self.toolbar.dismiss();
+        if picking && self.sketch.tool == InkTool::Deco {
+            return;
+        }
         if self.sketch.active() && !self.spot.active() {
             self.sketch.press(p, self.pressure, &l.stage.view, &l.stage.board, theme);
             return;
@@ -267,7 +272,13 @@ impl BoardPage {
                     // 套索圈选结束后自动切回选取工具，方便直接拖动已选卡片。
                     self.sketch.tool = InkTool::Select;
                 }
-                Done::Draw(args) => _ = cx.out.send(Request::Draw(args)),
+                Done::Draw(args) => {
+                    // 贴纸一次贴一张，贴完回到选取（同新建白板）；画笔接着画。
+                    if self.sketch.tool == InkTool::Deco {
+                        self.sketch.tool = InkTool::Select;
+                    }
+                    _ = cx.out.send(Request::Draw(args));
+                }
                 Done::Erase(ids) => _ = cx.out.send(Request::Erase(ids)),
             }
             return;

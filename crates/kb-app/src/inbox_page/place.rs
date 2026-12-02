@@ -212,8 +212,9 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
         let mut np = NodePlace { drawer: node.drawer, settled: node.reveal >= 1.0, ..NodePlace::default() };
         if node.titled {
             np.title = [cx, y, ix1, y + th];
-            let [rx, ry] = dot.size.map(|v| v * d / 2.0);
-            np.dot = [lx - rx, y + th / 2.0 - ry, lx + rx, y + th / 2.0 + ry];
+            // 圆点跟着节点名缩进：在节点名左边让出的那一栏正中。
+            let (dx, [rx, ry]) = (cx - gutter / 2.0, dot.size.map(|v| v * d / 2.0));
+            np.dot = [dx - rx, y + th / 2.0 - ry, dx + rx, y + th / 2.0 + ry];
         }
         if node.all {
             np.all = if node.titled { right(y, th) } else { head_all };

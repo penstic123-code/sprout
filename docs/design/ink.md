@@ -37,7 +37,7 @@
 
 ## 贴纸是矢量配方（`[deco.<名>]`）
 
-`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道。墨线描边，颜色只平涂在 `fills` 里（`palette` 或选的色板的中间色）；只有线的贴纸（勾、箭头、回形针、印章）是墨线，选了颜色才用色板的线色。`shapes`：平涂的色块（纸胶带的底和花纹、图钉头、夹子铁皮、邮票齿边），每块 `color`（`@soft` / `@solid` / `@line` 取色板那一档，用户选的颜色优先、没选取贴纸的 `palette`；或 `$face` / `$ink` / `$shade` 写定色）、`alpha`、`rings`（闭合多边形）、`dots`（圆 `[x, y, 半径]`），画在 `fills` 之后、`lines` 之前，不描边。默认：sparkle、star、heart、leaf、check、hand_arrow、flower、sun、cloud、bulb、bubble、flag、ribbon、ticket、arrow_sticker、washi（素色 / dots / stripes / grid）、tape、pin、clip、binder、postage、postmark、stamp。贴纸小纸按 `[stroke] deco_cols` 折行，每格画贴纸本身（带当前颜色），细长的（`aspect` < `deco_slant`）斜着放。
+`lines`：开口折线；`fills`：闭合形状（铺 `fill`，`outline` 为真时再描一遍边）。坐标在单位框里：x 从 0 到 1 是贴纸的横轴，y 从 -0.5 到 0.5（再乘 `aspect` 是实际高宽比）。用 `brush` 指定的画笔画，所以和手画的笔迹一个味道。墨线描边，颜色只平涂在 `fills` 里（`palette` 或选的色板的中间色）；只有线的贴纸（勾、箭头、回形针、印章）是墨线，选了颜色才用色板的线色。`shapes`：平涂的色块（纸胶带的底和花纹、图钉头、夹子铁皮、邮票齿边），每块 `color`（`@soft` / `@solid` / `@line` 取色板那一档，用户选的颜色优先、没选取贴纸的 `palette`；或 `$face` / `$ink` / `$shade` 写定色）、`alpha`、`rings`（闭合多边形）、`dots`（圆 `[x, y, 半径]`），画在 `fills` 之后、`lines` 之前，不描边。默认：sparkle、star、heart、leaf、check、hand_arrow、flower、sun、cloud、bulb、bubble、flag、ribbon、ticket、arrow_sticker、washi（素色 / dots / stripes / grid）、tape、pin、clip、binder、postage、postmark、stamp。贴纸小纸按 `[stroke] deco_cols` 折行，每格画贴纸本身（带当前颜色），细长的（`aspect` < `deco_slant`）斜着放。选贴纸工具时小纸自动弹开；挑一枚小纸就收起，在白板上点一下贴一张，贴完回到选取（同新建白板）；还没挑时点白板只收起小纸、不贴。
 
 ## AI 画画（命令 `draw`）
 

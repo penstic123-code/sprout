@@ -208,6 +208,11 @@ impl Toolbar {
         self.open.is_some() || self.more.is_some() || self.cards.is_some() || self.edit.is_some()
     }
 
+    /// 贴纸选单开着（选贴纸工具时自动弹开，还没选）：这时点白板只是收起它，不贴。
+    pub fn picking_deco(&self) -> bool {
+        self.open == Some(InkTool::Deco)
+    }
+
     pub fn dismiss(&mut self) {
         self.edit = None;
         self.cards = None;
@@ -539,7 +544,12 @@ impl Toolbar {
                     return Some(self.run(e.item, sk));
                 }
             }
-            self.open.and_then(|t| self.pop.handle(e, theme, t, sk)).map(Intent::Pen)
+            let pick = self.open.and_then(|t| self.pop.handle(e, theme, t, sk));
+            // 选好一枚贴纸，选单收起，接着点白板就贴。
+            if matches!(pick, Some(Pick::Deco(_))) {
+                self.open = None;
+            }
+            pick.map(Intent::Pen)
         })
     }
 }
