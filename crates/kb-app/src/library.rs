@@ -18,21 +18,22 @@ pub const RELAUNCH_WAIT: u32 = 10;
 
 /// 程序级状态文件夹：Windows 是 `%APPDATA%\knowledge-engine`，macOS 是 `~/Library/Application Support/knowledge-engine`。
 pub fn state_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(documents).join("knowledge-engine")
+    dirs::data_dir().unwrap_or_else(home).join("knowledge-engine")
 }
 
-/// 系统的"文档"文件夹；找不到就用家目录。
-pub fn documents() -> PathBuf {
-    dirs::document_dir().or_else(dirs::home_dir).unwrap_or_default()
+/// 默认的库放在用户的家目录，不放"文档"：Windows 11 的 OneDrive、macOS 的 iCloud 常把"文档"同步走，
+/// SQLite 的 WAL 和锁文件被同步软件抢着读写会出锁错误、冲突副本；家目录默认哪边都不同步，又好找。
+pub fn home() -> PathBuf {
+    dirs::home_dir().unwrap_or_default()
 }
 
-pub fn tutorial_folder(docs: &Path) -> PathBuf {
-    docs.join(TUTORIAL)
+pub fn tutorial_folder(home: &Path) -> PathBuf {
+    home.join(TUTORIAL)
 }
 
 /// 自己的库放哪：`Sprout`，已经有了就 `Sprout 2`、`Sprout 3`……
-pub fn own_folder(docs: &Path) -> PathBuf {
-    std::iter::once(docs.join(OWN)).chain((2..).map(|n| docs.join(format!("{OWN} {n}")))).find(|p| !p.exists()).expect("数字用不完")
+pub fn own_folder(home: &Path) -> PathBuf {
+    std::iter::once(home.join(OWN)).chain((2..).map(|n| home.join(format!("{OWN} {n}")))).find(|p| !p.exists()).expect("数字用不完")
 }
 
 /// 记住的库：上一次开的、最近开过的（新的在前，不重复）。
@@ -60,7 +61,12 @@ impl Libraries {
             table.insert("last".into(), text(l));
         }
         table.insert("recent".into(), toml::Value::Array(self.recent.iter().map(|p| text(p)).collect()));
-        std::fs::create_dir_all(state).and_then(|()| std::fs::write(state.join(FILE), table.to_string())).map_err(|e| format!("记不下上次开的库：{e}"))
+        // 先写临时文件再改名：写到一半断电或被杀，留下的仍是完整的旧记录，不会读成空的"没记过"。
+        let (file, tmp) = (state.join(FILE), state.join(format!("{FILE}.tmp")));
+        std::fs::create_dir_all(state)
+            .and_then(|()| std::fs::write(&tmp, table.to_string()))
+            .and_then(|()| std::fs::rename(&tmp, &file))
+            .map_err(|e| format!("记不下上次开的库：{e}"))
     }
 
     /// 开了这个库：它成为上一次开的，排到最近列表最前。
@@ -82,18 +88,24 @@ fn empty_or_missing(dir: &Path) -> bool {
 }
 
 /// 启动时开哪个库：记住的上一次（还在的话），否则教程库；教程库还没建就先建出来。
-/// 记下它，供下次启动和最近列表用。`state`、`docs` 由调用方给，测试用临时文件夹。
-pub fn startup(state: &Path, docs: &Path) -> Result<PathBuf, String> {
+/// 记下它，供下次启动和最近列表用。`state`、`home` 由调用方给，测试用临时文件夹。
+/// 记住的库找不到（拔了的盘、挪走了）时仍开教程库，同时回一句提示点名那个库，免得以为笔记没了；
+/// 这时不改 `last`，盘插回去下次又能开到它。
+pub fn startup(state: &Path, home: &Path) -> Result<(PathBuf, Option<String>), String> {
     let mut libs = Libraries::load(state);
-    let tutorial = tutorial_folder(docs);
-    let folder = libs.last.clone().filter(|p| p.is_dir()).unwrap_or_else(|| tutorial.clone());
+    let tutorial = tutorial_folder(home);
+    let missing = libs.last.clone().filter(|p| !p.is_dir());
+    let folder = if missing.is_some() { tutorial.clone() } else { libs.last.clone().unwrap_or_else(|| tutorial.clone()) };
     if folder == tutorial && empty_or_missing(&folder) {
         build_tutorial(&folder)?;
     }
-    libs.remember(&folder);
-    // 记不下不挡着打开：下次启动回到教程库而已。
-    libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
-    Ok(folder)
+    let notice = missing.map(|p| format!("找不到知识库「{}」，先打开了{TUTORIAL}", p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())));
+    if notice.is_none() {
+        libs.remember(&folder);
+        // 记不下不挡着打开：下次启动回到教程库而已。
+        libs.save(state).unwrap_or_else(|e| eprintln!("{e}"));
+    }
+    Ok((folder, notice))
 }
 
 /// 在空文件夹里建教程库；建到一半出错就把这个本来是空的文件夹清掉，下次重来。
@@ -104,9 +116,9 @@ fn build_tutorial(folder: &Path) -> Result<(), String> {
     built.map(|_| ()).inspect_err(|_| _ = std::fs::remove_dir_all(folder)).map_err(|e| format!("教程库没建成：{e}"))
 }
 
-/// 新建一个自己的空库（文档文件夹里的 `Sprout`），回它的路径。
-pub fn create_own(docs: &Path) -> Result<PathBuf, String> {
-    let folder = own_folder(docs);
+/// 新建一个自己的空库（家目录里的 `Sprout`），回它的路径。
+pub fn create_own(home: &Path) -> Result<PathBuf, String> {
+    let folder = own_folder(home);
     std::fs::create_dir_all(&folder).map_err(|e| format!("建不出 {}：{e}", folder.display()))?;
     Ok(folder)
 }
@@ -167,6 +179,17 @@ mod tests {
     }
 
     #[test]
+    fn save_leaves_no_temp_file() {
+        let state = temp("atomic");
+        let mut libs = Libraries::default();
+        libs.remember(&state.join("a"));
+        libs.save(&state).unwrap();
+        assert!(!state.join(format!("{FILE}.tmp")).exists());
+        assert_eq!(Libraries::load(&state), libs);
+        _ = std::fs::remove_dir_all(&state);
+    }
+
+    #[test]
     fn own_library_gets_a_number_when_taken() {
         let docs = temp("docs");
         assert_eq!(create_own(&docs).unwrap(), docs.join("Sprout"));
@@ -178,7 +201,8 @@ mod tests {
     #[test]
     fn first_start_builds_the_tutorial_then_remembers_the_last_library() {
         let (state, docs) = (temp("first-state"), temp("first-docs"));
-        let first = startup(&state, &docs).unwrap();
+        let (first, notice) = startup(&state, &docs).unwrap();
+        assert_eq!(notice, None);
         assert_eq!(first, docs.join(TUTORIAL));
         assert!(std::fs::read_dir(&first).unwrap().next().is_some(), "教程库没建出来");
         // 之后开着自己的库退出，下次回到它；教程库不再重建。
@@ -186,10 +210,13 @@ mod tests {
         let mut libs = Libraries::load(&state);
         libs.remember(&own);
         libs.save(&state).unwrap();
-        assert_eq!(startup(&state, &docs).unwrap(), own);
-        // 记住的库被删了：回教程库（还在，不动它）。
+        assert_eq!(startup(&state, &docs).unwrap(), (own.clone(), None));
+        // 记住的库被删了：回教程库（还在，不动它），并点名说那个库找不到；记录里的 last 不改。
         std::fs::remove_dir_all(&own).unwrap();
-        assert_eq!(startup(&state, &docs).unwrap(), first);
+        let (back, notice) = startup(&state, &docs).unwrap();
+        assert_eq!(back, first);
+        assert!(notice.is_some_and(|n| n.contains("Sprout")), "该提示找不到哪个库");
+        assert_eq!(Libraries::load(&state).last, Some(own));
         _ = std::fs::remove_dir_all(&state);
         _ = std::fs::remove_dir_all(&docs);
     }

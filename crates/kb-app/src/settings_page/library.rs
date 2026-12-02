@@ -95,16 +95,16 @@ impl Library {
     /// 点击：新建 / 选择 / 教程 / 最近的某个 → 换库。
     pub fn handle(&mut self, e: &Event) {
         let Event::Clicked(i) = *e else { return };
-        let docs = library::documents();
+        let home = library::home();
         if i == id(Row::New.name()) {
-            match library::create_own(&docs) {
+            match library::create_own(&home) {
                 Ok(folder) => library::switch(&folder),
                 Err(msg) => eprintln!("{msg}"),
             }
         } else if i == id(Row::Open.name()) {
             self.pick.start(|d| d.pick_folder());
         } else if i == id(Row::Tutorial.name()) {
-            library::switch(&library::tutorial_folder(&docs));
+            library::switch(&library::tutorial_folder(&home));
         } else if i == id(Row::Backup.name()) {
             self.backup.start(|d| d.set_title("备份到").pick_folder());
         } else if i == id(Row::Restore.name()) {

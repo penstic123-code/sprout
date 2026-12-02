@@ -19,7 +19,7 @@ const DB: &str = ".kb/kb.sqlite";
 const MARK: &str = "kb-backup.txt";
 const FORMAT: &str = "knowledge-engine backup 1";
 
-/// 不进备份的路径（相对库根，用 `/`）：数据库本体和它的 WAL（换成副本）、主人锁、日志、可重算的缓存、损坏时挪走的旧库。
+/// 不进备份的路径（相对库根，用 `/`）：数据库本体和它的 WAL（换成副本）、主人锁、日志、可重算的缓存、损坏时挪走的旧库、备份自己的半成品。
 fn skipped(rel: &str) -> bool {
     let name = rel.rsplit('/').next().unwrap_or(rel);
     rel.starts_with(".kb/kb.sqlite")
@@ -27,6 +27,8 @@ fn skipped(rel: &str) -> bool {
         || rel.starts_with(".kb/logs/")
         || rel.starts_with(".kb/cache/")
         || name.contains(".broken-")
+        || name.ends_with(".zip.partial")
+        || name.ends_with(".db.tmp")
 }
 
 /// 默认文件名：`<产品名> 备份 2026-12-02 0830.zip`（本机时间）。产品名由 kb-app 传来（brand.rs 是唯一的家）。
@@ -34,17 +36,32 @@ pub fn backup_name(product: &str) -> String {
     chrono::Local::now().format(&format!("{product} 备份 %Y-%m-%d %H%M.zip")).to_string()
 }
 
-/// 把 `vault` 备份成 `out`（一个 .zip，已存在就报错，不覆盖）。`store` 是这个库正开着的存储。
+/// 目标必须在库外：打包会走遍库文件夹，目标在里面就把自己的半成品和旧备份也装进去，越备越大。
+/// 目标文件还不存在，所以比它的上级（规范路径，同 kb-import `export` 的做法）。
+fn outside(vault: &Path, out: &Path) -> Result<(), String> {
+    let vault = fs::canonicalize(vault).map_err(|e| format!("找不到知识库 {}：{e}", vault.display()))?;
+    let abs = std::path::absolute(out).map_err(|e| format!("备份位置不对：{e}"))?;
+    let dir = abs.parent().ok_or("备份位置不对")?;
+    let dir = fs::canonicalize(dir).map_err(|e| format!("备份位置不对：{e}"))?;
+    if dir.starts_with(&vault) {
+        return Err("不能备份到知识库里面，请换一个文件夹".into());
+    }
+    Ok(())
+}
+
+/// 把 `vault` 备份成 `out`（一个 .zip，已存在就报错，不覆盖；不能在库里面）。`store` 是这个库正开着的存储。
+/// 数据库副本和文件打包都在写入线程上连着做（`Store::backup_db` 的 `then`），所以整个包是同一个时间点。
 pub fn backup(store: &dyn Store, vault: &Path, out: &Path) -> Result<PathBuf, String> {
+    outside(vault, out)?;
     if out.exists() {
         return Err(format!("{} 已经有了", out.display()));
     }
     // 副本放在备份文件旁边（同一个盘，不占系统临时目录），打完包就删。
     let db = out.with_extension("db.tmp");
-    let _ = fs::remove_file(&db);
-    store.backup_db(&db).map_err(|e| format!("复制数据库失败：{e}"))?;
     let part = out.with_extension("zip.partial");
-    let made = pack(vault, &db, &part);
+    let _ = fs::remove_file(&db);
+    let (v, d, p) = (vault.to_path_buf(), db.clone(), part.clone());
+    let made = store.backup_db(&db, Box::new(move || pack(&v, &d, &p))).map_err(|e| format!("备份失败：{e}"));
     let _ = fs::remove_file(&db);
     made.and_then(|()| fs::rename(&part, out).map_err(|e| e.to_string())).inspect_err(|_| {
         let _ = fs::remove_file(&part);

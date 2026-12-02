@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use kb_command::Engine;
@@ -24,6 +24,10 @@ use crate::{
 
 /// 库被别人拿着、又没有管道可转发时，隔这么久再看一眼。
 const POLL: Duration = Duration::from_millis(50);
+
+/// 程序拿库时最多等这么久：别的程序拿着锁又没有管道可转发，等它放开；过了就回一句人话，由启动的错误框说出来，不能让程序无声地挂着。
+/// 和 kb-app 重启换库的限期（library.rs `RELAUNCH_WAIT`）同一量级。
+const CLAIM_WAIT: Duration = Duration::from_secs(10);
 
 fn text(e: impl std::fmt::Display) -> String {
     e.to_string()
@@ -50,8 +54,12 @@ fn pipe_name(dir: &Path) -> Result<String, String> {
 
 /// 程序拿库：拿不到就请现在的主人让，等锁空出来。另一个程序窗口拿着时它不让，回错。
 pub fn claim(dir: &Path) -> Result<Vault, String> {
+    claim_within(dir, CLAIM_WAIT)
+}
+
+fn claim_within(dir: &Path, wait: Duration) -> Result<Vault, String> {
     let name = pipe_name(dir)?;
-    let mut told = false;
+    let (mut told, deadline) = (false, Instant::now() + wait);
     loop {
         match Vault::open(dir) {
             Ok(v) => return Ok(v),
@@ -59,6 +67,9 @@ pub fn claim(dir: &Path) -> Result<Vault, String> {
                 // 让了的主人先关管道再放锁，所以下一圈不会再问到它；问到的是又抢回去的 kb-mcp，就再请一次。
                 if let Some(Err(refused)) = ask(&name, &Msg::Yield)? {
                     return Err(refused);
+                }
+                if Instant::now() >= deadline {
+                    return Err("知识库正被另一个程序使用".into());
                 }
                 waiting(&mut told);
             }
@@ -184,5 +195,24 @@ impl Link {
             }
         };
         pipe::listen(&self.name, handler, on_stop).map(pipe::Listener::detach)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 锁被拿着又没有管道：限时到了回一句人话，不是一直等。
+    #[test]
+    fn claim_gives_up_when_the_lock_is_held_without_a_pipe() {
+        let dir = std::env::temp_dir().join(format!("kb-claim-wait-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let held = Vault::open(&dir).unwrap();
+        let t = Instant::now();
+        let e = claim_within(&dir, Duration::from_millis(300)).err().expect("锁被拿着不该拿得到");
+        assert_eq!(e, "知识库正被另一个程序使用");
+        assert!(t.elapsed() < Duration::from_secs(5));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

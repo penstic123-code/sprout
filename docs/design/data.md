@@ -115,7 +115,7 @@ children: [01JE..., 01JF...]   # 包含（多父 DAG，写入时查环）
 SQLite 里有一批不能从 Markdown 重建的东西（上表"可重建 = 否"的行：白板位置、笔迹、组件、会话、闪卡复习记忆 `review`、阅读位置 `reading`、操作日志、短编号、用量……），所以光复制 `notes/` 不算备份。手动备份把恢复整个库要的一切打成一个 zip：
 
 - 库文件夹里除了下面几样之外的全部文件：`notes/`、`files/`、`inbox/`、`settings.toml`、`.kb/` 下的小文件（`theme.toml`、整理标记等）。不进包的：`.kb/kb.sqlite` 和它的 `-wal`、`-shm`（换成下一条的副本）、`owner.lock`、`.kb/logs/`、`.kb/cache/`、损坏时挪走的 `*.broken-*`。
-- `.kb/kb.sqlite`：一致的副本，经写入线程跑 `VACUUM INTO`（`Store::backup_db`），活着的 WAL 库不直接复制文件，库开着、有人在写也不会拷到写一半。
+- `.kb/kb.sqlite`：一致的副本，经写入线程跑 `VACUUM INTO`（`Store::backup_db`），活着的 WAL 库不直接复制文件，库开着、有人在写也不会拷到写一半。副本和打包文件夹在写入线程上连着做（`Store::backup_db` 的 `then`），期间写入排队，所以整个包是同一个时间点。备份目标不能在库文件夹里（`backup` 开头拒绝，否则会把自己的半成品和旧备份也打进去）；先写 `*.zip.partial`、做完才改名，程序退出和换库重启前先等进行中的备份做完（kb-app `ops::wait_backups`）。
 - `kb-backup.txt`：格式标记。
 
 恢复永远写进一个新文件夹（备份旁边的 `<备份名> 恢复`，被占就加序号），先写在 `.partial` 里、数据库过一遍 `quick_check`、通了才改名；坏包、路径越界的条目、目标已存在都报错，不留半成品，也从不碰当前库。恢复出来的库第一次打开按"上次没正常关"处理（`quick_check` 一遍），之后和别的库一样。实现只有 kb-store 的 `backup.rs` 一份，界面（设置页"知识库"一节的"备份""从备份恢复"两行图标钮，`library.rs`，后台线程 `backup_job.rs`，进展和结果走全局状态条）和命令行（`kb <库> backup <zip>`、`kb restore <zip> <新文件夹>`）共用。界面恢复完走换库的唯一一条路 `library::switch`（记成最近 / 上次的库，关窗口后自动重启进它）；文件名里的产品名取 `brand::NAME`。

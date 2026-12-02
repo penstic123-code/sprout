@@ -18,6 +18,7 @@ mod transfer;
 #[cfg(test)]
 mod tests;
 
+pub use backup_job::wait as wait_backups;
 pub use read::{canvas_at, component_at};
 pub use request::{Reply, Request};
 
