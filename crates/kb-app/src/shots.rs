@@ -219,6 +219,13 @@ pub fn page_in<'a>(theme: &'a Theme, snap: &'a Arc<Snapshot>, input: &'a kb_ui::
     PageIn { theme, snap, area, win, input, pointer: input.pointer, dpr: d, now: 0.0, unix: 0, reduced: false, root: None, feeds: &FEEDS, feeds_rev: 0, comps: &COMPS, cfg: &CMD.page, settings: &CMD, space: crate::vault::default_space(), today: "", ai: &AI, import: &IMPORT }
 }
 
+/// 聊天面板拖到最宽、窗口又窄（用户展开后拖宽）：面板和白板露出来那块按 `layers::chat_max` 排；页要的 area 同步换。
+pub fn widest_chat<'a>(f: PageIn<'a>) -> (ChatPane, PageIn<'a>) {
+    let pane = ChatPane { width: Some(f32::MAX), narrow: true, ..ChatPane::default() };
+    let area = layers::board_area(f.theme, pane.side(f.theme, f.win[0] / f.dpr), f.win, f.dpr);
+    (pane, PageIn { area, ..f })
+}
+
 /// 盖页截图的壳（Rig：架子）：聊天面板垫底、盖页压上、导航在最上（窗口里同一条路，layers::run）。页自己的状态由各截图文件管。
 pub struct Rig {
     pub ui: UiState,

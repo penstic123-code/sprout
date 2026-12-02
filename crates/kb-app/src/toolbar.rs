@@ -329,7 +329,7 @@ impl Toolbar {
         let n = order.len();
         // 一道竖线（两边各留一份空）：最后一串字形钮之前。
         let rule = pad * 2.0;
-        let glyphs = order.iter().rev().take_while(|k| entry(k).is_none_or(|e| e.glyph)).count();
+        let glyphs = order[1..].iter().rev().take_while(|k| entry(k).is_none_or(|e| e.glyph)).count();
         let split = n - glyphs;
         let w = pad + n as f32 * (btn[0] + pad) + rule;
         let r = layers::toolbar(theme, a.area, [w, height(theme, d)], d, a.rise);

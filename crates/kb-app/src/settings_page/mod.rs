@@ -223,7 +223,7 @@ impl Overlay for SettingsPage {
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
-        events.iter().for_each(|e| self.library.handle(e));
+        self.requests.extend(events.iter().filter_map(|e| self.library.handle(e)));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));

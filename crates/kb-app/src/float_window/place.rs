@@ -44,7 +44,7 @@ pub(super) fn default_size(w: &FloatWin, f: &In, lim: &Limits) -> [f32; 2] {
     match &w.content {
         Content::Demo { .. } => [max[0] * rule.demo, max[1] * rule.demo],
         Content::Read { .. } => [
-            (f.win[0] * (1.0 - f.theme.ui.read.split) - lim.pad * 2.0).clamp(rule.read_min_w * d, max[0]),
+            (f.win[0] * (1.0 - f.theme.ui.read.split) - lim.pad * 2.0).max(rule.read_min_w * d).min(max[0]),
             (f.win[1] - lim.pad * 2.0).min(max[1]),
         ],
         Content::Board { .. } => [(rule.default_size[0] * d).min(max[0]), (rule.default_size[1] * d).min(max[1])],

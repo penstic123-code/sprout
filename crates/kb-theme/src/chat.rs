@@ -9,6 +9,8 @@ pub struct ChatWidth {
     /// 最窄、最宽。
     pub min: f32,
     pub max: f32,
+    /// 白板露出来那块至少多宽：面板最宽 = min(max, 窗口宽 - 左边空 - 它)，但不窄过 min。
+    pub board_min: f32,
     /// 内边缘两侧各多宽的缝可以抓（鼠标变成左右箭头）。
     pub grip: f32,
     /// 拖到比最窄再窄这么多（逻辑像素），松手就收起。
