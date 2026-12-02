@@ -237,7 +237,7 @@ graph BT
 | `stroke` | kb-store/persist.rs | kb-store/board_state.rs |
 | `updated_index` | kb-store/schema.rs、kb-store/updated_index.rs | kb-store/updated_index.rs |
 
-拼出来的表名：`kb-store/op_log.rs:156`、`kb-store/op_log.rs:161`、`kb-store/op_log.rs:162`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
+拼出来的表名：`kb-store/op_log.rs:170`、`kb-store/op_log.rs:175`、`kb-store/op_log.rs:176`、`kb-store/op_log.rs:71`、`kb-store/persist.rs:101`、`kb-store/schema.rs:60`。
 
 ## 5. 主题段 → 谁读
 

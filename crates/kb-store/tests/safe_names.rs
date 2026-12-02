@@ -102,3 +102,22 @@ fn attachments_with_awkward_names_import() {
         assert!(got.rsplit('.').next().is_some_and(|e| e == "png" || e == "txt"), "扩展名保留：{got}");
     }
 }
+
+#[test]
+fn late_settle_never_overwrites_a_newer_edit() {
+    let dir = temp("safe-newer");
+    let (old, new) = (note(1, "卡", "旧", vec![]), note(1, "卡", "新", vec![]));
+    {
+        let mut core = Core::open(&dir).unwrap();
+        fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap(); // 暂时占用（os error 5）
+        assert!(core.apply(&op("a1", vec![create(old.clone())])).is_err());
+        // 别的写入先触发一次补做：仍占着，进入退避，a1 留着 pending。
+        core.apply(&op("x", vec![create(note(2, "别的", "y", vec![]))])).unwrap();
+        fs::remove_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
+        // 退避期内再改同一篇：这次写成功，但 a1 还没补。
+        core.apply(&op("a2", vec![Change::Note { before: Some(old), after: Some(new) }])).unwrap();
+    }
+    let core = Core::open(&dir).unwrap(); // 重启补做 a1：不能把旧内容写回去
+    assert!(fs::read_to_string(dir.join("notes/卡.md")).unwrap().contains("新"));
+    assert_eq!(core.published().load_full().nodes[&kb_domain::Id(1)].body, "新");
+}

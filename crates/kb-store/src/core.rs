@@ -374,7 +374,12 @@ impl Core {
             if self.retry.get(&rec.rev).is_some_and(|r| Instant::now() < r.next) {
                 continue; // 还在退避，先放着，不挡别的写入
             }
-            match self.finish(rec.rev, &rec.op, Step::Done) {
+            // 更晚的操作已经写过的对象不再按旧内容补写（暂时占用的 pending 可能留到之后的写入、甚至重启后才补）：
+            // 它们的最新状态由那些操作负责，所以补做总是收敛到最新。
+            let later = op_log::keys_after(&self.conn, rec.rev)?;
+            let mut op = rec.op;
+            op.changes.retain(|c| !later.contains(&c.key()));
+            match self.finish(rec.rev, &op, Step::Done) {
                 Ok(()) => {
                     self.retry.remove(&rec.rev);
                 }
@@ -384,12 +389,12 @@ impl Core {
                     r.tries += 1;
                     r.next = Instant::now() + Duration::from_secs(1 << r.tries.min(5)).min(Duration::from_secs(30));
                     if r.tries == TRANSIENT_TRIES {
-                        self.problems.report(format!("有一次修改一直没能写进文件，还会再试（操作 {}）：{e}", rec.op.id));
+                        self.problems.report(format!("有一次修改一直没能写进文件，还会再试（操作 {}）：{e}", op.id));
                     }
                 }
                 Err(e) => {
                     op_log::mark_rev(&self.conn, rec.rev, OpStatus::Failed)?;
-                    self.problems.report(format!("有一次修改没能写进文件，已搁置（操作 {}）：{e}", rec.op.id));
+                    self.problems.report(format!("有一次修改没能写进文件，已搁置（操作 {}）：{e}", op.id));
                 }
             }
         }
