@@ -187,16 +187,8 @@ impl Tray {
                     self.press = None;
                 }
                 Event::Clicked(i) if i == id("inbox") => self.to_page = true,
-                Event::Clicked(i) if i == id("tab_all") => {
-                    self.tab = Tab::All;
-                    self.scroll = 0.0;
-                }
-                Event::Clicked(i) if i == id("tab_cards") => {
-                    self.tab = Tab::Cards;
-                    self.scroll = 0.0;
-                }
-                Event::Clicked(i) if i == id("tab_boards") => {
-                    self.tab = Tab::Boards;
+                Event::Picked(i, k) if i == id("kind") => {
+                    self.tab = [Tab::All, Tab::Cards, Tab::Boards][k.min(2)];
                     self.scroll = 0.0;
                 }
                 Event::Clicked(i) if i == id("board_back") => {
@@ -258,17 +250,12 @@ impl Tray {
             nx += back_w + nav_gap;
             ui.label([nx, nav_y, (r.inbox[0] - nav_gap).max(nx + 40.0 * d), nav_y + chip_h], &exp.name, "search_group");
         } else {
-            for (tag, label, on) in [
-                ("tab_all", "全部", self.tab == Tab::All),
-                ("tab_cards", "卡片", self.tab == Tab::Cards),
-                ("tab_boards", "白板", self.tab == Tab::Boards),
-            ] {
-                let w = ui.text_width("chip", label) + (chip_st.padding * 2.0 + 8.0) * d;
-                ui.button_as(id(tag), [nx, nav_y, nx + w, nav_y + chip_h], None, label, "chip", Flags { selected: on, disabled: false });
-                nx += w + nav_gap;
-            }
+            // 筛选和分组是同一种分段（页上的那一种）：每档宽取 [ui.inbox_switch] 的半宽，两条之间一个 nav_gap。
             let sw = theme.ui_style("inbox_switch", &[]).size.map(|v| v * d);
-            InboxPage::group_switch(ui, id("group"), [nx, nav_y + (chip_h - sw[1]) / 2.0, nx + sw[0], nav_y + (chip_h + sw[1]) / 2.0], inbox.group);
+            let seg = |at: f32, n: usize| [at, nav_y + (chip_h - sw[1]) / 2.0, at + sw[0] / 2.0 * n as f32, nav_y + (chip_h + sw[1]) / 2.0];
+            let kinds = seg(nx, 3);
+            ui.segmented(id("kind"), kinds, &["全部", "卡片", "白板"], self.tab as usize);
+            InboxPage::group_switch(ui, id("group"), seg(kinds[2] + nav_gap, 2), inbox.group);
         }
 
         // 数据同步
