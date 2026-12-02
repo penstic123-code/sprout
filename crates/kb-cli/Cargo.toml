@@ -27,3 +27,5 @@ toml.workspace = true
 rusqlite.workspace = true
 # 只有 synth 的嵌套库要框的几何。
 kb-layout.workspace = true
+# 测试把假 CLI 写进本机级设置（`MACHINE_ENV`）。
+kb-settings.workspace = true

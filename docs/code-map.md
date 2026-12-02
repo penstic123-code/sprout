@@ -359,7 +359,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `tests/all/bend.rs` | 84 | 手动弯线（design/line-bend.md）：bend 写进 SQLite 的布局表，重开知识库还在（往返），不写进 Markdown；撤销回到自动走线。 |
 | `tests/all/chat.rs` | 180 | AI 后端集成测试：假模型跑一轮“建两张卡、放到白板、连一条线、embed”。 |
 | `tests/all/chat_import.rs` | 99 | 别的 AI 的对话导入（design/inbox.md 5.3）：ChatGPT 和 Claude.ai 的导出各一份（内容是编的）→ 每段对话一张草稿卡、原文件留在 files/； |
-| `tests/all/claude_code.rs` | 76 | 本机 Claude Code 那条路，用假 CLI（一个批处理或 sh 脚本：记下参数、吐出录好的流）走一遍：回答和工具调用按软件内 AI 同样的样子落库， |
+| `tests/all/claude_code.rs` | 77 | 本机 Claude Code 那条路，用假 CLI（一个批处理或 sh 脚本：记下参数、吐出录好的流）走一遍：回答和工具调用按软件内 AI 同样的样子落库， |
 | `tests/all/common/mod.rs` | 18 | 测试共用：每个测试一个临时知识库文件夹，用完必须删掉。 |
 | `tests/all/concurrent.rs` | 80 | 并发写（plan.md 第 10 节）：8 个线程同时发带 expected_revision 的命令， |
 | `tests/all/delete_duplicate.rs` | 103 | 删除和复制（浮条"⋯"、右键菜单、Delete 键）：删卡连线一起删、删区域卡留下、复制区域连里面的卡、都能一次撤销。 |
@@ -819,7 +819,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/atomic.rs` | 19 | 原子写文件：先写同目录的临时文件并落盘，再改名盖上去。读的人看到的要么是旧的、要么是新的； |
-| `src/lib.rs` | 133 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
+| `src/lib.rs` | 146 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
 | `tests/set.rs` | 29 | 设置的写：原子写后读回来一致；文件不存在才当没有，读不了是错（B-S23）。 |
 
 ## kb-store

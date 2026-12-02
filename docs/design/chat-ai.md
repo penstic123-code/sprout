@@ -5,7 +5,7 @@
 - `Compact { upto, text }`：长对话的压缩摘要（[tokens.md](tokens.md) 第 2 节），折叠了 seq 不大于 `upto` 的消息，单独存成一条追加的消息（actor ai）。只给模型看，界面不画；provider 当作文字块发出去。
 - 会话、消息、内容块存 SQLite，走操作日志（命令 `chat_session`、`chat_append`）。消息整条写入，一条消息一条日志；流式增量只在内存里。AI 的工具表默认排除 undo、redo 和这两个命令，排除表在 settings 里。
 - AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库的 `settings.toml` 逐项覆盖（kb-settings）；系统提示 `assets/prompts/system.md`。命令的说明在各命令的 schema 里，`assets/prompts/tools.toml` 只放 embed、board_summary 这类非命令工具的说明。密钥在 Windows 凭据管理器（`kb_ai::secret`），`kb key set|clear` 或界面的设置面板管。
-- 本机级的键只认默认值，知识库的 `settings.toml` 写了也不生效（`kb-settings` 的 `VAULT_FORBIDDEN` 一张表）：两个 CLI 的 `command` / `login` / `args`、`[model.claude] base_url`、`[retrieval.bge] base_url`。别人给的库不该让打开它就去跑一个陌生程序，或把密钥发到陌生主机。
+- 本机级的键只认默认值和本机级设置文件（环境变量 `KB_MACHINE_SETTINGS` 指的 TOML，测试用它把 CLI 换成假脚本），知识库的 `settings.toml` 写了也不生效（`kb-settings` 的 `VAULT_FORBIDDEN` 一张表）：两个 CLI 的 `command` / `login` / `args`、`[model.claude] base_url`、`[retrieval.bge] base_url`。别人给的库不该让打开它就去跑一个陌生程序，或把密钥发到陌生主机。
 - 没有可用连接时聊天不发：说缺了什么，带"去设置"（见「连接」）；软件里没有假模型，`Fake` 只给 `--fake` 和测试。在设置页里选的模型写进知识库 `settings.toml` 的 `[model.claude] model`。
 - 每一轮 = 静态系统提示 + 工具表（由命令注册表生成）+ 消息。白板概要不在系统提示里，随用户那句话走（见块清单 `Context`，内容是区域内卡片的 id、标题、关系，以及各组件的 `summary`）。一轮请求带哪些消息只在开头定一次。对话长了在新一轮开始前压缩（`[ai.compact]`）：请求 = 最近一次摘要（并进第一条用户发话）+ 压缩点之后的消息；压缩时留下的旧轮去掉思考块，之后的照常回传。旧消息不删。整理会话只带这次整理的消息。缓存断点：system 最后一块一个显式断点，顶层一个自动断点，TTL 取 `[ai.cache] ttl`。提示里写明优先 `patch` 已有卡片。
 - 流式过程中：文字增量追加到当前 `TextBlock`；工具调用以 `actor = ai` 走命令层，结果回给模型；`embed(canvas_id)` 在当前位置插入一个 `CanvasRef`，版本号取当时的最新值。

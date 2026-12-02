@@ -72,9 +72,22 @@ fn remove_path(t: &mut Table, path: &[&str]) {
     }
 }
 
-/// 默认值 + 知识库的 `settings.toml`（没有这个文件就全用默认；vault 为 None 也是）。知识库里的 `VAULT_FORBIDDEN` 键不生效。
+/// 本机级设置文件：环境变量 `KB_MACHINE_SETTINGS` 指向的 TOML。它属于这台电脑、不跟知识库走，所以 `VAULT_FORBIDDEN` 那些键可以写在这里
+/// （测试用它把本机 CLI 换成假脚本，永远碰不到真的 CLI）。没设这个变量就没有这一层。
+pub const MACHINE_ENV: &str = "KB_MACHINE_SETTINGS";
+
+fn machine() -> Result<Option<Table>, String> {
+    let Some(path) = std::env::var_os(MACHINE_ENV) else { return Ok(None) };
+    let text = fs::read_to_string(&path).map_err(|e| format!("{MACHINE_ENV} 读不了：{e}"))?;
+    text.parse().map(Some).map_err(|e| format!("{MACHINE_ENV} 读不懂：{e}"))
+}
+
+/// 默认值 → 本机级设置（见 `MACHINE_ENV`）→ 知识库的 `settings.toml`（没有就跳过；vault 为 None 也是）。知识库里的 `VAULT_FORBIDDEN` 键不生效。
 pub fn load(defaults: &str, vault: Option<&Path>) -> Result<Table, String> {
     let mut all: Table = defaults.parse().map_err(|e| format!("默认设置坏了：{e}"))?;
+    if let Some(m) = machine()? {
+        merge(&mut all, m);
+    }
     if let Some(mut file) = vault.map(read).transpose()?.flatten() {
         VAULT_FORBIDDEN.iter().for_each(|p| remove_path(&mut file, p));
         merge(&mut all, file);

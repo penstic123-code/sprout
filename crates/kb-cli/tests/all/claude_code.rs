@@ -29,11 +29,12 @@ fn script(dir: &Path, _windows: &str, unix: &str) -> std::path::PathBuf {
 fn fake(dir: &Path, windows: &str, unix: &str, timeout: u64) {
     fs::write(dir.join("sample.jsonl"), SAMPLE).unwrap();
     let command = script(dir, windows, unix).to_string_lossy().replace('\\', "/");
-    fs::write(dir.join("settings.toml"), format!("[ai.claude_code]\ncommand = '{command}'\ntimeout_secs = {timeout}\n")).unwrap();
+    // 要执行的程序是本机级设置（知识库里写了也不认），所以假 CLI 写进本机级设置文件，由 `chat` 交给子进程。
+    fs::write(dir.join("machine.toml"), format!("[ai.claude_code]\ncommand = '{command}'\ntimeout_secs = {timeout}\n")).unwrap();
 }
 
 fn chat(dir: &Path, args: &[&str]) -> String {
-    let out = Command::new(env!("CARGO_BIN_EXE_kb")).arg(dir).args(["chat", "看看白板", "--model", "claude-code"]).args(args).output().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_kb")).env(kb_settings::MACHINE_ENV, dir.join("machine.toml")).arg(dir).args(["chat", "看看白板", "--model", "claude-code"]).args(args).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
