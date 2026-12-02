@@ -122,6 +122,8 @@ struct LayoutKey {
     theme: u64,
     dpr: u32,
     col: u32,
+    /// 卡带不带日期（主题视图）：占不占角注行跟它走。
+    dated: bool,
 }
 
 /// 点开一样（收集盒页、托盘共用）：卡沉浸打开；白板关掉这一页、白板跳到它的 first 节点；读书白板打开那本书的阅读页。
@@ -389,14 +391,14 @@ impl Overlay for InboxPage {
         shown.clear();
         let mut p = place::places(theme, f.area, d, &n, |i, range, cw| {
             // 只给露着的卡排版（place.rs 只问它们：几千张卡折着时不白排）；排过的缓存着。
-            let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), col: cw.to_bits() };
+            let key = LayoutKey { serial: *serial, theme: theme.version, dpr: d.to_bits(), col: cw.to_bits(), dated: topics };
             if layouts.as_ref().is_none_or(|(k, _)| *k != key) {
                 *layouts = Some((key, HashMap::new()));
             }
             let (Some((_, cache)), Some(dr)) = (layouts.as_mut(), drawers.get(i)) else { return Vec::new() };
             range
                 .map(|k| {
-                    let l = cache.entry((i, k)).or_insert_with(|| what(data, dr.entries[k]).map(|w| card::layout(theme, measure, &w, cw, d, false)).unwrap_or_default());
+                    let l = cache.entry((i, k)).or_insert_with(|| what(data, dr.entries[k]).map(|w| card::layout(theme, measure, &w, cw, d, false, topics)).unwrap_or_default());
                     l.height()
                 })
                 .collect()
@@ -482,8 +484,7 @@ impl Overlay for InboxPage {
                 for (s, (sec, r)) in dr.sections.iter().zip(&np.boxes).enumerate() {
                     let on = picked == Some(s);
                     let face = ui.hit(id("box").child(i).child(s), *r, "inbox_box", Flags { selected: on, disabled: false }, Cursor::Hand);
-                    let sub = Face { label: "inbox_box_label", name: &sec.title, sub: &format!("{} 张", sec.range.len()), fresh: sec.fresh };
-                    draw_face(&mut out, theme, &sub, *r, &face, pull(on, pointed(*r)), d);
+                    draw_box(&mut out, theme, &sec.title, sec.fresh, *r, &face, d);
                     ui.prims(std::mem::take(&mut out));
                     boxes_at.push(*r);
                 }
@@ -518,8 +519,8 @@ impl Overlay for InboxPage {
                         // 悬停出"放到…"图标钮（名字悬停才出）：摆在角注行右端，有去处色签就让在它左边；先摆它，按下才归它。
                         if hover && np.settled && let card::What::Card(_) = w {
                             let side = ui.size("icon_button");
-                            let right = if l.dest == [0.0; 4] { r[2] - (l.icon[0] - r[0]) } else { l.dest[0] };
-                            let cy = (l.icon[1] + l.icon[3]) / 2.0;
+                            let right = if l.dest == [0.0; 4] { l.row[2] } else { l.dest[0] };
+                            let cy = (l.row[1] + l.row[3]) / 2.0;
                             let at = [right - side[0], cy - side[1] / 2.0, right, cy + side[1] / 2.0];
                             let put = id("put").child(i).child(k);
                             ui.icon_button(put, at, Icon::FolderMove, Flags::default());
@@ -542,7 +543,7 @@ impl Overlay for InboxPage {
                             let [dx, dy] = fly_to.size.map(|v| v * d * flown);
                             out.push(Prim::Layer { clip: p.page, alpha: 1.0 - flown, transform: [s, 0.0, 0.0, s, (1.0 - s) * c[0] + dx, (1.0 - s) * c[1] + dy] });
                         }
-                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: region, now: f.unix, tray: false, dated: !topics, chip }, d);
+                        card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: region, tray: false, dated: topics, chip }, d);
                         if flown > 0.0 {
                             out.push(Prim::Unlayer);
                         }
@@ -792,6 +793,20 @@ fn draw_face(out: &mut Vec<Prim>, theme: &Theme, what: &Face, r: Rect, face: &kb
     if what.fresh {
         let [dw, dh] = dot.size.map(|v| v * d);
         out.push(Prim::Fill { rect: [lab[2] - dw / 2.0, lab[1] - dh / 2.0, lab[2] + dw / 2.0, lab[1] + dh / 2.0], radius: dw / 2.0, corner: 1.0, color: dot.fill.0 });
+    }
+}
+
+/// 节点里的一格周小格：一张小纸、只写日期范围，有今天记的角上一颗黄点。开着 / 指着由 face 带来的浮起和字色表达（平放的字浅，浮起的字深），不另画扣。
+fn draw_box(out: &mut Vec<Prim>, theme: &Theme, name: &str, fresh: bool, r: Rect, face: &kb_theme::NodeStyle, d: f32) {
+    let r = paint::raised(r, face, d);
+    paint::sheet(out, r, face, d);
+    let t = &face.title;
+    paint::text(out, theme, [r[0], (r[1] + r[3] - t.line(d)) / 2.0], r[2] - r[0], name, t, d, Align::Center);
+    if fresh {
+        let dot = paint::style(theme, &["inbox_dot"], None);
+        let [dw, dh] = dot.size.map(|v| v * d);
+        let (cx, cy) = (r[2] - face.padding * d, r[1] + face.padding * d);
+        out.push(Prim::Fill { rect: [cx - dw / 2.0, cy - dh / 2.0, cx + dw / 2.0, cy + dh / 2.0], radius: dw / 2.0, corner: 1.0, color: dot.fill.0 });
     }
 }
 

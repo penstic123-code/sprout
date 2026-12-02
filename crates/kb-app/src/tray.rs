@@ -282,7 +282,7 @@ impl Tray {
             let bkey = BoardRowKey { rev: f.snap.rev, theme: theme.version, dpr: d.to_bits(), region: exp.region, frame: exp.frame, placed: self.placed.len() };
             if self.board_cards.as_ref().is_none_or(|(k, ..)| *k != bkey) {
                 let items = items_in_board(f.snap, exp.region, exp.frame, &self.placed, f.settings.inbox.text_chars);
-                let layouts = items.iter().map(|it| card::layout(theme, &mut self.measure, &What::Card(it), cw, d, true)).collect();
+                let layouts = items.iter().map(|it| card::layout(theme, &mut self.measure, &What::Card(it), cw, d, true, true)).collect();
                 self.board_cards = Some((bkey, items, layouts));
             }
             let Some((_, items, layouts)) = self.board_cards.as_ref() else { unreachable!() };
@@ -302,7 +302,7 @@ impl Tray {
                 };
                 order.retain(|e| what(data, *e).is_some_and(|w| !self.placed.contains(&w.id())));
                 order.sort_by_key(|e| Reverse(what(data, *e).map_or(0, |w| w.ts())));
-                let layouts = order.iter().filter_map(|e| what(data, *e)).map(|w| card::layout(theme, &mut self.measure, &w, cw, d, true)).collect();
+                let layouts = order.iter().filter_map(|e| what(data, *e)).map(|w| card::layout(theme, &mut self.measure, &w, cw, d, true, true)).collect();
                 self.row = Some((key, order, layouts));
             }
             let Some((_, order, layouts)) = self.row.as_ref() else { unreachable!() };
@@ -425,7 +425,7 @@ impl Tray {
                 What::Board(_) => None,
             };
             let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
-            let paint = card::Paint { snap: f.snap, looks: &self.looks, l, hover, tint: region, now: f.unix, tray: true, dated: false, chip: None };
+            let paint = card::Paint { snap: f.snap, looks: &self.looks, l, hover, tint: region, tray: true, dated: true, chip: None };
             let faint = lifted == Some(w.id());
             if faint {
                 out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
@@ -450,7 +450,7 @@ impl Tray {
             let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
             let m = 48.0 * d;
             let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
-            card::draw(&mut out, theme, w, &card::Paint { snap: f.snap, looks: &self.looks, l, hover: true, tint: None, now: f.unix, tray: true, dated: false, chip: None }, d);
+            card::draw(&mut out, theme, w, &card::Paint { snap: f.snap, looks: &self.looks, l, hover: true, tint: None, tray: true, dated: true, chip: None }, d);
             out.push(Prim::Unlayer);
             ui.prims(out);
         }

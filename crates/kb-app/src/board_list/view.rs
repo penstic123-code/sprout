@@ -209,7 +209,7 @@ impl BoardList {
                     let Some(item) = face(f, c.node) else { return board };
                     faces.insert(c.node, item);
                 }
-                let l = card::layout(theme, measure, &What::Card(&faces[&c.node]), col, d, true);
+                let l = card::layout(theme, measure, &What::Card(&faces[&c.node]), col, d, true, true);
                 board.min(l.rect[3] - l.rect[1])
             };
             self.flow = Some((key, place::flow(theme, r[2] - r[0], d, sections.iter().map(|s| (s.cards.len(), folded.contains(&s.key))), card_h)));
@@ -240,12 +240,12 @@ impl BoardList {
                     faces.insert(node, item);
                 }
                 let what = What::Card(&faces[&node]);
-                let mut l = card::layout(theme, measure, &what, flow.col, d, true);
+                let mut l = card::layout(theme, measure, &what, flow.col, d, true, true);
                 // 纸跟着格子高：格子多高纸就多高。
                 l.rect[3] = l.rect[1] + slot.h;
                 let l = l.at(cell);
                 let hover = over.is_some_and(|q| contains(cell, q));
-                card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: None, now: f.unix, tray: true, dated: true, chip: None }, d);
+                card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: None, tray: true, dated: true, chip: None }, d);
                 // 长正文不出纸。
                 ui.prims(std::mem::take(&mut prims));
                 let n = shown.len();

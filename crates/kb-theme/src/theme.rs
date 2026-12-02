@@ -177,17 +177,8 @@ impl Theme {
                     .chain(base.iter().copied())
                     .filter_map(|p| p.tint.as_deref())
                     .last();
-                if let Some(hl_fam) = base_tint.and_then(|t| self.family(t)) {
-                    if style.hl.mark.0[3] > 0.0
-                        && let Some(c) = hl_fam.get("mark")
-                    {
-                        style.hl.mark = c;
-                    }
-                    if (style.hl.line > 0.0 || style.hl.tab[0] > 0.0)
-                        && let Some(c) = hl_fam.get("solid")
-                    {
-                        style.hl.color = c;
-                    }
+                if let Some(t) = base_tint {
+                    self.tint_heading(&mut style.hl, t);
                 }
             }
         }
@@ -205,17 +196,8 @@ impl Theme {
             self.layer(&mut style, layer, &cx);
         }
         // 标题装饰单独挑了色（hl_tint）：只改荧光笔 / 下划线 / 页签的颜色，不影响卡面颜色。
-        if let Some(hl_fam) = layers.clone().filter_map(|l| l.hl_tint.as_deref()).last().and_then(|t| self.family(t)) {
-            if style.hl.mark.0[3] > 0.0
-                && let Some(c) = hl_fam.get("mark")
-            {
-                style.hl.mark = c;
-            }
-            if (style.hl.line > 0.0 || style.hl.tab[0] > 0.0)
-                && let Some(c) = hl_fam.get("solid")
-            {
-                style.hl.color = c;
-            }
+        if let Some(t) = layers.clone().filter_map(|l| l.hl_tint.as_deref()).last() {
+            self.tint_heading(&mut style.hl, t);
         }
         // 字距：哪一层都没写的，按最终字号取 [type] 的档。
         let written = |pick: fn(&NodePatch) -> &Option<TextPatch>| layers.clone().any(|l| pick(l).as_ref().is_some_and(|t| t.tracking.is_some()));
@@ -275,6 +257,21 @@ impl Theme {
         let mut v = Rgba::default();
         v.apply(c, &Cx { palette: tint.and_then(|t| self.family(t)).as_deref() });
         v
+    }
+
+    /// 标题装饰按色板 name 改色（唯一一处）：荧光笔取这一家的 mark，下划线 / 页签取 solid；没有这种装饰的不动。
+    pub fn tint_heading(&self, hl: &mut crate::HeadingStyle, name: &str) {
+        let Some(fam) = self.family(name) else { return };
+        if hl.mark.0[3] > 0.0
+            && let Some(c) = fam.get("mark")
+        {
+            hl.mark = c;
+        }
+        if (hl.line > 0.0 || hl.tab[0] > 0.0)
+            && let Some(c) = fam.get("solid")
+        {
+            hl.color = c;
+        }
     }
 
     /// 色板名 → 一家区域色。"#rrggbb" 是用户在浮条调色板里自选的色：按同一份 [region] 配方现推一家（唯一的推导函数，region.rs）。
