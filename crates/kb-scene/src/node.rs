@@ -117,6 +117,9 @@ impl NodeView<'_> {
             b.rect = d.rect(b.rect, &b);
         }
         b.r = sheet::radius(s, k, b.rect);
+        if self.skin.decor.contains(&kb_theme::Decor::Band) {
+            b.band = skins::band_fit(&b, s, &self.content.title);
+        }
         (b, decors)
     }
 

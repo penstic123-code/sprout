@@ -4,6 +4,8 @@ use std::f32::consts::PI;
 
 use kb_theme::{FillMode, NodeStyle, Part, TextStyle};
 
+use crate::measure;
+
 use super::{Decoration, Geo, Info};
 use crate::{
     draw::{Align, Rect},
@@ -15,6 +17,22 @@ pub struct Band;
 
 fn on(b: &Geo) -> bool {
     b.band >= 1.0
+}
+
+/// 色带的高：标题折成几行就长到几行高，上下留白取主题 band 比一行字高多出来的那份（一行时正好是 band），长标题不会掉到带子外面。
+/// 节点几何（node.rs `geometry`）一处算好写进 `Geo::band`，内容区、编辑框、画带用的都是这个高。
+pub fn fit(b: &Geo, s: &NodeStyle, title: &str) -> f32 {
+    if !on(b) {
+        return b.band;
+    }
+    let lh = s.title.line(b.k);
+    (b.band - lh).max(0.0) + lh * rows(b, s, title) as f32
+}
+
+/// 标题在带里折几行（至少一行）。
+fn rows(b: &Geo, s: &NodeStyle, title: &str) -> usize {
+    let ts = &s.title;
+    measure::wrap(title, ts.size, ts.tracking, (b.w - b.pad * 2.0) / b.k, usize::MAX).len().max(1)
 }
 
 impl Decoration for Band {
@@ -39,6 +57,8 @@ impl Decoration for Band {
         }
         let lh = s.title.line(b.k);
         let ts = TextStyle { opacity: s.title.opacity * c.text_alpha, ..s.title };
-        p.text(&c.content.title, &ts, x0 + b.pad, y0 + (b.band - lh) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, 1.0);
+        // 带高已按行数长好（fit）：写满所有行，上下留白各一半。
+        let rows = rows(b, s, &c.content.title);
+        p.text(&c.content.title, &ts, x0 + b.pad, y0 + (b.band - lh * rows as f32) / 2.0, x1 - x0 - b.pad * 2.0, Align::Start, rows as f32);
     }
 }

@@ -25,6 +25,10 @@ pub struct PageRule {
     pub fade: [f32; 2],
     /// 打开时纸从下面 rise 浮上来、桌面淡入；关上反过来（[motion.page]）。
     pub rise: f32,
+    /// 深色卡面（字比底亮）上，代码块、表头这些"比纸深一点"的底从纸色往墨色推多少（0–1）。
+    pub dark_shade: f32,
+    /// 深色卡面上选区底从纸色往墨色推多少（0–1，浅色选区底配浅字看不清）。
+    pub dark_select: f32,
     /// 纸外的钮：返回、"⋯" 离窗口 [左右, 上]；返回和路径之间 bar_gap。状态行底离窗口底 foot，记录钮之间 foot_gap。
     pub bar: [f32; 2],
     pub bar_gap: f32,

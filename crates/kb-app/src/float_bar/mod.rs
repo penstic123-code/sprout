@@ -34,10 +34,10 @@ fn sample_of<'a>(g: Group, o: &Opt, theme: &'a Theme) -> Sample<'a> {
     let s = &theme.float_bar.sample;
     match g {
         Group::Face => Sample::Face,
-        Group::Decor => Sample::Decor(o.decor),
-        Group::Heading => Sample::Text(&s.heading),
-        Group::Style => Sample::Text(""),
-        _ => Sample::Text(&s.text),
+        Group::Decor => Sample::Decor(o.decor, &s.heading),
+        Group::Heading => Sample::Text(&s.heading, o.decor),
+        Group::Style => Sample::Text("", None),
+        _ => Sample::Text(&s.text, None),
     }
 }
 

@@ -101,12 +101,16 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
 }
 
 /// 一张样卡按这一份覆盖合出来的样式（颜色用选区现在的色，胶囊才读作"这个卡面"）。
-fn card_look(theme: &Theme, tint: Option<&str>, hl_tint: Option<&str>, edit: Option<&PatchEdit>) -> NodeStyle {
+/// skin 是选区此刻的装饰（色带、引号……）：样卡带着它，标题装饰、字号的小样才和真卡一样压在同一条装饰上。同时返回这张样卡的装饰（真装饰在 kb-scene skins）。
+fn card_look(theme: &Theme, tint: Option<&str>, hl_tint: Option<&str>, skin: Option<&str>, edit: Option<&PatchEdit>) -> (NodeStyle, Option<Decor>) {
     let text = PatchEdit::Tint(tint.map(String::from)).apply(None).ok().flatten();
     let text = if let Some(h) = hl_tint { PatchEdit::HlTint(Some(h.into())).apply(text.as_deref()).ok().flatten().or(text) } else { text };
+    let text = if let Some(k) = skin { PatchEdit::Skin(Some(k.into())).apply(text.as_deref()).ok().flatten().or(text) } else { text };
     let text = edit.and_then(|e| e.apply(text.as_deref()).ok().flatten()).or(text);
     let patch = text.and_then(|t| theme.parse_patch(&t).ok()).unwrap_or_default();
-    theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]).style
+    let look = theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]);
+    let decor = look.skin.decor.first().copied().or_else(|| look.skin.mark.as_ref().map(|_| Decor::Numeral));
+    (look.style, decor)
 }
 
 /// 区域样式的样子：底和边线（取这一档的 [frame.look.*]，颜色走 Frame::resolve_fill / resolve_stroke，与白板实画一致）。
@@ -153,28 +157,30 @@ fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt 
     let tint = tint.as_deref();
     let hl_tint = sel.hl_tint.clone().flatten();
     let hl_tint = hl_tint.as_deref();
-    let decor = match &edit {
-        PatchEdit::Skin(Some(s)) => theme.skin.get(s).and_then(|sk| sk.decor.first().copied().or_else(|| sk.mark.as_ref().map(|_| Decor::Numeral))),
-        _ => None,
-    };
-    let (look, scale) = match (&edit, g) {
-        (PatchEdit::Frame(n), _) => (frame_look(theme, tint, n.as_deref()), 1.0),
+    let skin = sel.skin.clone().flatten();
+    // 标题、字号这些小样画在选区此刻的装饰上；装饰组的小样是它自己（edit 里的皮肤盖过选区的）。
+    let card = |edit: &PatchEdit| card_look(theme, tint, hl_tint, skin.as_deref(), Some(edit));
+    let (look, decor, scale) = match (&edit, g) {
+        (PatchEdit::Frame(n), _) => (frame_look(theme, tint, n.as_deref()), None, 1.0),
         (PatchEdit::Text(_), _) => {
-            let look = card_look(theme, tint, hl_tint, Some(&edit));
-            let mid = card_look(theme, tint, hl_tint, Some(&PatchEdit::Text(Some("m".into())))).title.size;
+            let (look, decor) = card(&edit);
+            let mid = card(&PatchEdit::Text(Some("m".into()))).0.title.size;
             let scale = look.title.size / mid;
-            (look, scale)
+            (look, decor, scale)
         }
-        // 区域的"标题"钮写的是 cover，样子按对应的标题装饰画（text = 无装饰）。
+        // 区域的"标题"钮写的是 cover，样子按对应的标题装饰画（text = 无装饰）；区域没有卡的装饰。
         (PatchEdit::Cover(c), Group::Heading) => {
             let heading = match c.as_deref() {
                 Some(h @ ("mark" | "line")) => h,
                 _ => "none",
             };
-            (card_look(theme, tint, hl_tint, Some(&PatchEdit::Heading(Some(heading.into())))), 1.0)
+            (card_look(theme, tint, hl_tint, None, Some(&PatchEdit::Heading(Some(heading.into())))).0, None, 1.0)
         }
-        (PatchEdit::Cover(_), _) => (NodeStyle::default(), 1.0),
-        _ => (card_look(theme, tint, hl_tint, Some(&edit)), 1.0),
+        (PatchEdit::Cover(_), _) => (NodeStyle::default(), None, 1.0),
+        _ => {
+            let (look, decor) = card(&edit);
+            (look, decor, 1.0)
+        }
     };
     let name = name_of(theme, &edit);
     Opt { edit, on, look, decor, scale, name }
