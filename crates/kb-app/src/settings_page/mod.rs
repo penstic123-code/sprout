@@ -1,10 +1,11 @@
 //! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
-//! 小节：字体、外观、AI、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
+//! 小节：字体、外观、AI、导出、数据（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
-//! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
+//! 同步一节等 B 系列有了再出，现在不画（不放假数据）；数据一节（备份、恢复）在 data.rs；导出一节在 export.rs（状态、画、点击都在那里）。
 //! 摆放在 place.rs（唯一的函数），画在 view.rs。
 
+mod data;
 mod export;
 mod place;
 mod view;
@@ -15,6 +16,7 @@ use toml::Value;
 
 use crate::{ai, background::Keyed, ops::Request, overlays::{Effect, Overlay, PageIn}, settings::Look};
 
+pub use data::Data;
 pub use export::Export;
 
 /// 设置页里控件的 id。
@@ -39,6 +41,8 @@ enum Ctl {
     ExportWhat,
     ExportDir,
     ExportRun,
+    Backup,
+    Restore,
 }
 
 impl Ctl {
@@ -57,6 +61,8 @@ impl Ctl {
             Ctl::ExportWhat => "export_what",
             Ctl::ExportDir => "export_dir",
             Ctl::ExportRun => "export_run",
+            Ctl::Backup => "backup",
+            Ctl::Restore => "restore",
         }
     }
 }
@@ -84,6 +90,7 @@ fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
         Section { name: "AI", blocks: ai_blocks(ai) },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
+        Section { name: "数据", blocks: vec![Block::Row("备份", Ctl::Backup), Block::Row("从备份恢复", Ctl::Restore)] },
     ]
 }
 
@@ -118,6 +125,8 @@ pub struct SettingsPage {
     requests: Vec<Request>,
     /// 导出一节的状态（export.rs）；进度由外壳按后台推来的回复写 `export.phase`。
     pub export: Export,
+    /// 数据一节的两个选框（data.rs）。
+    data: Data,
 }
 
 impl SettingsPage {
@@ -194,7 +203,7 @@ impl Overlay for SettingsPage {
                 self.desks = Some(done);
             }
             let desks = self.desks.as_deref().unwrap_or(&[]);
-            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &mut self.measure);
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &self.data, &mut self.measure);
         });
         self.work.busy()
     }
@@ -203,6 +212,7 @@ impl Overlay for SettingsPage {
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
+        events.iter().for_each(|e| self.data.handle(e));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
@@ -299,6 +309,7 @@ impl Overlay for SettingsPage {
     /// 页上点了什么，发给命令线程的请求（导出选位置的框在自己的线程上，关着页也要收）。
     fn take(&mut self) -> Vec<Effect> {
         self.export.poll();
+        self.requests.extend(self.data.poll());
         let back = std::mem::take(&mut self.back_asked).then_some(Effect::Back);
         self.requests.drain(..).map(Effect::Send).chain(back).collect()
     }

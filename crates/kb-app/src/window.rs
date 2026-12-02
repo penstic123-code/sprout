@@ -388,7 +388,8 @@ impl App {
     /// 命令线程的回复：失败的一句话进全局状态条，聊天的那部分收进聊天面板（不管开着哪一页），其余交给管它的那一页（`page::owner`）。
     fn reply(&mut self, r: Reply) {
         match &r {
-            Reply::Failed(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Failed(msg) | Reply::Said(msg) => return self.nav.notice.show(msg.as_str(), false),
+            Reply::Restored(dir) => return self.open_library(dir),
             Reply::NoModel(missing) => return self.nav.notice.say(missing.as_str(), crate::notice::Tail::Settings),
             // 编辑页的一次写回没写进去：字还留着、停手后重写（page_typing.rs `rewrote`），这里只说一句。
             Reply::Rewrote { ok: false, .. } => self.nav.notice.show("没存上，稍后重试", false),
@@ -403,6 +404,14 @@ impl App {
         }
         if let Some(r) = self.chat.reply(r) {
             self.to_page_at(page::owner(&r), Event::Reply(r));
+        }
+    }
+
+    /// 换到另一个库（备份恢复出来的那个）：用同一个程序以这个文件夹重开一个窗口，这个窗口一等就关（库只能有一个主人，库之间的切换只有这一处）。
+    fn open_library(&mut self, dir: &std::path::Path) {
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).arg(dir).spawn()) {
+            Ok(_) => self.close_at = Some(Instant::now()),
+            Err(e) => self.nav.notice.show(format!("打不开恢复的库：{e}"), false),
         }
     }
 
