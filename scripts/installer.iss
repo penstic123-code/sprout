@@ -30,7 +30,7 @@ WizardStyle=modern
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Tasks]
-Name: desktopicon; Description: "桌面快捷方式"; Flags: unchecked
+Name: desktopicon; Description: "桌面快捷方式"
 Name: addpath; Description: "把 kb 加入命令行 PATH"; Flags: unchecked
 
 [Icons]
