@@ -58,7 +58,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
     // 每条在不在选中的轮里（选取模式才有）。
     let pick: Option<Vec<bool>> = pane.picking.then(|| (0..pane.entries.len()).map(|i| pane.picked.contains(&pane.turn_of(i))).collect());
 
-    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_count, shown, target, picker, .. } = pane;
+    let ChatPane { entries, epoch, session, sessions, turn, draft, folded, history, picking, picked, ai, status, measure, latest, links, draft_rows, inbox_count, shown, target, picker, suggested: asked, .. } = pane;
     shown.clear();
     let busy = turn.is_some();
     // 面板里内容的宽（星芒菜单的白板列表照它宽）；面板画了才知道。
@@ -166,6 +166,11 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             .collect();
         let result_cards: Vec<Vec<kb_ui::CardRow>> = result_rows.iter().map(|v| v.iter().map(|(at, title, region, color)| kb_ui::CardRow { at: *at, title, region, color: *color }).collect()).collect();
         let result_text: Vec<String> = entries.iter().map(|e| if let Entry::Result { added, linked, .. } = e { format!("新增 {added} · 关联 {linked}") } else { String::new() }).collect();
+        // AI 出的待收卡：每条现在在快照里的样子（还在的才有；全没了这条不画）。点钮时按序号找卡，所以记在 pane 上。
+        let suggested: Vec<Vec<(kb_domain::Id, bool)>> = entries.iter().map(|e| if let Entry::Suggest(t) = e { model::suggest_rows(t, snap) } else { Vec::new() }).collect();
+        *asked = suggested.clone();
+        let suggest_titles: Vec<Vec<String>> = entries.iter().zip(&suggested).map(|(e, v)| if let Entry::Suggest(_) = e { v.iter().map(|(n, _)| snap.nodes.get(n).map(|n| n.title.clone()).unwrap_or_default()).collect() } else { Vec::new() }).collect();
+        let suggest_rows: Vec<Vec<kb_ui::SuggestRow>> = suggested.iter().zip(&suggest_titles).map(|(v, t)| v.iter().zip(t).map(|((_, accepted), title)| kb_ui::SuggestRow { title, accepted: *accepted }).collect()).collect();
         // 用户那句话附着的选中：每条 Picks 条目的小片（标题从快照取）。
         let picked_data: Vec<Vec<(String, bool, Option<[f32; 4]>)>> = entries
             .iter()
@@ -197,6 +202,8 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
                 Entry::Tool { name, .. } if name == "create" => ChatItem::Card { title, region, color: *color },
                 Entry::Demo { .. } => ChatItem::Demo { name: title, steps: &steps[i] },
                 Entry::Tool { .. } => ChatItem::Hidden,
+                Entry::Suggest(_) if suggest_rows[i].is_empty() => ChatItem::Hidden,
+                Entry::Suggest(_) => ChatItem::Suggest(&suggest_rows[i]),
                 Entry::Day(t) => ChatItem::Day(t),
                 Entry::Picks(_) if picked_chips[i].is_empty() => ChatItem::Hidden,
                 Entry::Picks(_) => ChatItem::Picks(&picked_chips[i]),

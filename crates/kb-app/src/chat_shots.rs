@@ -136,6 +136,21 @@ pub fn run(c: &crate::shots::Env) {
         list.reverted.clear();
     }
 
+    // AI 出的待收闪卡（propose_card）：一组三张，其中一张收下了；另一组只有一张。状态来自快照（笔记的 flashcard 字段），所以直接在库里写。
+    let asks = ["〜ずに 和 〜ないで 的区别", "置身事内：地方政府的债务从哪来", "下面哪些是意符？"];
+    let ids: Vec<String> = asks.iter().map(|q| act(&engine, "propose_card", json!({ "question": q, "answer": "答案" }))["id"].as_str().expect("新卡 id").to_string()).collect();
+    let lone = act(&engine, "propose_card", json!({ "question": "反向传播在算什么", "answer": "每个参数对损失的影响" }));
+    assert!(lone["id"].is_string());
+    let proposed = feed.load_full();
+    act(&engine, "accept_card", json!({ "node": ids[1] }));
+    let one_accepted = feed.load_full();
+    for size in SIZES {
+        let tag = crate::shots::tag(size);
+        let mut pane = ChatPane { ai: ai.clone(), entries: vec![Entry::User("出几张卡".into()), Entry::Ai("出了三张，你看看要不要。".into()), Entry::Suggest(asks.map(String::from).to_vec()), Entry::Ai("再补一张：".into()), Entry::Suggest(vec!["反向传播在算什么".into()])], ..ChatPane::default() };
+        shoot(s, &proposed, theme, size, &format!("chat-suggest-{tag}"), &mut pane, &[]);
+        shoot(s, &one_accepted, theme, size, &format!("chat-suggest-one-accepted-{tag}"), &mut pane, &[]);
+    }
+
     // 整窗：聊天栏 + 白板 + 工具条 + 面包屑，用一轮之后的快照。
     crate::full_shots::run(s, theme, &engine, &snap, &after_turn);
     // AI 演示的白板这边（会往库里再写：主白板上的一轮、保留演示板），所以放在最后。

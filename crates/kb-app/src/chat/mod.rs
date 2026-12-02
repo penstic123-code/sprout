@@ -97,6 +97,8 @@ pub struct ChatPane {
     /// 整理结果小卡（按它所在消息的 id 记）：展开了列出动过的卡的（这一次打开期间的）、整轮已撤掉的（每次打开会话从操作日志读回）。
     pub result_open: HashSet<Id>,
     pub reverted: HashSet<Id>,
+    /// 待收卡的条目（`Entry::Suggest`）上一帧画出的卡：按条目序号，（笔记 id，收下了没有），点钮时按它找卡。
+    pub suggested: Vec<Vec<(Id, bool)>>,
     /// 整理刚跑完而正开着"整理"会话：下一次 `pump` 重新打开它，新的结果小卡才会出现。
     pub reload: bool,
     /// 同一份提议给视图出数用（`proposals` 每次换都要同步，所以只经 `set_proposals` 改）。
@@ -142,6 +144,8 @@ pub enum Intent {
     Jump(Id),
     /// 选取模式里选好的几轮（每轮开头的条目下标，从前到后）送去做成白板 / 放进收集盒。
     Keep(Keep, Vec<usize>),
+    /// 一次可撤销的操作已发出：页面在全局状态条说这句，带撤销图标（点了等于 Ctrl+Z）。
+    Said(String),
 }
 
 impl ChatPane {
@@ -417,6 +421,14 @@ impl ChatPane {
         send
     }
 
+    /// 收下 / 不要这几张待收卡：一次 batch（一次撤销），再让页面说一句带撤销的话。
+    fn card_verdict(&self, nodes: &[Id], accept: bool) -> Vec<Intent> {
+        let name = if accept { "accept_card" } else { "reject_card" };
+        let commands: Vec<_> = nodes.iter().map(|n| serde_json::json!({ "name": name, "args": { "node": n } })).collect();
+        let said = if accept { "已收下" } else { "已删除" };
+        vec![Intent::Send(Request::Act("batch", serde_json::json!({ "commands": commands }))), Intent::Said(said.into())]
+    }
+
     /// 一帧的收尾（每个画聊天面板的页面各调一次）：`handle` 的结果里发请求的（Send、Keep）当场发给命令线程，
     /// 剩下的（Focus、Jump）是白板上的事，还给页面：白板页面自己做，别的页面让外壳切回白板（`Opens::Jump`、`Opens::Focus`）。
     pub fn finish(&mut self, ops: &mut crate::page::Outbox, out: &Output, send_key: bool, link_at: Rect, canvas_here: impl FnOnce() -> Option<Id>) -> Vec<Intent> {
@@ -517,6 +529,12 @@ impl ChatPane {
                     if !self.result_open.remove(message) {
                         self.result_open.insert(*message);
                     }
+                } else if let Some((n, verb)) = (0..self.entries.len()).find_map(|n| [("yes", true), ("no", false)].into_iter().find(|(p, _)| id == view::id("list").child(n).part(p)).map(|(_, v)| (n, v))) {
+                    // 待收卡：一张，点哪张按哪张。
+                    todo.extend(self.suggested.get(n).and_then(|v| v.get(i)).map(|&(node, _)| self.card_verdict(&[node], verb)).into_iter().flatten());
+                } else if let Some(n) = (0..self.entries.len()).find(|&n| id == view::id("list").child(n).part("all")) {
+                    let nodes: Vec<Id> = self.suggested.get(n).into_iter().flatten().filter(|(_, done)| !done).map(|(node, _)| *node).collect();
+                    todo.extend(self.card_verdict(&nodes, true));
                 } else if id == view::id("list").part("accept") {
                     if let Some(Entry::Proposal { message, index, .. }) = self.entries.get(i) {
                         todo.push(Intent::Send(Request::resolve((*message, *index), true)));

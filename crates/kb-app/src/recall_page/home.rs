@@ -127,6 +127,7 @@ impl Recall {
         let mid = (p.plus[1] + p.plus[3]) / 2.0;
         let r = [p.plus[0] - gap - w, mid - h / 2.0, p.plus[0] - gap, mid + h / 2.0];
         ui.button_as(id("today"), r, Some(Icon::Play), &label, "recall_start", Flags { disabled: ready == 0, ..Flags::default() });
+        self.suggest_chip(ui, f, r);
     }
 
     /// 右栏：头行（点进卡包、「未分类」小钮）、未分类的时间筛选条、浮着的卡（点开编辑、右键、按下起拖）、换包过渡。

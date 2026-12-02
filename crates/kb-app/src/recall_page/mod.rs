@@ -25,6 +25,7 @@ mod study_card;
 mod study_data;
 mod study_end;
 mod study_place;
+mod suggest;
 mod transition;
 
 use std::{collections::HashMap, path::PathBuf};
@@ -95,6 +96,10 @@ pub struct Recall {
     drag_deck: Option<DragDeck>,
     /// 刚完成一次拖拽（卡或文件夹），吞掉紧随其后的点击打开事件。
     suppress_click: bool,
+    /// 待收卡的小钮（suggest.rs）这一帧在哪（没有待收的卡是 None）、清单开着没有、清单上一帧列出的卡（点钮按序号找）。
+    suggest_chip: Option<Rect>,
+    suggest_open: bool,
+    suggest_nodes: Vec<Id>,
     /// 开着的「移到…」弹层。
     mover: Option<Mover>,
     /// 更换卡包封面时的系统选图弹窗（目标卡包 id + 选图结果通道）。
@@ -209,6 +214,12 @@ impl Recall {
     pub fn fill(&mut self, decks: DeckList, cards: HashMap<At, Vec<Card>>, rev: u64) {
         (self.decks, self.cards, self.rev) = (decks, cards, Some(rev));
         self.serial += 1;
+    }
+
+    /// 截图用：待收卡的小钮中心（没有就是 None）。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn suggest_chip_center(&self) -> Option<[f32; 2]> {
+        self.suggest_chip.map(|r| [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
     }
 
     /// 截图用：卡包里「＋」「⋯」两个钮这一帧在哪。
@@ -412,6 +423,7 @@ impl Overlay for Recall {
         if let Some(m) = self.ctx_menu.as_mut() {
             m.frame(ui, theme, d, f.area);
         }
+        self.suggest_list(ui, f);
         if let Some(m) = self.mover.as_mut() {
             m.frame(ui, theme, &mut self.measure, d, f.win, f.snap, &self.decks, f.pointer);
         }
@@ -472,6 +484,7 @@ impl Overlay for Recall {
         let shown = self.shown();
         let grid_len = self.kept.as_ref().map_or(0, |(_, c)| c.len());
         for e in events {
+            self.suggest_event(e);
             match *e {
                 Event::Clicked(i) if i == id("plus") => self.open_plus_home(),
                 Event::Clicked(i) if i == id("deck_add") => {

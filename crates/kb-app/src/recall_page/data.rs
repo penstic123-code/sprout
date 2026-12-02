@@ -100,6 +100,11 @@ impl DeckList {
         self.due_total + self.new_total
     }
 
+    /// 待收的 AI 卡一共几张（闪卡页顶行的小钮）。
+    pub fn suggested_total(&self) -> usize {
+        self.list.iter().map(|d| d.suggested).sum()
+    }
+
     /// 顶层的包（首页的文件夹）：没有上一层的卡包，加上收集盒。
     pub fn top(&self) -> impl Iterator<Item = &Deck> {
         self.list.iter().filter(|d| d.parent.is_none())

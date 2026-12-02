@@ -25,6 +25,7 @@ mod scroll;
 mod segmented;
 mod slider;
 pub mod star_chip;
+pub mod suggest_strip;
 mod surface;
 pub(crate) mod tag;
 mod tile;
