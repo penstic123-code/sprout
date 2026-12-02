@@ -183,7 +183,7 @@ impl<'a> Shot<'a> {
 
     fn page(&self) -> (kb_scene::draw::Rect, f32) {
         let d = self.size.2 as f32;
-        (crate::layers::board_area(self.theme, crate::layers::chat_open(self.theme), [self.size.0 as f32, self.size.1 as f32], d), d)
+        (crate::layers::board_area(self.theme, Some(crate::layers::chat_open(self.theme)), [self.size.0 as f32, self.size.1 as f32], d), d)
     }
 
     fn first_card(&self) -> [f32; 2] {

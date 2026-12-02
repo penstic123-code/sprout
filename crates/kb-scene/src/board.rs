@@ -373,6 +373,11 @@ impl Board {
         self.ink.near(p, r)
     }
 
+    /// 选中的笔迹合起来占的外框（当前空间坐标，含笔宽、箭头、手写字）：画这一帧时顺手量的，选中浮条用；没选中笔迹是 None。
+    pub fn picked_stroke_box(&self) -> Option<[f64; 4]> {
+        self.ink.picked_box()
+    }
+
     /// 看得见的笔迹此刻在当前空间里的样子（ids 给了就只要这几条）。跟着卡的笔迹按上一帧画出来的卡矩形摆，和白板上看到的一致。
     pub fn placed_strokes(&self, ids: Option<&HashSet<Id>>, view: &Viewport) -> Vec<ink::export::Placed<'_>> {
         let at = |id: Id| {

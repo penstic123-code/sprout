@@ -16,6 +16,16 @@ use crate::{
     search_overlay,
 };
 
+/// 把传送门的一项（look 或 cover）改到这些门上：一个门直接发，几个门打成一批（一次撤销）。
+fn update_portals(out: &mut Outbox, ids: Vec<kb_domain::Id>, field: &str, value: serde_json::Value) {
+    let steps: Vec<_> = ids.into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, field: value } })).collect();
+    if steps.len() == 1 {
+        out.send(Request::act("update_portal", steps[0]["args"].clone()));
+    } else if !steps.is_empty() {
+        out.send(Request::act("batch", serde_json::json!({ "commands": steps })));
+    }
+}
+
 impl BoardPage {
     /// 白板上 AI 演示那排钮（ai_board_view.rs）：保留 / 拿掉演示板、接着跟随、「AI 改了 N 张」的保留 / 撤回。
     pub(crate) fn ai_act(&mut self, cx: &mut Cx, act: crate::ai_board_view::Act) {
@@ -46,22 +56,8 @@ impl BoardPage {
                     self.cover_pick.1 = self.float.targets();
                     self.cover_pick.0.start(|d| d.add_filter("图片", kb_domain::media::IMAGES).pick_file());
                 }
-                float_bar::Out::PortalLook(look) => {
-                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "look": look } })).collect();
-                    if steps.len() == 1 {
-                        out.send(Request::act("update_portal", steps[0]["args"].clone()));
-                    } else if !steps.is_empty() {
-                        out.send(Request::act("batch", serde_json::json!({ "commands": steps })));
-                    }
-                }
-                float_bar::Out::PortalClearCover => {
-                    let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "cover": "" } })).collect();
-                    if steps.len() == 1 {
-                        out.send(Request::act("update_portal", steps[0]["args"].clone()));
-                    } else if !steps.is_empty() {
-                        out.send(Request::act("batch", serde_json::json!({ "commands": steps })));
-                    }
-                }
+                float_bar::Out::PortalLook(look) => update_portals(out, self.float.targets(), "look", look.into()),
+                float_bar::Out::PortalClearCover => update_portals(out, self.float.targets(), "cover", "".into()),
             }
         }
         if let Some(it) = self.menu.handle(events) {

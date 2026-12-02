@@ -16,6 +16,18 @@ pub struct Snapped {
 const HOOK: f64 = 0.35;
 const ROUND: f64 = 0.15;
 
+/// 贴纸拖出来的两个端点：拖得比 `[stroke] deco_size` × `deco_tap` 还短就是点一下，以按下处为中心、默认大小、横着放。
+/// 抬笔（kb-app sketch.rs）和拖动中的预览（ink/mod.rs）共用这一条。
+pub fn deco_ends(theme: &kb_theme::Theme, a: [f64; 3], b: [f64; 3]) -> [[f64; 3]; 2] {
+    let size = f64::from(theme.stroke.deco_size);
+    if (b[0] - a[0]).hypot(b[1] - a[1]) < size * f64::from(theme.stroke.deco_tap) {
+        let h = size / 2.0;
+        [[a[0] - h, a[1], 1.0], [a[0] + h, a[1], 1.0]]
+    } else {
+        [a, b]
+    }
+}
+
 /// tol：占对角线的比例，close：首尾多近算闭合（同 [stroke] close）。
 pub fn snap(points: &[[f64; 3]], tol: f64, close: f64) -> Option<Snapped> {
     if points.len() < 3 || tol <= 0.0 {

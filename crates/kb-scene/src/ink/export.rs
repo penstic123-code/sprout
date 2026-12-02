@@ -18,16 +18,13 @@ pub struct Placed<'a> {
     pub k: f64,
 }
 
-/// 手写字最多几行（同 `paint::stroke` 的 max_lines）。
-const LABEL_LINES: usize = 3;
-
-/// 一条笔迹占的外框（当前空间坐标）：控制点的外框，再按它画出来会超出多少外扩：笔宽、箭头头、手写字、贴纸的整块底。
-fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
+/// 一条笔迹占的外框（当前空间坐标，并进 out）：控制点的外框，再按它画出来会超出多少外扩：笔宽、箭头头、手写字、贴纸的整块底。
+/// pts 是它此刻摆好的点，k 是它所在空间一个单位在当前空间多大。选中框（`Layer::frame` 顺手量）和存为图片共用。
+pub fn reach(s: &Stroke, pts: &[[f64; 3]], k: f64, theme: &Theme, out: &mut [f64; 4]) {
     let mut take = |x: f64, y: f64, m: f64| {
         *out = [out[0].min(x - m), out[1].min(y - m), out[2].max(x + m), out[3].max(y + m)];
     };
-    let (s, k) = (p.stroke, p.k);
-    if let (Some(d), [a, b, ..]) = (s.deco.as_deref().and_then(|n| theme.deco.get(n)), p.pts.as_slice()) {
+    if let (Some(d), [a, b, ..]) = (s.deco.as_deref().and_then(|n| theme.deco.get(n)), pts) {
         // 贴纸：横轴 a→b，竖向各半个 aspect·长度；四个角都算进去（斜着放时外框比两个端点大）。
         let v = [a[1] - b[1], b[0] - a[0]];
         let h = f64::from(d.aspect) / 2.0;
@@ -37,10 +34,10 @@ fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
         return;
     }
     let width = f64::from(paint::brush(theme, &s.tool).width * s.size.unwrap_or(1.0));
-    for q in &p.pts {
+    for q in pts {
         take(q[0], q[1], width * k);
     }
-    let Some(end) = p.pts.last() else { return };
+    let Some(end) = pts.last() else { return };
     if s.arrow {
         take(end[0], end[1], f64::from(theme.stroke.arrow) * width.sqrt() * k);
     }
@@ -49,7 +46,7 @@ fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
         let size = f64::from(theme.stroke.label) * k;
         let at = theme.stroke.label_at.map(|v| f64::from(v) * size);
         let w = (t.chars().count() as f64 * size).min(f64::from(theme.stroke.label_width) * size);
-        let h = LABEL_LINES as f64 * size * f64::from(theme.stroke.label_line_height);
+        let h = f64::from(theme.stroke.label_lines.round()) * size * f64::from(theme.stroke.label_line_height);
         take(end[0] + at[0] + w / 2.0, end[1] + at[1] + h / 2.0, w.max(h) / 2.0);
     }
 }
@@ -57,7 +54,7 @@ fn reach(p: &Placed, theme: &Theme, out: &mut [f64; 4]) {
 /// 一组笔迹合起来占的外框（当前空间坐标）；没有笔迹是 None。
 pub fn bounds(placed: &[Placed], theme: &Theme) -> Option<[f64; 4]> {
     let mut b = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
-    placed.iter().for_each(|p| reach(p, theme, &mut b));
+    placed.iter().for_each(|p| reach(p.stroke, &p.pts, p.k, theme, &mut b));
     (b[0] <= b[2]).then_some(b)
 }
 

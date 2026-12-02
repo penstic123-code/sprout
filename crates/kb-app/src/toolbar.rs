@@ -100,6 +100,17 @@ pub struct Toolbar {
     /// 上一次点的"放一个"钮和时刻：同一颗钮 [`DOUBLE_CLICK`] 内再点一下就是连放。
     last_tap: Option<(&'static str, std::time::Instant)>,
     measure: Measure,
+    /// 摆条时每帧都要的几个列表：留着容量反复用，不每帧分配。
+    scratch: Scratch,
+}
+
+/// `frame` 的草稿本：条上依次是哪些钮、每颗钮的位置、备选架上的钮和位置。
+#[derive(Default)]
+struct Scratch {
+    order: Vec<&'static str>,
+    cells: Vec<Rect>,
+    rest: Vec<&'static str>,
+    shelf: Vec<(&'static str, Rect)>,
 }
 
 /// 自定义编辑态：上一帧条上每颗钮的位置（拖动排序按它找落点）、正拖的钮、这一帧是不是刚拖完松手（松手那下的点击不算收回）。
@@ -325,7 +336,10 @@ impl Toolbar {
         let btn = ui.size("toolbar_tool");
         let pad = theme.ui_style("toolbar_tool", &[]).padding * d;
         let tail: &[&'static str] = if self.edit.is_some() { &["reset", "done"] } else { &["more"] };
-        let order: Vec<&'static str> = std::iter::once("select").chain(self.layout.bar().iter().copied()).chain(tail.iter().copied()).collect();
+        let mut sc = std::mem::take(&mut self.scratch);
+        let Scratch { order, cells, rest, shelf } = &mut sc;
+        order.clear();
+        order.extend(std::iter::once("select").chain(self.layout.bar().iter().copied()).chain(tail.iter().copied()));
         let n = order.len();
         // 一道竖线（两边各留一份空）：最后一串字形钮之前。
         let rule = pad * 2.0;
@@ -339,17 +353,19 @@ impl Toolbar {
             [x, r[1] + pad, x + btn[0], r[1] + pad + btn[1]]
         };
         self.card_at = [0.0; 4];
-        let cells: Vec<Rect> = (0..n).map(at).collect();
-        for (key, cell) in order.iter().zip(&cells) {
+        cells.clear();
+        cells.extend((0..n).map(at));
+        for (key, cell) in order.iter().zip(cells.iter()) {
             self.button(ui, theme, sk, d, key, id(key), *cell);
         }
         let x = at(split)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
         // 编辑态：条上方一张备选架放没上条的，点一颗就上条。
         let (mut top, mut bounds) = (r[1], r);
-        let mut shelf: Vec<(&'static str, Rect)> = Vec::new();
+        shelf.clear();
         if self.edit.is_some() {
-            let rest: Vec<&'static str> = self.layout.rest().map(|e| e.key).collect();
+            rest.clear();
+            rest.extend(self.layout.rest().map(|e| e.key));
             if !rest.is_empty() {
                 let sw = pad + rest.len() as f32 * (btn[0] + pad);
                 let (cx, h) = ((r[0] + r[2]) / 2.0, r[3] - r[1]);
@@ -357,7 +373,7 @@ impl Toolbar {
                 let sr = [cx - sw / 2.0, r[1] - edge - h, cx + sw / 2.0, r[1] - edge];
                 ui.surface(id("shelf_bg"), sr, "toolbar");
                 ui.claim(sr);
-                for (j, key) in rest.into_iter().enumerate() {
+                for (j, &key) in rest.iter().enumerate() {
                     let x = sr[0] + pad + j as f32 * (btn[0] + pad);
                     let cell = [x, sr[1] + pad, x + btn[0], sr[1] + pad + btn[1]];
                     self.button(ui, theme, sk, d, key, shelf_id(key), cell);
@@ -383,14 +399,15 @@ impl Toolbar {
         // "⋯"菜单右边和条对齐、落在条上方（放不下的翻转夹紧由 PopMenu 管）。
         let x = r[2] - ui.size("board_menu")[0];
         self.more_at = [x, r[1] - gap, x, r[1] - gap];
-        for (key, cell) in order.iter().zip(&cells) {
+        for (key, cell) in order.iter().zip(cells.iter()) {
             ui.hover_tag(id(key), *cell, [(cell[0] + cell[2]) / 2.0, top - gap], theme.toolbar.tag(key), "toolbar_tag", &mut self.measure);
         }
-        for (key, cell) in &shelf {
+        for (key, cell) in shelf.iter() {
             ui.hover_tag(shelf_id(key), *cell, [(cell[0] + cell[2]) / 2.0, top - gap], theme.toolbar.tag(key), "toolbar_tag", &mut self.measure);
         }
         if let Some(edit) = &mut self.edit {
-            edit.slots = order.iter().zip(&cells).filter(|(k, _)| **k != "select" && entry(k).is_some()).map(|(k, c)| (*k, *c)).collect();
+            edit.slots.clear();
+            edit.slots.extend(order.iter().zip(cells.iter()).filter(|(k, _)| **k != "select" && entry(k).is_some()).map(|(k, c)| (*k, *c)));
             if ui.pressed_outside(bounds) {
                 self.edit = None;
             }
@@ -409,6 +426,7 @@ impl Toolbar {
         }
         self.more = self.more.take().filter(PopMenu::is_open);
         self.cards = self.cards.take().filter(PopMenu::is_open);
+        self.scratch = sc;
     }
 
     /// "⋯"菜单：没上条的工具一行一项（图标 + 名字），当前工具那行垫底；末尾是收集盒和自定义。

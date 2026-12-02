@@ -22,6 +22,8 @@ pub struct Strokes {
     pub hold: f32,
     /// 贴纸工具只点一下时的大小（世界单位）。
     pub deco_size: f32,
+    /// 贴纸工具拖得比 deco_size 的这个比例还短就当成点一下（放默认大小的横条）。
+    pub deco_tap: f32,
     /// 箭头头的长度（世界单位，再乘画笔粗细的平方根，粗笔头大一点）和手写字的字号（世界单位）。
     pub arrow: f32,
     pub label: f32,
@@ -34,6 +36,12 @@ pub struct Strokes {
     pub label_line_height: f32,
     pub label_width: f32,
     pub label_at: [f32; 2],
+    /// 手写字最多几行（超了省略号收尾）；画面和存为图片量外框用同一个数。
+    pub label_lines: f32,
+    /// 箭头头两翼离笔画方向的夹角（弧度）。
+    pub barb: f32,
+    /// 贴纸的墨线透明度下限：配方的透明度再低也不低过它（贴纸的线要读得清）。
+    pub deco_alpha_min: f32,
     /// 工具条里画笔、颜色、贴纸的顺序。颜色 "ink" 指画笔自己的颜色，其余是色板名。
     /// 画笔、色板名单不写在主题里：加载时从命令层默认设置的 `[draw]` 填入（load.rs），主题只负责每个名字怎么画。
     #[serde(default)]

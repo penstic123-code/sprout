@@ -189,7 +189,7 @@ impl<'a> Win<'a> {
             ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, row, theme, area32, dpr, measure));
             ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
             {
-                layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, &path, false, false);
+                layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, area32, here, &path, false, false);
                 layers::panels(ui, theme, pane, snap, view, |_| {})
             }
         });

@@ -32,7 +32,7 @@ pub fn run(c: &Env) {
         sh.settle();
         sh.save(&mut s, &format!("{tag}-open"), &base);
         // 按在第一张卡上，再移到托盘上方的白板里。
-        let row = layers::tray(&theme, layers::board_area(&theme, layers::chat_open(&theme), win, d), 1.0, d).row;
+        let row = layers::tray(&theme, layers::board_area(&theme, Some(layers::chat_open(&theme)), win, d), 1.0, d).row;
         let down = [row[0] + 60.0 * d, row[1] + 40.0 * d];
         sh.step(Input { pointer: Some(down), down: true, pressed: true, ..Input::default() });
         let to = [down[0] + 90.0 * d, (row[1] - 140.0 * d).max(0.0)];

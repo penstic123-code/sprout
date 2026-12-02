@@ -34,9 +34,7 @@ impl StrokeBar {
         let (pad, reserve, gap) = (st.padding * d, st.size[0] * d, st.size[1] * d);
         let btn = ui.size("float_btn");
         let (w, h) = (btn[0] + pad * 2.0, btn[1] + pad * 2.0);
-        let x0 = ((sel[0] + sel[2] - w) / 2.0).clamp(a.side + pad, (a.win[0] - w - pad).max(a.side + pad));
-        let above = !a.with_cards && sel[1] - gap - h >= reserve;
-        let y0 = if above { sel[1] - gap - h } else { (sel[3] + gap).min(a.win[1] - h - pad) };
+        let [x0, y0] = crate::float_bar::place(sel, [w, h], [pad, reserve, gap], a.side, a.win, a.with_cards);
         let bar: Rect = [x0, y0, x0 + w, y0 + h];
         ui.surface(id("bg"), bar, "float_bar");
         let r: Rect = [x0 + pad, y0 + pad, x0 + pad + btn[0], y0 + pad + btn[1]];

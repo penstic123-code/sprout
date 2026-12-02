@@ -117,7 +117,7 @@ impl BoardPage {
             (Act::OpenWindow, Some(inst)) => self.open_in_window(cx, inst),
             (Act::ToMap, Some(inst)) => {
                 self.gesture.sel.clear();
-                self.drop_targets();
+                self.menu.close();
                 _ = cx.out.send(Request::act("map", json!({ "frame": inst, "out": true })));
             }
             (Act::Connect, Some(inst)) => {
@@ -141,7 +141,7 @@ impl BoardPage {
             (Act::Flashcard(on), _) => _ = cx.out.send(Request::act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {
                 self.gesture.sel.clear();
-                self.drop_targets();
+                self.menu.close();
                 if cx.out.send(Request::act("delete", json!({ "instances": targets }))) {
                     cx.nav.notice.show("已删除", true);
                 }

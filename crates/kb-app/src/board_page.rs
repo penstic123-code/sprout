@@ -335,7 +335,7 @@ impl Page for BoardPage {
             self.search.close();
             self.page.close();
             self.close_popups();
-            self.drop_targets();
+            self.menu.close();
             self.focus.close();
             self.play_view.close();
             for o in self.overlays.all() {
@@ -386,7 +386,6 @@ impl Page for BoardPage {
         let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();
         let picked = if paintable { self.gesture.sel.cards() } else { &none };
         let picked_edge = paintable.then_some(self.gesture.sel.edge()).flatten();
-        let picked_strokes = if paintable { self.gesture.sel.strokes() } else { &none };
         let editing_note = matches!(self.editing, Some(Editing::Note(_)));
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view) = (&l.stage.board, &l.stage.view);
@@ -395,7 +394,7 @@ impl Page for BoardPage {
         let ai = cx.chat.ai.clone();
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是当前地图框或露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = self.place.last().copied().or(here).or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
-        cx.chat.set_board(self.gesture.sel.cards().iter().copied(), shown);
+        cx.chat.set_board(self.gesture.sel.cards(), shown);
         // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
         self.room.update(snap, cx.cmd, cx.out.pending);
         let mut busy: std::collections::HashSet<Id> = HashSet::new();
@@ -477,9 +476,9 @@ impl Page for BoardPage {
                     edge_tags.frame(ui, theme, &board.hits().edge_tags, area, dpr);
                     props.frame(ui, theme, board, dpr);
                     float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
-                    let bounds = (!picked_strokes.is_empty())
-                        .then(|| kb_scene::ink::export::bounds(&board.placed_strokes(Some(picked_strokes), view), theme))
-                        .flatten()
+                    let bounds = board
+                        .picked_stroke_box()
+                        .filter(|_| paintable)
                         .map(|b| {
                             let (a, z) = (view.to_screen([b[0], b[1]]), view.to_screen([b[2], b[3]]));
                             [a[0] as f32, a[1] as f32, z[0] as f32, z[1] as f32]
@@ -504,7 +503,7 @@ impl Page for BoardPage {
                 ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
             }
             // 位置栏、右上工具条要在盖层页、聚焦看之前摆：后摆的画在上面。
-            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, here, place, !back.is_empty(), covered);
+            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, area, here, place, !back.is_empty(), covered);
             // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
             if !page_zen {
                 // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
@@ -604,7 +603,7 @@ impl Page for BoardPage {
         // 托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
         let spot = |at: [f32; 2]| {
             let here = l.stage.camera.here();
-            let into = Self::frame_at_board(&l.stage.board, at, &HashSet::new()).or(here);
+            let into = Self::landing(&l.stage.board, at, &HashSet::new(), here);
             let raw = l.stage.view.to_world([at[0] as f64, at[1] as f64]);
             let pos = if into == here {
                 raw
@@ -662,6 +661,7 @@ impl Page for BoardPage {
         let mut send_key = false;
         let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker, portal_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker, &mut self.portal_picker);
         let mut typed = (false, None);
+        let over_ui = pointer.is_some_and(|p| self.ui.top(p) != kb_ui::Layer::BASE);
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
             // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
             if search.open {
@@ -683,7 +683,7 @@ impl Page for BoardPage {
             let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
             typed = (p.0 || f.0, p.1.or(f.1));
             done = match editing.as_mut() {
-                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), dpr) == Ending::Commit,
+                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), over_ui, dpr) == Ending::Commit,
                 Some(Editing::Note(n)) => note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr) == Ending::Commit,
                 Some(Editing::Sheet(s)) => sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr) == Ending::Commit,
                 Some(Editing::Name(n)) => name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr) == Ending::Commit,

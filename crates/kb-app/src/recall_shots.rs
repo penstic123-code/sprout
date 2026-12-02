@@ -82,7 +82,7 @@ pub fn run(c: &Env) {
         }
         // 右键网格第一张卡（顶行和子卡包那一排下面）。
         let (w, h, dpr) = sh.size;
-        let area = layers::board_area(&theme, layers::chat_open(&theme), [w as f32, h as f32], dpr as f32);
+        let area = layers::board_area(&theme, Some(layers::chat_open(&theme)), [w as f32, h as f32], dpr as f32);
         let card = Some([area[0] + 150.0 * dpr as f32, area[1] + 220.0 * dpr as f32]);
         sh.settle(card);
         sh.frame(&Input { pointer: card, context: true, ..Input::default() });
@@ -175,7 +175,7 @@ impl<'a> Shot<'a> {
     /// 首页第 i 个文件夹的中心（指针放这里就是悬停它）。
     fn folder_center(&self, i: usize) -> Option<[f32; 2]> {
         let (w, h, dpr) = self.size;
-        let area = layers::board_area(self.theme, layers::chat_open(self.theme), [w as f32, h as f32], dpr as f32);
+        let area = layers::board_area(self.theme, Some(layers::chat_open(self.theme)), [w as f32, h as f32], dpr as f32);
         let decks = self.recall.decks.top().count();
         let r = crate::recall_page::folder_rects(self.theme, area, dpr as f32, decks).get(i).copied()?;
         Some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
