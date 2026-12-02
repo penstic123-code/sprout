@@ -12,7 +12,7 @@ use kb_scene::{
     skins::{self, Geo, Info},
     surface,
 };
-use kb_theme::{Decor, NodeStyle, Part, SurfaceStyle, TextStyle, Theme};
+use kb_theme::{Decor, NodeStyle, SurfaceStyle, TextStyle, Theme};
 
 use crate::{Event, Flags, Id, Measure as _, geom, paint::font_of, ui::Ui};
 
@@ -25,7 +25,7 @@ pub enum Sample<'a> {
     Decor(Option<Decor>, &'a str),
 }
 
-/// 缩样上的装饰：真装饰 + 它要的几何和内容（样字当标题）。
+/// 缩样上的装饰：真装饰 + 它要的几何和内容（标题留空：样字由胶囊自己写在正中，不让色带把字缩进带里）。
 struct Deco {
     d: Option<&'static dyn skins::Decoration>,
     geo: Geo,
@@ -47,9 +47,9 @@ enum Layer {
 
 impl Deco {
     /// pad：样字离装饰边的留白（小样太窄，不用卡的内边距，取胶囊自己的 `[ui.float_cap]` padding）。
-    fn new(decor: Option<Decor>, rect: Rect, r: f32, k: f32, pad: f32, look: &NodeStyle, label: &str) -> Self {
+    fn new(decor: Option<Decor>, rect: Rect, r: f32, k: f32, pad: f32, look: &NodeStyle) -> Self {
         let geo = Geo { w: rect[2] - rect[0], h: rect[3] - rect[1], k, pad, band: (look.band * k).max(0.0), rect, r };
-        Deco { d: decor.map(skins::of), geo, content: Content::parse(label, "", 0) }
+        Deco { d: decor.map(skins::of), geo, content: Content::parse("", "", 0) }
     }
 }
 
@@ -104,7 +104,7 @@ impl Ui<'_> {
             Sample::Face => return self.mini_card(inner, look, tab_k, op, true, None, ""),
             Sample::Decor(dec, l) => return self.mini_card(inner, look, tab_k, op, false, Some(dec), l),
         };
-        let deco = Deco::new(dec, inner, inner_radius, d * tab_k, s.padding * d, look, label);
+        let deco = Deco::new(dec, inner, inner_radius, d * tab_k, s.padding * d, look);
         // 页签先画、下半截压在胶囊底下，同白板上的卡（decor.rs）。
         decor::tab(self.sink(), &look.hl, inner, d * tab_k, op);
         self.deco_layer(&deco, look, op, Layer::Under);
@@ -118,7 +118,6 @@ impl Ui<'_> {
         if look.stroke.width > 0.0 {
             pencil::ring(self.sink(), inner, inner_radius, 1.0, look.stroke.color.alpha(op), look.stroke.width * d);
         } else if label.is_empty() || dec.is_some() {
-
             // 区域样式小样（无字）、带装饰的样字：无框画虚线轮廓，浅色托盘/方格画一道极细轮廓，免得融进浮条底色。
             let edge = self.look("float_cap_hover", 0).stroke;
             if look.fill.0[3] <= 0.0 {
@@ -133,20 +132,18 @@ impl Ui<'_> {
             }
         }
         self.deco_layer(&deco, look, op, Layer::Over);
-        if label.is_empty() || self.deco_claims(&deco, look) {
+        if label.is_empty() {
             return;
         }
-        // 装饰没认领标题（色带才把字写进带里）：字写在装饰让出的内容区正中。
-        let area = self.deco_area(&deco, look);
         let mut t = s.title;
         t.size *= text_scale;
         t.color = look.title.color;
-        // 标题装饰按字的位置画（行框 = 字号 × 行高，band 是行框里的上下位置）。
+        // 样字写在胶囊正中、读得清的大小；装饰（色带、引号）画在它四周，标题装饰按字的位置画（行框 = 字号 × 行高，band 是行框里的上下位置）。
         let line = t.line(d);
-        let mid = geom::centre(area);
+        let mid = geom::centre(inner);
         let (w, top) = (self.st.text.width(label, font_of(&t, &self.theme.global.font), t.size, t.weight, t.tracking) * d, mid[1] - line / 2.0);
         decor::line_marks(self.sink(), &look.hl, [mid[0] - w / 2.0, w], [top, line], d, op);
-        self.draw_text(area, 0.0, label, &t, op, Align::Center);
+        self.draw_text(inner, 0.0, label, &t, op, Align::Center);
     }
 
     /// 装饰的一层画在缩样上（kb-scene skins 的钩子，和白板上的卡同一份）。
@@ -164,16 +161,6 @@ impl Ui<'_> {
         });
     }
 
-    /// 装饰让过位置以后的内容区。
-    fn deco_area(&self, deco: &Deco, look: &NodeStyle) -> Rect {
-        deco.d.map_or(deco.geo.rect, |d| d.area(deco.geo.rect, &deco.geo, look, &info(self.theme, deco)))
-    }
-
-    /// 装饰自己把标题画掉了（色带）。
-    fn deco_claims(&self, deco: &Deco, look: &NodeStyle) -> bool {
-        deco.d.is_some_and(|d| d.claims(&deco.geo, look, &info(self.theme, deco)).contains(&Part::Title))
-    }
-
     /// 缩小的一张卡（卡面 / 装饰的样子）：纸（影、面、棱、纸边）走 `sheet::paint`，边框是卡上同一条线（宽、色、虚线按真值，不缩）。
     /// `is_face = true`（卡面）直接展示原本纸面纹理与底色，并补细轮廓免得白卡融进浮条；
     /// `decor_opt = Some(dec)`（装饰）用 kb-scene 的真装饰画（色带 / 引号 / 行号槽 / 数字角标），样字当标题写进卡里。
@@ -184,7 +171,7 @@ impl Ui<'_> {
         let rect = geom::inset(inner, 2.0 * d);
         let fallback_edge = self.look("float_cap_hover", 0).stroke;
         let r = sheet::radius(look, k, rect);
-        let deco = Deco::new(decor_opt.flatten(), rect, r, k, self.look("float_cap", 0).padding * d, look, label);
+        let deco = Deco::new(decor_opt.flatten(), rect, r, k, self.look("float_cap", 0).padding * d, look);
         self.deco_layer(&deco, look, op, Layer::Under);
         self.with_painter(0, op, |p| {
             p.k = k;
@@ -211,10 +198,11 @@ impl Ui<'_> {
             }
         });
         self.deco_layer(&deco, look, op, Layer::Over);
-        if !label.is_empty() && !self.deco_claims(&deco, look) {
-            let t = TextStyle { size: look.title.size * shrink, ..look.title };
-            let area = self.deco_area(&deco, look);
-            self.draw_text(area, 0.0, label, &t, op, Align::Center);
+        if !label.is_empty() {
+            // 样字取胶囊自己的字（和标题钮的 H 一样大小），写在小卡正中。
+            let cap = self.look("float_cap", 0).title;
+            let t = TextStyle { color: look.title.color, ..cap };
+            self.draw_text(rect, 0.0, label, &t, op, Align::Center);
         }
     }
 }
