@@ -227,18 +227,28 @@ impl NodeView<'_> {
         Info { content: self.content, doodles: &self.theme.doodle, kind: self.kind_name, sound: self.sound, wave: &self.theme.wave, text_alpha }
     }
 
+    /// 正文排出来的字占的外框（屏幕像素）：起点和折行同 `slots::layout`（圆角缩进、字栏、`measure::wrap`），没有字就是 None。
+    fn ink_rect(&self, s: &NodeStyle, k: f32, rect: Rect) -> Option<Rect> {
+        let inset = slots::inset(sheet::radius(s, k, rect));
+        let tb = slots::text_box(s, [rect[0] + inset, rect[1] + inset, rect[2] - inset, rect[3] - inset], k);
+        let lines = crate::measure::wrap(&self.content.body, s.body.size, s.body.tracking, (tb[2] - tb[0]) / k, s.body.max_lines.round() as usize);
+        let wide = lines.iter().map(|l| crate::measure::width(l, s.body.size, s.body.tracking)).fold(0.0, f32::max) * k;
+        (wide > 0.0).then(|| [tb[0], tb[1], tb[0] + wide, tb[1] + lines.len() as f32 * s.body.line(k)])
+    }
+
     /// 纸和纸上的装饰（近看、远看同一段）：背卡、闪卡露出的卡边、标题页签垫在纸下面；纸（影、面、棱、纸边）和远看的纸、纸叠同一处画（sheet.rs）；
     /// 栏目条、行号槽压在纸上；边框；引号、大数字；功能记号（mark = false 不画：远看纸小到只剩纸面）；选中光晕（垫在最底下）。
     #[allow(clippy::too_many_arguments)]
     fn draw_paper(&self, p: &mut Painter, s: &NodeStyle, k: f32, info: &Info, b: &Geo, decors: &[&'static dyn skins::Decoration], mark: bool) {
         let [x0, y0, x1, y1] = b.rect;
         // 选中光晕垫在最底下（柔光是阴影，画在纸上会把纸盖灰）：纸四周一圈，圆角跟着这张纸（marks.rs，ui-redesign.md「白板编辑规矩」选中）；平时透明，不画。
-        // 没有纸（底色透明，自由文字）：光晕是纸的柔影，中间本该被纸盖住；没纸盖就改用锁住那一档的淡色，只留一抹淡淡的底托着字，选中仍看得出。
-        // 正在打字时连这抹也不画：输入框里的光标就是"在这儿"，再垫一块灰就成了一条灰糊块。
-        let paper = s.fill.0[3] > 0.0;
-        if paper || !self.editing {
-            let glow = if paper { s.glow } else { kb_theme::GlowStyle { color: s.glow.faint, ..s.glow } };
-            crate::marks::glow(&mut *p.out, b.rect, b.r, &glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        // 没有纸（底色透明，自由文字）：光晕是纸的柔影，中间本该被纸盖住，没纸盖就成了整框的灰；改成只贴着排好的字、用淡的一档（faint）、模糊小一些，像字周围一圈柔光。
+        // 正在打字时不画：输入框里的光标就是"在这儿"。
+        if s.fill.0[3] > 0.0 {
+            crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        } else if !self.editing && let Some(ink) = self.ink_rect(s, k, b.rect) {
+            let g = kb_theme::GlowStyle { blur: s.glow.bare_blur, spread: s.glow.bare_pad, color: s.glow.faint, ..s.glow };
+            crate::marks::glow(&mut *p.out, ink, g.spread * self.dpr, &g, false, &self.theme.doodle, self.dpr, s.opacity);
         }
         decors.iter().for_each(|d| d.under(p, &b, s));
         // 做成闪卡的卡底下多露一张卡边（T5，ui-redesign.md「闪卡」）：往下露 board_edge[0]、两边各缩 board_edge[1]。

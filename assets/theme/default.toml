@@ -447,7 +447,7 @@ shadow2 = "$sh_lift"
 [state.selected]
 lift    = 1
 shadow2 = "$sh_lift"
-glow    = { blur = "$sel_blur", spread = "$sel_spread", color = "$sel_glow", faint = "$sel_faint", lock = 12, lock_width = "$w_sel" }
+glow    = { blur = "$sel_blur", spread = "$sel_spread", color = "$sel_glow", faint = "$sel_faint", lock = 12, lock_width = "$w_sel", bare_pad = 4, bare_blur = 6 }
 
 # 聚焦时圈外的卡：淡出，不能点。
 [state.faded]
