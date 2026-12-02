@@ -35,6 +35,8 @@ pub struct Typing {
     /// 排版器（后台建好的）：页上正文折行和打字共用。
     text: PageText,
     session: Option<Session>,
+    /// 窗口有没有焦点（没焦点光标常亮、不闪；board_page 每帧画之前交）。
+    focused: bool,
     /// 上一帧每块正文那段字的排法和位置、大标题那段字的、折叠/待办方框/删图/音视频的点击热区。
     slots: Vec<Slot>,
     head: Option<Slot>,
@@ -274,11 +276,15 @@ impl Typing {
 
     /// 停手写回的时刻还有多久（没有要写的是 None）。
     /// 下一次要醒的时刻：到点写回，或光标下一次亮灭切换（只在切换时重画一帧，不每帧画）。
+    pub fn set_focused(&mut self, focused: bool) {
+        self.focused = focused;
+    }
+
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
         let again = (!self.retry.is_empty()).then(|| (self.retry_at + idle(theme) - now).max(0.0));
         let Some(s) = self.session.as_ref() else { return again.map(Duration::from_secs_f64) };
         let save = (s.dirty() && !s.composing()).then(|| (s.edited + idle(theme) - now).max(0.0));
-        let flip = s.caret().and(blink(theme, now - self.still).1);
+        let flip = s.caret().and(blink(theme, now - self.still, self.focused).1);
         [save, flip, again].into_iter().flatten().reduce(f64::min).map(Duration::from_secs_f64)
     }
 
@@ -317,7 +323,7 @@ impl Typing {
     /// 这一帧盖在页上的编辑；光标亮不亮按闪烁算（`blink`）。
     pub fn overlay(&self, theme: &Theme) -> Option<Overlay> {
         let mut o = self.session.as_ref().map(Session::overlay)?;
-        o.caret.lit &= blink(theme, self.now - self.still).0;
+        o.caret.lit &= blink(theme, self.now - self.still, self.focused).0;
         Some(o)
     }
 
@@ -644,10 +650,11 @@ fn first(doc: &Doc) -> usize {
     doc.blocks.iter().position(|b| editable(&b.kind)).unwrap_or(doc.blocks.len())
 }
 
-/// 光标闪烁：停手 t 秒时亮不亮、再过多久切换（秒）。灭的时长写 0 就常亮、不用醒。
-fn blink(theme: &Theme, t: f64) -> (bool, Option<f64>) {
+/// 光标闪烁：停手 t 秒时亮不亮、再过多久切换（秒）。灭的时长写 0、没焦点、停手超过 blink_idle 都是常亮、不用醒。
+fn blink(theme: &Theme, t: f64, focused: bool) -> (bool, Option<f64>) {
     let [on, off] = theme.ui.page_edit.blink.map(|ms| ms as f64 / 1000.0);
-    if off <= 0.0 {
+    // 没焦点、或停手太久：常亮、不用醒（空闲的窗口不该一直自己重画）。
+    if off <= 0.0 || !focused || t >= f64::from(theme.ui.page_edit.blink_idle) / 1000.0 {
         return (true, None);
     }
     let phase = t.max(0.0) % (on + off);

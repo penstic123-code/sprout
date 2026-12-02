@@ -266,6 +266,10 @@ impl FocusView {
         self.typing.rewrote(node, ok);
     }
 
+    pub fn set_focused(&mut self, focused: bool) {
+        self.typing.set_focused(focused);
+    }
+
     pub fn wake(&self, theme: &Theme, now: f64) -> Option<Duration> {
         self.typing.wake(theme, now)
     }

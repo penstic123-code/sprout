@@ -66,7 +66,7 @@ impl BoardPage {
         }
         let save = self.page.wake(theme, now).into_iter().chain(self.focus.wake(theme, now)).min();
         let hover_wake = frame.hover_wait.map(Duration::from_secs_f64);
-        let retry = (!presented).then_some(Duration::from_millis(16));
+        let retry = l.retry(presented);
         let notice = cx.nav.notice.wake(theme);
         l.next_repaint = [again, hop, save, hover_wake, retry, notice].into_iter().flatten().min().map(|d| Instant::now() + d);
         for (src, m) in media_opens {
@@ -116,7 +116,7 @@ impl BoardPage {
             self.show_beside(cx, node);
         }
         let Some(l) = cx.live.as_deref_mut() else { return };
-        if frame.animating || ai_moving || busy || focus_acted || self.goto.is_some() || typed.0 || l.stage.camera.flying() || out.animating || self.spot.busy() || again.is_some_and(|d| d.is_zero()) {
+        if frame.animating || ai_moving || busy || focus_acted || self.goto.is_some() || typed.0 || l.stage.camera.flying() || out.animating || again.is_some_and(|d| d.is_zero()) {
             l.window.request_redraw();
         }
         // 编辑的卡不在当前空间里了（关掉了它所在的单独的板、开了别的）：输入框没处放，保存并结束。

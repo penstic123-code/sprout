@@ -47,12 +47,14 @@ impl Links {
             return;
         }
         let (snap, rule, old) = (snap.clone(), self.rule, self.titles.clone());
-        self.work.submit(move || {
-            (snap.rev, TitleLinks::refresh(snap.nodes.values(), &rule, Some(&old)))
-        });
+        self.work.submit_waking(
+            move || (snap.rev, TitleLinks::refresh(snap.nodes.values(), &rule, Some(&old))),
+            crate::background::ui_wake(),
+        );
     }
 
     /// 后台还在核对（最近交的版本还没取回）。
+    #[cfg(feature = "shots")] // 窗口里靠 wake 醒来，只有截图要等
     pub fn busy(&self) -> bool {
         self.taken != self.seen
     }

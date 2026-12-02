@@ -38,7 +38,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     let mut books = s.images(root.clone());
     // 第一页的文字层：摘录的矩形、拖选的起止点都按真字框算。
-    let (probe, replies, _) = books.reading();
+    let (probe, replies, _) = books.reading(|| {});
     probe.open(Arc::from(files.join("book0.pdf")));
     let size = replies.iter().find_map(|r| match r {
         Reply::Opened { sizes, .. } => Some(sizes.expect("测试 PDF 打得开")[0]),
@@ -177,6 +177,7 @@ fn demo_window(theme: &Theme, size: (u32, u32, f64), snap: &Arc<Snapshot>, board
                 space_cfg: crate::vault::default_space(),
                 main_board: "main",
                 sounds: kb_scene::skins::Sounds::default(),
+                window: None,
             };
             p.frame(&mut ui, &cx);
             if full {
@@ -226,7 +227,7 @@ struct Shot<'a> {
 
 impl<'a> Shot<'a> {
     fn new(theme: &'a Theme, size: (u32, u32, f64), snap: Arc<Snapshot>, root: &'a Path, books: &mut Books) -> Self {
-        let mut read = ReadPage::new(books.reading());
+        let mut read = ReadPage::new(books.reading(|| {}));
         read.show();
         let mut nav = Nav::new();
         nav.mark(Opens::Read);
@@ -277,6 +278,7 @@ impl<'a> Shot<'a> {
         let read = &mut self.read;
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = ui.layer(read.layer(), |ui| read.frame(ui, &f)));
+        busy |= read.pending();
         self.read.handle(&out.events, &f);
         self.read.take();
         self.now += 1.0 / 60.0;

@@ -99,10 +99,10 @@ impl Page for MePage {
             cx.out.send(Request::Undo);
         }
         let presented = l.surface.present(&out.list, egui);
-        let retry = (!presented).then_some(std::time::Duration::from_millis(16));
+        let retry = l.retry(presented);
         let notice = cx.nav.notice.wake(theme);
         l.next_repaint = [again, retry, notice].into_iter().flatten().min().map(|d| std::time::Instant::now() + d);
-        if out.animating || cx.chat.busy() {
+        if out.animating {
             l.window.request_redraw();
         }
     }

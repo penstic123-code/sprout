@@ -37,6 +37,8 @@ struct Doc {
     outline: Vec<OutlineItem>,
     layers: HashMap<u32, TextLayer>,
     asked: HashSet<u32>,
+    /// 每页文字层最近一次被用到的序号（LRU：满了丢最久没用的）。
+    stamp: HashMap<u32, u64>,
 }
 
 pub struct ReadPage {
@@ -65,6 +67,9 @@ pub struct ReadPage {
     /// 等文档线程裁完高清 PNG 的框选摘录任务（token → CropJob）。
     pending_crops: HashMap<u64, book::CropJob>,
     next_token: u64,
+    /// 帧序号（文字层 LRU 的"最近"）和上一帧开着的那本（换书时清别的书的文字层）。
+    tick: u64,
+    shown: Option<Id>,
     search_token: u64,
 }
 
@@ -88,6 +93,8 @@ impl ReadPage {
             added: None,
             pending_crops: HashMap::new(),
             next_token: 1,
+            tick: 0,
+            shown: None,
             search_token: 0,
         }
     }
@@ -188,7 +195,7 @@ impl ReadPage {
     }
 
     /// 收文档线程的回信：页尺寸 + 目录、文字层、框选截图 PNG、书内搜索结果。
-    fn poll(&mut self) {
+    fn poll(&mut self, text_cap: usize) {
         let by_path = |paths: &Paths, book: &kb_reader::Book| paths.lock().expect("paths").iter().find(|(_, p)| *p == book).and_then(|(id, _)| id.parse::<Id>().ok());
         while let Ok(reply) = self.replies.try_recv() {
             match reply {
@@ -204,6 +211,12 @@ impl ReadPage {
                     let doc = self.docs.entry(id).or_default();
                     doc.asked.remove(&want.page);
                     doc.layers.insert(want.page, layer.inspect_err(|e| eprintln!("文字层取不到：{e}")).unwrap_or_default());
+                    doc.stamp.insert(want.page, self.tick);
+                    while doc.layers.len() > text_cap.max(1) {
+                        let Some(old) = doc.stamp.iter().filter(|(p, _)| doc.layers.contains_key(p)).min_by_key(|(_, t)| **t).map(|(p, _)| *p) else { break };
+                        doc.layers.remove(&old);
+                        doc.stamp.remove(&old);
+                    }
                 }
                 Reply::Cropped { token, png } => {
                     let Some(job) = self.pending_crops.remove(&token) else { continue };
@@ -245,7 +258,22 @@ impl ReadPage {
 
     /// 交上看得见的页还缺的文字层（整份换掉上次交的）。
     fn want_text(&mut self, book: Id, pages: &[u32]) {
+        let tick = self.tick;
+        if self.shown != Some(book) {
+            // 换了书：别的书的文字层不再留（翻回去再取）。
+            self.shown = Some(book);
+            for (id, d) in &mut self.docs {
+                if *id != book {
+                    d.layers.clear();
+                    d.stamp.clear();
+                    d.asked.clear();
+                }
+            }
+        }
         let Some(doc) = self.docs.get_mut(&book) else { return };
+        for p in pages {
+            doc.stamp.insert(*p, tick);
+        }
         let missing: Vec<u32> = pages.iter().copied().filter(|p| !doc.layers.contains_key(p)).collect();
         if missing.iter().all(|p| doc.asked.contains(p)) {
             return;
@@ -255,6 +283,14 @@ impl ReadPage {
         self.client.want(missing.into_iter().map(|page| Want { book: path.clone(), page, job: Job::Text, tier: Tier::TextLayer }).collect());
     }
 
+}
+
+impl ReadPage {
+    /// 文档线程还有活没回来。窗口里不用它轮询（回信会经 wake 叫醒重画），离屏截图靠它等到回信再拍。
+    #[cfg(feature = "shots")]
+    pub fn pending(&self) -> bool {
+        self.docs.values().any(|d| d.sizes.is_none() || !d.asked.is_empty()) || !self.pending_crops.is_empty()
+    }
 }
 
 impl Overlay for ReadPage {
@@ -274,10 +310,10 @@ impl Overlay for ReadPage {
 
     /// 画这一帧（书架在收集盒那一格，阅读页在编辑页那一层）；返回还要不要接着画（过渡在走、文档线程还有活没回来）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
-        self.poll();
+        self.poll(f.theme.ui.read.text_cap);
+        self.tick += 1;
         let books = data::books(f.snap, &self.recent_reads);
         self.ensure(f.root, &books);
-        let waiting = self.docs.values().any(|d| d.sizes.is_none() || !d.asked.is_empty());
         let pages = |docs: &HashMap<Id, Doc>, id: Id| docs.get(&id).and_then(|d| d.sizes.as_ref()).map_or(0, Vec::len);
         let busy = match self.reading.as_mut() {
             None => {
@@ -301,10 +337,10 @@ impl Overlay for ReadPage {
                 if let Some(q) = sq {
                     self.submit_search(id, q);
                 }
-                busy || !self.pending_crops.is_empty()
+                busy
             }
         };
-        busy || waiting
+        busy
     }
 
     /// kb-ui 的事件（摆完之后才有）：书架封面下的钮打开那本，阅读页的返回回书架、"摘"/"注"发命令、换右侧白板。

@@ -158,6 +158,8 @@ pub struct PageEdit {
     pub complete_rows: f32,
     /// 光标一闪：亮多久、灭多久（毫秒）；打字、挪光标时先常亮，停手后从亮开始闪。egui 的输入框也取这一份（kb-app egui_layer.rs）。
     pub blink: [f32; 2],
+    /// 停手多久（毫秒）后光标不再闪、常亮：静止的窗口不再每秒醒两次。窗口没焦点时同样常亮。
+    pub blink_idle: f32,
     /// 打字时光标离纸的上沿、淡出带至少留多远（逻辑像素）：靠近了页就滑过去（[motion] page_scroll）。
     pub follow: f32,
 }

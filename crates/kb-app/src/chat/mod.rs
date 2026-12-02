@@ -277,11 +277,6 @@ impl ChatPane {
             .find(|&b| kb_domain::demo::frame(snap, b).is_some())
     }
 
-    /// 后台还在算（预览、链接匹配）：页面这一帧之后要不要再画一帧。
-    pub fn busy(&self) -> bool {
-        self.previews.busy() || self.links.busy()
-    }
-
     /// 每帧页面画之前外壳替聊天做的事（`window.rs` 调，和开着哪一页无关）：取走流式事件发给命令线程，预览取 `[space]`，
     /// 上一帧画出来缺的历史预览发请求。
     pub fn pump(&mut self, out: &mut crate::page::Outbox, space: kb_scene::space::Config) {
