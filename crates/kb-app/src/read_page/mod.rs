@@ -310,7 +310,7 @@ impl Overlay for ReadPage {
 
     /// 画这一帧（书架在收集盒那一格，阅读页在编辑页那一层）；返回还要不要接着画（过渡在走、文档线程还有活没回来）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
-        self.poll(f.theme.ui.read.text_cap);
+        self.poll(f.theme.ui.read.text_cap as usize);
         self.tick += 1;
         let books = data::books(f.snap, &self.recent_reads);
         self.ensure(f.root, &books);
