@@ -354,7 +354,7 @@ impl Overlay for InboxPage {
         // 折起 / 展开：按节点、小格认轨道，第一次看到直接落在目标上。
         self.fold.reduced = f.reduced;
         let mut nodes = Vec::new();
-        let Self { drawers, folds, fold, .. } = self;
+        let Self { drawers, folds, fold, measure, .. } = self;
         let mut reveal = |key: &data::Fold, target: bool| {
             let mut hash = DefaultHasher::new();
             key.hash(&mut hash);
@@ -367,7 +367,7 @@ impl Overlay for InboxPage {
             if !topics && !dr.nested {
                 // 年节点只有名字一行，自己下面没有内容：开合就是它的月节点出不出。
                 year_open = on;
-                nodes.push(place::NodeIn { drawer: i, titled: true, nested: false, all: false, reveal: 0.0, boxes: 0, cards: None });
+                nodes.push(place::NodeIn { drawer: i, titled: true, nested: false, all: false, reveal: 0.0, boxes: Vec::new(), cards: None });
                 continue;
             }
             if !topics && !year_open {
@@ -375,7 +375,7 @@ impl Overlay for InboxPage {
             }
             let shown = reveal(&dr.key, on);
             let (boxes, cards) = if topics {
-                (0, (shown > 0.0).then(|| place::CardsIn { days: vec![(false, 0..dr.entries.len())], reveal: 1.0 }))
+                (Vec::new(), (shown > 0.0).then(|| place::CardsIn { days: vec![(false, 0..dr.entries.len())], reveal: 1.0 }))
             } else if shown > 0.0 {
                 let picked = folds.picked(dr);
                 let mut cards = None;
@@ -386,13 +386,13 @@ impl Overlay for InboxPage {
                         cards = Some(place::CardsIn { days: day_ranges(sec), reveal: r });
                     }
                 }
-                (dr.sections.len(), cards)
+                (dr.sections.iter().map(|s| box_width(measure, theme, &s.title, d)).collect(), cards)
             } else {
-                (0, None)
+                (Vec::new(), None)
             };
             nodes.push(place::NodeIn { drawer: i, titled: !topics, nested: dr.nested, all: dr.suggest && (topics || on), reveal: shown, boxes, cards });
         }
-        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.len() } else { 0 }, progress: *f.import != Phase::Idle, nodes };
+        let n = place::Counts { name_w, count_w, last: !self.last.placed.is_empty(), last_rows: if self.last_open { self.last.placed.len() } else { 0 }, faces: if topics { self.drawers.iter().map(|dr| box_width(&mut self.measure, theme, &dr.name, d)).collect() } else { Vec::new() }, progress: *f.import != Phase::Idle, nodes };
         let import = f.import;
         let Self { looks, data, last, drawers, folds, measure, flying, fly: motion, layouts, serial, shown, .. } = self;
         shown.clear();
@@ -764,6 +764,12 @@ fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::No
     let chev = [x, cy - side / 2.0, x + side, cy + side / 2.0];
     ui.prims(out);
     ui.icon(chev, if open { Icon::ChevronUp } else { Icon::ChevronDown }, "inbox_undo");
+}
+
+/// 小格的宽：名字量出来加两边内边距，最窄 `[ui.inbox_box]` size[0]（内容定宽，不裁名字）。
+fn box_width(m: &mut Measure, theme: &Theme, name: &str, d: f32) -> f32 {
+    let b = paint::style(theme, &["inbox_box"], None);
+    b.size[0].max(paint::width(m, theme, name, &b.title) + 2.0 * b.padding) * d
 }
 
 /// 一格抽屉面（节点里的周小格、主题视图的主题格同一副）：一张小纸、只写名字（周的日期范围 / 主题名），有今天记的角上一颗黄点。开着 / 指着由 face 带来的浮起和字色表达（平放的字浅，浮起的字深），不另画扣。
