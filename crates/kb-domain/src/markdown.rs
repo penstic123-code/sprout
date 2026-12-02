@@ -138,7 +138,7 @@ pub fn parse(src: &str) -> Vec<Block> {
 }
 
 /// 相邻两块之间超出正常分隔（一个空行 = 两个换行）的换行数 n > 0 时，插一块 `Gap { lines: n }`。
-/// 开头和结尾的空行不算；两块间夹着别的字（不是纯空白）或两块重叠（父列表项带着子项）时不插。
+/// 开头的空行不算；结尾的见循环后；两块间夹着别的字（不是纯空白）或两块重叠（父列表项带着子项）时不插。
 fn with_gaps(src: &str, blocks: Vec<Block>) -> Vec<Block> {
     let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
     for b in blocks {
@@ -153,6 +153,16 @@ fn with_gaps(src: &str, blocks: Vec<Block>) -> Vec<Block> {
             }
         }
         out.push(b);
+    }
+    // 文末：最后一块后面除了收尾那一个换行，再多的空行也是一块 Gap（段末回车留白，涂鸦用）。
+    if let Some(a) = out.last() {
+        let end = a.src.start + src[a.src.clone()].trim_end().len();
+        let region = src.get(end..).filter(|r| r.trim().is_empty()).unwrap_or("");
+        let n = region.matches('\n').count().saturating_sub(1);
+        if n > 0 {
+            let upto = region.match_indices('\n').nth(n - 1).map_or(end, |(i, _)| end + i + 1);
+            out.push(Block { kind: Kind::Gap { lines: n }, runs: Vec::new(), src: end..upto, indent: 0 });
+        }
     }
     out
 }
@@ -504,7 +514,7 @@ mod tests {
         assert!(!blank_between(s, &bs[0], &bs[1]) && blank_between(s, &bs[1], &bs[2]));
     }
 
-    /// 两块之间多出的空行是一块 Gap：n 行、范围是那 n 个换行（CRLF 也一样）；开头结尾的空行不算。
+    /// 两块之间多出的空行是一块 Gap：n 行、范围是那 n 个换行（CRLF 也一样）；文末收尾换行之外的空行同样是 Gap，开头的空行不算。
     #[test]
     fn extra_blank_lines_are_a_gap() {
         for eol in ["\n", "\r\n"] {
@@ -518,7 +528,17 @@ mod tests {
                 }
             }
         }
-        assert_eq!(parse("\n\n\na\n\n\n").len(), 1);
+        // 开头空行不算；文末收尾换行之外的空行是尾 Gap，范围是前 n 个换行，最后留一个收尾换行。
+        assert_eq!(parse("\n\n\na\n").len(), 1);
+        for eol in ["\n", "\r\n"] {
+            assert_eq!(parse(&format!("a{eol}")).len(), 1);
+            for n in 1..4usize {
+                let s = format!("a{eol}{}", eol.repeat(n));
+                let bs = parse(&s);
+                assert_eq!(bs.iter().map(|b| b.kind.clone()).collect::<Vec<_>>(), [Kind::Para, Kind::Gap { lines: n }], "n={n} {eol:?}");
+                assert_eq!(&s[bs[1].src.clone()], eol.repeat(n));
+            }
+        }
     }
 
     #[test]

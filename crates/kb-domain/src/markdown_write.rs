@@ -520,6 +520,20 @@ mod tests {
         }
     }
 
+    /// 文末空行块：文件 = 块写出来 + 收尾一个换行；读回来是尾 Gap{n}，再写一字不差。
+    #[test]
+    fn trailing_gap_round_trips() {
+        for n in 1..5usize {
+            let drafts = [Draft::new(Kind::Para, "上"), Draft::new(Kind::Gap { lines: n }, &"\n".repeat(n - 1))];
+            let file = write(&drafts) + "\n";
+            assert_eq!(file, format!("上{}", "\n".repeat(n + 1)));
+            let bs = parse(&file);
+            assert_eq!(bs.iter().map(|b| b.kind.clone()).collect::<Vec<_>>(), [Kind::Para, Kind::Gap { lines: n }]);
+            let back: Vec<Draft> = bs.iter().map(|b| Draft::read(b, &file)).collect();
+            assert_eq!(write(&back) + "\n", file);
+        }
+    }
+
     #[test]
     fn shortcuts_turn_into_blocks() {
         let mut d = Draft::new(Kind::Para, "## 小节");

@@ -7,6 +7,7 @@
 use kb_theme::{Align as SkinAlign, FootPart, HeadingStyle, NodeStyle, Part, Skin, TextStyle};
 
 use crate::{
+    card_ink,
     content::Content,
     draw::{Align, Prim, Rect},
     measure,
@@ -116,12 +117,17 @@ fn slot(
     checks: &mut Vec<(usize, Rect)>,
     play: &mut Option<Rect>,
     links: &mut Vec<(kb_domain::Id, Rect)>,
+    rows: &mut Vec<(usize, f32)>,
 ) -> f32 {
     let detail = shown(&s.body);
     match part {
         Part::Title => title(p, s, c, b, al),
         Part::Body => {
             let n = fill(p, &s.body, b.h);
+            // 卡上有页上笔迹才记每块起在哪（笔迹按挂着的那块定位，card_ink.rs）。
+            if !p.dry && !c.ink.is_empty() {
+                rows.extend(card_ink::block_rows(c, &s.body, [b.x, b.y, b.w], p.k, n));
+            }
             p.styled_links(&c.body, &c.body_spans, &c.body_links, &s.body, b.x, b.y, b.w, al, n, links)
         }
         Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, play),
@@ -351,6 +357,8 @@ pub struct FootHits {
     pub play: Option<Rect>,
     pub wave: Option<Rect>,
     pub links: Vec<(kb_domain::Id, Rect)>,
+    /// 正文里每块（笔记里第几块）起在卡上的屏幕 y；只在卡上有页上笔迹时记（card_ink.rs 按它放笔迹）。
+    pub rows: Vec<(usize, f32)>,
 }
 
 /// 画页脚一行。字和图标同一个颜色（tag）。"⋯"的命中框：图标左右各让半个 gap、占满页脚一行的高。
@@ -441,9 +449,10 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
     let mut dummy = Vec::new();
     let mut dummy_play = None;
     let mut dummy_links = Vec::new();
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play, &mut dummy_links);
+    let mut dummy_rows = Vec::new();
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play, &mut dummy_links, &mut dummy_rows);
     let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play, &mut hits.links);
+    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play, &mut hits.links, &mut hits.rows);
     hits
 }
 
@@ -471,15 +480,15 @@ impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
     #[allow(clippy::too_many_arguments)]
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>, links: &mut Vec<(kb_domain::Id, Rect)>) -> f32 {
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>, links: &mut Vec<(kb_domain::Id, Rect)>, rows: &mut Vec<(usize, f32)>) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play, links) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play, links, rows) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play, links);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play, links, rows);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -512,7 +521,8 @@ pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: 
     let mut dummy = Vec::new();
     let mut dummy_play = None;
     let mut dummy_links = Vec::new();
-    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play, &mut dummy_links) + pad + inset + bottom
+    let mut dummy_rows = Vec::new();
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play, &mut dummy_links, &mut dummy_rows) + pad + inset + bottom
 }
 
 #[cfg(test)]
