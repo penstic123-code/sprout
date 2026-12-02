@@ -75,6 +75,7 @@ roadmap P12（P9 包 ② 回忆模式、包 ④ 复习时 AI 只提示并进这�
 
 - `propose_card`（AI 能调）建一篇新笔记：标题 = 问题，正文 = 答案，`status: confirmed`（AI 写的，"AI 还没看过"的草稿不适用，也免得每日整理把它摆上白板），`flashcard: suggested`，可带 `deck`，有来源时加一条语义关系 `card_of` → 来源笔记（"来源笔记"就读它）。
 - 收下 `accept_card`：只把 `flashcard` 改成 `true`。不要 `reject_card`：删掉这篇笔记（白板上若有实例一起去掉，规则同在软件外删文件，`Snapshot::removal`）。两个都只有用户本人能用（同 `review`，decisions.md 2026-11-25 命令权限）。
+- 界面入口（W9-D）：一套小纸条（kb-ui `crates/kb-ui/src/widgets/suggest_strip.rs`，`[ui.chat_ref]`）：每条卡图标 + 问题，右边两枚图标钮（✕ 不要、✓ 收下，悬停名取 `[toolbar] tags` 的 `reject_card` / `accept_card`），待收多于一张时最上多一条「待收 N」总条，右边「全部收下」（`accept_all`）。两处用同一份：聊天栏里 AI 的 `propose_card` 调用（同一轮连着提的并成一组，`chat::Entry::Suggest`），和闪卡页首页顶行「今日复习」左边的小钮（星芒 + 待收张数，悬停名 `cards_suggested`，数取 `decks` 回答里各包的 `suggested`；点开一列同样的纸条，`crates/kb-app/src/recall_page/suggest.rs`）。状态一律从快照现算，不存：聊天里按问题标题找笔记，`flashcard: suggested` = 待收（两枚钮），`true` = 已收下（只剩一枚淡勾），找不到（不要了、删了、改了标题）= 这条不画，整组没了就不占位。点钮发 `batch`（一条或全部的 `accept_card` / `reject_card`，一次撤销），全局状态条说「已收下 / 已删除」带撤销图标。截图 `--shots chat`：`chat-suggest-*`；`--shots cards`：`*-pending`。
 - 不记"拒绝过"：AI 下次可能再出同样的卡。要记时再按 `declined` 的做法加。
 
 ### 卡包命令

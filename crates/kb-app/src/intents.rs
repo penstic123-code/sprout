@@ -241,6 +241,7 @@ impl BoardPage {
                 }
                 Intent::OpenTarget(target) => self.open_target(cx, target),
                 Intent::Step { board, cards } => self.show_step(cx, board, &cards),
+                Intent::Said(text) => cx.nav.notice.show(text, true),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
             }
         }

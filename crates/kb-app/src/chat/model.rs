@@ -13,6 +13,9 @@ pub enum Entry {
     Faint(String),
     /// 工具调用：命令名 + 参数里最能认出是哪张卡的那个值（原样存，id 在画的时候按最新快照换成标题：事件到的时候快照还没有刚建的卡）。
     Tool { name: String, brief: Option<String> },
+    /// AI 出的待收闪卡（`propose_card`）：这一轮提的几张的问题（标题）。同一轮连着提的并进一条；
+    /// 在不在、收没收下一概按标题从快照找（`suggest_rows`），不另存状态。
+    Suggest(Vec<String>),
     Canvas { region: Id, rev: u64 },
     /// 一轮里的演示（design/ai-demo.md）：那块板（步骤块的 board）+ 按先后的步骤 + AI 报的一共几步。同一轮同一块板的 DemoStep 并进第一条（`demo`）。
     Demo { board: Id, steps: Vec<DemoStep>, total: Option<u32> },
@@ -46,7 +49,7 @@ pub fn from_messages(messages: &[Message]) -> Vec<Entry> {
                 (Role::User, Block::Text { text }) => out.push(Entry::User(text.clone())),
                 (Role::User, Block::Picks { ids, .. }) if !ids.is_empty() => out.push(Entry::Picks(ids.clone())),
                 (Role::Assistant, Block::Text { text }) => out.push(Entry::Ai(text.clone())),
-                (Role::Assistant, Block::ToolUse { name, input, .. }) => out.push(tool(name, input)),
+                (Role::Assistant, Block::ToolUse { name, input, .. }) => push_tool(&mut out, name, input),
                 (_, Block::CanvasRef { canvas_id, rev }) => out.push(Entry::Canvas { region: *canvas_id, rev: *rev }),
                 (_, Block::DemoStep { board, title, cards, total }) => demo(&mut out, *board, title, cards, *total),
                 (_, Block::ComponentRef { component_id, rev, kind }) => out.push(Entry::Component { component: *component_id, rev: *rev, kind: kind.clone() }),
@@ -66,7 +69,7 @@ pub fn apply(entries: &mut Vec<Entry>, ev: SessionEvent) -> (Option<Vec<String>>
             Some(Entry::Ai(s)) => s.push_str(&t),
             _ => entries.push(Entry::Ai(t)),
         },
-        SessionEvent::ToolCall { name, input, .. } => entries.push(tool(&name, &input)),
+        SessionEvent::ToolCall { name, input, .. } => push_tool(entries, &name, &input),
         SessionEvent::ToolResult { .. } => {}
         SessionEvent::Canvas { canvas_id, rev } => entries.push(Entry::Canvas { region: canvas_id, rev }),
         SessionEvent::Component { component_id, rev, kind } => entries.push(Entry::Component { component: component_id, rev, kind }),
@@ -104,6 +107,33 @@ pub fn step_marks(done: usize, total: Option<u32>, running: bool) -> Vec<kb_ui::
             k if k >= done => kb_ui::StepMark::Ahead,
             k if running && k + 1 == done => kb_ui::StepMark::Now,
             _ => kb_ui::StepMark::Done,
+        })
+        .collect()
+}
+
+/// 工具调用并进条目：`propose_card` 是待收卡（同一轮里连着的、中间只隔着收起的工具日志的并成一条），别的是 `tool`。
+fn push_tool(entries: &mut Vec<Entry>, name: &str, input: &str) {
+    if name != "propose_card" {
+        return entries.push(tool(name, input));
+    }
+    let args: Value = serde_json::from_str(input).unwrap_or(Value::Null);
+    let Some(q) = args["question"].as_str().map(String::from) else { return entries.push(tool(name, input)) };
+    match entries.iter_mut().rev().find(|e| !matches!(e, Entry::Tool { name, .. } if name != "create")) {
+        Some(Entry::Suggest(list)) => list.push(q),
+        _ => entries.push(Entry::Suggest(vec![q])),
+    }
+}
+
+/// 待收卡的问题 → 现在快照里的样子：（笔记 id，收下了没有）。还没有的（被不要了、删了、改了标题）不在里面；同名的优先取还待收的。
+pub fn suggest_rows(titles: &[String], snap: &Snapshot) -> Vec<(Id, bool)> {
+    use kb_domain::deck::{self, Mark};
+    let all = deck::cards(snap);
+    titles
+        .iter()
+        .filter_map(|t| {
+            let mut same = all.iter().filter(|(id, _)| snap.nodes.get(id).is_some_and(|n| n.title == *t));
+            let first = same.clone().find(|(_, m)| *m == Mark::Suggested).or_else(|| same.next())?;
+            Some((first.0, first.1 == Mark::Card))
         })
         .collect()
 }

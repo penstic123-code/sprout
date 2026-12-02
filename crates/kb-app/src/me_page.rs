@@ -77,7 +77,13 @@ impl Page for MePage {
         let mut send_key = false;
         let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| send_key = cx.chat.fields(ctx, &fields, theme, dpr));
         // 聊天里点了白板上的东西：回白板去（外壳切页面）。
-        let goto = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None).into_iter().find_map(|it| match it {
+        let intents = cx.chat.finish(cx.out, &out, send_key, self.ui.link_at(), || None);
+        for it in &intents {
+            if let Intent::Said(text) = it {
+                cx.nav.notice.show(text.clone(), true);
+            }
+        }
+        let goto = intents.into_iter().find_map(|it| match it {
             Intent::Jump(n) => Some(Opens::Jump(n)),
             Intent::Focus(r) => Some(Opens::Focus(r)),
             // 演示条（点板名或点一步）：回白板打开那块板（框走 camera.rs `open`，根空间的白板聚焦那块区域）。

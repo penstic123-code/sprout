@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use kb_command::{Ctx, Engine};
-use kb_domain::{progress::Progress, Actor, Id};
+use kb_domain::{deck::{self, Mark}, progress::Progress, Actor, Id};
 use kb_store::Vault;
 use serde_json::{json, Value};
 
@@ -174,6 +174,28 @@ fn card_id_written_with_review_and_kept() {
     assert_eq!((mine["state"].as_str(), mine["question"].as_str()), (Some("learning"), Some("首都")));
     assert_eq!(cards.as_array().unwrap().len(), 3);
     assert_eq!(run(&e, "decks", json!({})).unwrap()["inbox"]["total"], 3, "数卡，不数笔记");
+    drop(e);
+    remove(dir);
+}
+
+/// 界面一次点"全部收下 / 不要"发的是一个 batch：整批一次撤销回到待收（聊天栏、闪卡页待收清单走同一条路）。
+#[test]
+fn accept_reject_batch_undoes_as_one() {
+    let dir = temp("recall-suggest");
+    let e = Engine::new(Arc::new(Vault::open(&dir).unwrap()), kb_command::Settings::load(None).unwrap());
+    let user = Ctx::new(Actor::User);
+    let ai = Ctx::new(Actor::Ai);
+    let ids: Vec<String> = ["甲问", "乙问"].iter().map(|q| e.exec("propose_card", json!({ "question": q, "answer": "答" }), &ai).unwrap()["id"].as_str().unwrap().to_string()).collect();
+    let marks = |e: &Engine| deck::cards(&e.store().snapshot()).into_iter().map(|c| c.1).collect::<Vec<_>>();
+    let both = |name: &str| json!({ "commands": ids.iter().map(|n| json!({ "name": name, "args": { "node": n } })).collect::<Vec<_>>() });
+    let done = e.exec("batch", both("accept_card"), &user).unwrap();
+    assert_eq!(marks(&e), [Mark::Card, Mark::Card]);
+    e.exec("undo", json!({ "ops": [done["op"]] }), &user).unwrap();
+    assert_eq!(marks(&e), [Mark::Suggested, Mark::Suggested]);
+    let gone = e.exec("batch", both("reject_card"), &user).unwrap();
+    assert!(marks(&e).is_empty());
+    e.exec("undo", json!({ "ops": [gone["op"]] }), &user).unwrap();
+    assert_eq!(marks(&e), [Mark::Suggested, Mark::Suggested]);
     drop(e);
     remove(dir);
 }

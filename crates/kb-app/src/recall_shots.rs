@@ -51,6 +51,15 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-home-plus"), None);
         sh.recall.back();
         sh.settle(None);
+        // 顶行待收卡的小钮点开：一列带收下 / 不要图标的纸条。
+        let chip = sh.recall.suggest_chip_center();
+        sh.settle(chip);
+        sh.frame(&Input { pointer: chip, pressed: true, down: true, ..Input::default() });
+        sh.frame(&Input { pointer: chip, released: true, ..Input::default() });
+        sh.shoot(&mut s, &format!("{tag}-pending"), chip);
+        sh.frame(&Input { pointer: chip, pressed: true, down: true, ..Input::default() });
+        sh.frame(&Input { pointer: chip, released: true, ..Input::default() });
+        sh.settle(None);
         // 悬停第二个文件夹（日语）：它抬起、右栏换成它的卡。
         let p = sh.folder_center(1);
         sh.settle(p);
@@ -226,6 +235,10 @@ fn snapshot(decks: &DeckList) -> Snapshot {
         let props = [(deck::MARK, deck::Mark::Card.raw())].into_iter().chain(under(Some(id(6)))).collect();
         add(id(n), "note", question, answer, props);
     }
+    // AI 出的待收卡：和假数据里未分类的 suggested 数一致。
+    for (n, question) in [(210, "N3：〜ずに 和 〜ないで 的区别"), (211, "置身事内：地方政府的债务从哪来"), (212, "下面哪些是意符？")] {
+        add(id(n), "note", question, "答案", vec![(deck::MARK, deck::Mark::Suggested.raw())]);
+    }
     snap
 }
 
@@ -262,6 +275,10 @@ fn fake() -> Fake {
         deck(4, "写作", "lime", [4, 1, 0, 3]),
         deck(0, "未分类", "sun", [3, 0, 3, 0]),
     ];
+    // 三张 AI 出的待收卡（snapshot() 里有对应的笔记）。
+    if let Some(inbox) = list.iter_mut().find(|d| d.key.is_none()) {
+        inbox.suggested = 3;
+    }
     let questions: [&[&str]; 5] = [
         &["收件箱", "日语助词"],
         &["土地财政是发动机", "金融与债务", "城投公司", "转移支付", "地方债", "置身事内"],

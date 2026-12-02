@@ -26,6 +26,7 @@ use crate::{
     markdown::{self, Links, Mark},
     widgets::chips::{self, Chip, ChipLooks, ChipsLayout},
     widgets::demo_strip::{self, Step, StripLayout},
+    widgets::suggest_strip::{SuggestRow, suggest_height},
     Measure,
     paint::{fade, font_of},
     ui::Ui,
@@ -48,6 +49,8 @@ pub enum ChatItem<'a> {
     /// 每日整理的结果小卡：一条小纸条（一句话，右边一枚撤销图标；done = 已撤销，图标灰着不能点）；点条展开（open），
     /// 下面一张一张列出动过的卡（同 Card 的小条）。点条发 Picked(id, i)，点撤销发 Picked(id.part("undo"), i)，点某一行发 Picked(id.child(i).part("row"), 第几行)。
     Result { text: &'a str, rows: &'a [CardRow<'a>], open: bool, done: bool },
+    /// AI 出的待收闪卡（`propose_card`）：一组小纸条，每条两枚图标钮；一律只放还在的卡。点钮发的事件见 suggest_strip.rs，id 是 id.child(条目序号)。
+    Suggest(&'a [SuggestRow<'a>]),
     /// 日期分隔：居中一行淡字。
     Day(&'a str),
     /// 用户那句话附着的选中（小片一排，靠右，没有 ×）；排在那句话后面，离它近一点（`chat_chips` size[1]）。
@@ -300,6 +303,10 @@ impl Ui<'_> {
                         let [x, yy] = at(0.0, y0);
                         ui.card_strip(id.child(i), [x, yy, right, yy + l.h * d], title, region, color, fade_by, m);
                     }
+                    ChatItem::Suggest(rows) => {
+                        let [x, yy] = at(0.0, y0);
+                        ui.suggest_strip(id.child(i), [x, yy], right - x, rows, fade_by, m);
+                    }
                     ChatItem::Result { text, rows, open, done } => {
                         let [x, yy] = at(0.0, y0);
                         let c = &looks.card;
@@ -395,6 +402,7 @@ impl Ui<'_> {
             ChatItem::Proposal { text, done } => (text, done).hash(&mut h),
             ChatItem::Card { title, region, .. } => (title, region).hash(&mut h),
             ChatItem::Result { text, rows, open, done } => (text, rows.len(), open, done).hash(&mut h),
+            ChatItem::Suggest(rows) => rows.iter().for_each(|r| (r.title, r.accepted).hash(&mut h)),
             ChatItem::Day(t) => t.hash(&mut h),
             ChatItem::Picks(cs) => cs.iter().for_each(|c| (c.title, c.frame).hash(&mut h)),
             ChatItem::Demo { name, steps } => demo_strip::hash_steps(name, steps, &mut h),
@@ -534,6 +542,7 @@ fn lay(item: &ChatItem, width: f32, looks: &Looks, links: &Links, theme: &kb_the
             let n = if open { rows.len() as f32 } else { 0.0 };
             Laid { h: c.size[1] + n * (c.band + c.size[1]), ..Laid::default() }
         }
+        ChatItem::Suggest(rows) => Laid { h: suggest_height(&looks.card, rows), ..Laid::default() },
         ChatItem::Day(_) => Laid { h: looks.day.size[1], ..Laid::default() },
         ChatItem::Picks(chips) => {
             let c = chips::chips_layout(&looks.chips, theme, width, chips, false, true, 0.0, m);
