@@ -4,7 +4,7 @@
 
 原则：原始记录永远保留；AI 的整理都是一次 `batch`，可以一次撤销；用户确认过的东西 AI 不会自动推翻。
 
-谁来答：有 API 密钥走接口；没有密钥但本机 Claude Code 可用就走它（规则、两步、限制都不变，只换答的模型；做法见 [chat-ai.md](chat-ai.md)「每日整理走本机 Claude Code」）。
+谁来答：和聊天同一个连接选择（密钥 / 本机 Claude Code / 本机 Codex，选的用不了按顺序退，见 [chat-ai.md](chat-ai.md)「连接」）；规则、两步、限制都不变，只换答的模型（本机 CLI 的做法见 chat-ai.md「每日整理走本机 CLI」）。
 
 - **自动连接**：卡片新建或修改后，取向量近邻 top-20 加上全文命中，作为候选。AI 只对候选判断关系类型和理由，写成 `status: suggested` 的关系（带证据片段、模型、置信度）。白板上画成淡虚线，用户点一下就确认（confirmed）或拒绝（rejected）。被拒绝的不再提议，除非来源笔记的正文变了（比 `version`）。不做全库两两比较。每张卡同时挂着的"建议"最多 5 条（`settings.toml` 的 `[relations] suggest_cap`；建议存在来源笔记里，按来源笔记数）：只留 `confidence` 最高的，新的更强才替换最弱的。命令：`suggest`（整理会话用）、`confirm_relation`、`reject_relation`（用户用，可撤销）；聊天里 AI 不能 `suggest`（工具表排除），用户要连线时用 `connect` 直接建 confirmed，碰到同一条边的建议就把它转成 confirmed。确认过的关系不设上限，显示时靠连线预算和聚焦控制。
   **聊天里新建卡当场建议**：AI 一轮说完后（`kb-ai/src/instant_suggest.rs`，不调模型），给这一轮 `create` 出的每张卡取向量近邻（`Store::similar`，向量没准备好就不提，留给每日整理），相似度不低于 `[ai] instant_suggest_min`（默认 0.7，也就是关系的把握）的最多写 `[ai] instant_suggest` 条（默认 3，0 = 关）`related` 建议，证据写 `from: chat`；排除自己、已合并的、和它已有任何关系的（含被拒绝的）；用 `suggest`（actor ai），上限和拒绝记忆照旧；写入并进这一轮的撤销组，一键撤销连建议一起撤。每日整理会话自己不再叠这一层。`batch` 里的 `create` 步骤也算。测试 `kb-cli/tests/all/instant_suggest.rs`。

@@ -64,6 +64,9 @@ impl Ops {
         let vault_dir = vault.clone();
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
+            // 本机 CLI 登没登录在后台查（几秒），查完回 `Logins`。
+            let told = back.clone();
+            ai.check_logins(move |l| _ = told.send(Request::Logins(l)));
             let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default(), failed: Default::default() };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框；之后没有要动的就不写）。系统写入，用 run 不用 act：不进用户的撤销栈。
             // 放在命令线程上，打开知识库不用等它。
@@ -92,7 +95,7 @@ impl Ops {
                     Err(RecvTimeoutError::Timeout) => {}
                 }
                 let back = back.clone();
-                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), move |ops| _ = back.send(Request::Organized(ops)));
+                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.logins(), move |ops| _ = back.send(Request::Organized(ops)));
             }
             w.timer.stop();
             w.stop_transfers();
@@ -203,7 +206,17 @@ impl Worker {
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
-            Request::SetBackend(b) => return Reply::Ai(self.ai.set_backend(b)),
+            Request::SetBackend(b) => {
+                // 点选时顺便重查登录（用户可能刚装好、刚登录），回来再按新情况换一次。
+                let back = self.back.clone();
+                self.ai.check_logins(move |l| _ = back.send(Request::Logins(l)));
+                return Reply::Ai(self.ai.set_backend(b));
+            }
+            Request::Logins(l) => {
+                if let Some(info) = self.ai.set_logins(l) {
+                    return Reply::Ai(info);
+                }
+            }
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
@@ -266,10 +279,15 @@ impl Worker {
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
-            Request::OrganizeNow => match self.ai.organize_settings() {
-                Some(st) if organize_timer::backend(&st.ai).is_none() => return Reply::NoModel,
-                _ => self.timer.now(),
-            },
+            Request::OrganizeNow => {
+                if let Some(st) = self.ai.organize_settings() {
+                    let conns = organize_timer::backend(&st.ai, self.ai.logins());
+                    if conns.using().is_none() {
+                        return Reply::NoModel(conns.problem().map_or_else(String::new, |p| p.to_string()));
+                    }
+                }
+                self.timer.now();
+            }
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {
                 self.jobs.drop_scan();

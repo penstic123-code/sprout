@@ -5,27 +5,13 @@
 use kb_domain::{Block, Tokens};
 use serde_json::Value;
 
-use crate::event::Status;
+use crate::{
+    event::Status,
+    local::{failure, Event, Local, Parse, SERVER},
+};
 
-/// 本机的知识库工具在 CLI 里的名字前缀（`mcp__<服务器名>__<工具>`）；存进消息、发给界面时去掉，和软件内 AI 的工具名一样。
-pub(crate) const SERVER: &str = "knowledge";
+/// 工具名前缀（`mcp__<服务器名>__<工具>`）；存进消息、发给界面时去掉。
 const PREFIX: &str = "mcp__knowledge__";
-
-#[derive(Debug, PartialEq)]
-pub(crate) enum Event {
-    /// 开场：CLI 的会话 id（续聊用）、实际用的模型、知识库工具接上了没有。
-    Init { session: String, model: String, connected: bool },
-    /// 文字增量（只给界面；落库用收齐的 `Blocks`）。
-    Delta(String),
-    /// 一次模型请求结束时的用量。
-    Usage(Tokens),
-    /// 收齐的回答块：文字、工具调用。
-    Blocks(Vec<Block>),
-    /// 工具结果。
-    Results(Vec<Block>),
-    /// 最后一行。`failed` = None 是正常说完。
-    End { failed: Option<Status> },
-}
 
 #[derive(Default)]
 pub(crate) struct Parser {
@@ -36,8 +22,8 @@ pub(crate) struct Parser {
     rejected: bool,
 }
 
-impl Parser {
-    pub fn line(&mut self, line: &str) -> Vec<Event> {
+impl Parse for Parser {
+    fn line(&mut self, line: &str) -> Vec<Event> {
         let Ok(v) = serde_json::from_str::<Value>(line) else { return Vec::new() };
         // 子代理的行（内置工具全关了，不该有）不当成这一轮的话。
         if !v["parent_tool_use_id"].is_null() {
@@ -71,13 +57,16 @@ impl Parser {
                 let said = if v["result"].is_string() { text(&v["result"]) } else { v["errors"].to_string() };
                 let failed = (!ok).then(|| match v["subtype"].as_str() {
                     Some("error_max_turns") => Status::ToolLimit,
-                    _ => failure(self.error.as_deref(), self.rejected, &said),
+                    _ => failure(Local::ClaudeCode, self.error.as_deref(), self.rejected, &said),
                 });
                 vec![Event::End { failed }]
             }
             _ => Vec::new(),
         }
     }
+}
+
+impl Parser {
 
     fn stream_event(&mut self, e: &Value) -> Option<Event> {
         match e["type"].as_str()? {
@@ -94,19 +83,6 @@ impl Parser {
             "content_block_delta" if e["delta"]["type"] == "text_delta" => Some(Event::Delta(text(&e["delta"]["text"]))),
             _ => None,
         }
-    }
-}
-
-/// 失败归哪一类：先看 CLI 报的种类，再看它说的话。认不出的原样交给用户看。
-pub(crate) fn failure(kind: Option<&str>, rejected: bool, said: &str) -> Status {
-    let low = said.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| low.contains(w));
-    if kind == Some("authentication_failed") || has(&["/login", "not logged in", "invalid api key", "authentication_error", "oauth token"]) {
-        Status::CliLogin
-    } else if rejected || kind == Some("rate_limit") || has(&["usage limit", "hit your limit", "limit reached", "rate_limit"]) {
-        Status::CliLimit
-    } else {
-        Status::Failed(said.chars().take(300).collect())
     }
 }
 

@@ -28,6 +28,15 @@ use kb_bridge::{Call, Link};
 use kb_domain::Actor;
 use serde_json::{json, Map, Value};
 
+/// `--model` 的名字是不是一种本机 CLI（chat、organize 共用）。
+fn local(model: &str) -> Option<kb_ai::Local> {
+    match model {
+        "claude-code" => Some(kb_ai::Local::ClaudeCode),
+        "codex" => Some(kb_ai::Local::Codex),
+        _ => None,
+    }
+}
+
 fn parse_args(raw: &[String]) -> Result<Value, String> {
     if let [one] = raw {
         if one.starts_with('{') {

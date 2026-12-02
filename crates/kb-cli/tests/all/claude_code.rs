@@ -43,7 +43,7 @@ fn fake_cli_turn_is_stored_and_resumed() {
     let shape: Vec<(Role, usize)> = msgs.iter().take(4).map(|m| (m.role, m.blocks.len())).collect();
     // 用户的话（概要、话、选中）→ 工具调用 → 结果 → 回答加会话记号。
     assert_eq!(shape, [(Role::User, 3), (Role::Assistant, 1), (Role::User, 1), (Role::Assistant, 2)]);
-    assert!(matches!(&msgs[3].blocks[1], Block::ClaudeSession { since: 0, .. }));
+    assert!(matches!(&msgs[3].blocks[1], Block::CliSession { since: 0, .. }));
     // 续聊的第二句：概要没变就不再附。
     assert!(!msgs[4].blocks.iter().any(|b| matches!(b, Block::Context { .. })));
 }

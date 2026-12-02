@@ -78,7 +78,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
             named(ui, theme, id(name), r, &format!("chat_{name}"), &mut *measure as &mut dyn Measure);
             x -= btn[0] + pad / 2.0;
         }
-        // 状态点：点了去设置（没有密钥、密钥无效、没装 Claude Code 都在那里改）；名字就是问题本身。
+        // 状态点：点了去设置（没有密钥、密钥无效、没装或没登录本机 CLI 都在那里改）；名字就是问题本身。
         let mark = status_mark(ai, status.as_ref());
         if let Some(m) = &mark {
             let r = [x - btn[0], y, x, y + btn[1]];
@@ -247,7 +247,7 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
         return Some("AI 不可用".into());
     }
     match status {
-        Some(s @ (NoKey | BadKey | Offline | Timeout | NoCli | CliLogin | CliLimit)) => return Some(s.to_string()),
+        Some(s @ (NoKey | BadKey | Offline | Timeout | NoCli(_) | CliLogin(_) | CliLimit(_))) => return Some(s.to_string()),
         _ => {}
     }
     None

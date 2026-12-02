@@ -38,9 +38,10 @@ pub enum Block {
     /// 用户发话时随这句附上的东西（design/ai-demo.md「AI 读选中」）：`ids` 是当时选中的实例 / 区域（界面在那句话下面画小片，
     /// 可以空）；`text` 只给模型看：选中的内容，末尾一句目标白板（星芒钮，每条都带）。
     Picks { ids: Vec<Id>, text: String },
-    /// 这一轮是经本机 Claude Code 说的：它那边的会话 id（下一句 `--resume` 用），和那个会话开始前的最后一条消息序号
-    /// （它只记得之后的话，白板概要按这个算）。放在回答里；不画，也不发给模型接口。
-    ClaudeSession { session: String, since: u64 },
+    /// 这一轮是经本机 CLI（Claude Code / Codex）说的：哪一个（`cli`，设置里的写法 claude_code / codex）、它那边的会话 id
+    /// （下一句续聊用），和那个会话开始前的最后一条消息序号（它只记得之后的话，白板概要按这个算）。放在回答里；不画，也不发给模型接口。
+    /// 旧库里叫 claude_session、没有 cli：照读，当作 Claude Code。
+    CliSession { cli: String, session: String, since: u64 },
     /// 每日整理跑完留在"整理"会话里的结果小卡：整轮立即执行的操作 id（从旧到新，撤销整轮就是把它们交给 `Revert`）、
     /// 新增几张（草稿转正）、关联几条（新提议的关系）、这轮动过的卡（节点 id，点开跳过去）。
     Organized { ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
@@ -63,7 +64,8 @@ enum KnownBlock {
     Compact { upto: u64, text: String },
     DemoStep { board: Id, title: String, cards: Vec<Id>, #[serde(default, skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: Vec<Id>, text: String },
-    ClaudeSession { session: String, since: u64 },
+    #[serde(alias = "claude_session")]
+    CliSession { #[serde(default = "claude_code")] cli: String, session: String, since: u64 },
     Organized { ops: Vec<String>, added: u32, linked: u32, cards: Vec<Id> },
 }
 
@@ -81,7 +83,7 @@ enum KnownBlockRef<'a> {
     Compact { upto: u64, text: &'a str },
     DemoStep { board: Id, title: &'a str, cards: &'a [Id], #[serde(skip_serializing_if = "Option::is_none")] total: Option<u32> },
     Picks { ids: &'a [Id], text: &'a str },
-    ClaudeSession { session: &'a str, since: u64 },
+    CliSession { cli: &'a str, session: &'a str, since: u64 },
     Organized { ops: &'a [String], added: u32, linked: u32, cards: &'a [Id] },
 }
 
@@ -101,7 +103,7 @@ impl Serialize for Block {
             Block::Compact { upto, text } => KnownBlockRef::Compact { upto: *upto, text }.serialize(s),
             Block::DemoStep { board, title, cards, total } => KnownBlockRef::DemoStep { board: *board, title, cards, total: *total }.serialize(s),
             Block::Picks { ids, text } => KnownBlockRef::Picks { ids, text }.serialize(s),
-            Block::ClaudeSession { session, since } => KnownBlockRef::ClaudeSession { session, since: *since }.serialize(s),
+            Block::CliSession { cli, session, since } => KnownBlockRef::CliSession { cli, session, since: *since }.serialize(s),
             Block::Organized { ops, added, linked, cards } => KnownBlockRef::Organized { ops, added: *added, linked: *linked, cards }.serialize(s),
             Block::Other(v) => v.serialize(s),
         }
@@ -123,7 +125,7 @@ impl<'de> Deserialize<'de> for Block {
             Ok(KnownBlock::Compact { upto, text }) => Ok(Block::Compact { upto, text }),
             Ok(KnownBlock::DemoStep { board, title, cards, total }) => Ok(Block::DemoStep { board, title, cards, total }),
             Ok(KnownBlock::Picks { ids, text }) => Ok(Block::Picks { ids, text }),
-            Ok(KnownBlock::ClaudeSession { session, since }) => Ok(Block::ClaudeSession { session, since }),
+            Ok(KnownBlock::CliSession { cli, session, since }) => Ok(Block::CliSession { cli, session, since }),
             Ok(KnownBlock::Organized { ops, added, linked, cards }) => Ok(Block::Organized { ops, added, linked, cards }),
             Err(_) => Ok(Block::Other(raw)),
         }
@@ -149,4 +151,9 @@ mod tests {
         assert_eq!(back[1]["type"], "spatial_desk_3d");
         assert_eq!(back[1]["camera"], serde_json::json!([1, 2, 3]));
     }
+}
+
+/// 旧库的 claude_session 没写是哪个 CLI：那时只有 Claude Code。
+fn claude_code() -> String {
+    "claude_code".into()
 }

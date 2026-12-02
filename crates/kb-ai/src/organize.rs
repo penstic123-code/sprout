@@ -13,7 +13,7 @@ use kb_domain::{Actor, Block, Change, Id, RelationStatus, Role, Status as NodeSt
 use serde_json::json;
 
 use crate::{
-    claude_code,
+    local::{Local, LocalCli},
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
     organize_concepts, organize_due, organize_hidden,
@@ -77,11 +77,11 @@ pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<
     organize_with(engine, Models::Api { routine, hard }, settings, vault, cancel)
 }
 
-/// 谁来答整理：密钥走的接口（两步各一个模型），或本机 Claude Code（没有密钥时；模型按设置里 routine / hard 两种任务）。
-/// 两条路里带工具的步骤都是同一套会话循环、同一份提示和限制（工具排除、上限、待确认），只是工具循环由谁跑不同（chat-ai.md「本机 Claude Code」）。
+/// 谁来答整理：密钥走的接口（两步各一个模型），或一种本机 CLI（模型按设置里 routine / hard 两种任务；Codex 共用一个）。
+/// 几条路里带工具的步骤都是同一套会话循环、同一份提示和限制（工具排除、上限、待确认），只是工具循环由谁跑不同（chat-ai.md「本机 CLI」）。
 pub enum Models {
     Api { routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider> },
-    ClaudeCode,
+    Local(Local),
 }
 
 pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
@@ -91,9 +91,9 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
             let (r, e) = (routine.clone(), engine.clone());
             (routine, Box::new(move |task, ai| Chat::with(e.clone(), if task == Task::Hard { hard.clone() } else { r.clone() }, ai.clone(), PROMPT, task)))
         }
-        Models::ClaudeCode => {
+        Models::Local(kind) => {
             let (e, v, st) = (engine.clone(), vault.to_path_buf(), settings.clone());
-            (Arc::new(claude_code::ClaudeCode::text(vault, settings, Task::Routine)?), Box::new(move |task, ai| Chat::claude_code_with(e.clone(), &v, &st, ai.clone(), PROMPT, task)))
+            (Arc::new(LocalCli::text(kind, vault, settings, Task::Routine)?), Box::new(move |task, ai| Chat::local_with(kind, e.clone(), &v, &st, ai.clone(), PROMPT, task)))
         }
     };
     let s = &settings.organize;

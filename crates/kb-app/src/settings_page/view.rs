@@ -7,7 +7,7 @@ use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{BACKENDS, Block, Ctl, Export, Section, id, place::{Placed, Places}};
+use super::{CONNS, Block, Ctl, Export, Section, id, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
@@ -90,7 +90,7 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
             let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
         }
-        Ctl::Backend => menu(ui, BACKENDS.iter().map(|(l, _)| l.to_string()).collect(), BACKENDS.iter().position(|(_, b)| *b == ai.backend)),
+        Ctl::Conn(k) => conn(ui, &ai.conns, k, ctl_rect),
         Ctl::Chat | Ctl::RoutineModel => {
             let current = if ctl == Ctl::Chat { &ai.model } else { &ai.routine };
             menu(ui, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| c == current));
@@ -132,6 +132,26 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
         _ => {}
     }
     None
+}
+
+/// 一条 AI 连接右边的钮：字是它此刻的样子（有密钥 / 没有密钥 / 已登录 / 未登录），点了选它；选中的平纸浮起、前面一个勾。
+/// 本机 CLI 没装时换成"去安装"，点了在浏览器里打开官方安装页（mod.rs `handle`）。
+fn conn(ui: &mut Ui, conns: &kb_ai::Conns, k: usize, r: Rect) {
+    use kb_ai::State::*;
+    let b = CONNS[k].1;
+    let state = conns.state(b);
+    if b.local().is_some() && state == Missing {
+        ui.button_as(id(&format!("install:{k}")), r, None, "去安装", "settings_conn", Flags::default());
+        return;
+    }
+    let label = match (b.local(), state) {
+        (None, Ready) => "有密钥",
+        (None, _) => "没有密钥",
+        (Some(_), Ready) => "已登录",
+        (Some(_), _) => "未登录",
+    };
+    let chosen = conns.chosen == b;
+    ui.button_as(id(&format!("conn:{k}")), r, chosen.then_some(Icon::Check), label, "settings_conn", Flags { selected: chosen, disabled: false });
 }
 
 /// 小桌面：一块桌面色，上面一张白卡、一张便签（颜色是那一套桌面自己的，`desk_colors`）。块和卡的大小、圆角取 `[ui.settings_desk*]`。

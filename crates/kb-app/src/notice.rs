@@ -17,7 +17,7 @@ pub enum Tail {
     Plain,
     Undo,
     Jump,
-    /// 去设置（没有密钥也没装 Claude Code 时点"现在整理"）：聊天栏接（`settings_clicked`），打开设置页。
+    /// 去设置（选的 AI 连接用不了：没密钥、没装、没登录）：聊天栏接（`settings_clicked`），打开设置页。
     Settings,
 }
 
