@@ -74,6 +74,17 @@ pub struct Strokes {
     pub export_scale: f32,
     pub export_pad: f32,
     pub export_max: f32,
+    /// 套索圈中的笔迹在白板上的选中光晕（只画在白板，不进导出的图）：贴着笔画、在笔画下面，一圈柔光，同卡片的选中光晕一个色。
+    pub halo: Halo,
+}
+
+/// 选中笔迹的光晕：reach 是笔画外每边多出的宽（屏幕逻辑像素），一共 layers 层由外到内叠起来（每层是整条光晕色 color 的 1/layers 透明度，越靠近笔画越浓）。
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Halo {
+    pub color: Rgba,
+    pub reach: f32,
+    pub layers: f32,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize)]

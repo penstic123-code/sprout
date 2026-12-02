@@ -76,7 +76,7 @@ impl Layer {
     /// 画全部笔迹和正在画的一笔。`at` 给实例现在的卡片矩形（当前空间的坐标，拖动预览时和快照不同）：跟着卡的笔迹按它走。
     /// 笔迹按自己的空间存局部坐标（后台已按空间分好，`Space::strokes`）；`shown` 里看得见的换算到当前空间，别处的不进索引、不画。
     #[allow(clippy::too_many_arguments)]
-    pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, chalk: &HashMap<usize, Rgba>, out: &mut Vec<Prim>) {
+    pub fn frame(&mut self, snap: &Snapshot, sp: &SpaceView, view: &Viewport, theme: &Theme, sketch: Option<&Sketch>, shown: &Shown, at: &dyn Fn(Id) -> Option<[f64; 4]>, chalk: &HashMap<usize, Rgba>, picked: &HashSet<Id>, out: &mut Vec<Prim>) {
         let mut old = std::mem::take(&mut self.groups);
         for space in shown.spaces().filter(|&s| !sp.spaces[s].strokes.is_empty()) {
             let place = shown.place_in(space).expect("shown 里的空间都看得见");
@@ -109,6 +109,17 @@ impl Layer {
             g.k = place.scale();
             let (lo, hi) = (to_local(g.affine, tl), to_local(g.affine, br));
             seen.push((g.index.within([lo[0], lo[1], hi[0], hi[1]]), place.scale(), place.alpha()));
+        }
+        // 选中的笔迹先铺光晕（垫在所有笔迹下面）；没选中任何笔迹时整段不跑。
+        if !picked.is_empty() {
+            for (g, (seen, k, alpha)) in self.groups.iter().zip(&seen) {
+                let local = local_at(g.affine, at);
+                let (s, t) = g.affine;
+                for st in g.strokes.iter().filter(|st| picked.contains(&st.id) && (!st.members.is_empty() || seen.binary_search(&st.id).is_ok())) {
+                    let pts: Vec<[f64; 3]> = follow::place(st, &local).into_iter().map(|p| [p[0] * s + t[0], p[1] * s + t[1], p[2]]).collect();
+                    paint::halo(out, st, &pts, theme, view, *k, fade(&st.id) * alpha);
+                }
+            }
         }
         for low in [true, false] {
             for (g, (seen, k, alpha)) in self.groups.iter().zip(&seen) {

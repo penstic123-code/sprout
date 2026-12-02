@@ -83,6 +83,26 @@ pub fn stroke(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, 
     }
 }
 
+/// 选中光晕：笔画的路径，一层比一层宽、整条光晕色按层数分摊透明度，叠出柔边；调用方画在笔画下面。贴纸不画（它自己是一块形状）。
+/// 参数同 `stroke`；`Line` 是圆头圆角，光晕跟笔画的头尾、拐角一样圆。
+pub fn halo(out: &mut Vec<Prim>, s: &Stroke, pts: &[[f64; 3]], theme: &Theme, view: &Viewport, k: f64, fade: f32) {
+    let h = &theme.stroke.halo;
+    let n = h.layers.round() as u32;
+    if s.deco.is_some() || pts.len() < 2 || n == 0 || h.color.0[3] * fade <= 0.0 {
+        return;
+    }
+    let base = brush(theme, &s.tool);
+    let (scale, dpr) = ((view.scale() * k) as f32, view.dpr as f32);
+    let core = (base.width * s.size.unwrap_or(1.0) * scale).max(theme.stroke.thin * dpr);
+    let screen: Vec<[f64; 3]> = pts.iter().map(|p| { let q = view.to_screen([p[0], p[1]]); [q[0], q[1], p[2]] }).collect();
+    let points: Vec<Point> = fit::curve(&screen, (theme.pencil.step * dpr) as f64).iter().map(|p| [p[0] as f32, p[1] as f32]).collect();
+    let color = h.color.alpha(fade / n as f32);
+    for i in 0..n {
+        let width = core + 2.0 * h.reach * dpr * (n - i) as f32 / n as f32;
+        out.push(Prim::Line { points: points.clone(), color, width });
+    }
+}
+
 /// 贴纸：单位框（x 沿 ends[0]→ends[1]，y 垂直、乘 aspect；端点是屏上坐标）里的形状，先铺底再用画笔描。
 /// 手绘的贴纸（上面 `stroke`）和皮肤的功能记号（skins/mark.rs）都走这一个画法。color：选的颜色（色板名、自选色或 "ink"），None 用贴纸自己的；
 /// scale：画笔线宽的倍数（一个白板单位在屏上多大）。

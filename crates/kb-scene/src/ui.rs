@@ -11,6 +11,8 @@ pub struct Ui<'a> {
     /// 鼠标的屏幕位置（不在白板上或在拖动时为 None）。
     pub cursor: Option<Point>,
     pub selected: &'a HashSet<Id>,
+    /// 套索圈中的笔迹：白板给它们垫选中光晕（ink/paint.rs `halo`）。
+    pub selected_strokes: &'a HashSet<Id>,
     /// 拖动预览：这些实例按（世界单位）偏移画。拖动中是选中的卡；松手后、快照更新前是刚发出 move 的那些。
     pub drag: Option<(&'a HashSet<Id>, [f64; 2])>,
     /// 一张张单独的偏移（实例自己所在空间的局部单位）：AI 落卡、挪卡的动画（kb-app ai_motion.rs，kb-motion 走回 0）。只是画面，数据早已写好。
@@ -52,7 +54,7 @@ pub struct Ui<'a> {
 impl Default for Ui<'_> {
     fn default() -> Self {
         static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-        Ui { cursor: None, selected: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, selected_edge: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+        Ui { cursor: None, selected: &NONE, selected_strokes: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, selected_edge: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
     }
 }
 
