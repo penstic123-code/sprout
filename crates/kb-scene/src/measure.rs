@@ -4,6 +4,23 @@
 //! 估得略宽，渲染器拿到折好的行不会再折。排出的行数决定内容槽的高度，所以槽的排版在这里就定了。
 //! 字距（tr，em）和画的时候同一个值（draw::Text.tracking）：每个字多 tr 个字号宽，不加的话中文字正好一字号宽，
 //! 估的就比画的窄，渲染器会多折一行、被行数截掉。
+//! 折行结果按参数记住（memo.rs）：白板每帧重画每张卡，同一段字一帧帧折出来都一样。
+
+use std::{
+    cell::RefCell,
+    hash::{DefaultHasher, Hash, Hasher},
+    rc::Rc,
+};
+
+use crate::memo::Memo;
+
+/// 折好的几行：引用计数，记住的结果交出去只加计数，不逐行拷字符串。
+pub type Lines = Rc<[String]>;
+
+thread_local! {
+    /// 每条线程一份：白板在界面线程画，框收不收（space.rs）在后台线程量，各记各的，不用锁。
+    static WRAPS: RefCell<Memo<Lines>> = RefCell::default();
+}
 
 /// 一个字符大约多宽，单位是字号。
 fn em(c: char) -> f32 {
@@ -89,7 +106,7 @@ pub fn rows_in(h: f32, px: f32, lh: f32) -> usize {
 
 /// 同 `wrap`，折成几行时把行宽收到刚好还是这么多行：各行差不多长（"生活与 / 健康"，不是"生活与健 / 康"）。
 /// 放不下、末行带省略号的照原样（收窄只会更放不下）。
-pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {
+pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Lines {
     let rows = wrap(text, size, tr, max_w, max_lines);
     let lines = rows.len();
     if lines < 2 {
@@ -109,7 +126,17 @@ pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) ->
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
 /// 宽度按字逐个累加（字号单位，乘 size 再比），每个词不拼字符串；行数一超过 max_lines 就停。
 /// 累加的顺序和 `width` 对整串求和一样（从左到右），所以断在哪和整串算宽度时一致。
-pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {
+/// 宽先丢掉 f32 尾数的低 10 位（只往小取，相对差约 1/8000）再折、再当键：宽是屏上像素除回缩放倍数算的，
+/// 缩放时每帧差几位浮点尾数，按原值当键几乎每帧都不中；往小取，折好的每行仍放得进调用方给的宽（渲染器不会再折）。
+pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Lines {
+    let w = if max_w.is_finite() && max_w > 0.0 { f32::from_bits(max_w.to_bits() & !0x3ff) } else { max_w };
+    let mut h = DefaultHasher::new();
+    (text, size.to_bits(), tr.to_bits(), w.to_bits(), max_lines).hash(&mut h);
+    WRAPS.with_borrow_mut(|m| m.get_or(h.finish(), || wrap_once(text, size, tr, w, max_lines).into()))
+}
+
+/// 真正折一次（`wrap` 没记过时）。
+fn wrap_once(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec<String> {
     let ems = |s: &str, from: f32| s.chars().fold(from, |w, c| w + em(c) + tr);
     let mut lines: Vec<String> = Vec::new();
     let mut line: Vec<&str> = Vec::new();
@@ -121,7 +148,12 @@ pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Vec
         let mut w = 0.0;
         // 一个词比一整行还宽（一长串数字、网址）：逐字可断，和渲染器（kb-text 的 overflow-wrap: anywhere）、聊天断行（kb-ui flow）一样，不截掉。
         let fits = |t: &&str| ems(t, 0.0) * size <= max_w;
-        let units = tokens(para).into_iter().flat_map(|t| if fits(&t) { vec![t] } else { t.char_indices().map(|(i, c)| &t[i..i + c.len_utf8()]).collect() });
+        // 放得下的词整个一段，放不下的逐字一段（不为每个词另开一个 Vec）。
+        let units = tokens(para).into_iter().flat_map(|t| {
+            let whole = fits(&t);
+            let chars = (!whole).then(|| t.char_indices().map(move |(i, c)| &t[i..i + c.len_utf8()]));
+            whole.then_some(t).into_iter().chain(chars.into_iter().flatten())
+        });
         for t in units {
             let next = ems(t, w);
             if line.is_empty() || next * size <= max_w {

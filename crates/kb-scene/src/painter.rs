@@ -190,7 +190,7 @@ impl<'a> Painter<'a> {
             let all: Vec<Span> = spans.iter().cloned().chain(auto).collect();
             let mapped = if all.is_empty() { Vec::new() } else { rewrap_from(&at, &all) };
             if !links.is_empty() {
-                for (row, ((orig_start, orig_len, _), line)) in at.iter().zip(&lines).enumerate() {
+                for (row, ((orig_start, orig_len, _), line)) in at.iter().zip(lines.iter()).enumerate() {
                     let orig_end = orig_start + orig_len;
                     let lx = if align == Align::Center {
                         x - (measure::width(line, ts.size, ts.tracking) * self.k) / 2.0

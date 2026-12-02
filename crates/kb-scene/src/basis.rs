@@ -52,7 +52,7 @@ fn notes(snap: &Snapshot, theme: &Theme) -> HashMap<usize, Note> {
     noted
         .map(|(i, text)| {
             let tr = theme.type_rule.tracking(s.note_size);
-            let row = measure::wrap(text, s.note_size, tr, s.note_width, 1).swap_remove(0);
+            let row = measure::wrap(text, s.note_size, tr, s.note_width, 1)[0].clone();
             (i, Note { width: measure::width(&row, s.note_size, tr), text: row, tracking: tr })
         })
         .collect()

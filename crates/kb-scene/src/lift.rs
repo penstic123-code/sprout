@@ -16,7 +16,7 @@ use crate::{
     cull::Key,
     draw::Point,
     route,
-    space::{SpaceView, style_of},
+    space::{SpaceView, style_of, sure},
 };
 
 /// 这一组展开状态下的一条线：两头的代表（`SpaceView::items` 下标）和画的走法。
@@ -33,7 +33,8 @@ pub struct Lifted {
 
 pub enum Kind {
     /// 关系两头正好就是这两个代表：画真实的线（按关系类型的线型）。
-    Real { rel: usize, style: EdgeStyle },
+    /// sure：两头的卡都已确认（space.rs `sure`，预算排先后用）。
+    Real { rel: usize, style: EdgeStyle, sure: bool },
     /// 并成一条合并线：`rels` 是合进来的关系在 `Lift::rels` 里的那一段；`top` 是两头各自最粗的前 `[space] lines` 条之内。
     Bundle { rels: Range<u32>, top: bool },
 }
@@ -66,6 +67,9 @@ pub struct Lift {
     rels: Vec<usize>,
     /// 空间 → 以它里面的子项为 a 端的线在 `out` 的哪一段；None：还没算。
     spans: Vec<Option<(u32, u32)>>,
+    /// 子项（`SpaceView::items` 下标）→ 以它为 a 端的线在 `out` 的哪一段（没有线是空段）。为什么不在空间那一段里二分：
+    /// 平铺一万张远看时每帧几千个画出来的子项各二分两次、一段上万条大结构体，光找线就一毫秒多（量过）；按下标直接取。
+    by_a: Vec<(u32, u32)>,
 }
 
 /// 空间下标的位图。为什么不用 `Vec` 的 `contains`：一张大地图远看时上万个框摊开着，每条线沿父链逐层问"看得见吗"，
@@ -104,6 +108,8 @@ impl Lift {
             self.rels.clear();
             self.spans.clear();
             self.spans.resize(sp.spaces.len(), None);
+            self.by_a.clear();
+            self.by_a.resize(sp.items.len(), (0, 0));
         }
         std::mem::swap(&mut self.shown, &mut self.next);
         let todo: Vec<usize> = self.shown.iter().filter(|&s| self.spans[s].is_none()).collect();
@@ -129,7 +135,7 @@ impl Lift {
         let mut groups: BTreeMap<(usize, usize), (usize, Arc<[Point]>, Vec<usize>)> = BTreeMap::new();
         for &s in todo {
             for l in &sp.spaces[s].lines {
-                drafts.push(plain(l.a, l.b, s, &l.route, Kind::Real { rel: l.rel, style: l.style }));
+                drafts.push(plain(l.a, l.b, s, &l.route, Kind::Real { rel: l.rel, style: l.style, sure: l.sure }));
             }
             for link in &sp.spaces[s].links {
                 // 两头都没展开、或远看：照旧是后台合好的那条。
@@ -150,7 +156,7 @@ impl Lift {
                     // 代表都在合并线某一头的框里（或就是那头）：from 的代表不在 a 头就是倒着的。
                     let flip = !sp.ancestors(x).any(|c| c == link.a);
                     match style_of(theme, rel) {
-                        Some(style) if x == fa && y == fb => drafts.push(Draft { a: x, b: y, space: s, route: link.route.clone(), flip, lane: 0.0, kind: Kind::Real { rel: r, style } }),
+                        Some(style) if x == fa && y == fb => drafts.push(Draft { a: x, b: y, space: s, route: link.route.clone(), flip, lane: 0.0, kind: Kind::Real { rel: r, style, sure: sure(snap, rel) } }),
                         _ => groups.entry(if flip { (y, x) } else { (x, y) }).or_insert_with(|| (s, link.route.clone(), Vec::new())).2.push(r),
                     }
                 }
@@ -167,7 +173,7 @@ impl Lift {
                     if x != y
                         && let Some(style) = style_of(theme, rel)
                     {
-                        drafts.push(Draft { a: x, b: y, space: s, route: Arc::from([]), flip: false, lane: 0.0, kind: Kind::Real { rel: r, style } });
+                        drafts.push(Draft { a: x, b: y, space: s, route: Arc::from([]), flip: false, lane: 0.0, kind: Kind::Real { rel: r, style, sure: sure(snap, rel) } });
                     }
                 }
             }
@@ -197,13 +203,23 @@ impl Lift {
             self.spans[s] = Some((at as u32, (at + len) as u32));
             at += len;
         }
+        // 同一个 a 的线挨着（按 (空间, a) 排过）：一遍记下每个 a 的那一段。
+        let mut i = start;
+        while i < out.len() {
+            let a = out[i].a;
+            let len = out[i..].iter().take_while(|l| l.a == a).count();
+            self.by_a[a] = (i as u32, (i + len) as u32);
+            i += len;
+        }
     }
 
     /// 代表 `k`（在空间 `space` 里）是 a 端的线。这一帧看不见的空间没有线（缓存里可能还留着）。
     pub fn from(&self, k: usize, space: usize) -> &[Lifted] {
-        let Some((lo, hi)) = self.spans.get(space).copied().flatten().filter(|_| self.shown.has(space)) else { return &[] };
-        let v = &self.out[lo as usize..hi as usize];
-        &v[v.partition_point(|l| l.a < k)..v.partition_point(|l| l.a <= k)]
+        if self.spans.get(space).copied().flatten().is_none() || !self.shown.has(space) {
+            return &[];
+        }
+        let (lo, hi) = self.by_a[k];
+        &self.out[lo as usize..hi as usize]
     }
 
     /// 一条合并线合进来的关系（`snap.relations` 下标）。

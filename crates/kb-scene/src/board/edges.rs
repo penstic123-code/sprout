@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use kb_domain::{Bend, Id, RelationKind, RelationStatus, Snapshot, Status};
+use kb_domain::{Bend, Id, RelationKind, RelationStatus, Snapshot};
 use kb_motion::{Motion, ease::lerp};
 use kb_theme::{EdgeStyle, Lod};
 
@@ -47,7 +47,6 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
     let near: HashSet<Id> = focus_items.iter().map(|&k| sp.items[k].node).collect();
     let dim_others = !near.is_empty() || ui.selected_edge.is_some();
     let dim = theme.edge.dim_alpha;
-    let confirmed = |id: &Id| snap.nodes.get(id).is_some_and(|n| n.status == Status::Confirmed);
     let mut wanted = Vec::new();
     let mut candidates = Vec::new();
     let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn.get(x).is_some());
@@ -83,7 +82,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
     for l in drawn.touched().iter().flat_map(|&k| lift.from(k, sp.items[k].space)) {
         let (Some(a), Some(b)) = (drawn.get(l.a), drawn.get(l.b)) else { continue };
         match &l.kind {
-            Kind::Real { rel: r, style } => {
+            Kind::Real { rel: r, style, sure } => {
                 let rel = &snap.relations[*r];
                 let picked = ui.selected_edge.is_some_and(|k| k.is(rel));
                 candidates.push(Candidate {
@@ -91,7 +90,7 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
                     b: b.at,
                     near: picked || near.contains(&rel.from) || near.contains(&rel.to),
                     suggested: rel.status == RelationStatus::Suggested,
-                    confirmed: confirmed(&rel.from) && confirmed(&rel.to),
+                    confirmed: *sure,
                     weight: style.weight,
                     reach: 0.0,
                     tie: (0, 0),
