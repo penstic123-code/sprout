@@ -289,7 +289,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/user_page/place.rs` | 68 | 自建页面的摆放：唯一的函数 `places`，输入白板露出来的那块、主题、页面的格子设置、内容多高、滚到哪，输出页底、顶行、 |
 | `src/user_page/touch.rs` | 72 | 固定页（日程）里点了什么：UserPages 只认"点在哪"，交给页面自己的规则（日程的就地增删改在 plan_page/）。 |
 | `src/user_page_shots.rs` | 294 | 自建页面的离屏截图（`kb-app --fake --shots home <目录>`，design/views.md「页面」，对照样张 `?s=home&v=j`）： |
-| `src/vault.rs` | 111 | 打开知识库（开哪个由 library.rs 定）：开发工具（截图、测速）可以让空库写进演示笔记。库里已有的东西从不清掉。 |
+| `src/vault.rs` | 115 | 打开知识库（开哪个由 library.rs 定）：开发工具（截图、测速）可以让空库写进演示笔记。库里已有的东西从不清掉。 |
 | `src/views.rs` | 173 | 视图出数（design/views.md「性能」）：视图组件的查询在后台线程上跑（background.rs `Keyed`），界面每帧只取一张算好的表。 |
 | `src/views_shots.rs` | 102 | 视图组件的离屏截图（`kb-app --fake --shots board <目录>` 的 views 场景，design/views.md）：一块平铺的假白板， |
 | `src/wall.rs` | 82 | "功能 × 皮肤"矩阵的假数据：行 = 功能，列 = 皮肤，每格一张卡，实例覆盖换成这一列的皮肤。 |
@@ -499,7 +499,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/media.rs` | 187 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/mention.rs` | 174 | 自动链接和反链（design/data.md「自动链接和反链」）：卡片的标题和别名就是关键词，别的卡正文里写到了就算"提到"， |
 | `src/node.rs` | 102 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |
-| `src/note.rs` | 36 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
+| `src/note.rs` | 57 | 笔记：一个 Markdown 文件的完整内容（plan.md 3.2）。 |
 | `src/origin.rs` | 87 | 导入来源：一张卡是哪一次导入、从哪来的（design/properties.md「导入来源」）。 |
 | `src/page_anchor.rs` | 138 | 编辑页上的笔迹挂在哪（design/editor.md「在页上画」）：挂在一块的某个字上、挂在一块的左右页边，或挂在页顶（标题那一带、空纸）。 |
 | `src/portal.rs` | 77 | 传送门组件的数据和纯规则（design/map.md 第 6 节）：指向卡、区域、地图或主地图的贴纸传送门。 |
@@ -516,7 +516,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/sheet.rs` | 154 | 表格组件的数据和纯规则（design/views.md「表格组件」）：格子是组件自己的数据，不是卡。存在 Component::data 里（kind = "sheet"）。 |
 | `src/shelf.rs` | 20 | 架子（design/map.md 第 9 节、design/inbox.md 第 4 节）：放所有不在主地图上的整块（独立地图 `kind: map`、收集盒单张与读书白板 `kind: group`）以及收回收集盒的单张卡，原样留着。 |
 | `src/snapshot.rs` | 199 | 快照：某个版本的完整只读状态，画面只读它（architecture.md 第 4 节）。 |
-| `src/store.rs` | 163 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
+| `src/store.rs` | 165 | 存储接口（plan.md 2.2）：命令层只认这个 trait，由 kb-app / kb-cli 在启动时接上 kb-store。 |
 | `src/stroke.rs` | 73 | 手绘笔迹（design/ink.md，design/data.md `stroke` 表）。点已经在 kb-scene 采样、平滑过，这里只存结果。 |
 | `src/title_link.rs` | 201 | 标题自动链接的匹配规则（design/chat-ai.md「标题自动链接」）：一段文字里出现已有卡片的标题 |
 | `src/usage.rs` | 36 | 模型用量（design/tokens.md 第 7 节）：每次请求结束记一行，用来量省 token 的效果。 |
@@ -806,19 +806,19 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/board_state.rs` | 32 | 从 SQLite 读组件、笔迹和线的弯法（写在 persist.rs；design/data.md 3.3 `component`、`stroke` 表）。 |
 | `src/chat_state.rs` | 53 | 从 SQLite 读会话、消息、内容块（chat-ai.md；写在 persist.rs）。和笔记不同，它们只存在库里，没有 Markdown。 |
 | `src/concept.rs` | 65 | 概念表 concept（隐藏联系，design/organize.md「数据和主人」）：一条概念一行，slot 从 0 数。 |
-| `src/core.rs` | 601 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
-| `src/core/external.rs` | 183 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
-| `src/core/write.rs` | 56 | 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。 |
+| `src/core.rs` | 628 | 写入核心（design/commands.md）：独占 SQLite 写连接和 Markdown 写入，单线程使用。 |
+| `src/core/external.rs` | 195 | 外部修改（commands.md 4.2 末段）：用户在别的编辑器里改、建、删、改名了 notes/ 下的文件。 |
+| `src/core/write.rs` | 61 | 把一次操作里改后的笔记写成 Markdown 文件（core.rs 第 4 步的写文件部分）。 |
 | `src/embedding.rs` | 48 | 向量表 embedding：每个块一行，向量存成小端 f32 的 blob。派生表：丢了从笔记重算。 |
 | `src/err.rs` | 11 | 把底层错误（SQLite、文件）统一成 kb_domain::StoreError。 |
 | `src/excerpt_index.rs` | 30 | 摘录索引 excerpt_index（design/reading.md 第 3 节）：书上画标记时按书查"这本书摘过哪些位置"。 |
 | `src/extract.rs` | 47 | 取出的文字 extract（design/inbox.md 5.5）：一份文件（内容哈希）一页一行，lines 是每行框的 JSON； |
 | `src/feed.rs` | 41 | 快照的发布处（plan.md 4.3）：最新快照放在 ArcSwap 里，读的人不等锁； |
-| `src/filename.rs` | 65 | 笔记文件名 = 标题（plan.md 3.2）：字符换法归 `kb_domain::note::file_stem`，这里管重名加后缀。 |
-| `src/files.rs` | 63 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
+| `src/filename.rs` | 66 | 笔记文件名 = 标题（plan.md 3.2）：字符换法归 `kb_domain::note::file_stem`，这里管重名加后缀。 |
+| `src/files.rs` | 84 | 往 `files/` 放文件（`Store::import_file` 的实现，design/canvas-objects.md「数据」、inbox.md 5.2）： |
 | `src/gist.rs` | 23 | 要点表 gist（design/tokens.md 第 6 节）：每张卡一行一句话，只给 AI 看。 |
 | `src/index.rs` | 137 | 从笔记解析出的索引：node_index、edge_index、fts（附件文字的 attach_index、fts_file 在 attach_index.rs）。可清空重建。 |
-| `src/lib.rs` | 45 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
+| `src/lib.rs` | 47 | Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（plan.md 2.1）。 |
 | `src/maintain.rs` | 47 | 定期维护：操作日志归档、WAL checkpoint、关库前的 VACUUM。都由写入线程在空闲时调用， |
 | `src/map_state.rs` | 72 | 每张地图的镜头、最后到访、排序（design/map.md 第 9、11 节）。 |
 | `src/md.rs` | 234 | Markdown 文件和 `Note` 互转（design/data.md 3.2）。格式固定，写出再读入、再写出，字节不变。 |
@@ -828,6 +828,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/op_log.rs` | 169 | `op_log` 表的读写：操作日志（plan.md 3.3、4.2）。 |
 | `src/owner.rs` | 25 | 库的主人锁：同一时刻只有一个进程拥有一个知识库（docs/decisions.md 2026-11-26「一个库一个主人」）。 |
 | `src/persist.rs` | 114 | 一条 Change 写进 SQLite（core.rs 第 3 步）：所有权威表的写入只在这一处。 |
+| `src/problems.rs` | 24 | 存储层碰到、但不该挡住使用的问题（读不了的笔记文件、被隔离的写入）：写入线程记下，界面安静地读出来显示。 |
 | `src/reading.rs` | 18 | 读到哪 reading（design/reading.md 第 3 节）：一本书一行，position 是页码或 CFI 的文本。 |
 | `src/recall_state.rs` | 23 | 从 SQLite 读复习记录（design/recall.md；写在 persist.rs）。一次复习一行，整条存成 JSON；和会话一样只在库里，没有 Markdown。 |
 | `src/recover.rs` | 125 | 打开数据库：文件坏了或丢了就从 Markdown 重建（design/data.md「损坏和丢失」）。 |
@@ -837,7 +838,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/sql_state.rs` | 39 | 从 SQLite 读实例和区域（plan.md 3.3；写在 persist.rs）。笔记不在这里：它们的唯一存放处是 Markdown 文件。 |
 | `src/updated_index.rs` | 56 | 卡的 `updated` 键（design/properties.md「卡本身的键」）：卡 → 最后一次改它的操作的版本号。 |
 | `src/usage.rs` | 55 | 模型用量表 ai_usage（design/tokens.md 第 7 节）：写在写入线程上（`Core::add_usage`），读走只读连接（`Vault::usage`）。 |
-| `src/vault.rs` | 451 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
+| `src/vault.rs` | 459 | 对外的存储：一个写入线程 + 一条只读连接 + 快照（architecture.md 第 3 节）。 |
 | `src/watch.rs` | 18 | 监听 notes/：把动静报给 `on_change`。只管报，合并突发事件、认出哪些是自己写的，都在写入线程那边做。 |
 | `tests/archive.rs` | 124 | 操作日志归档和中文全文检索。 |
 | `tests/attach.rs` | 93 | attach（design/canvas-objects.md「交互」）：复制文件 → 建笔记 → 摆实例是一次撤销；撤销不删 files/ 里的文件； |
@@ -853,6 +854,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `tests/recover.rs` | 76 | 数据库损坏或丢失：打开时识别、坏文件改名留着、从 Markdown 重建，并告诉调用方丢了什么。 |
 | `tests/replay.rs` | 172 | 历史回放（design/data.md 3.4）：倒放后的白板必须和当时记下的逐项相等；100 条操作、2000 节点半秒内算出。 |
 | `tests/roundtrip.rs` | 206 | 数据往返（plan.md 第 10 节）：写入 → 清空索引 → 重建 → 逐项相等；Markdown 写出再读入，字节不变。 |
+| `tests/safe_names.rs` | 91 | 文件名安全与写入保护：非法标题不会把库锁死；读不了的文件不会被盖掉或删掉；补不完的 pending 被隔离而不是挡住打开。 |
 | `tests/short_id.rs` | 29 | 短编号：同一个 id 永远同一个号；重开库号码不变；号码不复用；换算来回一致（design/tokens.md 第 4 节）。 |
 | `tests/updated.rs` | 83 | 卡的 `updated` 键：改动让它前进、按它排序；派生表丢了重开后值一样；撤销是一条新操作，所以撤销也让它前进。 |
 

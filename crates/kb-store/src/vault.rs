@@ -67,6 +67,8 @@ pub struct Vault {
     /// 附件文件夹 files/（import_file 往这里放）。
     files: PathBuf,
     recovery: Option<crate::Recovery>,
+    /// 读不了的笔记、被搁置的写入（problems.rs）。
+    problems: crate::Problems,
     /// drop 时等它退出：它拿着写连接和 Core，不等的话库关了它还可能在扫、在写。
     writer: Option<JoinHandle<()>>,
     /// 主人锁：字段在 drop 函数体（等写入线程）之后才释放，所以别的进程拿到锁时这里已经不写了。
@@ -80,6 +82,7 @@ impl Vault {
         let feed = core.published();
         let attach_dirty = core.attach_dirty();
         let recovery = core.recovery().cloned();
+        let problems = core.problems();
         let read = Connection::open_with_flags(db_path(dir), OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(fail)?;
         configure(&read)?;
         let (jobs, rx) = mpsc::channel::<Job>();
@@ -166,7 +169,7 @@ impl Vault {
                 }
             }
         });
-        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer), _owner: owner })
+        Ok(Vault { jobs, feed, read: Mutex::new(read), retriever: OnceLock::new(), imported: OnceLock::new(), attach_dirty, problems, watch: watcher, notes, files: dir.join(kb_domain::media::FILES_DIR), recovery, writer: Some(writer), _owner: owner })
     }
 
     /// 每往 files/ 放进一个文件就调一次 `f`（`import_file` 是放文件的唯一入口，attach、粘贴、导入、摘录截图都经它）。只能装一次。
@@ -175,6 +178,11 @@ impl Vault {
     }
 
     /// 打开时数据库坏了或丢了：Some = 白板位置、笔迹、会话和操作日志没了（笔记和关系已从 Markdown 重建）。
+    /// 到目前为止记下的问题（读不了的笔记文件、被搁置的写入），界面安静地提示一句。
+    pub fn problems(&self) -> Vec<String> {
+        self.problems.all()
+    }
+
     pub fn recovery(&self) -> Option<&crate::Recovery> {
         self.recovery.as_ref()
     }

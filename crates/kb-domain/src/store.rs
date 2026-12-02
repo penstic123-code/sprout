@@ -36,6 +36,8 @@ pub enum OpStatus {
     Pending,
     Done,
     Undone,
+    /// 第 4 步补不完的 pending（写文件一直失败）：隔离起来，记录和改动原样留在日志里，不再重做、不挡后面的写入和打开。
+    Failed,
 }
 
 #[derive(Clone, Debug)]

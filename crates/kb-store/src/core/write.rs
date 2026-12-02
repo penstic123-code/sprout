@@ -44,7 +44,12 @@ fn family(title: &str) -> String {
 
 fn one(dir: &Path, note: &Note, declined: &HashSet<(i64, Id)>, reserved: &Reserved) -> Res<(Id, PathBuf, String)> {
     let target = filename::pick(dir, note.node.id, &note.node.title, reserved, |t| declined.contains(&(kb_domain::fnv64(t) as i64, note.node.id)));
-    let existing = fs::read_to_string(&target).ok();
+    // pick 只会选"不存在"或"读得出且是这篇"的位置；别的读不出的情况（刚被别处占用）报错，不当成没有。
+    let existing = match fs::read_to_string(&target) {
+        Ok(t) => Some(t),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => return Err(crate::err::fail(format!("读不了 {}：{e}", target.display()))),
+    };
     // 磁盘上已经是这篇（外部修改：文件本来就是用户写的）就不动，免得改掉用户的排版。
     if let Some(t) = existing.as_ref().filter(|t| md::parse(t, &stem(&target)).is_ok_and(|n| n == *note)) {
         return Ok((note.node.id, target, t.clone()));

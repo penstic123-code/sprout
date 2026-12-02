@@ -1,0 +1,91 @@
+//! 文件名安全与写入保护：非法标题不会把库锁死；读不了的文件不会被盖掉或删掉；补不完的 pending 被隔离而不是挡住打开。
+
+mod common;
+
+use std::fs;
+
+use common::*;
+use kb_domain::{Change, Import, OpStatus, Store};
+use kb_store::{Core, Step, Vault};
+
+#[test]
+fn awkward_titles_write_and_reopen() {
+    let dir = temp("safe-names");
+    let titles = ["a\tb", "x\ny", &"长".repeat(300), &"a".repeat(300), "CON", "nul.txt", "末尾点...  ", "😀".repeat(80).as_str()].map(String::from);
+    {
+        let mut core = Core::open(&dir).unwrap();
+        for (i, t) in titles.iter().enumerate() {
+            core.apply(&op(&format!("o{i}"), vec![create(note(i as u128 + 1, t, "正文", vec![]))])).unwrap();
+        }
+    }
+    let core = Core::open(&dir).unwrap();
+    assert_eq!(files(&dir).len(), titles.len());
+    assert_eq!(core.published().load_full().nodes.len(), titles.len());
+    for name in files(&dir).keys() {
+        assert!(name.encode_utf16().count() <= 110, "{name}");
+    }
+}
+
+#[test]
+fn unsettleable_pending_does_not_block_open_or_writes() {
+    let dir = temp("safe-pending");
+    {
+        let mut core = Core::open(&dir).unwrap();
+        // 临时文件名被一个文件夹占着：这篇的写文件必失败。
+        fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
+        assert!(core.apply_until(&op("bad", vec![create(note(1, "卡", "x", vec![]))]), Step::Done).is_err());
+    }
+    let v = Vault::open(&dir).unwrap(); // 以前这里永远失败
+    v.apply(op("good", vec![create(note(2, "别的", "y", vec![]))])).unwrap();
+    assert!(v.snapshot().nodes.values().any(|n| n.title == "别的"));
+    assert!(!v.problems().is_empty(), "报出来了");
+    let rec = v.ops_after(0).unwrap();
+    assert_eq!(rec.iter().find(|r| r.op.id == "bad").unwrap().status, OpStatus::Failed);
+    assert!(rec.iter().any(|r| matches!(r.op.changes[0], Change::Note { .. })), "记录留着");
+}
+
+#[test]
+fn non_utf8_file_is_never_overwritten_or_deleted() {
+    let dir = temp("safe-gbk");
+    let mut core = Core::open(&dir).unwrap();
+    core.apply(&op("a", vec![create(note(1, "甲", "x", vec![]))])).unwrap();
+    // 外面把它存成了读不了的内容。
+    let gbk: &[u8] = &[0xc4, 0xe3, 0xba, 0xc3, 0xff, 0xfe];
+    fs::write(dir.join("notes/甲.md"), gbk).unwrap();
+    // 改：被拒绝，文件原样。
+    assert!(core.apply(&op("b", vec![Change::Note { before: Some(note(1, "甲", "x", vec![])), after: Some(note(1, "甲", "改", vec![])) }])).is_err());
+    assert_eq!(fs::read(dir.join("notes/甲.md")).unwrap(), gbk);
+    // 删：同样被拒绝。
+    assert!(core.apply(&op("c", vec![Change::Note { before: Some(note(1, "甲", "x", vec![])), after: None }])).is_err());
+    assert_eq!(fs::read(dir.join("notes/甲.md")).unwrap(), gbk);
+    // 同名新卡：不占读不了的文件，落到「乙 2」之类的别的名字。
+    fs::write(dir.join("notes/丙.md"), gbk).unwrap();
+    core.apply(&op("d", vec![create(note(3, "丙", "新", vec![]))])).unwrap();
+    assert_eq!(fs::read(dir.join("notes/丙.md")).unwrap(), gbk);
+    assert!(dir.join("notes/丙 2.md").exists());
+}
+
+#[test]
+fn delete_does_not_drop_a_fresh_external_edit() {
+    let dir = temp("safe-delete");
+    let mut core = Core::open(&dir).unwrap();
+    core.apply(&op("a", vec![create(note(1, "甲", "x", vec![]))])).unwrap();
+    let text = fs::read_to_string(dir.join("notes/甲.md")).unwrap();
+    fs::write(dir.join("notes/甲.md"), text.replace("x", "外面改的")).unwrap();
+    let mut del = op("b", vec![Change::Note { before: Some(note(1, "甲", "x", vec![])), after: None }]);
+    del.expected_rev = Some(core.published().load_full().rev);
+    assert!(core.apply(&del).is_err(), "外部改动先收进来，rev 前进，这次按冲突让调用方重来");
+    assert!(core.published().load_full().nodes.values().any(|n| n.body.contains("外面改的")));
+}
+
+#[test]
+fn attachments_with_awkward_names_import() {
+    let dir = temp("safe-attach");
+    let v = Vault::open(&dir).unwrap();
+    let long = format!("{}.png", "图".repeat(200));
+    for name in ["a\tb.png", "CON.txt", long.as_str()] {
+        let got = v.import_file(Import::Bytes { name, data: b"x" }).unwrap();
+        assert!(dir.join("files").join(&got).exists(), "{got}");
+        assert!(got.rsplit('.').next().is_some_and(|e| e == "png" || e == "txt"), "扩展名保留：{got}");
+    }
+}

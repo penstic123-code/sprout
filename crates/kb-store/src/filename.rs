@@ -46,8 +46,9 @@ impl Reserved {
 /// 同一个 id 总是落在同一个位置，所以重做写入是幂等的。
 /// `claim`：内容被它认可的文件也算空位（撤销收编留下的原文，重做时要写回同一个文件名）。
 pub fn pick(dir: &Path, id: Id, title: &str, reserved: &Reserved, claim: impl Fn(&str) -> bool) -> PathBuf {
+    // 只有"不存在"才算空位：读不出来的（GBK 等非 UTF-8 的用户文件、被占用、没权限）里面可能有用户的内容，绝不能当空位写下去。
     let free = |p: &PathBuf| match std::fs::read_to_string(p) {
-        Err(_) => true,
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
         Ok(t) => md::parse(&t, "").is_ok_and(|n| n.node.id == id) || claim(&t),
     };
     let own = reserved.by_id.get(&id).map(|s| dir.join(format!("{s}.md"))).filter(&free);
