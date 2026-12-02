@@ -1234,7 +1234,7 @@ recent       = 8
 lasso_cover  = 0.5
 export_scale = 2
 export_pad   = 8
-export_max   = 8192
+export_max   = 4096
 # 选中笔迹的光晕（只在白板，导出的图没有）：笔画外每边 reach 逻辑像素、分 layers 层由淡到浓叠出柔边；色同卡片选中光晕。
 halo         = { color = "$sel_glow", reach = 7, layers = 5 }
 [stroke.eraser]

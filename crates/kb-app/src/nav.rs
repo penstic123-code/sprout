@@ -103,6 +103,21 @@ impl BoardPage {
         cx.out.tell(Request::SetMapView(mv));
     }
 
+    /// 切换地图的唯一入口（镜头换空间）：看不见的东西不能留着，否则删除键会删掉另一张地图上的卡。
+    fn enter_map(&mut self, cx: &mut Cx, target: Option<Id>) {
+        let Some(l) = cx.live.as_deref_mut() else { return };
+        l.stage.camera.switch_map(target);
+        self.map_changed();
+    }
+
+    /// 地图换了（任何路径）：选中、菜单、去处签、画到一半的墨迹都属于旧地图，一处清掉。
+    fn map_changed(&mut self) {
+        self.gesture.sel.clear();
+        self.menu.close();
+        self.edge_tags.close();
+        self.sketch.live = None;
+    }
+
     /// 切换到另一张地图（`None` = 主地图，`Some(id)` = 独立地图框实例）：
     /// 离开前保存当前地图镜头到 `map_state`，切入后还原目标地图镜头（首次打开自动全览），直接切换不做换层动画。
     pub fn switch_map(&mut self, cx: &mut Cx, target: Option<Id>) {
@@ -121,7 +136,7 @@ impl BoardPage {
         let saved = self.map_views.get(&key).cloned();
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.switch_map(target);
-        self.gesture.sel.clear();
+        self.map_changed();
         if let Some(mv) = saved {
             l.stage.camera.look_at(&mut l.stage.view, mv.zoom, [mv.x, mv.y], area, cx.theme);
             let updated = kb_domain::MapView { at: kb_command::clock::now(), ..mv };
@@ -157,9 +172,7 @@ impl BoardPage {
                 self.push_back(cx);
                 if cx.live.as_deref().and_then(|l| l.stage.camera.here()).is_some() {
                     self.save_map_view(cx);
-                    if let Some(l) = cx.live.as_deref_mut() {
-                        l.stage.camera.switch_map(None);
-                    }
+                    self.enter_map(cx, None);
                 }
                 let area = self.board_area(cx);
                 let Some(l) = cx.live.as_deref_mut() else { return };
@@ -188,6 +201,9 @@ impl BoardPage {
         let now = l.start.elapsed().as_secs_f64();
         l.stage.camera.fly_shot(&shot, &mut l.stage.view, cx.snap, now, cx.theme);
         l.window.request_redraw();
+        if shot.map() != cur {
+            self.map_changed();
+        }
         true
     }
 
@@ -208,9 +224,7 @@ impl BoardPage {
                 self.open_frame(cx, frame);
                 return;
             }
-            if let Some(l) = cx.live.as_deref_mut() {
-                l.stage.camera.switch_map(None);
-            }
+            self.enter_map(cx, None);
             self.fit(cx, frame);
             return;
         }
@@ -530,5 +544,15 @@ mod tests {
         assert_eq!(teleport_route(&snap, Id(1)), Some(TeleportRoute::Region(Id(1))));
         assert_eq!(teleport_route(&snap, Id(6)), None);
         assert_eq!(teleport_route(&snap, Id(999)), None);
+    }
+
+    /// 换地图（四条路径都经 `map_changed`）：选中清空，否则删除键会删掉另一张地图上看不见的卡。
+    #[test]
+    fn changing_map_drops_the_selection() {
+        use kb_domain::Id;
+        let mut page = crate::board_page::BoardPage::new(crate::read_page::ReadPage::new(crate::books::Books::start(crate::books::start_reader()).reading(|| {})));
+        page.gesture.sel.set([Id(1), Id(2)]);
+        page.map_changed();
+        assert!(page.gesture.sel.is_empty());
     }
 }

@@ -81,7 +81,8 @@ pub fn list(placed: &[Placed], theme: &Theme, view: &Viewport) -> Option<(DrawLi
         scale /= over;
     }
     let (ew, eh, pad) = extent(scale);
-    let size = [ew.ceil().max(1.0) as u32, eh.ceil().max(1.0) as u32];
+    // 向下取整：向上取整会让最长边多出 1 像素，超过上限（GPU 纹理上限）。
+    let size = [ew.floor().max(1.0) as u32, eh.floor().max(1.0) as u32];
     let mut vw = ink(scale);
     vw.size = [f64::from(size[0]), f64::from(size[1])];
     vw.pan = [pad - b[0] * vw.scale(), pad - b[1] * vw.scale()];
@@ -119,7 +120,7 @@ mod tests {
         assert!(!list.items.is_empty());
         let (st, w) = (&theme.stroke, f64::from(theme.brush["pen"].width));
         // 外框 = 控制点外框 + 笔宽外扩，再乘放大倍数、加两边透明边。
-        let want = |extent: f64| ((extent + 2.0 * w) * f64::from(st.export_scale) + 2.0 * f64::from(st.export_pad) * f64::from(st.export_scale)).ceil() as u32;
+        let want = |extent: f64| ((extent + 2.0 * w) * f64::from(st.export_scale) + 2.0 * f64::from(st.export_pad) * f64::from(st.export_scale)).floor() as u32;
         assert_eq!(size, [want(100.0), want(50.0)]);
         // 视口缩放、dpr 都按白板上当时的来：放大一倍的白板得到大一倍的图。
         let big = list_size(&s, &theme, Viewport { zoom: 2.0, ..view });
@@ -136,7 +137,7 @@ mod tests {
         let s = pen(1, &[[0.0, 0.0], [40000.0, 100.0]]);
         let view = Viewport { pan: [0.0; 2], zoom: 1.0, dpr: 1.0, size: [800.0, 600.0] };
         let size = list_size(&s, &theme, view);
-        assert!(size[0] <= theme.stroke.export_max as u32 + 1, "{size:?}");
+        assert!(size[0] <= theme.stroke.export_max as u32, "{size:?}");
         assert!(list(&[], &theme, &view).is_none());
     }
 }

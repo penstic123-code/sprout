@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use kb_render::{Renderer, device, readback};
+use kb_render::{Renderer, capture, device, readback};
 use kb_scene::DrawList;
 use kb_scene::draw::Prim;
 use kb_ui::{Flags, Icon, Id, Input, Key, Rect, Ui, UiState};
@@ -89,7 +89,7 @@ fn rows() -> Vec<Row> {
 
 fn main() {
     let theme = kb_theme::load(&[]).expect("默认主题有错");
-    let (dev, queue) = device::headless();
+    let (dev, queue) = device::headless().expect("没有可用显卡");
     let mut renderer = Renderer::new(&dev);
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/ui");
     std::fs::create_dir_all(&dir).unwrap();
@@ -139,10 +139,8 @@ fn main() {
 
         let (w, h) = (((margin * 2.0) + 6.0 * col_w) as u32, (top + list_size[1] + margin) as u32);
         let list = DrawList { background: theme.global.background.0, items };
-        let tex = readback::target(&dev, w, h, wgpu::TextureFormat::Rgba8Unorm);
-        renderer.render(&dev, &queue, &list, &tex.create_view(&Default::default()), [w, h]);
-        let px = readback::read(&dev, &queue, &tex);
-        readback::save_png(&dir.join(format!("{name}.png")), w, h, &px);
+        let px = capture::render_rgba(&dev, &queue, &mut renderer, &list, [w, h], false);
+        readback::save_png(&dir.join(format!("{name}.png")), w, h, &px).unwrap();
         println!("{name}.png {w}x{h}");
     }
 }

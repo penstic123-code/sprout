@@ -87,7 +87,7 @@ const SCRIPT: [Step; 11] = [
 /// 返回过没过门槛。
 pub fn run(snap: &Arc<Snapshot>, files: &Files) -> bool {
     let theme = files.load().expect("主题有错");
-    let (device, queue) = device::headless();
+    let (device, queue) = device::headless().expect("没有可用显卡");
     let mut renderer = Renderer::new(&device);
     let home = crate::focus::home(snap);
     let mut near: Vec<_> = snap.instances.iter().collect();

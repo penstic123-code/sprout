@@ -60,13 +60,14 @@ pub fn read(device: &wgpu::Device, queue: &wgpu::Queue, tex: &wgpu::Texture) -> 
     out
 }
 
-pub fn save_png(path: &Path, w: u32, h: u32, rgba: &[u8]) {
+/// 存成 PNG；目录不在会建。盘满、没权限等错原样回给调用方（原因要给用户看，不能变成 panic 丢掉）。
+pub fn save_png(path: &Path, w: u32, h: u32, rgba: &[u8]) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).expect("建输出目录失败");
+        std::fs::create_dir_all(dir)?;
     }
-    let file = std::io::BufWriter::new(std::fs::File::create(path).expect("建 PNG 失败"));
+    let file = std::io::BufWriter::new(std::fs::File::create(path)?);
     let mut enc = png::Encoder::new(file, w, h);
     enc.set_color(png::ColorType::Rgba);
     enc.set_depth(png::BitDepth::Eight);
-    enc.write_header().and_then(|mut wr| wr.write_image_data(rgba)).expect("写 PNG 失败");
+    enc.write_header().and_then(|mut wr| wr.write_image_data(rgba)).map_err(std::io::Error::other)
 }

@@ -54,9 +54,18 @@ impl<T: Send + 'static> Pick<T> {
 
     /// 选完了就交出结果，框关上。
     pub fn take(&mut self) -> Option<T> {
-        let v = self.0.as_ref()?.try_recv().ok()?;
-        self.0 = None;
-        Some(v)
+        match self.0.as_ref()?.try_recv() {
+            Ok(v) => {
+                self.0 = None;
+                Some(v)
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+            // 线程没交结果就没了（选框里 panic）：放开，否则这个槽永远显示"开着"、再也点不开。
+            Err(mpsc::TryRecvError::Disconnected) => {
+                self.0 = None;
+                None
+            }
+        }
     }
 }
 
@@ -113,5 +122,22 @@ impl FilePick {
 
     pub fn take(&mut self) -> Option<Vec<PathBuf>> {
         self.0.take()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dead_picker_thread_frees_the_slot() {
+        let mut pick = Pick::<u8>::default();
+        pick.start(|_| panic!("选框里出错"));
+        let start = std::time::Instant::now();
+        while pick.0.is_some() && start.elapsed().as_secs() < 5 {
+            assert!(pick.take().is_none());
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(pick.0.is_none(), "线程没了，槽要放开");
     }
 }
