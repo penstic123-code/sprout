@@ -12,7 +12,18 @@ dmg="dist/Sprout-$version-macos-arm64.dmg"
 rm -rf "$app" && mkdir -p "$app/Contents/MacOS" "$app/Contents/Frameworks" "$app/Contents/Resources"
 cp "$target/kb-app" "$target/kb" "$target/kb-mcp" "$app/Contents/MacOS/"
 cp third_party/pdfium/lib/libpdfium.dylib "$app/Contents/Frameworks/"
-cp NOTICE "$app/Contents/Resources/NOTICE.txt"
+# 第三方声明：仓库里的 NOTICE 后面接上 pdfium-binaries 和 PDFium 各组件的许可证原文（同 package.ps1）
+notice="$app/Contents/Resources/NOTICE.txt"
+cp NOTICE "$notice"
+for f in third_party/pdfium/LICENSE third_party/pdfium/licenses/*; do
+    [ -f "$f" ] || continue
+    printf '
+
+==== libpdfium: %s ====
+
+' "$(basename "$f")" >> "$notice"
+    cat "$f" >> "$notice"
+done
 cp assets/icon/sprout.icns "$app/Contents/Resources/sprout.icns"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -39,6 +50,8 @@ codesign --verify --deep --strict "$app"
 # .dmg：卷里放 .app 和 /Applications 的链接，用户拖过去就装好。UDZO = 压缩只读。
 stage=$(mktemp -d)
 cp -R "$app" "$stage/"
+# 试用说明只在 docs/tester-guide.md 写一份
+cp docs/tester-guide.md "$stage/使用说明.txt"
 ln -s /Applications "$stage/Applications"
 rm -f "$dmg"
 hdiutil create -volname "Sprout" -srcfolder "$stage" -ov -format UDZO "$dmg"

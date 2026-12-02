@@ -16,3 +16,7 @@ serde_json.workspace = true
 # 命名管道服务端的 Win32 接口，只在 Windows 上编
 [target.'cfg(windows)'.dependencies]
 windows-sys.workspace = true
+
+# 套接字放哪：macOS 的每用户临时目录用 confstr 取（不依赖环境变量 TMPDIR，MCP 客户端起 kb-mcp 时不一定传它）
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true

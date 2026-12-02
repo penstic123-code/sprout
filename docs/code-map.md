@@ -26,7 +26,7 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/local/kind.rs` | 95 | 两种本机 CLI 各自不同的那几样，集中在一张分派表里：叫什么、程序文件名和官方安装位置、设置在哪一节、用哪个模型、 |
 | `src/local/mod.rs` | 314 | 聊天走用户本机装的 CLI（design/chat-ai.md「本机 CLI」）：Claude Code 或 Codex，用它们自己的登录，软件不碰任何密钥。 |
 | `src/local/process.rs` | 108 | 找到用户装的本机 CLI（Claude Code、Codex），起它、读它、停它；两种共用这一份。只用它们公开的命令行； |
-| `src/local/process/group.rs` | 45 | 类 Unix（macOS）：CLI 单独放进一个新进程组，结束时对整组发 SIGKILL，连它起的 kb-mcp 一起收掉。 |
+| `src/local/process/group.rs` | 75 | 类 Unix（macOS）：CLI 单独放进一个新进程组，结束时对整组发 SIGKILL，连它起的 kb-mcp 一起收掉。 |
 | `src/local/process/job.rs` | 70 | Windows：把 CLI 和它起的 kb-mcp 装进一个 Job，丢掉 Job 句柄系统就杀光里面的进程（软件崩了也一样）；不弹黑窗口。 |
 | `src/local/stream.rs` | 44 | 两种本机 CLI 读出来的同一种事件：各自的解析器（claude_code/stream.rs、codex/stream.rs）把自己的一行 JSON 变成这些， |
 | `src/local/text.rs` | 102 | 本机 CLI（Claude Code / Codex）当"不带工具的一次问答"用（整理里写概念、判断隐藏联系，organize_ask.rs）：和聊天走同一个找 CLI、 |
@@ -309,7 +309,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/lib.rs` | 13 | 一个库一个主人（docs/architecture.md 3.1）：同一时刻只有一个进程拥有一个知识库（锁在 kb-store `owner.rs`）， |
 | `src/link.rs` | 188 | 谁拥有这个库，别人怎么够到它（docs/architecture.md 3.1「一个库一个主人」）： |
 | `src/pipe.rs` | 134 | 本机管道：一条连接只问一句（一帧 JSON 进、一帧 JSON 出），问完就断。 |
-| `src/pipe/unix.rs` | 89 | Unix 域套接字（macOS 和别的类 Unix）：套接字文件放在当前用户自己的临时目录里（macOS 的 TMPDIR 是每用户一份）， |
+| `src/pipe/unix.rs` | 104 | Unix 域套接字（macOS 和别的类 Unix）：套接字文件放在当前用户自己的临时目录里（macOS 的 TMPDIR 是每用户一份）， |
 | `src/pipe/windows.rs` | 163 | Windows 命名管道：只收本机（PIPE_REJECT_REMOTE_CLIENTS），只许当前用户（DACL 里只有当前用户的 SID）； |
 | `src/view.rs` | 52 | 用户此刻在看什么（哪块白板 / 子白板、选中了什么），和由它排出的文字。只有开着的软件知道，所以由主人带给 `answer`； |
 | `tests/bridge.rs` | 210 | 一个库一个主人（architecture.md 3.1）： |

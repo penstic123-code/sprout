@@ -299,6 +299,7 @@ graph BT
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
 | `kb-ai/local/process.rs` | 74：thread::spawn；76：thread::spawn；83：thread::spawn | 75 |
+| `kb-ai/local/process/group.rs` | 27：thread::spawn | 26 |
 | `kb-ai/session.rs` | 232：thread::spawn | 229 |
 | `kb-app/ai.rs` | 167：thread::spawn | — |
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |

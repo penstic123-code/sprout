@@ -24,7 +24,22 @@ pub(super) fn name(vault: &Path) -> io::Result<String> {
     let full = fs::canonicalize(vault)?;
     // macOS 默认文件系统不分大小写，和 Windows 一样先转小写再取哈希。
     let file = format!("knowledge-engine-{:016x}.sock", kb_domain::fnv64(&full.to_string_lossy().to_lowercase()));
-    Ok(std::env::temp_dir().join(file).to_string_lossy().into_owned())
+    Ok(user_temp_dir().join(file).to_string_lossy().into_owned())
+}
+
+/// 套接字所在的每用户目录。app 和 kb-mcp 必须算出同一个：macOS 用系统给的 `_CS_DARWIN_USER_TEMP_DIR`
+/// （不看环境变量 TMPDIR，Finder 起的软件和被 MCP 客户端起的 kb-mcp 的环境不一样）；别的类 Unix 看 TMPDIR 再退回 /tmp。
+fn user_temp_dir() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        let mut buf = [0u8; 1024];
+        // SAFETY：buf 长度如实传入；confstr 成功时写入以 NUL 结尾的路径并返回含 NUL 的长度。
+        let n = unsafe { libc::confstr(libc::_CS_DARWIN_USER_TEMP_DIR, buf.as_mut_ptr().cast(), buf.len()) };
+        if n > 1 && n <= buf.len() {
+            return PathBuf::from(String::from_utf8_lossy(&buf[..n - 1]).into_owned());
+        }
+    }
+    std::env::temp_dir()
 }
 
 /// 没有套接字文件、或有文件但没人接（上次崩溃留下的），都当"没有服务端"。
