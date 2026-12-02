@@ -55,7 +55,7 @@ pub fn parse(src: &str) -> Vec<Para> {
     let mut out = Vec::new();
     for b in md::parse(src) {
         match b.kind {
-            Kind::Rule => {}
+            Kind::Rule | Kind::Gap { .. } => {}
             Kind::Code { .. } => {
                 for line in b.plain().lines().filter(|l| !l.trim().is_empty()) {
                     out.push(Para { bullet: None, runs: vec![(Mark::Code, line.to_string())] });

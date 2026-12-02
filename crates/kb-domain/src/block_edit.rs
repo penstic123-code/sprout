@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::{
     markdown::{Kind, is_table_sep, split_table_row},
-    markdown_write::Draft,
+    markdown_write::{Draft, gap},
 };
 
 /// 缩进最深几层（段落大纲和列表项共用，和 `Draft::indent` 的范围一致）。
@@ -95,6 +95,18 @@ pub fn split(pieces: &mut Vec<Piece>, at: usize, r: Range<usize>) {
         pieces.insert(at, Piece { draft: above, orig: None, gap });
         return;
     }
+    // 段落（不缩进）末尾回车：只多一个空行（空行块 n+1；下一块不是空行块就插 Gap{1}），不再留空段落。
+    if r.start == p.draft.text.len() && kind == Kind::Para && p.draft.indent == 0 {
+        match pieces.get_mut(at + 1) {
+            Some(g) if matches!(g.draft.kind, Kind::Gap { .. }) => {
+                g.draft.text.insert(0, '\n');
+                g.draft.kind = Kind::Gap { lines: g.draft.text.len() + 1 };
+                g.orig = None;
+            }
+            _ => pieces.insert(at + 1, Piece::new(Draft::new(Kind::Gap { lines: 1 }, ""))),
+        }
+        return;
+    }
     let mut rest = p.draft.clone();
     p.draft.replace(r.start..p.draft.text.len(), "");
     rest.replace(0..r.start, "");
@@ -147,8 +159,10 @@ pub enum Back {
     ToPara,
     /// 什么也不做（有字的代码块：并进上一段会丢格式）。
     Stay,
-    /// 是个普通段落：该接到前一块后面（`merge_prev`）。
+    /// 是个普通段落（或只剩一行的空行块）：该接到前一块后面（`merge_prev`）。
     Merge,
+    /// 空行块少了一行，光标还在它开头。
+    Shrunk,
 }
 
 /// 光标在第 at 块开头按退格。只改这一块的种类；接到前一块是 `merge_prev`。
@@ -158,6 +172,13 @@ pub fn back(pieces: &mut [Piece], at: usize) -> Back {
         Kind::Item { depth, .. } if depth > 0 => Back::Outdent,
         Kind::Para if d.indent > 0 => Back::Outdent,
         Kind::Para => Back::Merge,
+        Kind::Gap { lines } if lines > 1 => {
+            d.text.pop();
+            d.kind = Kind::Gap { lines: lines - 1 };
+            pieces[at].edited();
+            Back::Shrunk
+        }
+        Kind::Gap { .. } => Back::Merge,
         Kind::Code { .. } if !d.text.is_empty() => Back::Stay,
         _ => {
             d.kind = Kind::Para;
@@ -182,6 +203,41 @@ pub fn merge_prev(pieces: &mut Vec<Piece>, at: usize) -> Option<usize> {
     }
     prev.edited();
     Some(seam)
+}
+
+/// 第 at 块是空行块、里面被打了字（或字接了进来）：每一段连着的非空行成一个段落，每一段连着的空行还是空行块（行数照数）。
+/// 一个空行块的 n 行就是 n-1 个换行；光标在第 k 行打字，就是上面 k 行、这一行成段落、下面 n-1-k 行。
+/// caret 是光标在这块字里的位置；返回光标所在的块（第几块）和它里面的位置。不是空行块什么也不动。
+pub fn settle_gap(pieces: &mut Vec<Piece>, at: usize, caret: usize) -> (usize, usize) {
+    if !matches!(pieces[at].draft.kind, Kind::Gap { .. }) {
+        return (at, caret);
+    }
+    // 连着的同类行（空 / 非空）为一段：（是不是空行, 起点, 行）。
+    let mut runs: Vec<(bool, usize, Vec<&str>)> = Vec::new();
+    let mut from = 0;
+    for line in pieces[at].draft.text.split('\n') {
+        match runs.last_mut() {
+            Some(r) if r.0 == line.is_empty() => r.2.push(line),
+            _ => runs.push((line.is_empty(), from, vec![line])),
+        }
+        from += line.len() + 1;
+    }
+    let mut hit = (0, 0);
+    let mut out: Vec<Piece> = Vec::with_capacity(runs.len());
+    for (k, (empty, from, lines)) in runs.iter().enumerate() {
+        let text = lines.join("\n");
+        if (*from..=from + text.len()).contains(&caret) {
+            hit = (k, caret - from);
+        }
+        let kind = if *empty { Kind::Gap { lines: lines.len() } } else { Kind::Para };
+        out.push(Piece::new(Draft::new(kind, &text)));
+    }
+    // 整次编辑最前面的块没有"前一块"，它前面的空白要写明（join 只对没写明的第一块写空）。
+    if at == 0 {
+        out[0].gap = Some(gap(&Kind::Para, &out[0].draft.kind, ""));
+    }
+    pieces.splice(at..=at, out);
+    (at + hit.0, hit.1)
 }
 
 /// 点待办方框：切换完成态。不是待办返回 false。
@@ -240,6 +296,59 @@ mod tests {
         v[1].draft.text.clear();
         assert_eq!(back(&mut v, 1), Back::ToPara);
         assert_eq!(v[1].draft.kind, Kind::Para);
+    }
+
+    fn gap(n: usize) -> Piece {
+        Piece::new(Draft::new(Kind::Gap { lines: n }, &"\n".repeat(n - 1)))
+    }
+
+    fn lines(v: &[Piece]) -> Vec<(Kind, String)> {
+        v.iter().map(|p| (p.draft.kind.clone(), p.draft.text.clone())).collect()
+    }
+
+    /// 段末回车一次 = 一个空行（Gap{1}）；再回车在空行里加一行；下一块已是空行块就是 n+1。不留空段落。
+    #[test]
+    fn enter_adds_exactly_one_blank_line() {
+        let mut v = vec![piece(Kind::Para, "上"), piece(Kind::Para, "下")];
+        split(&mut v, 0, "上".len().."上".len());
+        assert_eq!(lines(&v)[1].0, Kind::Gap { lines: 1 });
+        assert_eq!(v.len(), 3);
+        let mut v = vec![piece(Kind::Para, "上"), gap(2), piece(Kind::Para, "下")];
+        let end = "上".len();
+        split(&mut v, 0, end..end);
+        assert_eq!(lines(&v)[1].0, Kind::Gap { lines: 3 });
+        assert_eq!(v.len(), 3);
+    }
+
+    /// 空行块里打字：那一行成段落，上下各留原来的空行；空的不留；字接进来也一样。
+    #[test]
+    fn typing_in_a_gap_turns_the_line_into_a_para() {
+        let mut v = vec![gap(3)];
+        v[0].draft.text = "\n字\n".into();
+        assert_eq!(settle_gap(&mut v, 0, "\n字".len()), (1, "字".len()));
+        assert_eq!(lines(&v), [(Kind::Gap { lines: 1 }, "".into()), (Kind::Para, "字".into()), (Kind::Gap { lines: 1 }, "".into())]);
+        assert_eq!(v[0].gap.as_deref(), Some(""));
+        let mut v = vec![gap(1)];
+        v[0].draft.text = "字".into();
+        assert_eq!(settle_gap(&mut v, 0, 3), (0, 3));
+        assert_eq!(lines(&v), [(Kind::Para, "字".into())]);
+        assert_eq!(v[0].gap.as_deref(), Some("\n\n"));
+    }
+
+    /// 空行块开头退格：少一行；只剩一行再退，空行块并掉（落到上一块末尾）。段落开头退格接进上面的空行块：空行少一行。
+    #[test]
+    fn backspace_shrinks_the_gap() {
+        let mut v = vec![piece(Kind::Para, "上"), gap(2), piece(Kind::Para, "下")];
+        assert_eq!(back(&mut v, 1), Back::Shrunk);
+        assert_eq!(lines(&v)[1], (Kind::Gap { lines: 1 }, "".into()));
+        assert_eq!(back(&mut v, 1), Back::Merge);
+        assert_eq!(merge_prev(&mut v, 1), Some("上".len()));
+        assert_eq!(v.len(), 2);
+        let mut v = vec![piece(Kind::Para, "上"), gap(2), piece(Kind::Para, "下")];
+        assert_eq!(back(&mut v, 2), Back::Merge);
+        let seam = merge_prev(&mut v, 2).unwrap();
+        assert_eq!(settle_gap(&mut v, 1, seam), (2, 0));
+        assert_eq!(lines(&v), [(Kind::Para, "上".into()), (Kind::Gap { lines: 1 }, "".into()), (Kind::Para, "下".into())]);
     }
 
     /// 图片后一段开头退格：不接、不删图。

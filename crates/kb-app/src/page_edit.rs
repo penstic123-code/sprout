@@ -12,7 +12,7 @@
 
 use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
-use kb_domain::{Id, block_edit::{self, Back, Piece}, markdown::Kind, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
+use kb_domain::{Id, block_edit::{self, Back, Piece}, markdown::{Block, Kind}, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
 use kb_scene::{draw::Text, page::{self, Caret, Doc, Overlay, Slot}};
 use kb_text::{Field, Move, Typesetter};
@@ -58,9 +58,9 @@ pub fn editable(k: &Kind) -> bool {
     !matches!(k, Kind::Image { .. } | Kind::Rule)
 }
 
-/// 一块在正文里的范围，结尾的空白不算（嵌套列表的父项会带着子项前面的换行和缩进）。
-fn trimmed(body: &str, r: &Range<usize>) -> Range<usize> {
-    r.start..r.start + body[r.clone()].trim_end().len()
+/// 一块在正文里的范围，结尾的空白不算（嵌套列表的父项会带着子项前面的换行和缩进）。空行块本身就是空白，范围整个算。
+fn trimmed(body: &str, b: &Block) -> Range<usize> {
+    if matches!(b.kind, Kind::Gap { .. }) { b.src.clone() } else { b.src.start..b.src.start + body[b.src.clone()].trim_end().len() }
 }
 
 impl Session {
@@ -68,7 +68,7 @@ impl Session {
     pub fn new(doc: Arc<Doc>, j: usize) -> Self {
         let mut s = match doc.blocks.get(j).filter(|b| editable(&b.kind)) {
             Some(b) => {
-                let base = trimmed(&doc.body, &b.src);
+                let base = trimmed(&doc.body, b);
                 let piece = Piece { draft: Draft::read(b, &doc.body), orig: Some(doc.body[base.clone()].to_string()), gap: None };
                 Session::with(doc.clone(), j, 1, base, piece)
             }
@@ -264,6 +264,9 @@ impl Session {
         let c = v.edit(&mut p.draft, r.clone(), s);
         p.orig = None;
         self.dirty = true;
+        // 在空行块里打了字：那一行成段落（块拆开、光标跟着进去）；只是换行数变了就只改行数。
+        let (at, c) = block_edit::settle_gap(&mut self.pieces, self.at, c);
+        self.at = at;
         self.relayout(ts, c..c);
         // 光标就留在打字的地方（`**粗|**` 里打字不跳到结尾符号外面）；那里不是草稿的 c 才按 c 换算。
         let want = r.start + s.len();
@@ -350,9 +353,9 @@ impl Session {
         let body = &self.doc.body;
         let read = |i: usize| {
             let b = &self.doc.blocks[i];
-            Piece { draft: Draft::read(b, body), orig: Some(body[trimmed(body, &b.src)].to_string()), gap: None }
+            Piece { draft: Draft::read(b, body), orig: Some(body[trimmed(body, b)].to_string()), gap: None }
         };
-        let gap = |a: usize, b: usize| body[trimmed(body, &self.doc.blocks[a].src).end..self.doc.blocks[b].src.start].to_string();
+        let gap = |a: usize, b: usize| body[trimmed(body, &self.doc.blocks[a]).end..self.doc.blocks[b].src.start].to_string();
         if j < self.first {
             let mut front: Vec<Piece> = (j..self.first).map(read).collect();
             for (n, i) in (j..self.first).enumerate().skip(1) {
@@ -380,7 +383,7 @@ impl Session {
             for (n, i) in (tail..=j).enumerate() {
                 back[n].gap = (i > 0 && (i > tail || self.count > 0)).then(|| gap(i - 1, i));
             }
-            let end = trimmed(body, &self.doc.blocks[j].src).end;
+            let end = trimmed(body, &self.doc.blocks[j]).end;
             let more = &body[self.base.end..end];
             for w in &mut self.written {
                 w.push_str(more);
@@ -686,6 +689,10 @@ impl Session {
                 return self.relayout(ts, 0..0);
             }
             Back::Stay => return,
+            Back::Shrunk => {
+                (self.dirty, self.edited) = (true, now);
+                return self.relayout(ts, 0..0);
+            }
             Back::Merge => {}
         }
         // 前一块还在 doc 里（没收进这次编辑）：紧挨着且能打字才接。
@@ -697,6 +704,9 @@ impl Session {
         }
         let Some(at) = block_edit::merge_prev(&mut self.pieces, self.at) else { return };
         self.at -= 1;
+        // 段落接进了上面的空行块：它那一行成段落，空行少一行（规则同打字）。
+        let (k, at) = block_edit::settle_gap(&mut self.pieces, self.at, at);
+        self.at = k;
         (self.dirty, self.edited, self.field, self.view, self.join) = (true, now, None, None, false);
         // 这一帧还没有新光标块的排法：先按旧块的排（下一帧 sync 按真排法再排一次）。
         self.relayout(ts, at..at);
@@ -718,7 +728,8 @@ impl Session {
             }
             return self.insert(ts, "\n", now);
         }
-        if soft || matches!(kind, Kind::Code { .. }) {
+        // 空行块里回车就是多一行（光标在哪一行都一样）。
+        if soft || matches!(kind, Kind::Code { .. } | Kind::Gap { .. }) {
             return self.insert(ts, "\n", now);
         }
         // 在 `| 列1 | 列2 |` 下面新打一行 `| --- | --- |` 再回车：自动合成 Markdown 表格块并补一行空数据行。
@@ -737,6 +748,11 @@ impl Session {
         }
         if (matches!(kind, Kind::Item { .. }) || (kind == Kind::Para && self.pieces[self.at].draft.indent > 0)) && self.text().is_empty() {
             return self.join_back(ts, now);
+        }
+        // 段落末尾回车要给下面的空行块加一行：它还在 doc 里（没收进这次编辑）就先收进来。
+        let next = self.first + self.count;
+        if kind == Kind::Para && self.at + 1 == self.pieces.len() && self.doc.blocks.get(next).is_some_and(|b| matches!(b.kind, Kind::Gap { .. })) {
+            self.reach(next);
         }
         let r = self.range();
         block_edit::split(&mut self.pieces, self.at, r);
@@ -774,7 +790,7 @@ impl Session {
             b.src.start..next.src.start
         } else {
             let prev = doc.blocks.get(i.checked_sub(1)?)?;
-            trimmed(&doc.body, &prev.src).end..trimmed(&doc.body, &b.src).end
+            trimmed(&doc.body, prev).end..trimmed(&doc.body, b).end
         };
         let old = doc.body[range.clone()].to_string();
         Some(Request::Rewrite { node: doc.node, range, old, new: String::new(), join: false })

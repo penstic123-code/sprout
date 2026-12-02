@@ -24,7 +24,8 @@ pub struct Block {
 /// 卡的标题和正文的块，同一张卡里重复的段只留一个。
 pub fn split(node: &Node) -> Vec<Block> {
     let body = &node.body;
-    let blocks = markdown::parse(body);
+    // 空行块只是留白，不进检索的段。
+    let blocks: Vec<_> = markdown::parse(body).into_iter().filter(|b| !matches!(b.kind, markdown::Kind::Gap { .. })).collect();
     // 每段的原文范围：从这段第一块的开头到最后一块的结尾。
     let mut spans: Vec<(usize, usize)> = Vec::new();
     for (i, b) in blocks.iter().enumerate() {

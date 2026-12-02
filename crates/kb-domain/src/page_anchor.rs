@@ -7,7 +7,7 @@ use std::ops::Range;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{markdown::{self, Block}, Change, Id, Stroke};
+use crate::{markdown::{self, Block, Kind}, Change, Id, Stroke};
 
 /// 相似度低于这个就算这块不在了（字符二元组的 Dice 系数，0–1）。
 const SIMILAR: f64 = 0.5;
@@ -50,9 +50,10 @@ impl At {
     }
 }
 
-/// 每块的纯文字（find、key 用；调用方按正文版本缓存一份）。
+/// 每块的纯文字（find、key 用；调用方按正文版本缓存一份）。空行块没有字，记成一个正文里打不出来的记号：
+/// 不和图片、分隔线这些也没有字的块抢序号（nth），也不会被当成"最像"的块认走别的挂点。
 pub fn texts(blocks: &[Block]) -> Vec<String> {
-    blocks.iter().map(Block::plain).collect()
+    blocks.iter().map(|b| if matches!(b.kind, Kind::Gap { .. }) { "\u{0}".to_string() } else { b.plain() }).collect()
 }
 
 /// 第 i 块的认法。

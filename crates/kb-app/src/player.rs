@@ -204,7 +204,7 @@ impl BoardPage {
         let Some(node) = cx.snap.instance(inst).and_then(|i| cx.snap.nodes.get(&i.node)) else { return false };
         let Some((src, m)) = media::first(&node.body).filter(|(_, m)| *m != Media::Image) else { return false };
         let only_media = node.kind == m.kind()
-            || kb_domain::markdown::parse(&node.body).iter().all(|b| matches!(b.kind, kb_domain::markdown::Kind::Image { .. }));
+            || kb_domain::markdown::parse(&node.body).iter().all(|b| matches!(b.kind, kb_domain::markdown::Kind::Image { .. } | kb_domain::markdown::Kind::Gap { .. }));
         if !only_media {
             return false;
         }

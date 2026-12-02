@@ -614,6 +614,7 @@ fn kind_tag(k: &kb_domain::markdown::Kind) -> u8 {
         Kind::Table => 14,
         Kind::Image { .. } => 15,
         Kind::Rule => 16,
+        Kind::Gap { .. } => 17,
     }
 }
 
@@ -730,9 +731,9 @@ mod tests {
         assert!(out.next().is_none() && t.session.is_none());
     }
 
-    /// 调查（空行画涂鸦）：段尾连按三次回车再写回，文字里的空行都在，但 Markdown 里空行不是块：重新解析只剩两块，页上块间距固定，空隙收没了。
+    /// 空行画涂鸦：段尾连按三次回车再写回，多出来的空行一行不少，重新解析是一块 `Gap { lines: 3 }`（页上留 3 行高的空）。
     #[test]
-    fn enter_blank_lines_survive_writeback_but_not_as_blocks() {
+    fn enter_blank_lines_survive_writeback_as_gap() {
         let mut text = PageText::default();
         let d = doc("第一段\n\n第二段\n");
         let mut s = Session::new(d.clone(), 1);
@@ -742,9 +743,9 @@ mod tests {
         }
         let (range, _, new) = rewrite(s.commit().pop());
         let body = format!("{}{}{}", &d.body[..range.start], new, &d.body[range.end..]);
-        assert_eq!(body, "第一段\n\n\n\n\n\n\n\n第二段\n");
+        assert_eq!(body, "第一段\n\n\n\n\n第二段\n");
         let blocks = kb_domain::markdown::parse(&body);
-        assert_eq!(blocks.iter().map(|b| b.plain()).collect::<Vec<_>>(), ["第一段", "第二段"]);
+        assert_eq!(blocks.iter().map(|b| b.kind.clone()).collect::<Vec<_>>(), [kb_domain::markdown::Kind::Para, kb_domain::markdown::Kind::Gap { lines: 3 }, kb_domain::markdown::Kind::Para]);
     }
 
     /// 编辑中前面的正文变了（AI 在前面加了一段）：这次编辑跟着平移，写回的范围对得上新正文；

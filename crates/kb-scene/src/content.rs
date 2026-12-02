@@ -100,7 +100,8 @@ impl Content {
                         _ => (c.image, c.image_src) = (true, src),
                     }
                 }
-                Kind::Rule => {}
+                // 空行块在卡面上不留（块间照原文留的空行不变）。
+                Kind::Rule | Kind::Gap { .. } => {}
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。
                 Kind::Para | Kind::Quote => {
                     let mut kept: Vec<Run> = Vec::new();

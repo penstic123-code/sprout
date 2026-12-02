@@ -24,6 +24,9 @@ pub enum Kind {
     /// 单独成段的图片：目标原样（尖括号、标题已去掉，`%20` 这类没解）。行内夹在文字里的图片只留说明文字。
     Image { dest: String },
     Rule,
+    /// 两块之间多出来的空行（用户按回车留的空，画涂鸦用）：正常分隔是一个空行，多的 n 行才是它。
+    /// src 是这 n 个换行的字节范围（从上一块结尾起）；没有字、不能选中，只能在里面打字（变成段落）或退格（缩短）。
+    Gap { lines: usize },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -87,7 +90,8 @@ impl Block {
     }
 }
 
-/// 两块之间隔着空行吗（`\r\n` 也算换行）。检索按它把相邻的块并成一段、卡片按它在块间留空行。
+/// 两块之间隔着空行吗（`\r\n` 也算换行）。检索按它把相邻的块并成一段、卡片按它在块间留空行。调用方先把空行块（`Kind::Gap`）滤掉：
+/// 两个相邻的真块之间隔着几个空行都算"隔着"。
 pub fn blank_between(src: &str, a: &Block, b: &Block) -> bool {
     src[a.src.start..b.src.start].trim_end_matches([' ', '\t']).replace("\r\n", "\n").ends_with("\n\n")
 }
@@ -130,7 +134,27 @@ pub fn parse(src: &str) -> Vec<Block> {
     for (ev, range) in Parser::new_ext(&src[skip..], OPTS).into_offset_iter() {
         r.event(ev, range.start + skip..range.end + skip);
     }
-    r.out
+    with_gaps(src, r.out)
+}
+
+/// 相邻两块之间超出正常分隔（一个空行 = 两个换行）的换行数 n > 0 时，插一块 `Gap { lines: n }`。
+/// 开头和结尾的空行不算；两块间夹着别的字（不是纯空白）或两块重叠（父列表项带着子项）时不插。
+fn with_gaps(src: &str, blocks: Vec<Block>) -> Vec<Block> {
+    let mut out: Vec<Block> = Vec::with_capacity(blocks.len());
+    for b in blocks {
+        if let Some(a) = out.last() {
+            let end = a.src.start + src[a.src.clone()].trim_end().len();
+            let region = src.get(end..b.src.start).filter(|r| r.trim().is_empty());
+            let newlines = region.map_or(0, |r| r.matches('\n').count());
+            if newlines > 2 {
+                let n = newlines - 2;
+                let upto = region.and_then(|r| r.match_indices('\n').nth(n - 1)).map_or(end, |(i, _)| end + i + 1);
+                out.push(Block { kind: Kind::Gap { lines: n }, runs: Vec::new(), src: end..upto, indent: 0 });
+            }
+        }
+        out.push(b);
+    }
+    out
 }
 
 /// 卡面摘要用的正文开头：非空、`keep` 要的行，行首尾去空白，标题只留字（`##` 这类记号不上卡面）；
@@ -478,6 +502,23 @@ mod tests {
         assert_eq!(bs[6].plain(), "fn a() {}");
         assert_eq!(bs[7].runs, vec![Run { mark: Mark::Math { display: true }, text: "x^2".into() }]);
         assert!(!blank_between(s, &bs[0], &bs[1]) && blank_between(s, &bs[1], &bs[2]));
+    }
+
+    /// 两块之间多出的空行是一块 Gap：n 行、范围是那 n 个换行（CRLF 也一样）；开头结尾的空行不算。
+    #[test]
+    fn extra_blank_lines_are_a_gap() {
+        for eol in ["\n", "\r\n"] {
+            for n in 0..4usize {
+                let s = format!("a{eol}{eol}{}b{eol}", eol.repeat(n));
+                let kinds: Vec<Kind> = parse(&s).into_iter().map(|b| b.kind).collect();
+                let want = if n == 0 { vec![Kind::Para, Kind::Para] } else { vec![Kind::Para, Kind::Gap { lines: n }, Kind::Para] };
+                assert_eq!(kinds, want, "n={n} {eol:?}");
+                if n > 0 {
+                    assert_eq!(&s[parse(&s)[1].src.clone()], eol.repeat(n));
+                }
+            }
+        }
+        assert_eq!(parse("\n\n\na\n\n\n").len(), 1);
     }
 
     #[test]
