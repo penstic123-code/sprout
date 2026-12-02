@@ -49,17 +49,17 @@ impl BoardPage {
                 float_bar::Out::PortalLook(look) => {
                     let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "look": look } })).collect();
                     if steps.len() == 1 {
-                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                        out.send(Request::act("update_portal", steps[0]["args"].clone()));
                     } else if !steps.is_empty() {
-                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                        out.send(Request::act("batch", serde_json::json!({ "commands": steps })));
                     }
                 }
                 float_bar::Out::PortalClearCover => {
                     let steps: Vec<_> = self.float.targets().into_iter().map(|id| serde_json::json!({ "name": "update_portal", "args": { "component": id, "cover": "" } })).collect();
                     if steps.len() == 1 {
-                        out.send(Request::Act("update_portal", steps[0]["args"].clone()));
+                        out.send(Request::act("update_portal", steps[0]["args"].clone()));
                     } else if !steps.is_empty() {
-                        out.send(Request::Act("batch", serde_json::json!({ "commands": steps })));
+                        out.send(Request::act("batch", serde_json::json!({ "commands": steps })));
                     }
                 }
             }
@@ -171,7 +171,7 @@ impl BoardPage {
                 crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::NewMap) => {
                     let tag = crate::ops::next_tag();
                     self.new_map_tag = Some(tag);
-                    cx.out.send(Request::ActTagged("map", serde_json::json!({ "new": true }), tag));
+                    cx.out.send(Request::Act("map", serde_json::json!({ "new": true }), tag));
                 }
                 crate::crumbs::Action::Region(r) => self.fit_region_crumb(cx, r),
                 crate::crumbs::Action::Frame(f) => self.fit(cx, f),

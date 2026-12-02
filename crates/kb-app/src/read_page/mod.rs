@@ -335,11 +335,11 @@ impl Overlay for ReadPage {
                 for req in drawn.requests {
                     match req {
                         // 选中即摘发出的那一条摘录带标签，回信才认得它。
-                        Request::Act("excerpt", args) if drawn.picked => {
+                        Request::Act("excerpt", args, _) if drawn.picked => {
                             let tag = self.next_token;
                             self.next_token += 1;
                             self.pick_tag.set(tag);
-                            self.out.push(Request::ActTagged("excerpt", args, tag));
+                            self.out.push(Request::Act("excerpt", args, tag));
                         }
                         req => self.out.push(req),
                     }

@@ -4,7 +4,6 @@
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, Instant},
@@ -66,21 +65,31 @@ struct Retry {
 /// 暂时性失败试满这么多次才报给界面。
 const TRANSIENT_TRIES: u32 = 5;
 
+/// 数据库在库里的位置（相对库根，用 `/`；备份包里也用这个名字）。
+pub const DB_REL: &str = ".kb/kb.sqlite";
+
 pub fn db_path(vault: &Path) -> PathBuf {
-    vault.join(".kb").join("kb.sqlite")
+    vault.join(DB_REL)
+}
+
+/// 数据库文件旁的 WAL：SQLite 只要还有连接开着或没正常关，它就在。
+pub fn wal_path(db: &Path) -> PathBuf {
+    let mut wal = db.as_os_str().to_owned();
+    wal.push("-wal");
+    PathBuf::from(wal)
 }
 
 impl Core {
     pub fn open(vault: &Path) -> Res<Core> {
         let notes = vault.join(kb_domain::note::NOTES_DIR);
         fs::create_dir_all(&notes).and_then(|_| fs::create_dir_all(vault.join(".kb"))).map_err(fail)?;
-        // write_atomic 在写和改名之间被强杀会留下 `*.md.tmp`：打开时顺手删掉。只删本进程启动前的（别的进程可能正在写），删不掉（杀毒软件占着）就留着。
+        // write_atomic 在写和改名之间被强杀会留下 `*.tmp`：打开时顺手删掉。只删本进程启动前的（别的进程可能正在写），删不掉（杀毒软件占着）就留着。
         static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
         let started = *STARTED.get_or_init(std::time::SystemTime::now);
         let mut has_notes = false;
         for e in fs::read_dir(&notes).map_err(fail)?.filter_map(|e| e.ok()) {
             let path = e.path();
-            if path.to_string_lossy().ends_with(".md.tmp") {
+            if path.to_string_lossy().ends_with(".tmp") {
                 if e.metadata().and_then(|m| m.modified()).is_ok_and(|t| t < started) {
                     let _ = fs::remove_file(&path);
                 }
@@ -241,17 +250,9 @@ impl Core {
         Ok(())
     }
 
-    /// 在一个事务里做 `f`；出错回滚。IMMEDIATE：一开始就拿写锁，
-    /// 免得 WAL 下"先读后写"升级失败（那种失败不走 busy_timeout 的等待）。
+    /// 在一个事务里做 `f`；出错回滚（见 txn.rs）。
     fn txn<T>(&mut self, f: impl FnOnce(&mut Self) -> Res<T>) -> Res<T> {
-        self.conn.execute_batch("BEGIN IMMEDIATE").map_err(fail)?;
-        match f(self) {
-            Ok(v) => self.conn.execute_batch("COMMIT").map(|_| v).map_err(fail),
-            Err(e) => {
-                let _ = self.conn.execute_batch("ROLLBACK");
-                Err(e)
-            }
-        }
+        crate::txn::txn(self, |c| &c.conn, f)
     }
 
     /// 从 Markdown 和 SQLite 读出全部状态。内存里的快照总是整篇重读；
@@ -636,11 +637,8 @@ fn read_note(problems: &Problems, path: &Path) -> Option<String> {
     }
 }
 
-/// 先写临时文件再改名：读的人看到的要么是旧的、要么是新的。
 fn write_atomic(path: &Path, text: &str) -> Res<()> {
-    let tmp = path.with_extension("md.tmp");
-    // sync_all 在改名之前：断电后不会留下改了名却没落盘的空文件。
-    fs::File::create(&tmp).and_then(|mut f| f.write_all(text.as_bytes()).and_then(|_| f.sync_all())).and_then(|_| fs::rename(&tmp, path)).map_err(fail)
+    kb_settings::write_atomic(path, text.as_bytes()).map_err(fail)
 }
 
 /// 删笔记文件。本来就没有算删成：重做第 4 步时上次可能已经删过，用户也可能先在外面删了。

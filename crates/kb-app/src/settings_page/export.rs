@@ -9,7 +9,7 @@ use kb_ui::{Event, Flags, Ui};
 
 use super::id;
 use crate::overlays::PageIn;
-use crate::{image_pick::Pick, ops::Request, progress_row, transfer::{self, Kind, Phase}};
+use crate::{image_pick::Pick, ops::Request, progress_row, transfer::{Kind, Phase}};
 
 /// 分段的三档：写进导出任务的 (笔记, 白板)。
 const WHAT: [(&str, bool, bool); 3] = [("全部", true, true), ("笔记", true, false), ("白板", false, true)];
@@ -101,7 +101,7 @@ impl Export {
             }
             Event::Clicked(i) if i == id("export_open") => {
                 if let Phase::Exported(dir) = &self.phase {
-                    transfer::open_folder(dir);
+                    crate::open_folder::open_folder(dir);
                 }
             }
             _ => {}

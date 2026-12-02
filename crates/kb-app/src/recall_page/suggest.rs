@@ -83,7 +83,7 @@ impl Recall {
         }
         let name = if verdict { "accept_card" } else { "reject_card" };
         let commands: Vec<_> = picked.iter().map(|n| json!({ "name": name, "args": { "node": n } })).collect();
-        self.send(Request::Act("batch", json!({ "commands": commands })));
+        self.send(Request::act("batch", json!({ "commands": commands })));
         self.effects.push(Effect::Notice(if verdict { "已收下" } else { "已删除" }.into()));
     }
 }

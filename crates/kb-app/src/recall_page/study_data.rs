@@ -106,7 +106,7 @@ pub fn rich(s: &str) -> Rich {
 
 /// 按种子固定打乱（FNV 做种子的线性同余，够打乱几个选项；不用随机数，同一张卡每次顺序一样）。
 fn shuffle<T>(mut v: Vec<T>, seed: &str) -> Vec<T> {
-    let mut h = kb_domain::relation::fnv64(seed);
+    let mut h = kb_domain::fnv64(seed);
     for i in (1..v.len()).rev() {
         h = h.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
         v.swap(i, (h >> 33) as usize % (i + 1));

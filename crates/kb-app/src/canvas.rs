@@ -482,7 +482,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
-        cx.out.send(Request::Act("new_sheet", serde_json::json!({ "pos": pos, "here": here, "into": into })));
+        cx.out.send(Request::act("new_sheet", serde_json::json!({ "pos": pos, "here": here, "into": into })));
     }
 
     /// 工具条的"传送门"放置工具：在点击位置 pos 放下指向已选目的地 `portal_target` 的传送门组件（落在展开的框里就进那个框，一次撤销）。
@@ -491,7 +491,7 @@ impl BoardPage {
         let Some(l) = cx.live.as_deref_mut() else { return };
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
-        cx.out.send(Request::Act("new_portal", serde_json::json!({ "to": to, "pos": pos, "here": here, "into": into })));
+        cx.out.send(Request::act("new_portal", serde_json::json!({ "to": to, "pos": pos, "here": here, "into": into })));
     }
 
     /// 新建一张卡（N、底部工具条的"卡片"钮）：用工具条当前的卡面（toolbar.rs `card_style`），落在光标处（光标不在白板上——比如在工具条上——就在白板露出来的中间），

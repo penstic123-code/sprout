@@ -115,7 +115,7 @@ impl Library {
         } else if i == id(Row::Open.name()) {
             self.pick.start(|d| d.pick_folder());
         } else if i == id(REVEAL) {
-            self.current.iter().for_each(|c| crate::transfer::open_folder(c));
+            self.current.iter().for_each(|c| crate::open_folder::open_folder(c));
         } else if i == id(Row::Move.name()) {
             self.to.start(|d| d.set_title("移动到").pick_folder());
         } else if i == id(Row::Tutorial.name()) {

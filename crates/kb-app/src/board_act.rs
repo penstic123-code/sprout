@@ -118,7 +118,7 @@ impl BoardPage {
             (Act::ToMap, Some(inst)) => {
                 self.gesture.sel.clear();
                 self.drop_targets();
-                _ = cx.out.send(Request::Act("map", json!({ "frame": inst, "out": true })));
+                _ = cx.out.send(Request::act("map", json!({ "frame": inst, "out": true })));
             }
             (Act::Connect, Some(inst)) => {
                 if let Some(i) = cx.snap.instance(inst) {
@@ -134,15 +134,15 @@ impl BoardPage {
             (Act::Play, single) => self.start_play(cx, single),
             (Act::Duplicate, _) => {
                 let off = cx.theme.float_bar.dup_offset;
-                _ = cx.out.send(Request::Act("duplicate", json!({ "instances": targets, "offset": [off, off] })));
+                _ = cx.out.send(Request::act("duplicate", json!({ "instances": targets, "offset": [off, off] })));
             }
-            (Act::Lock(on), _) => _ = cx.out.send(Request::Act("lock", json!({ "nodes": nodes, "on": on }))),
-            (Act::ToBottom, _) => _ = cx.out.send(Request::Act("to_bottom", json!({ "targets": targets }))),
-            (Act::Flashcard(on), _) => _ = cx.out.send(Request::Act("flashcard", json!({ "nodes": nodes, "on": on }))),
+            (Act::Lock(on), _) => _ = cx.out.send(Request::act("lock", json!({ "nodes": nodes, "on": on }))),
+            (Act::ToBottom, _) => _ = cx.out.send(Request::act("to_bottom", json!({ "targets": targets }))),
+            (Act::Flashcard(on), _) => _ = cx.out.send(Request::act("flashcard", json!({ "nodes": nodes, "on": on }))),
             (Act::Delete, _) => {
                 self.gesture.sel.clear();
                 self.drop_targets();
-                if cx.out.send(Request::Act("delete", json!({ "instances": targets }))) {
+                if cx.out.send(Request::act("delete", json!({ "instances": targets }))) {
                     cx.nav.notice.show("已删除", true);
                 }
             }

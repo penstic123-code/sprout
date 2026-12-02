@@ -328,7 +328,7 @@ fn day(ts: i64) -> String {
 
 /// 波形第 k 根的高（0–1）：按卡 id 和 k 哈希定，每次画都一样，不随机（真波形以后从录音探测接）。
 fn bar(id: Id, k: usize) -> f32 {
-    let h = kb_domain::relation::fnv64_parts(&[&id.0.to_le_bytes(), &(k as u64).to_le_bytes()]);
+    let h = kb_domain::fnv64_parts(&[&id.0.to_le_bytes(), &(k as u64).to_le_bytes()]);
     ((h >> 20) % 1000) as f32 / 1000.0
 }
 

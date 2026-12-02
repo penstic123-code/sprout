@@ -198,6 +198,15 @@ impl Vault {
         self.read(|c| usage::sums(c, days).map_err(fail))
     }
 
+    /// 把一件活排进写入线程并等它的回信（Job 里带回信的 Sender，由 `make` 装进去）。
+    /// 回信本身是 `Res<T>` 的活，调用处写 `self.ask(..)?`：`?` 去掉"线程没了"那一层，剩下的 `Res<T>` 原样交回。
+    fn ask<T>(&self, make: impl FnOnce(mpsc::Sender<T>) -> Job) -> Res<T> {
+        let (tx, rx) = mpsc::channel();
+        let gone = || StoreError::Failed("写入线程已退出".into());
+        self.jobs.send(make(tx)).map_err(|_| gone())?;
+        rx.recv().map_err(|_| gone())
+    }
+
     fn read<T>(&self, f: impl FnOnce(&Connection) -> Res<T>) -> Res<T> {
         f(&*self.read.lock().map_err(fail)?)
     }
@@ -209,10 +218,7 @@ impl Store for Vault {
     }
 
     fn apply(&self, op: Operation) -> Res<u64> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Op(op, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Op(op, tx))?
     }
 
     fn search(&self, query: &str, limit: usize) -> Res<Vec<Id>> {
@@ -243,10 +249,7 @@ impl Store for Vault {
     }
 
     fn put_concepts(&self, put: Vec<(Id, u64, String, Vec<String>)>, remove: Vec<Id>) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Concepts(put, remove, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Concepts(put, remove, tx))?
     }
 
     fn gist(&self, id: Id, hash: u64) -> Res<Option<String>> {
@@ -254,10 +257,7 @@ impl Store for Vault {
     }
 
     fn put_gists(&self, put: Vec<(Id, u64, String, String)>, remove: Vec<Id>) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Gists(put, remove, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Gists(put, remove, tx))?
     }
 
     fn op(&self, id: &str) -> Res<Option<OpRecord>> {
@@ -289,17 +289,11 @@ impl Store for Vault {
     }
 
     fn add_usage(&self, u: Usage) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Usage(u, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Usage(u, tx))?
     }
 
     fn backup_db(&self, dest: &Path, then: Box<dyn FnOnce() -> Result<(), String> + Send>) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Backup(dest.to_path_buf(), then, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Backup(dest.to_path_buf(), then, tx))?
     }
 
     fn last_usage(&self, session: Id, task: &str) -> Res<Option<Tokens>> {
@@ -319,17 +313,11 @@ impl Store for Vault {
     }
 
     fn claim_stem(&self, id: Id, title: &str) -> Res<String> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::ClaimStem(id, title.to_string(), tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())
+        self.ask(|tx| Job::ClaimStem(id, title.to_string(), tx))
     }
 
     fn file_stems(&self) -> Res<HashMap<Id, String>> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::FileStems(tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())
+        self.ask(Job::FileStems)
     }
 
     /// 先读：多数调用里的 id 早有号了，不用排进写入线程。
@@ -338,10 +326,7 @@ impl Store for Vault {
         if let Some(done) = have.iter().copied().collect::<Option<Vec<u32>>>() {
             return Ok(done);
         }
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::ShortIds(ids.to_vec(), tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::ShortIds(ids.to_vec(), tx))?
     }
 
     fn long_id(&self, n: u32) -> Res<Option<Id>> {
@@ -357,10 +342,7 @@ impl Store for Vault {
     }
 
     fn set_reading(&self, book: Id, position: &str) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Reading(book, position.into(), tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Reading(book, position.into(), tx))?
     }
 
     fn map_views(&self) -> Res<Vec<MapView>> {
@@ -372,10 +354,7 @@ impl Store for Vault {
     }
 
     fn set_map_view(&self, view: &MapView) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::MapView(view.clone(), tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::MapView(view.clone(), tx))?
     }
 
     fn attachments(&self, node: Option<Id>) -> Res<Vec<kb_domain::extract::Attachment>> {
@@ -417,10 +396,7 @@ impl VectorStore for Vault {
     }
 
     fn put_vectors(&self, model: &str, put: Vec<BlockVec>, remove: Vec<(Id, u32)>) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::Vectors(model.into(), put, remove, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::Vectors(model.into(), put, remove, tx))?
     }
 
     fn concepts(&self, model: &str) -> Res<Vec<kb_domain::Concept>> {
@@ -432,10 +408,7 @@ impl VectorStore for Vault {
     }
 
     fn put_concept_vecs(&self, model: &str, put: Vec<(Id, u8, Vec<f32>)>) -> Res<()> {
-        let (tx, rx) = mpsc::channel();
-        let gone = || StoreError::Failed("写入线程已退出".into());
-        self.jobs.send(Job::ConceptVecs(model.into(), put, tx)).map_err(|_| gone())?;
-        rx.recv().map_err(|_| gone())?
+        self.ask(|tx| Job::ConceptVecs(model.into(), put, tx))?
     }
 
     fn on_change(&self, f: Box<dyn Fn() + Send>) {

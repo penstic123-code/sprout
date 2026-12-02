@@ -264,18 +264,18 @@ impl<'a> Shot<'a> {
         use crate::ops::Request;
         let mut snap = (*self.snap).clone();
         match req {
-            Request::Act("create", a) => {
+            Request::Act("create", a, _) => {
                 let id = Id(0x9a9e_4000 + snap.nodes.len() as u128);
                 let title = a["title"].as_str().unwrap_or_default();
                 snap.nodes.insert(id, Node { id, kind: "note".into(), status: Status::Draft, title: title.into(), body: String::new(), aliases: vec![] });
                 let props: Vec<(String, String)> = a["props"].as_str().unwrap_or_default().lines().filter_map(|l| l.split_once(':')).map(|(k, v)| (k.into(), v.trim().into())).collect();
                 snap.props.insert(id, props);
             }
-            Request::Act("patch", a) => {
+            Request::Act("patch", a, _) => {
                 let id: Id = serde_json::from_value(a["node"].clone()).expect("id");
                 snap.nodes.get_mut(&id).expect("卡在").title = a["title"].as_str().unwrap_or_default().into();
             }
-            Request::Act("delete", a) => {
+            Request::Act("delete", a, _) => {
                 let ids: Vec<Id> = serde_json::from_value(a["nodes"].clone()).expect("ids");
                 for id in ids {
                     snap.nodes.remove(&id);

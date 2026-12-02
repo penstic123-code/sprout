@@ -570,7 +570,7 @@ impl Page for BoardPage {
                     self.sketch.tool = kb_scene::ui::InkTool::Portal;
                 } else if let Some(space) = crate::board_picker::space_of(snap, &cx.cmd.space.default_board, crate::board_picker::key_of(snap, &cx.cmd.space.default_board, &choice)) {
                     self.gesture.sel.clear();
-                    if cx.out.send(Request::Act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<Id>::new(), "region": space.region(), "parent": space.parent() }))) {
+                    if cx.out.send(Request::act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<Id>::new(), "region": space.region(), "parent": space.parent() }))) {
                         cx.nav.notice.show("已移走", true);
                     }
                 }
@@ -619,8 +619,8 @@ impl Page for BoardPage {
         if let Some((node, from, at)) = self.tray.take_drop() {
             let (into, pos) = spot(at);
             match from {
-                Some(inst) => _ = cx.out.send(Request::Act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(inst))]))),
-                None => _ = cx.out.send(Request::Act("place", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))]))),
+                Some(inst) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(inst))]))),
+                None => _ = cx.out.send(Request::act("place", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))]))),
             }
         }
         // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。
@@ -629,12 +629,12 @@ impl Page for BoardPage {
             let (into, pos) = spot(at);
             match board.frame.and_then(|f| snap.instance(f)) {
                 Some(frame) if snap.nodes.get(&frame.node).is_some_and(kb_domain::demo::is_demo) => {
-                    _ = cx.out.send(Request::Act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))])) })))
+                    _ = cx.out.send(Request::act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))])) })))
                 }
-                Some(frame) => _ = cx.out.send(Request::Act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))]))),
+                Some(frame) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))]))),
                 None => {
                     let args = kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("board", serde_json::json!(board.region))]);
-                    _ = cx.out.send(Request::Act("nest_board", args));
+                    _ = cx.out.send(Request::act("nest_board", args));
                 }
             }
         }

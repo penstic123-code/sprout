@@ -198,7 +198,7 @@ impl BoardList {
 
     fn flashcards(&mut self) {
         let nodes: Vec<Id> = self.take_picked().into_iter().map(|c| c.node).collect();
-        self.out.push(Effect::Send(Request::Act("flashcard", json!({ "nodes": nodes, "on": true }))));
+        self.out.push(Effect::Send(Request::act("flashcard", json!({ "nodes": nodes, "on": true }))));
     }
 
     /// 截图、基准用：勾上摆出来的前 n 张。

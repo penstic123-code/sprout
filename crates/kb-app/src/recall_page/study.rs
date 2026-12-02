@@ -189,7 +189,7 @@ impl Study {
             ended: None,
             fields: Vec::new(),
             grab: true,
-            asks: vec![Request::ReadTagged("review_queue", args, queue_tag)],
+            asks: vec![Request::Read("review_queue", args, queue_tag)],
             queue_tag,
             cards_waiting: HashMap::new(),
             reviews_waiting: HashMap::new(),
@@ -267,7 +267,7 @@ impl Study {
                 for (i, it) in self.items.iter().enumerate() {
                     let t = next_tag();
                     self.cards_waiting.insert(t, i);
-                    self.asks.push(Request::ReadTagged("card", study_data::ask_card(&it.ask), t));
+                    self.asks.push(Request::Read("card", study_data::ask_card(&it.ask), t));
                 }
             }
             "card" => {
@@ -344,7 +344,7 @@ impl Study {
             return;
         }
         if let Some(op) = it.op.take() {
-            self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
+            self.asks.push(Request::act("undo", serde_json::json!({ "ops": [op] })));
         }
         if it.grade.is_none() {
             self.graded.push(self.at);
@@ -352,7 +352,7 @@ impl Study {
         it.grade = Some(g);
         let t = next_tag();
         self.reviews_waiting.insert(t, self.at);
-        self.asks.push(Request::ActTagged("review", study_data::ask_review(&it.ask, GRADES[g.index()].1), t));
+        self.asks.push(Request::Act("review", study_data::ask_review(&it.ask, GRADES[g.index()].1), t));
         self.judged_at = None;
         self.fly = Some(Fly { item: self.at, grade: g, out: false, from: self.drag.unwrap_or_default() });
     }
@@ -363,7 +363,7 @@ impl Study {
         let Some(&i) = self.graded.last() else { return false };
         let Some(op) = self.items[i].op.take().filter(|_| self.fly.is_none()) else { return false };
         self.graded.pop();
-        self.asks.push(Request::Act("undo", serde_json::json!({ "ops": [op] })));
+        self.asks.push(Request::act("undo", serde_json::json!({ "ops": [op] })));
         let it = &mut self.items[i];
         *it = Self::item(it.ask.clone(), it.face.take());
         (self.at, self.ended, self.judged_at, self.grab) = (i, None, None, true);

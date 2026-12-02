@@ -29,8 +29,9 @@ impl Worker {
             }
             Err(e) => {
                 // 失败走全局状态条（Reply::Failed），不只打日志。
-                self.fail(format!("保存框选截图失败：{e}"));
-                Reply::Failed(self.failed.take().unwrap_or_default())
+                let msg = format!("保存框选截图失败：{e}");
+                eprintln!("{msg}");
+                Reply::Failed(msg)
             }
         }
     }

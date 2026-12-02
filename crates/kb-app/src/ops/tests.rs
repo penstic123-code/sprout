@@ -360,10 +360,10 @@ fn act_undo_pops_history() {
     let (tx, _rx) = std::sync::mpsc::channel();
     let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
     let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
-    w.handle(super::Request::Act("create", json!({ "title": "甲" })));
+    w.handle(super::Request::act("create", json!({ "title": "甲" })));
     let op = w.history.undo.last().unwrap()[0].clone();
-    w.handle(super::Request::Act("create", json!({ "title": "乙" })));
-    w.handle(super::Request::Act("undo", json!({ "ops": [op] })));
+    w.handle(super::Request::act("create", json!({ "title": "乙" })));
+    w.handle(super::Request::act("undo", json!({ "ops": [op] })));
     assert_eq!((w.history.undo.len(), w.history.redo.len()), (1, 1), "撤掉的出撤销栈进重做栈，撤销本身不入栈");
     w.handle(super::Request::Undo);
     assert_eq!((w.history.undo.len(), w.history.redo.len()), (0, 2), "Ctrl+Z 还能继续撤");

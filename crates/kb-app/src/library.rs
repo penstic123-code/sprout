@@ -18,7 +18,7 @@ pub const RELAUNCH_WAIT: u32 = 10;
 
 /// 程序级状态文件夹：Windows 是 `%APPDATA%\knowledge-engine`，macOS 是 `~/Library/Application Support/knowledge-engine`。
 pub fn state_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(home).join("knowledge-engine")
+    kb_domain::paths::app_dir().unwrap_or_else(|| home().join(kb_domain::paths::APP_DIR))
 }
 
 /// 默认的库放在用户的家目录，不放"文档"：Windows 11 的 OneDrive、macOS 的 iCloud 常把"文档"同步走，
@@ -68,11 +68,7 @@ impl Libraries {
         }
         table.insert("recent".into(), toml::Value::Array(self.recent.iter().map(|p| text(p)).collect()));
         // 先写临时文件再改名：写到一半断电或被杀，留下的仍是完整的旧记录，不会读成空的"没记过"。
-        let (file, tmp) = (state.join(FILE), state.join(format!("{FILE}.tmp")));
-        std::fs::create_dir_all(state)
-            .and_then(|()| std::fs::write(&tmp, table.to_string()))
-            .and_then(|()| std::fs::rename(&tmp, &file))
-            .map_err(|e| format!("记不下上次开的库：{e}"))
+        std::fs::create_dir_all(state).and_then(|()| kb_settings::write_atomic(&state.join(FILE), table.to_string().as_bytes())).map_err(|e| format!("记不下上次开的库：{e}"))
     }
 
     /// 开了这个库：它成为上一次开的，排到最近列表最前。
@@ -102,10 +98,6 @@ impl Libraries {
     }
 }
 
-fn empty_or_missing(dir: &Path) -> bool {
-    std::fs::read_dir(dir).is_ok_and(|mut it| it.next().is_none()) || !dir.exists()
-}
-
 /// 启动时开哪个库：记住的上一次（还在的话），否则教程库；教程库还没建就先建出来。
 /// 记下它，供下次启动和最近列表用。`state`、`home` 由调用方给，测试用临时文件夹。
 /// `patient`：重启的新进程，旧进程可能还占着库，挪库时多等一会儿（同 `open_or_exit`）。
@@ -118,7 +110,7 @@ pub fn startup(state: &Path, home: &Path, patient: bool) -> Result<(PathBuf, Opt
     // 教程库被删了不算"找不到"：下面照常重建，记录照常更新。
     let missing = libs.last.clone().filter(|p| !p.is_dir() && *p != tutorial);
     let folder = if missing.is_some() { tutorial.clone() } else { libs.last.clone().unwrap_or_else(|| tutorial.clone()) };
-    if folder == tutorial && empty_or_missing(&folder) {
+    if folder == tutorial && kb_tutorial::check_empty(&folder).is_ok() {
         build_tutorial(&folder)?;
     }
     let lost = missing.is_some();
@@ -252,7 +244,7 @@ mod tests {
         let mut libs = Libraries::default();
         libs.remember(&state.join("a"));
         libs.save(&state).unwrap();
-        assert!(!state.join(format!("{FILE}.tmp")).exists());
+        assert!(std::fs::read_dir(&state).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "tmp")));
         assert_eq!(Libraries::load(&state), libs);
         _ = std::fs::remove_dir_all(&state);
     }

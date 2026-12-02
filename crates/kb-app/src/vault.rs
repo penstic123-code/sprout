@@ -10,8 +10,7 @@ use kb_store::Vault;
 #[cfg(feature = "shots")]
 /// 只有开发工具（截图、测速）没给文件夹时用：旧的演示库。正式程序开哪个库由 library.rs 定。
 pub fn dev_folder() -> std::path::PathBuf {
-    let base = kb_domain::paths::app_data_dir().unwrap_or_default();
-    base.join("knowledge-engine").join("demo-vault")
+    kb_domain::paths::app_dir().unwrap_or_default().join("demo-vault")
 }
 
 /// `demo`：空库第一次打开时写不写演示笔记（`--empty` 不写）。

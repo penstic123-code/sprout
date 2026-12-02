@@ -105,8 +105,12 @@ struct Plain {
 
 /// 教程库只往新库里建：文件夹不存在或里面什么都没有才行（`Link::new` 会建库文件，所以必须在它之前问）。
 pub fn check_empty(dir: &Path) -> Result<(), String> {
-    let used = fs::read_dir(dir).is_ok_and(|mut it| it.next().is_some());
-    if used { Err(format!("{} 不是空文件夹，教程库只建在空文件夹里", dir.display())) } else { Ok(()) }
+    // 没有这个文件夹 = 空；有但读不了，当作不空（看不见里面有什么，就不往里建）。
+    let empty = match fs::read_dir(dir) {
+        Ok(mut it) => it.next().is_none(),
+        Err(e) => e.kind() == std::io::ErrorKind::NotFound,
+    };
+    if empty { Ok(()) } else { Err(format!("{} 不是空文件夹，教程库只建在空文件夹里", dir.display())) }
 }
 
 /// 一次命令调用，出错带上命令名。
@@ -148,7 +152,7 @@ pub fn run(engine: &Engine) -> Result<String, String> {
     let mut y = 0.0;
     // 区域名 → （框实例，区域第一行的 y）；传送门要等所有区域都建好才有去处。
     let mut areas: HashMap<String, (String, f64)> = HashMap::new();
-    let mut frames: Vec<(String, String)> = vec![];
+    let mut frames: Vec<String> = vec![];
     let mut cards = 0;
     for area in &data.area {
         let rows = area.card.iter().map(|c| c.at[1]).chain(area.portal.iter().map(|p| p.at[1])).chain(area.sheet.iter().map(|s| s.at[1])).fold(0.0, f64::max);
@@ -194,7 +198,7 @@ pub fn run(engine: &Engine) -> Result<String, String> {
             run.call("draw", json!({ "shape": "sticker", "target": t, "name": s.name }))?;
         }
         if area.map {
-            frames.push((area.name.clone(), big.clone()));
+            frames.push(big.clone());
         }
         areas.insert(area.name.clone(), (big, y));
         y += rows * ch + data.layout.gap;
@@ -210,7 +214,7 @@ pub fn run(engine: &Engine) -> Result<String, String> {
         }
     }
     // 移成单独的地图放最后：原位留一枚传送门，已有的传送门仍指向这个框。
-    for (_, f) in &frames {
+    for f in &frames {
         run.call("map", json!({ "frame": f, "out": true }))?;
     }
     for n in &data.inbox {

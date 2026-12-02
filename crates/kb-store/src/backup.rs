@@ -11,25 +11,13 @@ use std::{
 };
 
 use kb_domain::Store;
+
+use crate::core::{db_path, DB_REL};
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
-/// 压缩包里放 SQLite 副本的位置（同它在库里的位置）。
-const DB: &str = ".kb/kb.sqlite";
 /// 压缩包里的标记：认得出"这是本程序的备份"，将来改格式时按它分流。
 const MARK: &str = "kb-backup.txt";
 const FORMAT: &str = "knowledge-engine backup 1";
-
-/// 不进备份的路径（相对库根，用 `/`）：数据库本体和它的 WAL（换成副本）、主人锁、日志、可重算的缓存、损坏时挪走的旧库、备份自己的半成品。
-fn skipped(rel: &str) -> bool {
-    let name = rel.rsplit('/').next().unwrap_or(rel);
-    rel.starts_with(".kb/kb.sqlite")
-        || rel == ".kb/owner.lock"
-        || rel.starts_with(".kb/logs/")
-        || rel.starts_with(".kb/cache/")
-        || name.contains(".broken-")
-        || name.ends_with(".zip.partial")
-        || name.ends_with(".db.tmp")
-}
 
 /// 默认文件名：`<产品名> 备份 2026-12-02 0830.zip`（本机时间）。产品名由 kb-app 传来（brand.rs 是唯一的家）。
 pub fn backup_name(product: &str) -> String {
@@ -83,21 +71,10 @@ fn pack(vault: &Path, db: &Path, out: &Path) -> Result<(), String> {
         io::copy(&mut File::open(path).map_err(|e| format!("读 {} 失败：{e}", path.display()))?, &mut zip).map_err(|e| fail(&e))?;
         Ok(())
     };
-    add(DB, db)?;
-    let mut stack = vec![(vault.to_path_buf(), String::new())];
-    while let Some((dir, rel)) = stack.pop() {
-        for e in fs::read_dir(&dir).map_err(|e| format!("读 {} 失败：{e}", dir.display()))? {
-            let e = e.map_err(|e| e.to_string())?;
-            let name = format!("{rel}{}", e.file_name().to_string_lossy());
-            if skipped(&name) {
-                continue;
-            }
-            if e.file_type().map_err(|e| e.to_string())?.is_dir() {
-                stack.push((e.path(), format!("{name}/")));
-            } else {
-                add(&name, &e.path())?;
-            }
-        }
+    // 数据库本体和它的 WAL 换成上面那份一致的副本，其余按库的成员表打包（成员表见 members.rs）。
+    add(DB_REL, db)?;
+    for (rel, _) in crate::members::files(vault)?.into_iter().filter(|(rel, _)| !rel.starts_with(DB_REL)) {
+        add(&rel, &vault.join(&rel))?;
     }
     zip.finish().map_err(|e| fail(&e))?;
     Ok(())
@@ -134,7 +111,7 @@ fn unpack(zip: &Path, dir: &Path) -> Result<(), String> {
         fs::create_dir_all(to.parent().unwrap_or(dir)).map_err(|e| e.to_string())?;
         io::copy(&mut f, &mut File::create(&to).map_err(|e| e.to_string())?).map_err(|e| format!("写 {} 失败：{e}", to.display()))?;
     }
-    quick_check(&dir.join(DB)).map_err(|e| format!("备份里{e}"))?;
+    quick_check(&db_path(&dir)).map_err(|e| format!("备份里{e}"))?;
     Ok(())
 }
 

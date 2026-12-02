@@ -17,7 +17,7 @@ fn set_then_load_round_trips_and_leaves_no_temp() {
     let all = kb_settings::load("[a]\nd = 1", Some(&d)).unwrap();
     let a = all["a"].as_table().unwrap();
     assert_eq!((a["b"].as_integer(), a["c"].as_integer(), a["d"].as_integer()), (Some(7), Some(8), Some(1)));
-    assert!(!d.join("settings.toml.tmp").exists());
+    assert!(fs::read_dir(&d).unwrap().flatten().all(|e| e.path().extension().is_none_or(|x| x != "tmp")));
 }
 
 #[test]

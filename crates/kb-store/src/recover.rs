@@ -53,9 +53,7 @@ fn corrupt(why: String) -> rusqlite::Error {
 /// 而只要还有连接开着、或者有连接没正常关，-wal 就在（最后一个连接正常关时 SQLite 才删它）。
 /// 读不出标记（新库、旧库没这一行）算没正常关；读的时候报损坏照样报出去。
 fn was_clean(conn: &Connection, path: &Path) -> rusqlite::Result<bool> {
-    let mut wal = path.as_os_str().to_owned();
-    wal.push("-wal");
-    if Path::new(&wal).exists() {
+    if crate::core::wal_path(path).exists() {
         return Ok(false);
     }
     match conn.query_row("SELECT v FROM meta WHERE k='clean'", [], |r| r.get::<_, i64>(0)) {

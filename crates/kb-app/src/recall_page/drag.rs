@@ -74,13 +74,13 @@ impl Recall {
         if let Some(dc) = self.drag_card.take().filter(|dc| dc.dragging) {
             self.suppress_click = true;
             if let Some(did) = drop_target {
-                self.send(Request::Act("deck_move", json!({ "cards": [dc.card.node], "deck": did })));
+                self.send(Request::act("deck_move", json!({ "cards": [dc.card.node], "deck": did })));
             }
         }
         if let Some(dd) = self.drag_deck.take().filter(|dd| dd.dragging) {
             self.suppress_click = true;
             if let (Some(from), Some(to)) = (dd.deck.key, drop_target) {
-                self.send(Request::Act("deck_move", json!({ "move_deck": from, "deck": to })));
+                self.send(Request::act("deck_move", json!({ "move_deck": from, "deck": to })));
             }
         }
     }

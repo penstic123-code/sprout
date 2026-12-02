@@ -63,7 +63,7 @@ impl Reading {
         args
     }
 
-    /// 执行摘录：文字摘录直接发 `Request::Act("excerpt", ...)`，框选截图返回 `CropJob` 让文档线程裁高清 PNG。
+    /// 执行摘录：文字摘录直接发 `Request::act("excerpt", ...)`，框选截图返回 `CropJob` 让文档线程裁高清 PNG。
     pub(super) fn trigger_excerpt(&mut self, snap: &Snapshot, open_note: bool) -> (Option<(Request, bool)>, Option<CropJob>) {
         let Some(s) = self.sel.take() else { return (None, None) };
         let args = self.build_excerpt_args(snap, &s);
@@ -72,7 +72,7 @@ impl Reading {
         {
             return (None, Some(CropJob { page: s.page, rect, args, open_note }));
         }
-        (Some((Request::Act("excerpt", args), open_note)), None)
+        (Some((Request::act("excerpt", args), open_note)), None)
     }
 }
 

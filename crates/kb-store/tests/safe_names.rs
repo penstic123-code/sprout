@@ -42,7 +42,7 @@ fn transient_failure_stays_pending_and_does_not_block() {
         // 造一个"暂时写不进去"：Windows 上临时文件名被文件夹占着，报"拒绝访问"（os error 5）；
         // 类 Unix 上被占着报"是目录"（21，永久错误），所以改成笔记文件夹只读，报"权限不够"（13）。两个都算暂时占用。
         #[cfg(windows)]
-        fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
+        fs::create_dir_all(dir.join(format!("notes/卡.md.{}.tmp", std::process::id()))).unwrap();
         #[cfg(unix)]
         set_notes_mode(&dir, 0o555);
         assert!(core.apply_until(&op("bad", vec![create(note(1, "卡", "x", vec![]))]), Step::Done).is_err());
@@ -125,11 +125,11 @@ fn late_settle_never_overwrites_a_newer_edit() {
     let (old, new) = (note(1, "卡", "旧", vec![]), note(1, "卡", "新", vec![]));
     {
         let mut core = Core::open(&dir).unwrap();
-        fs::create_dir_all(dir.join("notes/卡.md.tmp")).unwrap(); // 暂时占用（os error 5）
+        fs::create_dir_all(dir.join(format!("notes/卡.md.{}.tmp", std::process::id()))).unwrap(); // 暂时占用（os error 5）
         assert!(core.apply(&op("a1", vec![create(old.clone())])).is_err());
         // 别的写入先触发一次补做：仍占着，进入退避，a1 留着 pending。
         core.apply(&op("x", vec![create(note(2, "别的", "y", vec![]))])).unwrap();
-        fs::remove_dir_all(dir.join("notes/卡.md.tmp")).unwrap();
+        fs::remove_dir_all(dir.join(format!("notes/卡.md.{}.tmp", std::process::id()))).unwrap();
         // 退避期内再改同一篇：这次写成功，但 a1 还没补。
         core.apply(&op("a2", vec![Change::Note { before: Some(old), after: Some(new) }])).unwrap();
     }

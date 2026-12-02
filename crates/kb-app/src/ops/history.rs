@@ -40,10 +40,12 @@ impl History {
     /// 编辑页写回了一次：join（同一块里接着打的字）且上一个动作也是写回，就并进那一组，一次撤销撤掉。
     pub(super) fn typed(&mut self, op: String, join: bool) {
         match self.undo.last_mut() {
-            Some(group) if join && self.typing => group.push(op),
+            Some(group) if join && self.typing => {
+                group.push(op);
+                self.redo.clear();
+            }
             _ => self.record(vec![op]),
         }
-        self.redo.clear();
         self.typing = true;
     }
 }

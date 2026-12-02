@@ -10,10 +10,10 @@ use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self,
 
 mod backup_job;
 mod board;
-mod chat;
 mod history;
 mod read;
 mod request;
+mod search;
 mod transfer;
 #[cfg(test)]
 mod tests;
@@ -230,17 +230,14 @@ impl Worker {
             Request::SetOrganize(t) => return Reply::Ai(self.ai.set_organize(&t)),
             Request::SetLook(path, v) => return Reply::Look(self.ai.set_look(path, v)),
             Request::Search(q) => return Reply::Found(q.clone(), self.search(&q), self.search_chats(&q)),
-            Request::Read(name, args) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), 0),
-            Request::ReadTagged(name, args, tag) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), tag),
+            Request::Read(name, args, tag) => return Reply::Read(name, self.run(name, args).unwrap_or_default(), tag),
             Request::ExcerptImage { name, png, args } => return self.excerpt_image(&name, &png, args),
-            Request::Act(name, args) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), 0),
-            Request::ActTagged(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
+            Request::Act(name, args, tag) => return Reply::Read(name, self.act(name, args).unwrap_or_default(), tag),
             Request::Reading(mark) => return self.reading(mark),
             Request::MapViews => {
                 let list = self.engine.store().map_views().inspect_err(|e| eprintln!("读不出地图镜头：{e}")).unwrap_or_default();
                 return Reply::MapViews(list);
             }
-            Request::SetMapView(_) => unreachable!("SetMapView 已在事件循环中直接处理"),
             Request::Stats => {
                 let ask = |name| self.run(name, json!({})).unwrap_or(Value::Null);
                 return Reply::Stats { notes: ask("note_stats"), usage: ask("usage_days") };
@@ -313,7 +310,8 @@ impl Worker {
             Request::Push(reply) => return reply,
             Request::Stop(kind) => self.stop(kind),
             Request::Transfer { kind, phase, ops } => return self.transferred(kind, phase, ops),
-            Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) => {}
+            // 这几种由事件循环自己处理（SetMapView 在上面循环里直接写库），到不了这里；万一到了就当没发生。
+            Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) | Request::SetMapView(_) => {}
         }
         Reply::Done
     }

@@ -199,7 +199,7 @@ impl PlanPage {
                 if self.selected == Some(node) {
                     self.selected = None;
                 }
-                self.out.push(Effect::Send(Request::Act("delete", json!({ "nodes": [node] }))));
+                self.out.push(Effect::Send(Request::act("delete", json!({ "nodes": [node] }))));
             }
         }
     }

@@ -160,7 +160,7 @@ impl InboxPage {
         let g = if k == 1 { Group::Topics } else { Group::Created };
         if g != self.group {
             (self.group, self.drawer) = (g, 0);
-            self.asks.push(Request::Read("inbox", json!({ "group": g.arg() })));
+            self.asks.push(Request::read("inbox", json!({ "group": g.arg() })));
         }
         true
     }
@@ -199,10 +199,10 @@ impl InboxPage {
         }
         self.rev = Some(rev);
         if self.open || self.tray {
-            self.asks.push(Request::Read("inbox", json!({ "group": self.group.arg() })));
-            self.asks.push(Request::Read("last_organize", json!({})));
+            self.asks.push(Request::read("inbox", json!({ "group": self.group.arg() })));
+            self.asks.push(Request::read("last_organize", json!({})));
         } else {
-            self.asks.push(Request::Read("query", json!({ "view": "inbox", "limit": 0 })));
+            self.asks.push(Request::read("query", json!({ "view": "inbox", "limit": 0 })));
         }
     }
 
@@ -313,7 +313,7 @@ impl InboxPage {
             .collect();
         let commands: Vec<Value> = items.iter().filter_map(Self::place).map(|a| json!({ "name": "place", "args": a })).collect();
         if !commands.is_empty() {
-            self.asks.push(Request::Act("batch", json!({ "commands": commands })));
+            self.asks.push(Request::act("batch", json!({ "commands": commands })));
             self.out.push(Effect::Notice(format!("已放好 {} 张", items.len())));
             self.flying.extend(items.iter().map(|i| i.id));
         }
@@ -576,7 +576,7 @@ impl Overlay for InboxPage {
                 CardAct::Put => self.start_put(node),
                 // 删除不弹确认：直接删，状态条给撤销（Ctrl+Z 同一件事）。
                 CardAct::Delete => {
-                    self.asks.push(Request::Act("delete", json!({ "nodes": [node] })));
+                    self.asks.push(Request::act("delete", json!({ "nodes": [node] })));
                     self.out.push(Effect::Notice("已删除".into()));
                 }
             }
@@ -620,7 +620,7 @@ impl Overlay for InboxPage {
                 }
             }
             if let Some(k) = hit(e, "undo", self.last.placed.len()) {
-                self.asks.push(Request::Act("undo", json!({ "ops": [self.last.placed[k].op] })));
+                self.asks.push(Request::act("undo", json!({ "ops": [self.last.placed[k].op] })));
                 taken = true;
             }
             if let Some(k) = hit(e, "face", self.drawers.len()) {
@@ -630,7 +630,7 @@ impl Overlay for InboxPage {
                 if let Some(card::What::Card(it)) = self.entry(g, k) {
                     let (id, args) = (it.id, Self::place(it));
                     if let Some(a) = args {
-                        self.asks.push(Request::Act("place", a));
+                        self.asks.push(Request::act("place", a));
                         self.out.push(Effect::Notice("已放好".into()));
                         self.flying.insert(id);
                     }
