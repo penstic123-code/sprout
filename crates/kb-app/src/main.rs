@@ -182,6 +182,8 @@ mod brush_shots;
 #[cfg(feature = "shots")]
 mod toolbar_shots;
 #[cfg(feature = "shots")]
+mod tutorial_shots;
+#[cfg(feature = "shots")]
 mod tray_shots;
 #[cfg(feature = "shots")]
 mod link_shots;
