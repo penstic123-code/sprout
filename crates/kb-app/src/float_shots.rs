@@ -40,6 +40,12 @@ pub fn run(c: &Env) {
     }
     let card = base.instances[leaves[1]].id;
     // 左卡标为闪卡（T5 闪卡底边），右卡清空正文留标题（T7 无正文卡默认大标题占满）。
+    // 左卡：长标题 + 色带（色带跟着标题长到几行）。
+    if let Some(n) = base.nodes.get_mut(&base.instances[leaves[0]].node) {
+        n.title = "这是一个特别长的标题用来看色带会不会跟着标题一起长高而不是让字掉到带子外面".into();
+    }
+    base.instances[leaves[0]].style = Some("skin = \"header-band\"".into());
+    let long = base.instances[leaves[0]].id;
     let left_node = base.instances[leaves[0]].node;
     kb_domain::prop::set(base.props.entry(left_node).or_default(), kb_domain::deck::MARK, Some("true".into()));
     let right_node = base.instances[leaves[2]].node;
@@ -79,6 +85,8 @@ pub fn run(c: &Env) {
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "band-long", selected: [long].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (long, 1.0) },
+        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Skin(Some("quote-frame".into()))), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: None, menu: false, foot: false, focus: (region, 0.12) },
         Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(None)), menu: false, foot: false, focus: (region, 0.2) },
         Case { name: "more", selected: [card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 1.0) },

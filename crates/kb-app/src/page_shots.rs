@@ -251,6 +251,26 @@ pub fn run(c: &Env) {
         sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-longline"));
     }
+    // 卡面：放大的页和卡同一张纸（底色、纹样、墨色），牛皮纸 / 方格纸 / 深色各一张（-face-<名>），深色再按住选一段字、打一个字看光标和选区，
+    // 开到一半的过渡再一张（-face-kraft-mid：纸是牛皮纸的颜色长上来，不是白纸）。
+    for face in ["kraft", "grid", "dark"] {
+        let mut with = (*c.snap).clone();
+        with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = BODY.replace("![图书馆窗边，抄例句的那个下午](cup.png)
+
+", "");
+        with.instances.iter_mut().find(|i| i.id == leaf.id).expect("卡的实例").style = Some(format!("face = \"{face}\""));
+        let snap = Arc::new(with);
+        let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+        for size in SIZES {
+            let tag = crate::shots::tag(size);
+            let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+            sh.settle(None);
+            sh.page.open(leaf.node, Origin::Card(leaf.id));
+            sh.settle(None);
+            sh.keys(vec![Event::Text("就是".into()), shift(Key::ArrowLeft), shift(Key::ArrowLeft)]);
+            sh.shoot(&mut s, &format!("{tag}-face-{face}"));
+        }
+    }
     // 长成整页途中：过渡时长一半处。
     let (w, h, _) = SIZES[0];
     let mut sh = Shot::new(&theme, &snap, &root, &cull, &inst, SIZES[0]);

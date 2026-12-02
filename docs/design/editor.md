@@ -37,6 +37,7 @@
 版面（纸宽、字号、标题、路径、状态行）见 [ui-redesign.md](ui-redesign.md)「编辑页规矩」，数在 `[ui.page]` `[ui.page_text]` `[ui.page_paper]`。纸边还留不留给页边笔迹（E5）待主人定，见 [restyle-v3.md](restyle-v3.md) 第 5 节；E5 先不加宽纸，页边笔迹用纸现有的左右留白 `pad[0]`。
 
 - **关系**写成几行小字：`属于` / `相关` / `出自` / `被提到`；建议关系（`suggested`）更淡，悬停出确认和拒绝。点一个名字打开那张卡。「被提到」含反链（正文里写到这张卡标题的卡）；正文里认出的别的卡的标题画淡墨下划线、点了打开，规则见 [data.md](data.md)「自动链接和反链」。
+- 纸的面（底色、纹样、墨色）跟着这张卡的卡面，尺寸、影、圆角取 `[ui.page_paper]`：kb-scene `page/mod.rs` 的 `page_face` / `page_paper`，规矩见 [ui-redesign.md](ui-redesign.md)「编辑页规矩」。
 - 纸放在屏幕哪儿只有 kb-scene `page/layout.rs` 的 `paper` 一处（沉浸：宽 720 居中、顶 64；一半留给阅读页）；版面引擎（`page/`）只吃纸的矩形和主题值，换整体版面只改 `paper` 和 kb-app `page_shell.rs`。
 - **滚动位置条**（kb-ui `widgets/rail.rs`，编辑页和聚焦看共用）：内容比纸高时，纸右沿里一条很淡的细槽，滑块是一枚定长的位置记号，位置是滚动量，h1–h3 标题各一道短刻度；滚动后 `[motion] rail_hold`、指针靠近或拖着时才清楚，淡入淡出走 `[motion] rail`；拖滑块走、点槽跳到那儿、点刻度去那个标题，悬停刻度出标题名（`hover_tag`）；滚动量仍由 page_view / focus_view 自己持有，条每帧只返回要去哪；尺寸颜色在 `[ui.page_scroll]` 一组。
 

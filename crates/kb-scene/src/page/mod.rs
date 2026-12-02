@@ -1,6 +1,6 @@
 //! 编辑页（design/editor.md「编辑页」）：一篇笔记（doc.rs）+ 纸的屏幕矩形 → 图元。只读；块模型是 kb-domain markdown.rs 的 `Block` 列表，不再解析。
 //! 版面引擎不知道页在屏幕哪儿：给它纸此刻的矩形和停下来的矩形（版心宽按后者算，长成整页的过渡里字不重排），它排版、画、报内容多高和关系名字的位置。
-//! 纸放哪由 layout.rs `paper` 一处决定；纸是 [ui.page_paper]（sheet.rs 画），纸上的墨线、桌面色仍取这张卡的卡片级样式。
+//! 纸放哪由 layout.rs `paper` 一处决定；纸的面取这张卡的卡面（`page_face`），尺寸、影、圆角是 [ui.page_paper]（sheet.rs 画）。
 //! 从上往下：标题、元信息（head.rs）→ 正文块（blocks.rs，照片在 photo.rs）→ 关系（relations.rs）；沉浸时正文在纸底淡出（`fade`，状态行坐在这条带里，kb-app 画）。
 //! 正文不预先折行：每块的字交给调用方的 `Wrap`（kb-app 用 kb-text 真排，和渲染器画字、编辑时点字同一份排版）定高、取每行，页里不估宽。
 //! 编辑（design/editor.md「所见即所得的编辑」）：调用方给一份 `Overlay`——正在改的几块盖在原来那几块上；
@@ -258,25 +258,39 @@ fn focus_text(theme: &Theme, paper: &NodeStyle) -> PageText {
     let tk = paper.title.size / base.title.size.max(1.0);
     let bk = paper.body.size / base.body.size.max(1.0);
     let mut t = theme.ui.focus_text.clone();
-    let tune = |dst: &mut TextStyle, scale: f32, color: Rgba| {
+    for (dst, scale) in [(&mut t.title, tk), (&mut t.heading, bk), (&mut t.body, bk), (&mut t.quote, bk), (&mut t.code, bk), (&mut t.done, bk), (&mut t.small, bk)] {
         dst.size *= scale;
-        dst.color = color;
-    };
-    tune(&mut t.title, tk, paper.title.color);
-    tune(&mut t.heading, bk, paper.title.color);
-    tune(&mut t.body, bk, paper.body.color);
-    tune(&mut t.quote, bk, paper.body.color);
-    tune(&mut t.code, bk, paper.body.color);
-    tune(&mut t.done, bk, paper.tag.color);
-    tune(&mut t.small, bk, paper.tag.color);
-    // 相关链接保留主题蓝色；深色卡片（如黑板，字比底亮）上往浅色混一档保证可读。
+    }
     t.rel.size *= bk;
-    let dark_paper = paper.title.color.0[0] + paper.title.color.0[1] + paper.title.color.0[2]
-        > paper.fill.0[0] + paper.fill.0[1] + paper.fill.0[2];
-    if dark_paper {
+    ink_of(&mut t, paper);
+    t
+}
+
+/// 深色卡面：字比底亮。
+fn dark(paper: &NodeStyle) -> bool {
+    let sum = |c: Rgba| c.0[0] + c.0[1] + c.0[2];
+    sum(paper.title.color) > sum(paper.fill)
+}
+
+/// 页上用的这张卡的纸：深色卡面上"比纸深一点"的底（代码块、表头）和列表记号按这张卡的纸色和墨色重算，免得浅底浅字、深底深点。
+fn page_paper(theme: &Theme, doc: &Doc) -> NodeStyle {
+    let mut paper = focus_face(theme, doc);
+    if dark(&paper) {
+        paper.fill2 = paper.fill.mix(paper.title.color, theme.ui.page.dark_shade);
+        paper.rule.color = paper.tag.color;
+    }
+    paper
+}
+
+/// 纸的墨色：字色统一取自这张卡解析出的 `paper`（深色卡、黑板粉笔反白都跟着变），沉浸页、聚焦看共用，字号不动。
+fn ink_of(t: &mut PageText, paper: &NodeStyle) {
+    for (dst, color) in [(&mut t.title, paper.title.color), (&mut t.heading, paper.title.color), (&mut t.body, paper.body.color), (&mut t.quote, paper.body.color), (&mut t.code, paper.body.color), (&mut t.done, paper.tag.color), (&mut t.small, paper.tag.color)] {
+        dst.color = color;
+    }
+    // 相关链接保留主题蓝色；深色卡片（如黑板，字比底亮）上往浅色混一档保证可读。
+    if dark(paper) {
         t.rel.color = t.rel.color.mix(paper.title.color, 0.5);
     }
-    t
 }
 
 /// 聚焦看编辑光标与符号色：跟随卡片纸面的解析墨色，深色卡与黑板卡均清晰可见。
@@ -284,6 +298,10 @@ fn focus_edit(theme: &Theme, paper: &NodeStyle) -> PageEdit {
     let mut e = theme.ui.page_edit.clone();
     e.ink = paper.title.color;
     e.marker = paper.tag.color;
+    // 选区底在深色卡面上改成往墨色推的深一档（浅底配浅字看不清）。
+    if dark(paper) {
+        e.selection = paper.fill.mix(paper.title.color, theme.ui.page.dark_select);
+    }
     e
 }
 
@@ -293,6 +311,14 @@ fn focus_face(theme: &Theme, doc: &Doc) -> NodeStyle {
     if face.fill.0[3] <= 0.0 {
         face.fill = doc.backdrop.unwrap_or_else(|| theme.ui_style("page_paper", &[]).fill);
     }
+    face
+}
+
+/// 沉浸页 / 半页的纸：尺寸、影、圆角取 [ui.page_paper]，面（底色、第二色、纹样）取这张卡的卡面（同一份 `doc.paper`，和白板上的卡、聚焦看一个来源）。
+fn page_face(theme: &Theme, doc: &Doc) -> NodeStyle {
+    let mut face = theme.ui_style("page_paper", &[]);
+    let card = focus_face(theme, doc);
+    (face.fill, face.fill2, face.fill_mode, face.surface) = (card.fill, card.fill2, card.fill_mode, card.surface);
     face
 }
 
@@ -350,7 +376,7 @@ pub struct InkFrame {
 
 /// 纸 rect（过渡中的位置）、settled_w（纸停下来的宽，版心按它算）、scroll、d。排字（`paint`）用的版心和标题顶就是这一份。
 pub fn ink_frame(theme: &Theme, doc: &Doc, mode: Mode, rect: Rect, settled_w: f32, scroll: f32, d: f32) -> InkFrame {
-    let face = if mode == Mode::Focus { focus_face(theme, doc) } else { theme.ui_style("page_paper", &[]) };
+    let face = if mode == Mode::Focus { focus_face(theme, doc) } else { page_face(theme, doc) };
     let (extra_left, extra_top) = if mode == Mode::Focus { focus_inset(&face, doc, d) } else { (0.0, 0.0) };
     let (left, w) = layout::column(theme, settled_w, mode, d);
     let x = rect[0] + left.max(extra_left + face.padding * d);
@@ -368,11 +394,24 @@ pub fn ink_frame(theme: &Theme, doc: &Doc, mode: Mode, rect: Rect, settled_w: f3
 /// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
 pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap, photos: &mut Vec<(usize, [f32; 2])>) -> Drawn {
     let d = s.dpr;
-    let paper = doc.paper;
+    let paper = page_paper(theme, doc);
     let mut face = match s.mode {
         Mode::Focus => focus_face(theme, doc),
-        _ => theme.ui_style("page_paper", &[]),
+        _ => page_face(theme, doc),
     };
+    // 字和光标都用这张卡的墨色：聚焦看按卡的字号档放大，沉浸页字号取 [ui.page_text]。
+    let text = if s.mode == Mode::Focus {
+        focus_text(theme, &paper)
+    } else {
+        let mut t = theme.ui.page_text.clone();
+        ink_of(&mut t, &paper);
+        t
+    };
+    let text = &text;
+    let focus_e = focus_edit(theme, &paper);
+    let edit_rule = &focus_e;
+    // 横线 / 方格的间距按页上正文的行高。
+    (face.body.size, face.body.line_height) = (text.body.size, text.body.line_height);
     if s.mode == Mode::Half {
         face.shadow2 = theme.ui.page.half_shadow;
     }
@@ -380,7 +419,9 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     if s.mode == Mode::Focus {
         crate::decor::tab(p.out, &face.hl, s.rect, d, s.alpha);
     }
-    sheet::paint(&mut p, s.rect, &face, face.fill);
+    // 纹样的相位从标题顶起量、跟着页滚（纸本身不动）。
+    let frame = ink_frame(theme, doc, s.mode, s.rect, s.settled[2] - s.settled[0], s.scroll, d);
+    sheet::paint_at(&mut p, s.rect, &face, face.fill, [frame.origin[0] - s.rect[0], frame.origin[1] - s.rect[1]]);
     let radius = sheet::radius(&face, d, s.rect);
     if s.mode == Mode::Focus && face.stroke.width > 0.0 && face.stroke.color.0[3] > 0.0 {
         let w = face.stroke.width * d;
@@ -397,11 +438,6 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     }
 
     let r = &theme.ui.page;
-    let frame = ink_frame(theme, doc, s.mode, s.rect, s.settled[2] - s.settled[0], s.scroll, d);
-    let focus_t = (s.mode == Mode::Focus).then(|| focus_text(theme, &paper));
-    let focus_e = (s.mode == Mode::Focus).then(|| focus_edit(theme, &paper));
-    let text = focus_t.as_ref().unwrap_or(&theme.ui.page_text);
-    let edit_rule = focus_e.as_ref().unwrap_or(&theme.ui.page_edit);
     let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];

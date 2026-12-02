@@ -247,7 +247,7 @@ graph BT
 | `view` | 1 | kb-app/bench.rs、kb-app/bench_map.rs、kb-app/board_input.rs、kb-app/camera.rs、kb-app/chat/preview.rs、kb-app/float_window/body_board.rs、kb-app/nav.rs、kb-app/stage.rs |
 | `lod` | 1 | kb-app/bench_map.rs、kb-app/board_shots.rs、kb-app/canvas.rs、kb-app/chat/preview.rs、kb-app/float_window/chrome.rs、kb-app/play_view.rs、kb-scene/board.rs、kb-scene/board/cards.rs、kb-scene/components/portal.rs、kb-scene/components/view/mod.rs、kb-scene/frame.rs、kb-scene/glance.rs、kb-scene/node.rs、kb-scene/page/ink.rs、kb-scene/painter.rs、kb-scene/slots.rs、kb-scene/space.rs、kb-scene/walk.rs、kb-ui/paint.rs |
 | `pencil` | 2 | kb-app/ai_board_view.rs、kb-app/board_shots.rs、kb-app/paint.rs、kb-app/recall_page/folder.rs、kb-scene/board/edges.rs、kb-scene/components/relation_board.rs、kb-scene/frame.rs、kb-scene/ink/mod.rs、kb-scene/ink/paint.rs、kb-scene/page/mod.rs、kb-scene/painter.rs、kb-scene/proposal.rs、kb-ui/paint.rs |
-| `wave` | 1 | kb-app/board_scene.rs、kb-app/co2_shots.rs、kb-scene/node.rs |
+| `wave` | 1 | kb-app/board_scene.rs、kb-app/co2_shots.rs、kb-scene/node.rs、kb-ui/widgets/capsule.rs |
 | `ease` | 1 | （没认出） |
 | `type` | 1 | （没认出） |
 | `elev` | 14 | kb-scene/frame.rs |
@@ -283,7 +283,7 @@ graph BT
 | `recall` | 4 | kb-app/recall_page/home.rs、kb-app/recall_page/menus.rs、kb-app/recall_page/study.rs、kb-app/recall_page/study_card.rs、kb-app/recall_page/study_end.rs、kb-app/recall_page/study_place.rs、kb-app/recall_page/transition.rs、kb-scene/node.rs、kb-theme/load.rs |
 | `frame` | 11 | kb-app/bench_map.rs、kb-app/name_edit.rs、kb-app/proposal_bar.rs、kb-scene/board/cards.rs、kb-scene/glance.rs、kb-scene/proposal.rs、kb-scene/space.rs、kb-scene/walk.rs、kb-theme/load.rs |
 | `ai_demo` | 1 | kb-app/ai_board.rs、kb-app/ai_board_view.rs、kb-app/ai_motion.rs、kb-app/board_reply.rs、kb-app/float_window/body_board.rs、kb-app/nav.rs |
-| `doodle` | 86 | kb-app/card_face.rs、kb-app/recall_page/folder.rs、kb-scene/frame.rs、kb-scene/marks.rs、kb-scene/node.rs、kb-scene/painter.rs、kb-scene/slots.rs、kb-theme/load.rs、kb-ui/paint.rs |
+| `doodle` | 86 | kb-app/card_face.rs、kb-app/recall_page/folder.rs、kb-scene/frame.rs、kb-scene/marks.rs、kb-scene/node.rs、kb-scene/painter.rs、kb-scene/slots.rs、kb-theme/load.rs、kb-ui/paint.rs、kb-ui/widgets/capsule.rs |
 
 ## 6. 线程、后台任务和通道
 

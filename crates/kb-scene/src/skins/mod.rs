@@ -15,6 +15,7 @@ mod numeral;
 mod quote_mark;
 pub mod wave;
 
+pub use band::fit as band_fit;
 pub use wave::{Shape, Shapes, Sound, Sounds};
 
 use kb_theme::{Decor, Doodles, NodeStyle, Part, WaveRule};
