@@ -9,7 +9,7 @@ pub mod options;
 pub(crate) mod panel;
 pub mod select;
 
-use std::collections::HashSet;
+use std::{collections::HashSet, rc::Rc};
 
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
@@ -39,6 +39,14 @@ fn sample_of<'a>(g: Group, o: &Opt, theme: &'a Theme) -> Sample<'a> {
         Group::Style => Sample::Text("", None),
         _ => Sample::Text(&s.text, None),
     }
+}
+
+/// 浮条（笔迹选中条同用）摆在选中框 sel 的哪里，返回左上角：选中物上方居中，顶上放不下（不到 reserve）或 below 就放下面；左右夹在白板露出来的部分里。
+/// size 是条的宽高，[pad, reserve, gap] 取 `[ui.float_bar]`（物理像素）：内边距、顶上留多少、离选中物多远。
+pub fn place(sel: Rect, [w, h]: [f32; 2], [pad, reserve, gap]: [f32; 3], side: f32, win: [f32; 2], below: bool) -> [f32; 2] {
+    let x = ((sel[0] + sel[2] - w) / 2.0).clamp(side + pad, (win[0] - w - pad).max(side + pad));
+    let y = if !below && sel[1] - gap - h >= reserve { sel[1] - gap - h } else { (sel[3] + gap).min(win[1] - h - pad) };
+    [x, y]
 }
 
 /// 这一帧浮条要的：主题、白板（选区的屏幕位置）、快照、选中的实例、dpr、聊天栏占的宽、窗口、指针（悬停预览）、时钟与减少动效开关。
@@ -95,8 +103,22 @@ pub struct FloatBar {
     cached_opts: Option<((u64, u64, Option<Group>), Vec<Opt>)>,
     /// 缓存一级各组按钮的当前缩样（按主题版本、选区代次失效）。
     cached_current: Option<((u64, u64), Vec<(Group, Option<Opt>)>)>,
+    /// 缓存颜色格（按主题版本、是不是标题笔色失效）。
+    cached_cells: Option<((u64, bool), Rc<Cells>)>,
     /// 一级钮悬停签量字用。
     measure: crate::measure::Measure,
+}
+
+/// 一排颜色格：（色，点了写什么）和只有色的那一列（调色板画它）。
+struct Cells {
+    cells: Vec<([f32; 4], PatchEdit)>,
+    colors: Vec<[f32; 4]>,
+}
+
+impl Cells {
+    fn of(cells: Vec<([f32; 4], PatchEdit)>) -> Self {
+        Self { colors: cells.iter().map(|(c, _)| *c).collect(), cells }
+    }
 }
 
 impl FloatBar {
@@ -220,18 +242,13 @@ impl FloatBar {
             })
             .flatten();
         let style_color = style_frame.as_ref().map_or(kb_theme::FrameColor::Fixed, kb_theme::Frame::color_mode);
-        let cells = if hl_mode {
-            self.hl_cells(theme)
-        } else if self.level == Some(Group::Style) && style_color == kb_theme::FrameColor::Shades {
-            style_frame
-                .as_ref()
-                .map(|f| f.shades.iter().map(|s| (s.color.0, PatchEdit::Tint(Some(s.name.clone())))).collect())
-                .unwrap_or_default()
+        let cells = if self.level == Some(Group::Style) && style_color == kb_theme::FrameColor::Shades {
+            Rc::new(Cells::of(style_frame.as_ref().map(|f| f.shades.iter().map(|s| (s.color.0, PatchEdit::Tint(Some(s.name.clone())))).collect()).unwrap_or_default()))
         } else {
-            self.cells(theme)
+            self.cells(theme, hl_mode)
         };
+        let (cells, colors) = (&cells.cells, &cells.colors);
         let cols = cells.len().max(1);
-        let colors: Vec<[f32; 4]> = cells.iter().map(|(c, _)| *c).collect();
         let selected = if self.level == Some(Group::Style) && style_color == kb_theme::FrameColor::Shades {
             let cur = match self.held.as_ref() {
                 Some((PatchEdit::Tint(t), _)) => t.as_deref(),
@@ -241,7 +258,7 @@ impl FloatBar {
         } else {
             cells.iter().position(|(_, e)| self.is_current(e))
         };
-        let pal = Palette { cells: &colors, cols, recent: &[], selected, custom: Some(self.hsv) };
+        let pal = Palette { cells: colors, cols, recent: &[], selected, custom: Some(self.hsv) };
         // 卡面 / 风格面板里的颜色行：同一份格子排成一行，不带自选色方块（末尾的自选色入口打开颜色组那块完整的调色板）。
         let pal_row = Palette { custom: None, ..pal };
         let sep = pad * 2.0;
@@ -274,7 +291,6 @@ impl FloatBar {
             }
             Some(Group::More) => (btn[0] + pad + run(more_n, item[0]), item[1].max(btn[1])),
             Some(Group::PortalLook) => (btn[0] + pad + run(kb_domain::portal::LOOKS.len(), item[0]), item[1].max(btn[1])),
-            Some(Group::Cover) if self.sel.mode == Mode::Portal => (btn[0] + pad + run(2, item[0]), item[1].max(btn[1])),
             Some(Group::Cover) => (btn[0] + pad + run(2, item[0]), item[1].max(btn[1])),
             // 卡面 / 子白板风格面板：上面是选项格，下面按需展开一行颜色；位置全在 panel.rs。
             Some(Group::Face | Group::Style) => {
@@ -284,9 +300,7 @@ impl FloatBar {
             Some(_) => (btn[0] + pad + run(opts_len, cell[0]), cell[1].max(btn[1])),
         };
         let (w, h) = (body_w + pad * 2.0, body_h + pad * 2.0);
-        // 选中物上方居中，顶上放不下（不到 reserve）就放下面；左右夹在白板露出来的部分里。
-        let x0 = ((sel_rect[0] + sel_rect[2] - w) / 2.0).clamp(a.side + pad, (a.win[0] - w - pad).max(a.side + pad));
-        let y0 = if sel_rect[1] - gap - h >= reserve { sel_rect[1] - gap - h } else { (sel_rect[3] + gap).min(a.win[1] - h - pad) };
+        let [x0, y0] = place(sel_rect, [w, h], [pad, reserve, gap], a.side, a.win, false);
         let bar: Rect = [x0, y0, x0 + w, y0 + h];
         let anim_bar = self.bar_rect.drive(0, bar, theme.transition("hover"), a.now);
         let alpha = self.appear.drive_from(0, 0.0, 1.0, theme.transition("panel"), a.now);
@@ -331,7 +345,7 @@ impl FloatBar {
                                 hovered = Some(e.clone());
                             }
                         }
-                        self.edits = cells.into_iter().map(|(_, e)| e).collect();
+                        self.edits = cells.iter().map(|(_, e)| e.clone()).collect();
                     }
                     Group::More => {
                         for (k, it) in more.iter().enumerate() {
@@ -395,7 +409,7 @@ impl FloatBar {
                                 ui.hue_button(id("custom"), shift(hue_rect), "float_cap", Flags::default());
                             }
                             self.pal_at = self.edits.len();
-                            self.edits.extend(cells.into_iter().map(|(_, e)| e));
+                            self.edits.extend(cells.iter().map(|(_, e)| e.clone()));
                         }
                     }
                     _ => {
@@ -426,18 +440,18 @@ impl FloatBar {
         hovered
     }
 
-    /// 颜色那一格一格：第一格"无色 / 恢复默认"（`Tint(None)`，卡片与白板均支持悬停预览清空与恢复默认色），再是主题 `[float_bar] colors` 的区域色。
-    fn cells(&self, theme: &Theme) -> Vec<([f32; 4], PatchEdit)> {
-        let clear = std::iter::once((Rgba::default().0, PatchEdit::Tint(None)));
-        let colors = theme.float_bar.colors.iter().map(|n| (theme.family(n).and_then(|f| f.get("solid")).unwrap_or_default().0, PatchEdit::Tint(Some(n.clone()))));
-        clear.chain(colors).collect()
-    }
-
-    /// 标题荧光笔 / 装饰的色格：第一格"跟卡走"（清掉 hl_tint），再是主题色板。
-    fn hl_cells(&self, theme: &Theme) -> Vec<([f32; 4], PatchEdit)> {
-        let follow = Some((Rgba::default().0, PatchEdit::HlTint(None)));
-        let colors = theme.float_bar.colors.iter().map(|n| (theme.family(n).and_then(|f| f.get("solid")).unwrap_or_default().0, PatchEdit::HlTint(Some(n.clone()))));
-        follow.into_iter().chain(colors).collect()
+    /// 颜色那一格一格，按（主题版本、是不是标题笔色）缓存，鼠标移动不重排：
+    /// 第一格"无色 / 恢复默认"（`Tint(None)`，卡片与白板均支持悬停预览清空与恢复默认色；标题笔色是"跟卡走"，清掉 hl_tint），再是主题 `[float_bar] colors` 的区域色。
+    fn cells(&mut self, theme: &Theme, hl: bool) -> Rc<Cells> {
+        let key = (theme.version, hl);
+        if let Some((_, c)) = self.cached_cells.as_ref().filter(|(k, _)| *k == key) {
+            return c.clone();
+        }
+        let edit = |n: Option<&String>| if hl { PatchEdit::HlTint(n.cloned()) } else { PatchEdit::Tint(n.cloned()) };
+        let colors = theme.float_bar.colors.iter().map(|n| (theme.family(n).and_then(|f| f.get("solid")).unwrap_or_default().0, edit(Some(n))));
+        let built = Rc::new(Cells::of(std::iter::once((Rgba::default().0, edit(None))).chain(colors).collect()));
+        self.cached_cells = Some((key, built.clone()));
+        built
     }
 
     /// 选项 e 是不是选区现在的颜色（选中的几张不一样就都不是）。

@@ -159,12 +159,12 @@ impl ChatPane {
     }
 
     /// 白板页每帧告诉聊天栏此刻选中了什么、眼前是哪块白板；选中变了就让小片重新跟着选中走。
-    pub fn set_board(&mut self, ids: impl IntoIterator<Item = Id>, here: Option<Id>) {
-        let mut v: Vec<Id> = ids.into_iter().collect();
-        v.sort();
-        if v != self.selection {
+    /// 每帧都来：没变就只比一遍（不收集、不排序），变了才重排存下。
+    pub fn set_board(&mut self, ids: &HashSet<Id>, here: Option<Id>) {
+        if ids.len() != self.selection.len() || !self.selection.iter().all(|i| ids.contains(i)) {
             self.dismissed.clear();
-            self.selection = v;
+            self.selection = ids.iter().copied().collect();
+            self.selection.sort();
         }
         self.board = Some(BoardNow { here });
     }

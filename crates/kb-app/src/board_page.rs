@@ -394,7 +394,7 @@ impl Page for BoardPage {
         let ai = cx.chat.ai.clone();
         // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是当前地图框或露出来那块中心的区域，同 nav.rs `open_board`）。
         let shown = self.place.last().copied().or(here).or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
-        cx.chat.set_board(self.gesture.sel.cards().iter().copied(), shown);
+        cx.chat.set_board(self.gesture.sel.cards(), shown);
         // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
         self.room.update(snap, cx.cmd, cx.out.pending);
         let mut busy: std::collections::HashSet<Id> = HashSet::new();

@@ -74,7 +74,7 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     let cards: Vec<Id> = snap.instances.iter().filter(|i| i.region == region && i.parent.is_none()).map(|i| i.id).take(2).collect();
     let picks: Vec<Id> = cards.iter().copied().chain([region]).collect();
     let typed = |p: &mut ChatPane| p.draft = "把这几个讲一遍".into();
-    let on_board = |p: &mut ChatPane| p.set_board(picks.iter().copied(), Some(region));
+    let on_board = |p: &mut ChatPane| p.set_board(&picks.iter().copied().collect(), Some(region));
 
     // 选中的小片 + 安静的星芒片（「★ 演示白板」）+ 打了一半的话。
     let mut sel = base();
