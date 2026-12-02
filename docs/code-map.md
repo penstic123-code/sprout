@@ -78,6 +78,8 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/board_act.rs` | 165 | 白板上对选中物的操作（浮条"⋯"和右键菜单的清单和这一处执行）。右键 = "⋯" 的常用项加上不常用的（主人 2026-12-01 改：两处都有删除）： |
 | `src/board_after.rs` | 136 | 白板一帧的收尾：kb-ui 和输入框都跑完之后，把这一帧收集到的东西落成动作（见 `BoardPage::finish`）。 |
 | `src/board_bar.rs` | 73 | 白板右上角，聚焦时有一行：返回、层数、关系筛选（新建便签在底部工具条，toolbar.rs）。状态句不在这里，是全局的（notice.rs）。 |
+| `src/board_create.rs` | 68 | 白板上新建东西：卡、自由文字、子白板、表格、传送门。落脚（落进哪个框、远看时镜头飞近）只有 `land` 一处，几种新建共用。 |
+| `src/board_frame.rs` | 410 | 白板一帧的三步（`BoardPage::frame` 的主体）：画（kb-ui 从下往上摆好）、收结果（各层的事件落成状态改动和写入）、egui（输入框）。 |
 | `src/board_input.rs` | 274 | 白板的输入路由：键盘（盖层页、播放、编辑页、白板快捷键各管各的一段）、鼠标、滚轮、触笔、拖入文件；返回要不要再画一帧。 |
 | `src/board_list/data.rs` | 173 | 目录视图右边列什么（纯函数，不画东西）：左边选中的那一格和它下面各层各一节，节和左边那棵树一一对应、同一个顺序。 |
 | `src/board_list/imports.rs` | 225 | "导入的资料"那一枝（纯函数，不画东西；design/space.md「第三种视图」）：带来源记录的卡 → 一棵文件夹树。 |
@@ -85,7 +87,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/board_list/place.rs` | 100 | 目录视图的摆放（只算矩形，不画）：右上"白板 \| 目录"（和白板档同一个位置）、它左边放批量操作的那一行、 |
 | `src/board_list/view.rs` | 289 | 目录视图怎么画：树的行用弹层那同一种（kb-ui tree_row），卡用收集盒那张纸（card_face.rs 托盘的小卡），节头也是树行。 |
 | `src/board_menu.rs` | 47 | 白板上的右键菜单（kb-ui 画，ui-redesign.md「更多 / 右键」）：在指针处出一张浮起的小纸，只放操作（图标 + 名字）： |
-| `src/board_page.rs` | 711 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
+| `src/board_page.rs` | 380 | 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现： |
 | `src/board_picker.rs` | 344 | 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"， |
 | `src/board_reply.rs` | 158 | 白板收到的两种回信：盖层页交回的事（`Effect`）、命令线程的回复（`Reply`）。 |
 | `src/board_scene.rs` | 267 | 白板每一帧画之前的准备和画白板本身：头一件事（地图、跳转、聊天栏、沉浸收放）、各后台缓存推一步、拖动预览、组装 `kb_scene::Ui` 画出白板， |
@@ -96,7 +98,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/brand.rs` | 16 | 程序的名字：窗口标题和左上角的字标只从这里取（安装包、Mac 的 Info.plist 各自写同一个名字）。 |
 | `src/brush_shots.rs` | 132 | 手绘的离屏截图（`kb-app <库> --brush-shots <目录>`，design/ink.md）：每种画笔一笔、形状辅助前后、贴纸和胶带、 |
 | `src/camera.rs` | 411 | 相机（design/map.md「镜头和导航」）：主地图只有一个空间，镜头只会飞。不在地图上的板（演示板、收集盒里的板，kb-domain board.rs `on_map`） |
-| `src/canvas.rs` | 581 | 白板上的点按和编辑：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、建卡、卡片和批注的编辑开始与保存。 |
+| `src/canvas.rs` | 479 | 白板上的点按：左键按下 / 松开交给手势、拖线连卡、拖进框、拖线弯把手、手柄改大小、落脚规矩。建东西在 board_create.rs，编辑的开始与保存在 edit_flow.rs。 |
 | `src/card_face.rs` | 576 | 卡面（收集盒页、托盘、白板目录共用）：一张卡的版面和画法（ui-redesign.md「收集盒规矩」卡、角注行、去处色签、语音 / 照片 / 附件、便签、白板几行）。 |
 | `src/card_looks.rs` | 52 | 卡面的样式覆盖缓存（收集盒页、白板托盘、白板列表三处画 `card_face` 共用）：一张卡画哪份实例样式（架子上的优先）， |
 | `src/chat/derived.rs` | 81 | 聊天列表里从快照派生的几张表（AI 建的卡的小条、整理结果展开的行、待收卡的当前样子）：只在快照版本、条目、主题、展开状态变了才重算， |
@@ -125,6 +127,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/edge_note_shots.rs` | 86 | P10 ⑥乙的离屏截图（`kb-app --edge-note-shots <目录>`）：悬停的卡出四个连接点、从连接点拖线（淡墨预览）、 |
 | `src/edge_tags.rs` | 126 | 屏幕边缘去处签（design/map.md R7）：选中或激活悬停对象的屏外关系在视口边缘画成纸签（[ui.edge_tag]）。 |
 | `src/edit.rs` | 222 | 卡片上的编辑：egui 输入框盖在标题和正文的位置上，跟着平移缩放走。 |
+| `src/edit_flow.rs` | 42 | 白板上编辑的开始与保存：卡片、区域名改名开始，保存并结束。输入框本身在 edit.rs，这里只管"开哪一个、存哪一个"。 |
 | `src/edit_shots.rs` | 132 | 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、 |
 | `src/egui_layer.rs` | 248 | egui 只做文字输入（architecture.md 第 1 节第 2 条决定）：这里管 egui-winit 的状态（键盘、输入法）、 |
 | `src/escape.rs` | 122 | Esc：一次按键只有一个消费者，顺序固定（design/ui-redesign.md「Esc 与返回」）： |
@@ -157,7 +160,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/inbox_page/view.rs` | 115 | 收集盒页的几块静态画法：时间线节点名、抽屉 / 小格的面、昨晚整理一行。只管画，不管状态和点击（点击在 mod.rs 的 `handle`）。 |
 | `src/inbox_shots.rs` | 251 | 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）： |
 | `src/ink_pop.rs` | 285 | 白板工具条上方弹出的小纸（kb-ui 画，design/ink.md「工具条」）：已选中的画笔、贴纸、橡皮擦再点一次弹出。 |
-| `src/intents.rs` | 263 | 白板页面各层画完后的意图分发：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
+| `src/intents.rs` | 331 | 白板页面各层画完后的意图分发（含托盘落卡、选白板弹层的结果）：浮条、右键菜单、底部工具条、建议线按钮、提议按钮、位置栏、搜索浮层、右上角工具条（聚焦、树状图）、聊天栏。 |
 | `src/interact.rs` | 536 | 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线； |
 | `src/layer_shots.rs` | 48 | 层次的离屏截图（`kb-app <库> --shots layer <目录>`，design/map.md R5）：两张卡压在一起，乙在甲上面； |
 | `src/layers.rs` | 230 | 叠在页面上的 kb-ui 层：一帧只有一个 kb-ui `Ui`，`run` 是画这一帧的唯一入口（动效开关、建 Ui、画页面、画导航、收尾）； |
@@ -165,7 +168,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/library_move.rs` | 195 | 把整个知识库挪到别的文件夹里（design/library.md「移动知识库」）。库在关着的时候才动： |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 295 | Sprout 程序入口（名字在 brand.rs）。 |
+| `src/main.rs` | 298 | Sprout 程序入口（名字在 brand.rs）。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 121 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 95 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
@@ -221,7 +224,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/press.rs` | 28 | 按下之后挪了多远才算拖：卡、文件夹、块、树里的白板都问这一处，阈值只有 `[edit] slop` 一个。 |
 | `src/progress_row.rs` | 153 | 导入、导出的进度行（ui-redesign.md「导入导出规矩」）：顶行下面一行。清点中、跑着（"导入 n / 总数"、细进度条、×）、 |
 | `src/proposal_bar.rs` | 57 | 白板上提议虚线框的两个小字按钮（kb-ui 画）：框的右上角、压在边线上，"确认""拒绝"两个字，没有底色块。 |
-| `src/proposal_shots.rs` | 48 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
+| `src/proposal_shots.rs` | 71 | 提议虚线框的离屏截图（`kb-app --proposal-shots <目录>`）：演示库里没有整理提议，这里在内存里挑画面中间看得见的几张卡当两条提议 |
 | `src/read_page/book/dock.rs` | 85 | 正下方 5 颗悬浮工具（框选截图 · T 文字标注 · 荧光笔 · 画笔 · 橡皮擦）和荧光笔 / 画笔的样式面板（色点 + 粗细三档）。 |
 | `src/read_page/book/dots.rs` | 28 | 一排色板色点（选区动作条和样式面板共用）：每点是一个"color_dot"热区，选中的画一圈外环。 |
 | `src/read_page/book/excerpt.rs` | 103 | 摘录：命令参数（含目标白板和标注色）、触发摘录、书页上摘录标注的画法（高亮条 / 框）。 |
@@ -521,7 +524,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/link.rs` | 50 | 正文里的双链 `[[标题]]`（plan.md 3.2）：找出来、改名时改写。 |
 | `src/markdown.rs` | 558 | Markdown 的唯一读法：正文 → 块列表，块里是行内片段。检索切块、卡片内容槽、聊天、双链都从这里取， |
 | `src/markdown_reveal.rs` | 383 | 编辑页光标所在的块露出 Markdown 符号（design/editor.md「所见即所得的编辑」，实时预览的做法）。 |
-| `src/markdown_write.rs` | 617 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
+| `src/markdown_write.rs` | 647 | 编辑页的一块 → Markdown（design/editor.md「所见即所得的编辑」）。markdown.rs 只读；往回写只有这里。 |
 | `src/media.rs` | 187 | 笔记里的媒体文件写在哪、是什么（design/canvas-objects.md「数据」）：Markdown 图片行的目标 ↔ 知识库里的相对路径， |
 | `src/mention.rs` | 174 | 自动链接和反链（design/data.md「自动链接和反链」）：卡片的标题和别名就是关键词，别的卡正文里写到了就算"提到"， |
 | `src/node.rs` | 102 | 节点：一篇 Markdown 笔记在内存里的样子（plan.md 3.2）。 |

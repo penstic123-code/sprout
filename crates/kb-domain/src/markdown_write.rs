@@ -468,6 +468,25 @@ fn longest_run(s: &str, c: char) -> usize {
     s.split(|x| x != c).map(str::len).max().unwrap_or(0)
 }
 
+/// 正文里第 idx 条待办（`- [ ]` / `- [x]`，按出现顺序）翻成另一个完成态：返回（被换掉的字节范围，原字，新字）。
+/// 只重写这一块，别处一个字不动；idx 越界、或改完和原来一样就是 None。
+pub fn toggle_task(body: &str, idx: usize) -> Option<(Range<usize>, String, String)> {
+    let blocks = crate::markdown::parse(body);
+    let b = blocks.iter().filter(|b| matches!(b.kind, Kind::Item { task: Some(_), .. })).nth(idx)?;
+    let range = b.src.start..b.src.start + body[b.src.clone()].trim_end().len();
+    let old = body[range.clone()].to_string();
+    let mut draft = Draft::read(b, body);
+    if let Kind::Item { task: Some(done), .. } = &mut draft.kind {
+        *done = !*done;
+    }
+    let line = body[..range.start].rfind('\n').map_or(0, |i| i + 1);
+    let pre = &body[line..range.start];
+    let indent = if pre.trim().is_empty() { pre } else { "" };
+    let part = Part { draft: &draft, orig: None, gap: None };
+    let new: String = join(&[part], indent).into_iter().map(|(g, t)| g + &t).collect();
+    (new != old).then_some((range, old, new))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -613,5 +632,16 @@ mod tests {
         assert_eq!(d.write(), "***字***");
         d.toggle(0..3, Inline::Strong);
         assert_eq!(d.write(), "*字*");
+    }
+
+    /// 翻第 idx 条待办：只换那一行（缩进照旧），别的行不动；越界不动。
+    #[test]
+    fn toggling_a_task_rewrites_only_that_line() {
+        let body = "前言\n\n- [ ] 一\n  - [x] 二\n";
+        let (range, old, new) = toggle_task(body, 1).unwrap();
+        assert_eq!((old.as_str(), new.as_str()), ("- [x] 二", "- [ ] 二"));
+        assert_eq!(&body[range], "- [x] 二");
+        assert_eq!(toggle_task(body, 0).unwrap().2, "- [x] 一");
+        assert!(toggle_task(body, 2).is_none());
     }
 }

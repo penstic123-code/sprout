@@ -26,6 +26,8 @@ mod board_reply;
 mod board_scene;
 mod float_bar;
 mod board_status;
+mod board_create;
+mod board_frame;
 mod canvas;
 mod cursor;
 mod intents;
@@ -124,6 +126,7 @@ mod proposal_bar;
 #[cfg(feature = "shots")]
 mod proposal_shots;
 mod edit;
+mod edit_flow;
 mod egui_layer;
 #[cfg(feature = "shots")]
 mod fake;

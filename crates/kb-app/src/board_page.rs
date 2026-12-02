@@ -1,49 +1,44 @@
 //! 白板页面：白板专属的状态（手势、编辑、拖动预览、工具条、位置栏、线按钮、提议、调色盘、手绘）和它的 `Page` 实现：
 //! 输入路由（鼠标落在 kb-ui 哪一层登记过的地方就不给白板，命中表在 kb-ui hits.rs）、命令线程回复的去处、每帧的画法。
-//! 点按和编辑在 canvas.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
+//! 点按在 canvas.rs，建东西在 board_create.rs，编辑的开始与保存在 edit_flow.rs，每帧的三步在 board_frame.rs，镜头和跳转在 nav.rs，各工具条的意图分发在 intents.rs。
 //! 快捷键：F 聚焦选中的卡，P 播放（play_view.rs；播放开着时键盘只给它），回车打开选中的那一张（卡聚焦看；区域不走回车，点它的名字飞过去），Esc 按 nav.rs `escape` 的顺序退一步（盖层页开着时键盘只给那一页，见 overlays.rs），Ctrl+F 搜索，Ctrl+L 整理当前空间的布局，Ctrl+Z / Ctrl+Y 撤销重做，
 //! Ctrl+V 粘贴图片或文件（命令线程读剪贴板，回来后和拖进来的文件同走 drop_in.rs）。
 
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::PathBuf,
 };
 
 use kb_domain::Id;
-use kb_scene::skins::Sounds;
 use kb_ui::UiState;
 
 use crate::{
     board_after::After,
-    board_scene::{Scene, playing},
-    egui_layer::Ending,
-    board_bar::{Bar, Tools},
+    board_frame::{Taken, Typed},
+    board_bar::Bar,
     board_menu::BoardMenu,
     crumbs::Crumbs,
     edge_bar::EdgeBar,
     edge_tags::EdgeTags,
-    edit::{self, Editing},
-    focus_view::{self, FocusView},
-    play_view::{self, PlayView},
-    float_bar::{self, FloatBar},
+    edit::Editing,
+    focus_view::FocusView,
+    play_view::PlayView,
+    float_bar::FloatBar,
     media_probe::Probe,
     views::Views,
     interact::Interact,
-    layers::{self, COVER, INK, LINES, PLAY, Pass},
-    name_edit, note_edit,
-    sheet_edit,
+    layers,
     ops::Request,
-    overlays::{Overlays, PageIn},
+    overlays::Overlays,
     page::{Cx, Event, Opens, Page},
-    page_view::{self, Origin, PageView},
+    page_view::PageView,
     player::Player,
     proposal_bar::ProposalBar,
     read_page::ReadPage,
     recall_page,
     search::Search,
-    search_overlay,
     sketch::Sketcher,
-    toolbar::{self, Toolbar},
+    toolbar::Toolbar,
     tray::Tray,
     image_pick::FilePick,
     spotlight::{Here, Spotlight},
@@ -369,343 +364,17 @@ impl Page for BoardPage {
         true
     }
 
+    /// 一帧：准备 → 画白板 → 画 kb-ui（`draw`）→ 收各层的结果（`take_results`）→ egui 输入框（`type_in`）→ 收尾（`finish`）。三步在 board_frame.rs。
     fn frame(&mut self, cx: &mut Cx) {
         let zen = self.prepare(cx);
-        let Some(Scene { area, side, covers, picker_open, drop_n, now, reduced, here, ai_moving, pointer, track, hop, dragging, board_held, board_hover, frame, mut drag_prims, sizing_inst, spot_free }) = self.scene(cx) else { return };
-        let (theme, snap) = (cx.theme, cx.snap);
-        let Some(l) = cx.live.as_deref_mut() else { return };
-        self.page.set_focused(l.focused);
-        self.focus.set_focused(l.focused);
-        let audio_playing = playing(&track, &self.probe);
-        let input = l.uin.take();
-        let dpr = l.stage.view.dpr as f32;
-        let win = [l.stage.view.size[0] as f32, l.stage.view.size[1] as f32];
-        let pass = Pass { theme, input: &input, dpr, now, reduced, win, search: self.search.open.then_some(&self.search), zen, peek: zen && self.nav_peek() };
-        // 浮条不出的时候：正在编辑卡片（输入框在卡上）、手势进行中（拖动、框选、拖线），树状图和聚焦（只读的临时排布）。
-        let none = HashSet::new();
-        let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();
-        let picked = if paintable { self.gesture.sel.cards() } else { &none };
-        let picked_edge = paintable.then_some(self.gesture.sel.edge()).flatten();
-        let editing_note = matches!(self.editing, Some(Editing::Note(_)));
-        // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
-        let (board, view) = (&l.stage.board, &l.stage.view);
-        self.place = crate::crumbs::located(board.index(), snap, area, here, theme.map.here);
-        let tools = Tools { spot: &self.spot };
-        let ai = cx.chat.ai.clone();
-        // 白板的选中和眼前这块白板告诉聊天栏：输入框上方的小片跟着选中走，星芒菜单的"这块白板"指它（位置栏最里面那个框，不在框里是当前地图框或露出来那块中心的区域，同 nav.rs `open_board`）。
-        let shown = self.place.last().copied().or(here).or_else(|| crate::nav::region_here(snap, &l.stage, f64::from(side)));
-        cx.chat.set_board(self.gesture.sel.cards(), shown);
-        // 让开钮：写入落地后判一遍压没压着；正拖着、编辑着的实例报给命令层，AI 排版绕开它们。
-        self.room.update(snap, cx.cmd, cx.out.pending);
-        let mut busy: std::collections::HashSet<Id> = HashSet::new();
-        if dragging {
-            busy.extend(self.gesture.lifted());
-        }
-        busy.extend(sizing_inst);
-        if let Some(Editing::Card(e)) = &self.editing {
-            busy.insert(e.inst);
-        }
-        if let Some(b) = self.room.busy(busy) {
-            cx.out.tell(Request::Busy(b));
-        }
-        let ai_marks = crate::ai_board_view::marks(cx.chat, &self.ai, snap, board, here, theme, dpr);
-        let ai_row = crate::ai_board_view::row(&self.ai, cx.chat, snap, here);
-        let pane = &mut *cx.chat;
-        // 聊天栏的标题链接用白板缓存里的同一份规则（单一来源）。
-        if let Some(c) = board.drawn() {
-            pane.links.adopt(c.basis.mentions.titles());
-        }
-        let page_zen = self.page.zen();
-        let Self { edges, edge_tags, props, float, stroke_bar, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
-        let mut page_busy = false;
-        let mut cover_busy = false;
-        let unix = kb_command::clock::now();
-        let root = l.surface.root.as_deref();
-        let pin = PageIn { theme, snap, area, win, input: &input, pointer, dpr, now, unix, reduced, root, feeds: self.views.feeds(), feeds_rev: self.views.rev(), comps: self.comps.parsed(), cfg: &cx.cmd.page, settings: cx.cmd, space: cx.space, today: self.views.today(), ai: &ai, import: &self.import, floats: self.float_windows.has_any() };
-        let overlays = &mut self.overlays;
-        let tray = &mut self.tray;
-        let mut tray_busy = false;
-        let mut float_busy = false;
-        let mut covered = false;
-        let focus = &mut self.focus;
-        let mut focus_busy = false;
-        // 播放开着：它铺整窗、画在导航之上（PLAY）；从它里面打开的聚焦看也在那一格、从中间那张飞出来落回去。
-        let play = &mut self.play_view;
-        let playing = play.shown();
-        let full = [0.0, 0.0, win[0], win[1]];
-        let idle = kb_ui::Input::default();
-        let play_in = play_view::In { theme, snap, area: full, win, input: if focus.inst().is_some() { &idle } else { &input }, root, now, reduced, dpr, layer: PLAY, card: play.hidden().and_then(|i| board.index().rect(i)), hide: playing.then(|| focus.inst()).flatten() };
-        let sounds = Sounds { shapes: Some(self.probe.shapes()), playing: audio_playing };
-        let mentions = board.drawn().map(|c| &c.basis.mentions);
-        let focus_in = if playing {
-            focus_view::In { theme, snap, area: full, win, input: &input, root, now, reduced, dpr, card: play.centre(), layer: PLAY, sk: sketch, sounds, mentions }
-        } else {
-            focus_view::In { theme, snap, area, win, input: &input, root, now, reduced, dpr, card: focus.inst().and_then(|i| board.index().rect(i)), layer: COVER, sk: sketch, sounds, mentions }
-        };
-        let mut play_busy = false;
-        let float_windows = &mut self.float_windows;
-        let read_board_picker = &mut self.read_board_picker;
-        let read_switch_rect = &mut self.read_switch_rect;
-        let portal_picker = &mut self.portal_picker;
-        let mut demo_busy = false;
-        let float_in = crate::float_window::In {
-            theme,
-            snap,
-            area,
-            win,
-            input: &input,
-            root,
-            dpr,
-            now,
-            reduced,
-            target: pane.target,
-            space_cfg: cx.space,
-            main_board: &cx.cmd.space.default_board,
-            sounds,
-            window: Some(&l.window),
-        };
-        let (fields, out) = layers::run(&pass, st, cx.nav, |ui| {
-            if let Some(c) = board_held {
-                ui.cursor_hold(c);
-            }
-            // 沉浸时、或盖层页盖住白板时，白板自己的按钮、浮条、工具条、位置栏、张数都退下（桌面盖着，也不该再接指针）。
-            covered = zen || covers;
-            if !covered {
-                ui.layer(LINES, |ui| {
-                    edges.frame(ui, theme, board, area, pointer, picked_edge, editing_note, dpr);
-                    edge_tags.frame(ui, theme, &board.hits().edge_tags, area, dpr);
-                    props.frame(ui, theme, board, dpr);
-                    float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
-                    let bounds = board
-                        .picked_stroke_box()
-                        .filter(|_| paintable)
-                        .map(|b| {
-                            let (a, z) = (view.to_screen([b[0], b[1]]), view.to_screen([b[2], b[3]]));
-                            [a[0] as f32, a[1] as f32, z[0] as f32, z[1] as f32]
-                        });
-                    stroke_bar.frame(ui, &crate::stroke_bar::In { theme, bounds, with_cards: !picked.is_empty(), d: dpr, side, win });
-                    ui.prims(ai_marks);
-                });
-                ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));
-                ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area, dpr, ai_measure));
-                ui.layer(layers::TOOLBAR, |ui| menu.frame(ui, theme, dpr, [side, 0.0, win[0], win[1]]));
-                // 托盘升起时工具条坐在托盘上面（条角上的待整理数要一直点得到）。
-                let rise = tray.rise(theme, now, reduced);
-                let drop_hover = dragging
-                    && l.cursor.is_some_and(|p| {
-                        tray.panel(theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, p.map(|v| v as f32)))
-                    });
-                ui.layer(INK, |ui| toolbar.frame(ui, &toolbar::In { theme, area, d: dpr, sk: sketch, rise, dragging }));
-                tray_busy = ui.layer(COVER, |ui| tray.frame(ui, &mut overlays.inbox, &pin, drop_hover));
-            }
-            // 正在拖动的白板卡片叠在托盘与分屏阅读页之上（沉浸编辑页全屏盖住时除外），确保分屏读书时拖摘录卡不会隐形。
-            if !page_zen && !drag_prims.is_empty() {
-                ui.layer(layers::PAGE, |ui| ui.prims(std::mem::take(&mut drag_prims)));
-            }
-            // 位置栏、右上工具条要在盖层页、聚焦看之前摆：后摆的画在上面。
-            layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, area, here, place, !back.is_empty(), covered);
-            // 沉浸编辑页完全盖住窗口时跳过底层盖层页绘制，避免每帧白画整页盖层。
-            if !page_zen {
-                // 读书（沉浸）自己铺满整窗，别的盖层页由这里铺底。
-                if covers && !overlays.read.zen() {
-                    layers::cover_back(ui, theme, win);
-                }
-                for o in overlays.all() {
-                    if o.is_open() {
-                        cover_busy |= ui.layer(o.layer(), |ui| o.frame(ui, &pin));
-                    }
-                }
-            }
-            // 播放、聚焦看、演示/书籍独立白板弹窗：沉浸编辑页开着时桌面盖住了，不画（关纸时露出来）。
-            if !page_zen {
-                play_busy = play.frame(ui, &play_in);
-                focus_busy = focus.frame(ui, &focus_in);
-                demo_busy |= overlays.read.side_switch(ui, read_board_picker, read_switch_rect, &crate::read_page::SideSwitch { theme, snap, space: cx.space, main: &cx.cmd.space.default_board, win, dpr, pointer: input.pointer, in_window: float_windows.has_read_open() });
-                demo_busy |= float_windows.frame(ui, &float_in);
-                portal_picker.frame(ui, theme, dpr, win, input.pointer, snap, cx.space, crate::board_picker::Mode::Move, &crate::board_picker::Choice::Main, None, &cx.cmd.space.default_board);
-                demo_busy |= portal_picker.busy();
-            }
-            let panels = layers::panels(ui, theme, pane, snap, view, |ui| {
-                page_busy = page.frame(ui, &page_view::In { theme, snap, win, input: &input, root, now, reduced, dpr, sk: sketch, sounds, mentions });
-            });
-            if let Some(n) = drop_n {
-                crate::drop_overlay::frame(ui, theme, win, dpr, n);
-            }
-            // 白板在最底层、最后报：指针不归任何控件和浮层时才轮到它。
-            ui.cursor_over(full, board_hover);
-            panels
-        });
-        let mut focus_acted = false;
-        if let Some(act) = self.focus.handle(&out.events, theme, &mut self.sketch) {
-            focus_acted = true;
-            match act {
-                focus_view::Action::Expand(node, inst) => self.page.open(node, Origin::Card(inst)),
-                focus_view::Action::Jump(node) => self.goto = Some(Opens::Jump(node)),
-                focus_view::Action::Connect(from) => self.search.show_connect(from),
-            }
-        }
-        self.play_view.handle(&out.events, snap, theme);
-        if let Some((inst, node, from)) = self.play_view.take_focus() {
-            self.focus.open(inst, node, from);
-        }
-        let float_act = self.float_windows.handle(&out.events, snap);
-        // 「记一笔」小窗关了（×、Esc）：有字就落进收集盒一张新卡，状态条给撤销（空的什么都不建）。
-        for req in self.float_windows.take_written() {
-            if cx.out.send(req) {
-                cx.nav.notice.show("已记入收集盒", true);
-            }
-        }
-        let read_side_pick = self.read_board_picker.handle(&out.events);
-        if let Some(choice) = self.portal_picker.handle(&out.events) {
-            let target = match choice {
-                crate::board_picker::Choice::Main => snap.region_named(&cx.cmd.space.default_board).map(|r| r.id),
-                crate::board_picker::Choice::Board { id, .. } => Some(id),
-                _ => None,
-            };
-            if let Some(to) = target {
-                let moving = std::mem::take(&mut self.moving);
-                if moving.is_empty() {
-                    self.portal_target = Some(to);
-                    self.sketch.tool = kb_scene::ui::InkTool::Portal;
-                } else if let Some(space) = crate::board_picker::space_of(snap, &cx.cmd.space.default_board, crate::board_picker::key_of(snap, &cx.cmd.space.default_board, &choice)) {
-                    self.gesture.sel.clear();
-                    if cx.out.send(Request::act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<Id>::new(), "region": space.region(), "parent": space.parent() }))) {
-                        cx.nav.notice.show("已移走", true);
-                    }
-                }
-            }
-        }
-        if !self.portal_picker.is_open() {
-            self.moving.clear();
-        }
-        if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == kb_ui::id::Id::new(crate::read_page::SIDE_SWITCH))) {
-            self.read_board_picker.toggle();
-        }
-        self.page.handle(&out.events, theme, &mut self.sketch);
-        if !page_zen {
-            for o in self.overlays.all() {
-                if o.is_open() {
-                    o.handle(&out.events, &pin);
-                }
-            }
-        }
-        self.tray.handle(&out.events, &mut self.overlays.inbox);
-        // 盖住白板的页开着时托盘不出（托盘开着去别的页，回来不该还开着）。
-        if covered {
-            self.tray.close();
-        }
-        // 托盘右上的小圆钮：去收集盒页。
-        if std::mem::take(&mut self.tray.to_page) {
-            cx.open = Some(Opens::Inbox);
-        }
-        let inbox = &mut self.overlays.inbox;
-        inbox.set_tray(self.tray.open);
-        // 托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
-        let spot = |at: [f32; 2]| {
-            let here = l.stage.camera.here();
-            let into = Self::landing(&l.stage.board, at, &HashSet::new(), here);
-            let raw = l.stage.view.to_world([at[0] as f64, at[1] as f64]);
-            let pos = if into == here {
-                raw
-            } else if let Some(c) = l.stage.board.drawn() {
-                c.spaces.convert(here, into, raw)
-            } else {
-                kb_layout::space::Spaces::of(snap, cx.space.geometry).convert(here, into, raw)
-            };
-            (into, pos)
-        };
-        // 单张卡：收集盒里的散卡 `place`；收集盒白板里的卡已经有实例，`move` 它本身（不多出一个实例，一步、一次撤销）。
-        if let Some((node, from, at)) = self.tray.take_drop() {
-            let (into, pos) = spot(at);
-            match from {
-                Some(inst) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(inst))]))),
-                None => _ = cx.out.send(Request::act("place", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))]))),
-            }
-        }
-        // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。
-        // 演示板是一个框：保留它并挪到落点；收回的子白板也是一个框（在架子上）：挪回落点；独立的白板是一个区域：nest_board 把它整块搬进来成为子白板。
-        if let Some((board, at)) = self.tray.take_drop_board() {
-            let (into, pos) = spot(at);
-            match board.frame.and_then(|f| snap.instance(f)) {
-                Some(frame) if snap.nodes.get(&frame.node).is_some_and(kb_domain::demo::is_demo) => {
-                    _ = cx.out.send(Request::act("batch", serde_json::json!({ "commands": crate::demo_steps::keep_at(frame, kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))])) })))
-                }
-                Some(frame) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(frame.id))]))),
-                None => {
-                    let args = kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("board", serde_json::json!(board.region))]);
-                    _ = cx.out.send(Request::act("nest_board", args));
-                }
-            }
-        }
-        // 还在讲的演示板讲完才进收集盒；页没开时也要数待整理几张：快照换了版本就问一次（开着时重取整份）。
-        inbox.running(cx.chat.turn.as_ref().and(crate::ai_board::this_turn(cx.chat)).and_then(|(b, _)| kb_domain::demo::frame(snap, b)));
-        inbox.sync(snap.rev);
-        let ai_click = crate::ai_board_view::clicked(&out.events, snap, here);
-        let room_click = self.room.clicked(&out.events);
-        cx.chat.inbox_count = (inbox.waiting > 0).then_some(inbox.waiting as u32);
-        // 右上"白板 | 目录"：进目录停在眼前这块白板（同聊天"这块白板"认的那一块）。
-        // 目录档自己也画这颗钮（点当前那一档照样发事件），所以只认白板露着时的。
-        if !covered && crate::board_list::to_list(&out.events) {
-            cx.open = Some(Opens::List(cx.chat.board.and_then(|b| b.here)));
-        }
-        if let Some(o) = cx.nav.clicked(&out.events) {
-            // 导航条上的页是并列的：切过去不记来源，来源栈清掉（escape.rs）。
-            if o.is_place() {
-                self.came_from.clear();
-                self.skip_from = true;
-            }
-            cx.open = Some(o);
-        }
-
-        let mut done = false;
-        let mut send_key = false;
-        let (pane, search, editing, page, focus, overlays, float_windows, read_board_picker, portal_picker) = (&mut *cx.chat, &mut self.search, &mut self.editing, &mut self.page, &mut self.focus, &mut self.overlays, &mut self.float_windows, &mut self.read_board_picker, &mut self.portal_picker);
-        let mut typed = (false, None);
-        let over_ui = pointer.is_some_and(|p| self.ui.top(p) != kb_ui::Layer::BASE);
-        let (egui, again) = l.egui.run(&l.window, (out.cursor, out.cursor_held), |ctx| {
-            // 顶层焦点仲裁：搜索浮层开着时互斥路由，仅渲染 search_overlay，防止底层输入框 / 弹窗 / 编辑页双消费按键或抢焦。
-            if search.open {
-                search_overlay::field(ctx, search, theme, win, dpr);
-                return;
-            }
-            // 选白板的弹层开着时只有它的搜索框打字（别的输入框画在最上面，会穿过弹层）。
-            if !page_zen && overlays.list.picking() {
-                crate::overlays::Overlay::field(&mut overlays.list, ctx, &pin);
-                return;
-            }
-            if picker_open {
-                float_windows.field(ctx, theme, dpr);
-                read_board_picker.field(ctx, theme, dpr);
-                portal_picker.field(ctx, theme, dpr);
-                return;
-            }
-            // 编辑页和聚焦看同时只有一边在打字（展开时聚焦看先收掉打字）。
-            let (p, f) = (page.keys(ctx, dpr), focus.keys(ctx, dpr));
-            typed = (p.0 || f.0, p.1.or(f.1));
-            done = match editing.as_mut() {
-                Some(Editing::Card(e)) => edit::show(ctx, theme, e, frame.edit.as_ref(), over_ui, dpr) == Ending::Commit,
-                Some(Editing::Note(n)) => note_edit::show(ctx, n, &l.stage.board, theme, l.stage.view.zoom as f32, dpr) == Ending::Commit,
-                Some(Editing::Sheet(s)) => sheet_edit::show(ctx, s, if overlays.home.open { overlays.home.pills() } else { &l.stage.board.hits().pills }, theme, dpr) == Ending::Commit,
-                Some(Editing::Name(n)) => name_edit::show(ctx, n, l.stage.board.index().name_rect(n.inst), theme, dpr) == Ending::Commit,
-                None => false,
-            };
-            send_key = pane.fields(ctx, &fields, theme, dpr);
-            // 编辑页 / 聚焦看正接管键盘时清掉任何可能被 egui 顺手赋上的焦点（如上一帧残留的 Tab 焦移）。
-            if page.typing() || focus.typing() {
-                crate::egui_layer::blur(ctx);
-            }
-            // 盖层页自己的输入框（沉浸编辑页打开时底层盖层挂起，不画 egui 框以免穿层叠画与抢焦）。
-            if !page_zen {
-                float_windows.field(ctx, theme, dpr);
-                read_board_picker.field(ctx, theme, dpr);
-                for o in overlays.all() {
-                    if o.is_open() {
-                        o.field(ctx, &pin);
-                    }
-                }
-            }
-        });
-        let busy = page_busy || focus_busy || demo_busy || play_busy || cover_busy || tray_busy || float_busy;
-        self.finish(cx, After { out, frame, egui, again, typed, done, send_key, focus_acted, float_act, read_side_pick, ai_click, room_click, hop, ai_moving, busy, now });
+        let Some(mut sc) = self.scene(cx) else { return };
+        let Some(sh) = self.shared(cx, &sc, zen) else { return };
+        let Some(d) = self.draw(cx, &sh, &mut sc) else { return };
+        let t = self.take_results(cx, &sh, &d);
+        let Some(e) = self.type_in(cx, &sh, &sc, &d) else { return };
+        let Taken { focus_acted, float_act, read_side_pick, ai_click, room_click } = t;
+        let Typed { egui, again, typed, done, send_key } = e;
+        let after = After { out: d.out, frame: sc.frame, egui, again, typed, done, send_key, focus_acted, float_act, read_side_pick, ai_click, room_click, hop: sc.hop, ai_moving: sc.ai_moving, busy: d.busy, now: sh.now };
+        self.finish(cx, after);
     }
 }
