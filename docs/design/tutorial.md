@@ -11,7 +11,7 @@
 ## 数据和生成器
 
 - 内容只在 `assets/tutorial/tutorial.toml`（文件头写了格式）；加练习只改它。
-- `kb <空文件夹> tutorial`（`crates/kb-cli/src/tutorial.rs`）读它，经命令层一步步建：`create` 建卡、`place` 按格子摆位、`new_frame` 收进区域和子白板、`connect`、`new_sheet`、`new_portal`、`draw`（贴纸）、`flashcard`、`lock`、`map`（把「另一张地图」移成单独的地图，原处留一枚门）。所以位置、大小、撤销历史都是真的。
+- `crates/kb-tutorial`（生成器的唯一一份）读它：`kb <空文件夹> tutorial` 和程序第一次打开（[library.md](library.md)，建到文档文件夹的「Sprout 教程库」）都调它；它读，经命令层一步步建：`create` 建卡、`place` 按格子摆位、`new_frame` 收进区域和子白板、`connect`、`new_sheet`、`new_portal`、`draw`（贴纸）、`flashcard`、`lock`、`map`（把「另一张地图」移成单独的地图，原处留一枚门）。所以位置、大小、撤销历史都是真的。
 - 文件夹里已经有东西就拒绝（`check_empty`）。不会碰任何已有的库。
 - 区域之间的距离、格子大小、卡默认大小在 `[layout]`，不写死在 Rust 里。
 

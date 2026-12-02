@@ -32,14 +32,14 @@ Copy-Item -Recurse (Join-Path $root 'assets') (Join-Path $out 'assets')
 $readme = @'
 Sprout（便携版）
 
-打开：双击 kb-app.exe。第一次打开会在 %APPDATA%\knowledge-engine\demo-vault 里放一套演示笔记。
+打开：双击 kb-app.exe。第一次打开会在“文档”文件夹里生成一个“Sprout 教程库”，边做边学；之后每次打开上次用的库。
 
 填密钥：在窗口右侧聊天面板的密钥框里粘贴 Anthropic 密钥；也可以在命令行运行 kb.exe key set。密钥存在 Windows 凭据管理器，不写进文件。没填密钥时用假模型，不联网。
 
 在 Claude Code 里加 MCP（把路径换成你的）：
 claude mcp add knowledge-engine -- "C:\路径\kb-mcp.exe" "C:\你的知识库文件夹"
 
-数据存在哪里：知识库是一个文件夹，笔记是里面的 Markdown 文件，布局和历史在文件夹里的数据库。默认知识库在 %APPDATA%\knowledge-engine\demo-vault，也可以 kb-app.exe "文件夹路径" 打开别的。本地检索模型第一次使用时下载到 %APPDATA%\knowledge-engine\models。
+数据存在哪里：知识库是一个文件夹，笔记是里面的 Markdown 文件，布局和历史在文件夹里的数据库。设置页的“知识库”一节可以新建自己的库（文档文件夹里的“Sprout”）、打开别处的文件夹、在最近的库之间切换；也可以 kb-app.exe "文件夹路径" 直接打开某个文件夹。上次用的库记在 %APPDATA%\knowledge-engine\libraries.toml。本地检索模型第一次使用时下载到 %APPDATA%\knowledge-engine\models。
 '@
 [System.IO.File]::WriteAllText((Join-Path $out '使用说明.txt'), $readme, (New-Object System.Text.UTF8Encoding $true))
 
