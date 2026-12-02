@@ -251,6 +251,67 @@ pub fn run(c: &Env) {
         sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
         sh.shoot(&mut s, &format!("{tag}-longline"));
     }
+    // 调查（空行里画涂鸦，2026-12）：第一段后面连空六行，涂鸦画在空行里（挂点是上一块的页边）。
+    // -gap-bare：没有笔迹，看空行在页上留多高；-gap-ink：涂鸦在空隙里；-gap-ink-edited：第一段加长两行（rehome 后）涂鸦还在不在空隙里；
+    // -gap-enter：打开后在第一段末尾按四次回车（编辑中的样子）；-gap-card：白板卡上同一份。
+    let first = "标题下的第一段，写得稍长一些，用来看折行以后这一块的高度怎么变，涂鸦又跟着谁走。";
+    let gap_body = format!("{first}\n\n\n\n\n\n\n\n第二段紧跟在空行之后，涂鸦原本画在它们中间。\n");
+    let gap_with = |body: &str, ink_on: bool, rehome: Option<&str>| {
+        let mut with = (*c.snap).clone();
+        with.nodes.get_mut(&leaf.node).expect("卡的笔记").body = body.to_string();
+        let mut snap = Arc::new(with);
+        if ink_on {
+            let b = &theme.ui.page_text.body;
+            let (em, lh) = (b.size as f64, (b.size * b.line_height) as f64);
+            let t = &theme.ui.page_text.title;
+            let y0 = t.size * t.line_height * 2.0;
+            // 第一段在版心里大约排两行：点相对块顶：下 2.4 行起一个圈，是画下那一刻（还在编辑、空段占着高度）空隙的位置。
+            let mut st = Stroke::new(Id(7100), Id(0), "pen", shape::ellipse([0.0, lh * 2.4, em * 5.0, lh * 1.2]));
+            st.page = Some(PageAnchor { note: leaf.node, at: At::Margin { key: BlockKey { text: first.into(), nth: 0 }, right: false }, home: [em as f32 * 6.0, y0] });
+            if let Some(new) = rehome {
+                if let Some(a) = page_anchor::rehome(body, new, st.page.as_ref().expect("刚给的")) {
+                    st.page = Some(a);
+                }
+            }
+            let mut m = (*snap).clone();
+            if let Some(new) = rehome {
+                m.nodes.get_mut(&leaf.node).expect("卡的笔记").body = new.to_string();
+            }
+            m.strokes.insert(st.id, st);
+            snap = Arc::new(m);
+        }
+        snap
+    };
+    let longer = gap_body.replace(first, &format!("{first}加了两行字：{first}"));
+    for (name, snap) in [("gap-bare", gap_with(&gap_body, false, None)), ("gap-ink", gap_with(&gap_body, true, None)), ("gap-ink-edited", gap_with(&gap_body, true, Some(&longer)))] {
+        let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+        for size in SIZES {
+            let tag = crate::shots::tag(size);
+            let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+            sh.page.open(leaf.node, Origin::Card(leaf.id));
+            sh.settle(None);
+            sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+            sh.shoot(&mut s, &format!("{tag}-{name}"));
+            if name == "gap-ink" {
+                sh.page.close();
+                sh.settle(None);
+                sh.shoot(&mut s, &format!("{tag}-gap-card"));
+            }
+        }
+    }
+    {
+        let snap = gap_with(&gap_body, true, None);
+        let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+        for size in SIZES {
+            let tag = crate::shots::tag(size);
+            let mut sh = Shot::new(&theme, &snap, &root, &cull, &leaf, size);
+            sh.page.open(leaf.node, Origin::Card(leaf.id));
+            sh.settle(None);
+            sh.keys(vec![key(Key::End, Modifiers::NONE), key(Key::Enter, Modifiers::NONE), key(Key::Enter, Modifiers::NONE), key(Key::Enter, Modifiers::NONE), key(Key::Enter, Modifiers::NONE)]);
+            sh.shoot(&mut s, &format!("{tag}-gap-enter"));
+            sh.keys(vec![key(Key::Escape, Modifiers::NONE)]);
+        }
+    }
     // 卡面：放大的页和卡同一张纸（底色、纹样、墨色），牛皮纸 / 方格纸 / 深色各一张（-face-<名>），深色再按住选一段字、打一个字看光标和选区，
     // 开到一半的过渡再一张（-face-kraft-mid：纸是牛皮纸的颜色长上来，不是白纸）。
     for face in ["kraft", "grid", "dark"] {

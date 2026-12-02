@@ -730,6 +730,23 @@ mod tests {
         assert!(out.next().is_none() && t.session.is_none());
     }
 
+    /// 调查（空行画涂鸦）：段尾连按三次回车再写回，文字里的空行都在，但 Markdown 里空行不是块：重新解析只剩两块，页上块间距固定，空隙收没了。
+    #[test]
+    fn enter_blank_lines_survive_writeback_but_not_as_blocks() {
+        let mut text = PageText::default();
+        let d = doc("第一段\n\n第二段\n");
+        let mut s = Session::new(d.clone(), 1);
+        s.point(text.ts(), 0, [f32::MAX, f32::MAX], false, false, &slots(&d), &mut Vec::new());
+        for k in 0..3 {
+            s.enter(text.ts(), false, 1.0 + k as f64);
+        }
+        let (range, _, new) = rewrite(s.commit().pop());
+        let body = format!("{}{}{}", &d.body[..range.start], new, &d.body[range.end..]);
+        assert_eq!(body, "第一段\n\n\n\n\n\n\n\n第二段\n");
+        let blocks = kb_domain::markdown::parse(&body);
+        assert_eq!(blocks.iter().map(|b| b.plain()).collect::<Vec<_>>(), ["第一段", "第二段"]);
+    }
+
     /// 编辑中前面的正文变了（AI 在前面加了一段）：这次编辑跟着平移，写回的范围对得上新正文；
     /// 写回到了、前面又变了，也认得出库里那份是自己写的。
     #[test]
