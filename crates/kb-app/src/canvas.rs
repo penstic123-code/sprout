@@ -267,8 +267,8 @@ impl BoardPage {
         self.pressure = 1.0;
         if let Some(done) = self.sketch.release(cx.snap, l.stage.camera.here(), &l.stage.board, &l.stage.view, cx.theme) {
             match done {
-                Done::Select(ids) => {
-                    self.gesture.sel.set(ids);
+                Done::Select(ids, strokes) => {
+                    self.gesture.sel.set_lasso(ids, strokes);
                     // 套索圈选结束后自动切回选取工具，方便直接拖动已选卡片。
                     self.sketch.tool = InkTool::Select;
                 }

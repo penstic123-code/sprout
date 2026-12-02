@@ -61,6 +61,8 @@ pub enum Icon {
     More,
     /// 沉浸新纸的三颗记录钮：图片（主题里已有的 [doodle.image]）、话筒（语音）、回形针（附件）。
     Image,
+    /// 一张图下面一个往下的箭头（笔迹存为图片）。
+    SaveImage,
     Mic,
     Clip,
     /// 闪卡的"模糊"那一档（一道波浪）。
@@ -154,6 +156,7 @@ impl Icon {
             Icon::Panel => "panel",
             Icon::More => "more",
             Icon::Image => "image",
+            Icon::SaveImage => "save_image",
             Icon::Mic => "mic",
             Icon::Clip => "clip",
             Icon::Wave => "wave",

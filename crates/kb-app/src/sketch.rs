@@ -22,7 +22,8 @@ pub enum Done {
     /// draw 命令的参数。
     Draw(Value),
     Erase(Vec<Id>),
-    Select(HashSet<Id>),
+    /// 套索圈中的卡和笔迹。
+    Select(HashSet<Id>, HashSet<Id>),
 }
 
 pub struct Sketcher {
@@ -178,7 +179,18 @@ impl Sketcher {
                         .filter(|(_, r)| follow::inside(&poly, [f64::from((r[0] + r[2]) / 2.0), f64::from((r[1] + r[3]) / 2.0)]))
                         .map(|(id, _)| id)
                         .collect();
-                    Some(Done::Select(picked))
+                    // 笔迹：落在圈里的点占一半以上才算圈中（`[stroke] lasso_cover`）。
+                    let cover = f64::from(st.lasso_cover);
+                    let strokes: HashSet<Id> = board
+                        .placed_strokes(None, view)
+                        .into_iter()
+                        .filter(|p| {
+                            let n = p.pts.iter().filter(|q| follow::inside(&poly, view.to_screen([q[0], q[1]]))).count();
+                            !p.pts.is_empty() && n as f64 >= cover * p.pts.len() as f64
+                        })
+                        .map(|p| p.stroke.id)
+                        .collect();
+                    Some(Done::Select(picked, strokes))
                 } else {
                     None
                 }

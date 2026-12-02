@@ -1,5 +1,6 @@
 //! DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系、主题。
 
+pub mod capture;
 mod crew;
 pub mod device;
 pub mod encode;

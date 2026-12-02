@@ -135,6 +135,10 @@ mod toolbar_set;
 mod tray;
 mod image_pick;
 mod ink_pop;
+mod stroke_bar;
+#[cfg(feature = "shots")]
+mod stroke_bar_shots;
+mod stroke_save;
 mod pen;
 mod interact;
 mod me_data;

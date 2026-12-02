@@ -70,6 +70,9 @@ pub struct BoardPage {
     pub props: ProposalBar,
     /// 选中物上方的两级浮条（颜色、卡面……），也在建议线按钮那一层；预览它指着的选项也归它。
     pub float: FloatBar,
+    /// 套索圈中笔迹的「存为图片」条和它的后台存盘（stroke_bar.rs / stroke_save.rs）。
+    pub stroke_bar: crate::stroke_bar::StrokeBar,
+    pub stroke_save: crate::stroke_save::StrokeSave,
     /// 右键菜单（指针处，只放操作）。
     pub menu: BoardMenu,
     /// 浮条、右键菜单点出来的操作，这一帧末尾（intents）做：（操作，要改的实例，单选的那个）。
@@ -174,6 +177,8 @@ impl BoardPage {
             edge_tags: EdgeTags::default(),
             props: ProposalBar::default(),
             float: FloatBar::default(),
+            stroke_bar: Default::default(),
+            stroke_save: Default::default(),
             menu: BoardMenu::default(),
             todo: Vec::new(),
             ui: UiState::default(),
@@ -380,6 +385,7 @@ impl Page for BoardPage {
         let paintable = self.editing.is_none() && !self.gesture.busy() && spot_free && !self.focus.active();
         let picked = if paintable { self.gesture.sel.cards() } else { &none };
         let picked_edge = paintable.then_some(self.gesture.sel.edge()).flatten();
+        let picked_strokes = if paintable { self.gesture.sel.strokes() } else { &none };
         let editing_note = matches!(self.editing, Some(Editing::Note(_)));
         // kb-ui 这一帧：从下往上摆。线上的按钮（按这一帧画出来的线放）、提议框的按钮、浮条 → 手绘工具 → 位置栏、工具条、聊天栏；右键菜单盖在它们上面。
         let (board, view) = (&l.stage.board, &l.stage.view);
@@ -410,7 +416,7 @@ impl Page for BoardPage {
             pane.links.adopt(c.basis.mentions.titles());
         }
         let page_zen = self.page.zen();
-        let Self { edges, edge_tags, props, float, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
+        let Self { edges, edge_tags, props, float, stroke_bar, menu, toolbar, sketch, bar, crumbs, back, place, ui: st, page, ai_measure, room, .. } = self;
         let mut page_busy = false;
         let mut cover_busy = false;
         let unix = kb_command::clock::now();
@@ -470,6 +476,14 @@ impl Page for BoardPage {
                     edge_tags.frame(ui, theme, &board.hits().edge_tags, area, dpr);
                     props.frame(ui, theme, board, dpr);
                     float_busy = float.frame(ui, &float_bar::In { theme, board, snap, selected: picked, d: dpr, side, win, pointer, now, reduced });
+                    let bounds = (!picked_strokes.is_empty())
+                        .then(|| kb_scene::ink::export::bounds(&board.placed_strokes(Some(picked_strokes), view), theme))
+                        .flatten()
+                        .map(|b| {
+                            let (a, z) = (view.to_screen([b[0], b[1]]), view.to_screen([b[2], b[3]]));
+                            [a[0] as f32, a[1] as f32, z[0] as f32, z[1] as f32]
+                        });
+                    stroke_bar.frame(ui, &crate::stroke_bar::In { theme, bounds, with_cards: !picked.is_empty(), d: dpr, side, win });
                     ui.prims(ai_marks);
                 });
                 ui.layer(layers::TOOLBAR, |ui| crate::ai_board_view::buttons(ui, ai_row, theme, area, dpr, ai_measure));

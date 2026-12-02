@@ -373,6 +373,16 @@ impl Board {
         self.ink.near(p, r)
     }
 
+    /// 看得见的笔迹此刻在当前空间里的样子（ids 给了就只要这几条）。跟着卡的笔迹按上一帧画出来的卡矩形摆，和白板上看到的一致。
+    pub fn placed_strokes(&self, ids: Option<&HashSet<Id>>, view: &Viewport) -> Vec<ink::export::Placed<'_>> {
+        let at = |id: Id| {
+            let r = self.hits.index.rect(id)?;
+            let (a, b) = (view.to_world([f64::from(r[0]), f64::from(r[1])]), view.to_world([f64::from(r[2]), f64::from(r[3])]));
+            Some([a[0], a[1], b[0], b[1]])
+        };
+        self.ink.placed(ids, &at)
+    }
+
     /// 渲染器解不开的图（同一份按指针比，变了下一帧照着画）。
     pub fn set_missing(&mut self, missing: Arc<HashSet<Arc<str>>>) {
         self.missing = missing;
