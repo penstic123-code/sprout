@@ -129,7 +129,7 @@ impl BoardPage {
             self.ai_act(cx, act);
         }
         if let Some(frame) = room_click {
-            cx.out.send(Request::Act("make_room", serde_json::json!({ "frame": frame })));
+            cx.out.send(Request::act("make_room", serde_json::json!({ "frame": frame })));
         }
         self.intents(cx, &out, send_key, tool);
         if out.escape {

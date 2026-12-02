@@ -49,9 +49,9 @@ impl ItemEdit {
         match &self.target {
             Target::New { props, .. } => {
                 let raw: Vec<String> = props.iter().map(|(k, v)| format!("{k}:{}", prop::text_raw(v))).collect();
-                Some(Request::Act("create", json!({ "title": title, "props": raw.join("\n") })))
+                Some(Request::act("create", json!({ "title": title, "props": raw.join("\n") })))
             }
-            Target::Old { node, was } => (title != was).then(|| Request::Act("patch", json!({ "node": node, "title": title }))),
+            Target::Old { node, was } => (title != was).then(|| Request::act("patch", json!({ "node": node, "title": title }))),
         }
     }
 

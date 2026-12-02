@@ -423,7 +423,7 @@ impl ChatPane {
         let name = if accept { "accept_card" } else { "reject_card" };
         let commands: Vec<_> = nodes.iter().map(|n| serde_json::json!({ "name": name, "args": { "node": n } })).collect();
         let said = if accept { "已收下" } else { "已删除" };
-        vec![Intent::Send(Request::Act("batch", serde_json::json!({ "commands": commands }))), Intent::Said(said.into())]
+        vec![Intent::Send(Request::act("batch", serde_json::json!({ "commands": commands }))), Intent::Said(said.into())]
     }
 
     /// 一帧的收尾（每个画聊天面板的页面各调一次）：`handle` 的结果里发请求的（Send、Keep）当场发给命令线程，

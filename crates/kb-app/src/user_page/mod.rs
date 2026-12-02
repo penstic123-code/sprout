@@ -191,7 +191,7 @@ impl UserPages {
         let key = (f.snap.rev, f.today.to_string());
         if needs && self.asked_material.as_ref() != Some(&key) {
             self.asked_material = Some(key);
-            self.asks.push(Request::ReadTagged("decks", json!({}), DECKS_TAG));
+            self.asks.push(Request::Read("decks", json!({}), DECKS_TAG));
             self.asks.push(Request::Reading(None));
         }
     }

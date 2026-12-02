@@ -8,8 +8,8 @@ use std::{
 };
 
 pub fn models_dir(model: &str) -> Result<PathBuf, String> {
-    let appdata = kb_domain::paths::app_data_dir().ok_or("找不到数据目录（APPDATA / HOME）")?;
-    Ok(Path::new(&appdata).join("knowledge-engine").join("models").join(model))
+    let app = kb_domain::paths::app_dir().ok_or("找不到数据目录（APPDATA / HOME）")?;
+    Ok(app.join("models").join(model))
 }
 
 /// 先写成 `.part` 再改名：中途断了，半个文件留在 `.part` 里，不会被当成好的；下次从断点接着下（Range）。

@@ -27,7 +27,7 @@ impl SheetEdit {
 
     /// 要发的 `update_sheet`；没改就是 None。
     pub fn save(&self) -> Option<Request> {
-        (self.line.text != self.line.was).then(|| Request::Act("update_sheet", json!({ "component": self.comp, "set": [{ "row": self.row, "col": self.col, "value": self.line.text }] })))
+        (self.line.text != self.line.was).then(|| Request::act("update_sheet", json!({ "component": self.comp, "set": [{ "row": self.row, "col": self.col, "value": self.line.text }] })))
     }
 
     fn hit(&self) -> Hit {
@@ -40,7 +40,7 @@ pub fn grow(comp: Uid, col: bool) -> Request {
     let edit = if col { json!({ "add_cols": [{ "label": "新列" }] }) } else { json!({ "add_rows": [{}] }) };
     let mut args = edit;
     args["component"] = json!(comp);
-    Request::Act("update_sheet", args)
+    Request::act("update_sheet", args)
 }
 
 /// pills 是组件上一帧报的落点（屏幕物理像素）；格子不在其中（滚出视野、被删）就不显示，缓冲区留着。

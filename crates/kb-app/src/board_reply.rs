@@ -79,7 +79,7 @@ impl BoardPage {
                 cx.open = Some(Opens::List(None));
             }
             Effect::Gather(ids, bring, to) => {
-                cx.out.send(Request::Act("gather", serde_json::json!({ "ids": ids, "bring": bring, "region": to.region(), "parent": to.parent() })));
+                cx.out.send(Request::act("gather", serde_json::json!({ "ids": ids, "bring": bring, "region": to.region(), "parent": to.parent() })));
             }
         }
     }

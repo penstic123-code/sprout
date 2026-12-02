@@ -305,6 +305,7 @@ graph BT
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
 | `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
+| `kb-app/open_folder.rs` | 9：thread::spawn | — |
 | `kb-app/ops/backup_job.rs` | 44：thread::spawn；55：thread::spawn | — |
 | `kb-app/ops/mod.rs` | 67：thread::spawn | 64、110 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
@@ -313,8 +314,7 @@ graph BT
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
 | `kb-app/settings_page/mod.rs` | 249：thread::spawn | — |
 | `kb-app/themes.rs` | 93：thread::spawn | — |
-| `kb-app/transfer.rs` | 101：thread::spawn | — |
-| `kb-app/vault.rs` | 75：thread::Builder `kb-extract-scan` | — |
+| `kb-app/vault.rs` | 74：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 97：thread::Builder `kb-bridge` | — |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |
 | `kb-import/drop_box.rs` | 71：thread::Builder `kb-import-drop` | 59 |
@@ -324,7 +324,7 @@ graph BT
 | `kb-reader/thread.rs` | 57：thread::Builder `kb-reader` | 56、63 |
 | `kb-render/source.rs` | 86：thread::Builder `kb-images` | — |
 | `kb-retrieval/worker.rs` | 30：thread::spawn | 25 |
-| `kb-store/vault.rs` | 94：thread::spawn | 88、212、246、257、292、299、322、329、341、360、375、420、435 |
+| `kb-store/vault.rs` | 94：thread::spawn | 88、204 |
 | `kb-theme/watch.rs` | 13：thread::spawn | — |
 
 - 只建通道、不在本文件起线程：kb-app/ops/tests.rs、kb-bridge/pipe/windows.rs、kb-reader/extract/feed.rs、kb-render/images.rs

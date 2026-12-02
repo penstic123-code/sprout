@@ -11,3 +11,11 @@ pub fn app_data_dir() -> Option<PathBuf> {
         Some(if cfg!(target_os = "macos") { home.join("Library").join("Application Support") } else { home.join(".local").join("share") })
     }
 }
+
+/// 软件自己的文件夹名；各处都从 `app_dir()` 取，不再各自拼。
+pub const APP_DIR: &str = "knowledge-engine";
+
+/// `<数据根>/knowledge-engine`：状态记录、检索模型、默认库、日志的家。
+pub fn app_dir() -> Option<PathBuf> {
+    app_data_dir().map(|d| d.join(APP_DIR))
+}

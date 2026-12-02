@@ -185,10 +185,10 @@ impl Recall {
             CtxAct::MoveDeck(did) => self.ask_move(Moving::Deck(did)),
             CtxAct::Show(filter) => self.filter = filter,
             CtxAct::Sort(sort) => self.sort = sort,
-            CtxAct::ClearCover(did) => self.send(Request::Act("set_property", json!({ "node": did, "key": "cover" }))),
+            CtxAct::ClearCover(did) => self.send(Request::act("set_property", json!({ "node": did, "key": "cover" }))),
             CtxAct::ColorDeck(did, idx) => {
                 if let Some(c) = f.theme.recall.deck_colors.get(idx) {
-                    self.send(Request::Act("deck_edit", json!({ "deck": did, "color": c.id })));
+                    self.send(Request::act("deck_edit", json!({ "deck": did, "color": c.id })));
                 }
             }
             CtxAct::DeleteDeck(did) => {
@@ -198,11 +198,11 @@ impl Recall {
                 if self.preview == Some(did) {
                     self.preview = None;
                 }
-                self.send(Request::Act("deck_delete", json!({ "deck": did })));
+                self.send(Request::act("deck_delete", json!({ "deck": did })));
             }
             CtxAct::EditCard(nid) => self.effects.push(Effect::Open(nid, Origin::Note)),
             CtxAct::MoveCard(nid, from) => self.ask_move(Moving::Card(nid, from)),
-            CtxAct::UnmarkCard(nid) => self.send(Request::Act("flashcard", json!({ "nodes": [nid], "on": false }))),
+            CtxAct::UnmarkCard(nid) => self.send(Request::act("flashcard", json!({ "nodes": [nid], "on": false }))),
         }
         true
     }

@@ -12,7 +12,7 @@ use crate::{egui_layer::{bare, field, focus_once}, ops::Request};
 pub(super) fn request(text: &str) -> Option<Request> {
     let text = text.trim();
     let (title, body) = text.split_once('\n').unwrap_or((text, ""));
-    (!title.is_empty()).then(|| Request::Act("create", json!({ "title": title.trim(), "body": body.trim() })))
+    (!title.is_empty()).then(|| Request::act("create", json!({ "title": title.trim(), "body": body.trim() })))
 }
 
 /// 打字区：内容区去掉主题的边距，多行、无框；刚开的第一帧把光标放进去。
@@ -34,7 +34,7 @@ mod tests {
     #[test]
     fn blank_memo_makes_nothing_and_first_line_is_the_title() {
         assert!(request(" \n  ").is_none());
-        let Some(crate::ops::Request::Act(name, args)) = request("买牛奶\n\n  周五前 ") else { panic!("有字就建卡") };
+        let Some(crate::ops::Request::Act(name, args, _)) = request("买牛奶\n\n  周五前 ") else { panic!("有字就建卡") };
         assert_eq!((name, args["title"].as_str(), args["body"].as_str()), ("create", Some("买牛奶"), Some("周五前")));
     }
 }

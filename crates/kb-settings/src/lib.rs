@@ -2,6 +2,9 @@
 //! 主题的分层合并也用同一个 `merge`，所以"后者盖前者、表递归合并"全程序只有一条规则。
 //! 只管 TOML 树，不认识具体字段：各 crate 自己把合并好的树转成自己的类型。
 
+mod atomic;
+pub use atomic::write_atomic;
+
 use std::{fs, io, path::Path};
 
 use toml::{Table, Value};
@@ -126,7 +129,5 @@ pub fn set(vault: &Path, path: &[&str], value: Value) -> Result<(), String> {
     if let Value::Table(t) = over {
         merge(&mut all, t);
     }
-    let tmp = vault.join(format!("{FILE}.tmp"));
-    fs::write(&tmp, toml::to_string(&all).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, vault.join(FILE)).map_err(|e| e.to_string())
+    write_atomic(&vault.join(FILE), toml::to_string(&all).map_err(|e| e.to_string())?.as_bytes()).map_err(|e| e.to_string())
 }

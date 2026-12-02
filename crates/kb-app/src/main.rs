@@ -215,6 +215,7 @@ mod sketch;
 mod spotlight;
 mod surface;
 mod themes;
+mod open_folder;
 mod transfer;
 mod tree_popup;
 mod tree_rows;

@@ -72,8 +72,10 @@ fn log_paths(stamp: &str) -> Vec<PathBuf> {
     {
         out.push(dir.join(".kb").join("logs").join(&name));
     }
-    if let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(kb_domain::paths::app_data_dir) {
-        let p = base.join("knowledge-engine").join("logs").join(&name);
+    // 崩溃日志留在 %LOCALAPPDATA%（本机、不漫游）：挪到 app_dir 会和已有的日志分家；取不到才退到统一的 app_dir。
+    let logs = std::env::var_os("LOCALAPPDATA").map(|b| PathBuf::from(b).join(kb_domain::paths::APP_DIR)).or_else(kb_domain::paths::app_dir);
+    if let Some(base) = logs {
+        let p = base.join("logs").join(&name);
         if !out.contains(&p) {
             out.push(p);
         }

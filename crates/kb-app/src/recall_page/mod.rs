@@ -275,7 +275,7 @@ impl Recall {
             self.preview = None;
         }
         self.open_created = true;
-        self.send(Request::Act("create", json!({ "title": "", "props": props })));
+        self.send(Request::act("create", json!({ "title": "", "props": props })));
     }
 
     /// 要这一包这一档排序的卡（还没有、也没在等就发 `deck_cards`）。
@@ -288,7 +288,7 @@ impl Recall {
             if let Some(w) = within.arg() {
                 args["created"] = json!(w);
             }
-            self.send(Request::ReadTagged("deck_cards", args, tag));
+            self.send(Request::Read("deck_cards", args, tag));
         }
         self.cards.get(&at)
     }
@@ -301,7 +301,7 @@ impl Recall {
             self.waiting.clear();
             self.serial += 1;
             self.decks_tag = next_tag();
-            self.send(Request::ReadTagged("decks", json!({}), self.decks_tag));
+            self.send(Request::Read("decks", json!({}), self.decks_tag));
         }
     }
 
@@ -458,10 +458,10 @@ impl Overlay for Recall {
             let close = pk.close;
             for nid in added {
                 match deck {
-                    Some(did) => self.send(Request::Act("flashcard", json!({ "nodes": [nid], "on": true, "deck": did }))),
+                    Some(did) => self.send(Request::act("flashcard", json!({ "nodes": [nid], "on": true, "deck": did }))),
                     None => {
-                        self.send(Request::Act("flashcard", json!({ "nodes": [nid], "on": true })));
-                        self.send(Request::Act("deck_move", json!({ "cards": [nid] })));
+                        self.send(Request::act("flashcard", json!({ "nodes": [nid], "on": true })));
+                        self.send(Request::act("deck_move", json!({ "cards": [nid] })));
                     }
                 }
             }
@@ -476,7 +476,7 @@ impl Overlay for Recall {
                 self.mover = None;
             }
             if let Some(args) = picked {
-                self.send(Request::Act("deck_move", args));
+                self.send(Request::act("deck_move", args));
             }
             return;
         }
@@ -643,9 +643,9 @@ impl Recall {
                 return;
             }
             match kind {
-                PromptKind::CreateDeck => self.send(Request::Act("deck_create", json!({ "title": title }))),
-                PromptKind::CreateSubDeck(parent) => self.send(Request::Act("deck_create", json!({ "title": title, "parent": parent }))),
-                PromptKind::RenameDeck(did) => self.send(Request::Act("deck_edit", json!({ "deck": did, "title": title }))),
+                PromptKind::CreateDeck => self.send(Request::act("deck_create", json!({ "title": title }))),
+                PromptKind::CreateSubDeck(parent) => self.send(Request::act("deck_create", json!({ "title": title, "parent": parent }))),
+                PromptKind::RenameDeck(did) => self.send(Request::act("deck_edit", json!({ "deck": did, "title": title }))),
             }
         }
     }

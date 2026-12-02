@@ -72,15 +72,13 @@ pub enum Request {
     Search(String),
     /// 页面要的一个只读命令（闪卡页的 decks、deck_cards）：结果原样回 Read（命令名、回答、标签；失败是 Null）。
     /// 页面只经命令拿数据、自己解读回答（recall_page/data.rs），不在这里给每个只读命令各加一种请求。
-    Read(&'static str, Value),
-    /// 带代际标签的只读命令：回复原样带回 tag，避免旧会话 / 旧版本异步回包污染或越界。
-    ReadTagged(&'static str, Value, u64),
+    /// 标签（0 = 没有）原样带回：页面靠它认出并丢掉旧会话 / 旧版本异步回来的包。不带标签的用 `Request::read`。
+    Read(&'static str, Value, u64),
     /// 把截图 PNG 字节存入 `files/` 后执行 `excerpt`（阅读页框选摘录真正截图）。
     ExcerptImage { name: String, png: Vec<u8>, args: Value },
     /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo，收集盒的 place、undo、batch）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
-    Act(&'static str, Value),
-    /// 带代际标签的写命令：回复原样带回 tag。
-    ActTagged(&'static str, Value, u64),
+    /// 标签同 Read（0 = 没有）。不带标签的用 `Request::act`。
+    Act(&'static str, Value, u64),
     /// 个人页的数（只读）：`note_stats` 和 `usage_days` 两个命令的回答，回 Stats。
     Stats,
     /// 读到哪（design/reading.md 第 3 节）：带 (书, 页码) 就先记下；回全部读过的书（`Read("readings", [{book, position}])`，最近读的在前）。
@@ -175,6 +173,14 @@ pub enum Request {
 }
 
 impl Request {
+    pub fn read(name: &'static str, args: Value) -> Request {
+        Request::Read(name, args, 0)
+    }
+
+    pub fn act(name: &'static str, args: Value) -> Request {
+        Request::Act(name, args, 0)
+    }
+
     /// 确认（`accept`）或拒绝整理留下的一条待确认（消息 id、第几块）：聊天栏的按钮和白板的虚线框都发这个。
     pub fn resolve((message, index): (Id, usize), accept: bool) -> Request {
         if accept { Request::Accept { message, index } } else { Request::Decline { message, index } }
