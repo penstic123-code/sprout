@@ -2,7 +2,7 @@
 //! 点圈写 done，做完的圈涂实加勾、字变浅加划线；点标题聚焦那张卡。张数 = 没做完的（块名旁边的数）。
 //! 时间只写日期里 `T` 后面的 HH:MM（这个视图是"某一天的待办"，没带时刻的不写）。圈在 `[component.view_ring]`，色签在 `[component.view_chip]`。
 
-use kb_domain::view::{Feed, Row, Show};
+use kb_domain::view::{Row, Show};
 
 use crate::{
     components::Hit,
@@ -23,10 +23,6 @@ fn time(row: &Row) -> Option<String> {
 impl Drawing for Todo {
     fn show(&self) -> Show {
         Show::Todo
-    }
-
-    fn count(&self, feed: &Feed) -> usize {
-        feed.rows.iter().filter(|r| !rows::done(r)).count()
     }
 
     fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {

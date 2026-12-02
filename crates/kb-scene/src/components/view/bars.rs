@@ -1,10 +1,10 @@
 //! 进度条画法（ui-redesign.md「主页规矩」进度）：一行 = 色签 + 名字，数在右，下面一根细条。配 `progress` 来源（主页的"学习进度"）、
 //! `decks`（闪卡待复习）、`reading`（最近在读）。行里的 done / total 都明确才画数和细条，没有就在右边写状态词（未知进度不猜，同进度组件）、
-//! 名字居中。点一行去哪按来源：聚焦进度组件、复习那个卡包、打开那本书。行带 `count` 时块名后的数是它们的和（今天到期几张）。
+//! 名字居中。点一行去哪按来源：聚焦进度组件、复习那个卡包、打开那本书。
 //! 细条粗细是样式 `rule.width`，条底 fill2，条的颜色取行的色板；色签在 `[component.view_chip]`。
 
 use kb_domain::{
-    view::{Feed, Row, Show, Source},
+    view::{Row, Show, Source},
     Id,
 };
 
@@ -42,11 +42,6 @@ fn tail(row: &Row) -> Option<String> {
 impl Drawing for Bars {
     fn show(&self) -> Show {
         Show::Bars
-    }
-
-    fn count(&self, feed: &Feed) -> usize {
-        let counted: Vec<f32> = feed.rows.iter().filter_map(|r| num(r, "count")).collect();
-        if counted.is_empty() { feed.rows.len() } else { counted.iter().sum::<f32>() as usize }
     }
 
     fn paint(&self, vx: &Vx, p: &mut Painter, hits: &mut Vec<(Rect, Hit)>) {

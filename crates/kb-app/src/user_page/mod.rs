@@ -246,8 +246,9 @@ impl UserPages {
             Some((rev, after)) if *rev == f.snap.rev => rects.iter_mut().for_each(|(id, b)| *b = after.iter().find(|(a, _)| a == id).map_or(*b, |(_, n)| *n)),
             _ => self.settle = None,
         }
-        // 主页上内容是空的列表块收成一行矮条（只改画出来的高度，拖动时恢复原样，免得把矮条写进页面）。
-        if home && self.drag.is_none() {
+        // 主页上内容是空的列表块收成一行矮条（只改画出来的高度，真拖着东西时恢复原样，免得把矮条写进页面）。
+        // 只按下没拖（点日历的一格）不算拖：否则一按下空块就弹回整高、松手又收回去，邻块跟着跳。
+        if home && !self.drag.as_ref().is_some_and(Drag::carrying) {
             let empty = |id: Id| match (self.shows.as_ref().and_then(|(_, m)| m.get(&id)), f.feeds.get(&id)) {
                 (Some((Show::Heatmap, _)), Some(feed)) => feed.heat.as_ref().is_none_or(|h| h.days.iter().all(|n| *n == 0)),
                 (Some((Show::List | Show::Todo | Show::Proposals | Show::Bars | Show::Gallery, _)), Some(feed)) => feed.rows.is_empty(),
