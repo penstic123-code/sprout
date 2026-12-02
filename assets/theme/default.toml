@@ -175,10 +175,11 @@ t_sub     = 14.5
 t_block   = 15   # 主页块名（样张 15 / 500）
 t_title   = 19
 t_title_s = 17   # 窄卡的标题（降一档）
-t_card_title_s = 15   # 字号三档（浮条的字号钮）：卡的标题小 / 大，正文小 / 大；中档是 t_title / t_body
+t_card_title_s = 15   # 字号三档（浮条的字号钮）：卡的标题小 / 大，正文小 / 大；中档是 t_title / t_card_body
 t_card_title_l = 23
-t_card_body_s  = 12
-t_card_body_l  = 16
+t_card_body_s  = 13
+t_card_body_l  = 17
+t_card_body    = 15   # 卡片正文（中档；比页面正文 t_body 大一号，主人 2026-12-02 嫌 14 小）
 t_region  = 21
 t_page    = 26
 t_query   = 22
@@ -463,7 +464,7 @@ fill2     = "$desk"
 accent    = "$paper_ink"
 stroke    = { color = "$paper_ink", width = 0, dash = [] }
 title     = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui", stroke = 0 }
-body      = { size = "$t_body", weight = "$w_regular", color = "$paper_ink2", opacity = 0, line_height = "$lh_text", max_lines = 0, font = "$font_ui" }
+body      = { size = "$t_card_body", weight = "$w_regular", color = "$paper_ink2", opacity = 0, line_height = "$lh_text", max_lines = 0, font = "$font_ui" }
 tag       = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 0, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }
 heading   = "mark"
 lift      = 0
@@ -485,9 +486,9 @@ fill_mode = "solid"
 stroke    = { color = "$paper_ink", width = 0, dash = [] }
 edge      = { color = "$clear", width = 0, dash = [] }
 elev      = "card"
-# 样张 j：标题 19 / 500，正文 14 / 400 墨 2，角注 11.5 墨 3；一种字体。窄卡（宽 < 240）标题降到 17。
+# 样张 j：标题 19 / 500，正文 15 / 400 墨 2，角注 11.5 墨 3；一种字体。窄卡（宽 < 240）标题降到 17。
 title     = { size = "$t_title", weight = "$w_medium", color = "$paper_ink", opacity = 1, line_height = "$lh_head", max_lines = 2, font = "$font_ui", stroke = 0 }
-body      = { size = "$t_body", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_text", max_lines = 4, font = "$font_ui" }
+body      = { size = "$t_card_body", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_text", max_lines = 4, font = "$font_ui" }
 tag       = { size = "$t_meta", weight = "$w_regular", color = "$paper_ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1, font = "$font_ui" }
 # 页脚一行（样张 j 卡底 .row）：高 28、离纸边 14（比正文的 24 靠外）、图标 14、线宽同界面图标，相邻两样空 14。
 foot      = { inset = "$s14", row = "$s28", icon = "$s14", line = "$w_ico", gap = "$s14" }
@@ -555,13 +556,13 @@ hl = { mark = "$clear", band = [0.95, 0.95], line = 2, tab = [0, 0], color = "@s
 [heading.tab]
 hl = { mark = "$clear", line = 0, tab = [44, 8], tab_x = 18, color = "@solid" }
 
-# 字号三档（浮条的"字号"钮）：标题 15 / 19 / 23，正文 12 / 14 / 16；中档就是卡片本来的字号，不写 = 中档。
+# 字号三档（浮条的"字号"钮）：标题 15 / 19 / 23，正文 13 / 15 / 17；中档就是卡片本来的字号，不写 = 中档。
 [text.s]
 title = { size = "$t_card_title_s" }
 body  = { size = "$t_card_body_s" }
 [text.m]
 title = { size = "$t_title" }
-body  = { size = "$t_body" }
+body  = { size = "$t_card_body" }
 [text.l]
 title = { size = "$t_card_title_l" }
 body  = { size = "$t_card_body_l" }
