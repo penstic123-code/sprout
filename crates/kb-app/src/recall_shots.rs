@@ -14,7 +14,7 @@ use crate::{
     chat::ChatPane,
     layers,
     page::{Nav, Opens},
-    overlays::{Overlay, PageIn},
+    overlays::{Effect, Overlay, PageIn},
     search::Search,
     recall_page::{Card, Deck, DeckKey, DeckList, Moving, Recall, Within},
     shots::{Rig, Env, SIZES, Shooter},
@@ -148,6 +148,8 @@ pub(crate) struct Shot<'a> {
     now: f64,
     /// 和假数据一致的卡包笔记和几张卡：「移到…」和搜索读它。
     snap: std::sync::Arc<Snapshot>,
+    /// 复习时开的小窗（相关的卡、在白板上看）：和窗口一样盖在页上。
+    floats: crate::float_window::FloatWindows,
 }
 
 impl<'a> Shot<'a> {
@@ -162,7 +164,12 @@ impl<'a> Shot<'a> {
         let snap = std::sync::Arc::new(snapshot(&decks));
         recall.fill(decks, cards, 0);
         recall.show();
-        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0, snap }
+        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0, snap, floats: Default::default() }
+    }
+
+    /// 改假快照（复习页要卡、关系和白板上的实例）。
+    pub(crate) fn edit_snap(&mut self, f: impl FnOnce(&mut Snapshot)) {
+        f(std::sync::Arc::make_mut(&mut self.snap));
     }
 
     /// 首页第 i 个文件夹的中心（指针放这里就是悬停它）。
@@ -185,13 +192,39 @@ impl<'a> Shot<'a> {
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
     pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
         let zen = self.recall.studying();
-        let f = PageIn { now: self.now, unix: NOW, ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
-        let recall = &mut self.recall;
-        let (out, busy) = self.cover.frame(&f, zen, |ui| recall.frame(ui, &f));
+        let f = PageIn { now: self.now, unix: NOW, floats: self.floats.has_any(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
+        let (recall, floats) = (&mut self.recall, &mut self.floats);
+        let win = [self.size.0 as f32, self.size.1 as f32];
+        let float_in = crate::float_window::In {
+            theme: self.theme,
+            snap: &self.snap,
+            area: [0.0, 0.0, win[0], win[1]],
+            win,
+            input,
+            root: None,
+            dpr: self.size.2 as f32,
+            now: self.now,
+            reduced: true,
+            target: kb_ai::Target::Main,
+            space_cfg: crate::vault::default_space(),
+            main_board: "main",
+            sounds: kb_scene::skins::Sounds::default(),
+            window: None,
+        };
+        let mut float_busy = false;
+        let (out, busy) = self.cover.frame(&f, zen, |ui| {
+            let busy = recall.frame(ui, &f);
+            float_busy = floats.frame(ui, &float_in);
+            busy
+        });
         self.recall.handle(&out.events, &f);
-        self.recall.take();
+        for e in self.recall.take() {
+            if let Effect::Peek(what) = e {
+                self.floats.peek(&self.snap, what);
+            }
+        }
         self.now += 1.0 / 60.0;
-        (out.list, busy || out.animating)
+        (out.list, busy || float_busy || out.animating)
     }
 
     /// 画到过渡走完（悬停抬起）。

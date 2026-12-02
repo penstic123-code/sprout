@@ -27,6 +27,12 @@ impl BoardPage {
                 }
                 self.page.open(node, from);
             }
+            Effect::Peek(what) => {
+                self.float_windows.peek(cx.snap, what);
+                if let Some(l) = cx.live.as_deref() {
+                    l.window.request_redraw();
+                }
+            }
             Effect::Go(to) => cx.open = Some(to),
             Effect::Back => self.back_page(cx),
             Effect::OpenBookBoard { title, region } => {

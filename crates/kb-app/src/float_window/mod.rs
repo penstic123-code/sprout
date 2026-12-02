@@ -37,6 +37,13 @@ use crate::{
 use chrome::{Bar, Inside};
 use win::{Content, FloatWin, bar_id, win_id};
 
+/// 盖层页要开的小窗：一张卡，或这张卡所在的白板。
+#[derive(Clone, Copy, Debug)]
+pub enum Peek {
+    Card(Id),
+    Board(Id),
+}
+
 /// 浮窗里这一帧需要主界面执行的动作。
 pub enum Action {
     /// 用户在演示窗 / 读书白板浮窗左上角切换器里选了新白板。
@@ -213,6 +220,27 @@ impl FloatWindows {
             self.open_demo(Some(frame));
         } else if !self.raise(|w| matches!(w.content, Content::Board { frame: f } if f == frame)) {
             self.push(Content::Board { frame });
+        }
+    }
+
+    /// 盖层页（闪卡复习）里开的小窗：落在右边，不离开那一页。
+    pub fn peek(&mut self, snap: &Snapshot, what: Peek) {
+        match what {
+            Peek::Card(node) => self.open_card(node, kb_domain::board::placed(snap, node).next().map(|i| i.id)),
+            Peek::Board(node) => {
+                let Some(inst) = kb_domain::board::placed(snap, node).next().map(|i| i.id) else { return };
+                // 已开着的"看白板"小窗改指这一张，不一张一扇地堆。
+                if !self.raise(|w| matches!(w.content, Content::Locate { .. })) {
+                    self.push(Content::Locate { inst });
+                } else if let Some(w) = self.windows.last_mut() {
+                    w.content = Content::Locate { inst };
+                    w.opened_key = None;
+                }
+            }
+        }
+        self.close_picker();
+        if let Some(w) = self.windows.last_mut() {
+            w.beside = true;
         }
     }
 

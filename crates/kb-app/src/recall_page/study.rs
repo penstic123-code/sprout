@@ -6,9 +6,10 @@
 use std::collections::HashMap;
 
 use kb_motion::Motion;
+use kb_domain::{Id, Snapshot};
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
-use kb_ui::{Cursor, Event, Flags, Icon, Input, Ui};
+use kb_ui::{Cursor, Event, Flags, Icon, Input, Ui, geom::contains};
 use serde_json::Value;
 
 use super::{
@@ -17,7 +18,9 @@ use super::{
     study_data::{self, Ask, Face, Kind},
     study_end,
     study_place::{self, Places, Shape},
+    study_related,
 };
+use crate::float_window::Peek;
 use crate::{layers::COVER, measure::Measure, ops::{next_tag, Request}};
 
 /// 揭开答案的两种（设置 `[recall] reveal`）。
@@ -122,11 +125,18 @@ pub struct Study {
     serial: u64,
     /// 点了"完成"或返回：外面（Recall）收起复习页。
     pub leave: bool,
+    /// 要外面开的小窗（点了相关的卡、「在白板上看」）。
+    peeks: Vec<Peek>,
+    /// 揭开后这张卡的相关卡（按快照版本和卡缓存）、这一帧的排版；点"+N"后在这张卡上展开。
+    related: Option<(u64, Id, Vec<Id>)>,
+    related_lay: Option<kb_ui::ChipsLayout>,
+    expanded: Option<usize>,
 }
 
 /// 这一帧画复习页要的东西。
 pub struct Frame<'a> {
     pub theme: &'a Theme,
+    pub snap: &'a Snapshot,
     pub win: [f32; 2],
     pub input: &'a Input,
     pub dpr: f32,
@@ -176,6 +186,10 @@ impl Study {
             measure: Measure::default(),
             serial: 0,
             leave: false,
+            peeks: Vec::new(),
+            related: None,
+            related_lay: None,
+            expanded: None,
         }
     }
 
@@ -194,6 +208,43 @@ impl Study {
 
     pub fn take_requests(&mut self) -> Vec<Request> {
         std::mem::take(&mut self.asks)
+    }
+
+    /// 这张卡的摆放要知道的形状；related = 「相关」一行占几行。
+    fn shape(&self, related: usize) -> Shape {
+        self.current().and_then(|it| it.face.as_ref()).map_or(Shape { kind: Kind::Qa, image: false, options: 0, blanks: 0, related }, |fc| Shape {
+            kind: fc.kind,
+            image: !fc.question.images.is_empty(),
+            options: fc.options.len(),
+            blanks: fc.blanks.len(),
+            related,
+        })
+    }
+
+    /// 截图用：「在白板上看」钮和每枚相关小片的矩形（物理像素），点击它们走真路径。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn tool_rects(&self, theme: &Theme, win: [f32; 2], d: f32) -> (Rect, Vec<Rect>) {
+        let rows = self.related_lay.as_ref().map_or(0, |l| study_related::rows_of(theme, l));
+        let p = study_place::places(theme, win, d, &self.shape(rows));
+        let chips = self.related_lay.iter().flat_map(|l| l.rects.iter().chain(l.more.iter().map(|(_, r)| r)));
+        (p.locate, chips.map(|r| [p.related[0] + r[0] * d, p.related[1] + r[1] * d, p.related[0] + r[2] * d, p.related[1] + r[3] * d]).collect())
+    }
+
+    pub fn take_peeks(&mut self) -> Vec<Peek> {
+        std::mem::take(&mut self.peeks)
+    }
+
+    /// 这张卡揭开后的相关卡（快照没换、还是这张卡就沿用缓存）；没揭开是空的。
+    fn related_of(&mut self, snap: &Snapshot) -> Vec<Id> {
+        let Some(node) = self.current().filter(|it| it.shown).map(|it| it.ask.node) else { return Vec::new() };
+        match &self.related {
+            Some((rev, n, ids)) if *rev == snap.rev && *n == node => ids.clone(),
+            _ => {
+                let ids = study_related::of(snap, node);
+                self.related = Some((snap.rev, node, ids.clone()));
+                ids
+            }
+        }
     }
 
     /// 命令线程回来的回答（只认本复习会话发的带标签三种，过期回包直接丢弃，绝不越界或串写）。
@@ -343,13 +394,8 @@ impl Study {
                 self.grade(g);
             }
         }
-        let shape = self.current().and_then(|it| it.face.as_ref()).map_or(Shape { kind: Kind::Qa, image: false, options: 0, blanks: 0 }, |fc| Shape {
-            kind: fc.kind,
-            image: !fc.question.images.is_empty(),
-            options: fc.options.len(),
-            blanks: fc.blanks.len(),
-        });
-        let p = study_place::places(theme, f.win, d, &shape);
+        let shape = self.shape(0);
+        let mut p = study_place::places(theme, f.win, d, &shape);
         crate::page_head::back(ui, theme, id("back"), p.back, &mut self.measure);
         let names = crumbs(&self.path, theme.recall.study.crumbs as usize);
         ui.path(p.path, &names, false, &mut self.measure);
@@ -360,6 +406,18 @@ impl Study {
             study_end::end(ui, theme, &mut self.motion, &p, counts, minutes, f.now, d);
             ui.button_as(id("done"), p.done, Some(Icon::Check), "完成", "recall_start", Flags::default());
             return self.motion.sweep();
+        }
+        // 揭开后的「相关」一行：先按答案区的宽排出来，用了几行答案区就让出几行。
+        self.related_lay = None;
+        let ids = self.related_of(f.snap);
+        if !ids.is_empty() {
+            let rows = if self.expanded == Some(self.at) { study_related::MORE_ROWS } else { 1 };
+            let chips = study_related::chips(f.snap, &ids);
+            let (lay, used) = study_related::lay(ui, theme, &mut self.measure, &chips, p.answer[2] - p.answer[0], d, rows);
+            if used > 0 {
+                p = study_place::places(theme, f.win, d, &Shape { related: used, ..shape });
+                self.related_lay = Some(lay);
+            }
         }
         let mut out = Vec::new();
         study_end::progress(&mut out, theme, &mut self.measure, &p, &self.items, d);
@@ -379,7 +437,8 @@ impl Study {
     fn gesture(&mut self, ui: &mut Ui, f: &Frame, p: &Places) {
         let r = &f.theme.recall.study;
         let d = f.dpr;
-        let inside = |q: [f32; 2]| q[0] >= p.card[0] && q[0] <= p.card[2] && q[1] >= p.card[1] && q[1] <= p.card[3];
+        // 卡上的小钮和「相关」小片按下归它们，不算拿起卡。
+        let inside = |q: [f32; 2]| q[0] >= p.card[0] && q[0] <= p.card[2] && q[1] >= p.card[1] && q[1] <= p.card[3] && !contains(p.locate, q) && !contains(p.related, q);
         let Some(it) = self.current() else { return };
         let (shown, kind) = (it.shown, it.face.as_ref().map(|fc| fc.kind));
         if f.input.pressed && self.fly.is_none() {
@@ -503,6 +562,37 @@ impl Study {
                 ui.button_as(id("ok"), p.ok, None, "确定", "recall_start", Flags::default());
             }
         }
+        if self.fly.is_none() && self.drag.is_none() {
+            self.tools(ui, f, p, grades_in);
+        }
+    }
+
+    /// 卡右上「在白板上看」（小窗里看这张卡所在的白板）和揭开后卡下方「相关」一行；都不离开复习。
+    fn tools(&mut self, ui: &mut Ui, f: &Frame, p: &Places, shown: f32) {
+        let d = f.dpr;
+        let Some(node) = self.current().map(|it| it.ask.node) else { return };
+        if kb_domain::board::placed(f.snap, node).next().is_some() {
+            let b = p.locate;
+            ui.icon_button_as(id("locate"), b, Icon::Locate, "chat_tool_button", Flags::default());
+            let text = f.theme.toolbar.tag("locate").to_string();
+            let tag_h = ui.size("toolbar_tag")[1];
+            ui.hover_tag(id("locate").part("tag"), b, [(b[0] + b[2]) / 2.0, b[3] + tag_h], &text, "toolbar_tag", &mut self.measure);
+        }
+        let (Some(lay), Some((_, _, ids))) = (&self.related_lay, &self.related) else { return };
+        if shown <= 0.0 {
+            return;
+        }
+        let looks = ui.chip_looks();
+        let chips = study_related::chips(f.snap, ids);
+        let o = [p.related[0], p.related[1]];
+        ui.draw_chips(id("rel"), o, lay, &looks, &chips, false, shown);
+        let at = |r: &Rect| [o[0] + r[0] * d, o[1] + r[1] * d, o[0] + r[2] * d, o[1] + r[3] * d];
+        for (i, r) in lay.rects.iter().enumerate() {
+            ui.hit(id("relhit").child(i), at(r), "chat_chip", Flags::default(), Cursor::Hand);
+        }
+        if let Some((_, r)) = &lay.more {
+            ui.hit(id("relhit").part("more"), at(r), "chat_chip", Flags::default(), Cursor::Hand);
+        }
     }
 
     /// 这一帧的点击：返回、完成、‹ ›、评分钮、选项、确定。
@@ -517,6 +607,12 @@ impl Study {
                 self.step(1);
             } else if i == id("ok") {
                 self.reveal_now(now);
+            } else if i == id("locate") {
+                self.peeks.extend(self.current().map(|it| Peek::Board(it.ask.node)));
+            } else if i == id("relhit").part("more") {
+                self.expanded = if self.expanded == Some(self.at) { None } else { Some(self.at) };
+            } else if let Some(n) = (0..self.related.as_ref().map_or(0, |r| r.2.len())).find(|n| i == id("relhit").child(*n)) {
+                self.peeks.extend(self.related.as_ref().map(|r| Peek::Card(r.2[n])));
             } else if let Some(n) = (0..GRADES.len()).find(|n| i == id("grade").child(*n)) {
                 self.grade(GRADES[n].0);
             } else if let Some(n) = (0..self.current().map_or(0, |it| it.picked.len())).find(|n| i == id("option").child(*n)) {

@@ -2,7 +2,7 @@
 //! 对照样张 `?s=cards&v=j&m=study&t=…`）：四种题型（加一张带图的问答）揭开前、揭开后，翻面半路、撕封纸（设置 reveal = tear）前和半路、
 //! 拖卡评分、结束页，两种窗口。假队列直接装进复习页（截图没有命令线程），画法走和窗口同一条路（recall_shots 的 Shot）。
 
-use kb_domain::Id;
+use kb_domain::{Id, Instance, Node, Region, Relation, RelationKind, Snapshot, Status};
 use kb_theme::Theme;
 use kb_ui::Input;
 
@@ -12,12 +12,16 @@ use crate::{
     shots::{Env, SIZES, Shooter},
 };
 
+/// 小窗口（相关一行和小窗在这里最挤）。
+const SMALL: (u32, u32, f64) = (800, 560, 1.0);
+
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
     let root = crate::shots::demo_root("study");
     let mut s = Shooter::new(&c.snap, c.dir);
     s.images(root);
     let idle = Input::default();
+    related(&theme, SMALL, &mut s);
     for size in SIZES {
         let tag = crate::shots::tag(size);
         // 每种题型：揭开前、揭开后（选择、填空、作答先替用户作答）。
@@ -55,6 +59,7 @@ pub fn run(c: &Env) {
         sh.frame(&Input { pointer: Some([cx, cy]), pressed: true, down: true, ..Input::default() });
         let held = Input { pointer: Some([cx + 100.0 * d, cy + 6.0 * d]), down: true, ..Input::default() };
         sh.shoot_after(&mut s, &format!("{tag}-study-drag"), &held, 2);
+        related(&theme, size, &mut s);
         // 结束页：全评完。
         let mut sh = start(&theme, size, Reveal::Flip, 0);
         let st = study(&mut sh);
@@ -66,6 +71,38 @@ pub fn run(c: &Env) {
     }
 }
 
+/// 揭开后的「相关」一行：三枚；多到一行放不下收成"+N"、点开展开第二行；点「在白板上看」和一枚小片各开一扇小窗，复习页还在底下。
+/// 另在 800×560 的小窗口里拍一遍（行放不下、小窗压在卡上的情形）。
+fn related(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
+    let tag = crate::shots::tag(size);
+    // 揭开后的「相关」一行：三枚；多到一行放不下收成"+N"、点开展开第二行；点「在白板上看」和一枚小片各开一扇小窗，复习页还在底下。
+    let mut sh = start(theme, size, Reveal::Flip, 0);
+    link(&mut sh, 3);
+    let now = sh.now();
+    study(&mut sh).reveal_now(now);
+    sh.shoot(s, &format!("{tag}-study-related"), None);
+    let w = sh.win();
+    let (locate, chips) = study(&mut sh).tool_rects(theme, w, size.2 as f32);
+    click(&mut sh, centre(locate));
+    sh.shoot(s, &format!("{tag}-study-board"), None);
+    let mut sh = start(theme, size, Reveal::Flip, 0);
+    link(&mut sh, 3);
+    let now = sh.now();
+    study(&mut sh).reveal_now(now);
+    sh.settle(None);
+    click(&mut sh, centre(chips[0]));
+    sh.shoot(s, &format!("{tag}-study-peek"), None);
+    let mut sh = start(theme, size, Reveal::Flip, 0);
+    link(&mut sh, 9);
+    let now = sh.now();
+    study(&mut sh).reveal_now(now);
+    sh.shoot(s, &format!("{tag}-study-related-more"), None);
+    let w = sh.win();
+    let (_, chips) = study(&mut sh).tool_rects(theme, w, size.2 as f32);
+    click(&mut sh, centre(*chips.last().expect("有 +N")));
+    sh.shoot(s, &format!("{tag}-study-related-open"), None);
+}
+
 /// 一张新的复习页，队列从第 first 张开始（第 first 张就是要拍的题型）。
 fn start(theme: &Theme, size: (u32, u32, f64), reveal: Reveal, first: usize) -> Shot<'_> {
     let mut sh = Shot::new(theme, size);
@@ -75,6 +112,41 @@ fn start(theme: &Theme, size: (u32, u32, f64), reveal: Reveal, first: usize) -> 
     st.fill(cards);
     sh.recall.session = Some(st);
     sh
+}
+
+fn centre(r: [f32; 4]) -> [f32; 2] {
+    [(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0]
+}
+
+/// 在指针处点一下，画到小窗出来。
+fn click(sh: &mut Shot, at: [f32; 2]) {
+    sh.frame(&Input { pointer: Some(at), pressed: true, down: true, ..Input::default() });
+    sh.frame(&Input { pointer: Some(at), released: true, ..Input::default() });
+    sh.settle(None);
+}
+
+/// 给第一张卡接上 n 张相关的卡（一张它指向、一张指向它、其余有关系线），并把它们摆上一块白板，小窗才有东西看。
+fn link(sh: &mut Shot, n: u64) {
+    const TITLES: [&str; 9] = ["置身事内", "土地财政", "税收与就业", "招商引资的案例", "地价", "考核机制", "官员晋升锦标赛", "基建与债务", "城投平台"];
+    sh.edit_snap(|snap| {
+        let node = |k: u64, title: &str| Node { id: id(k), kind: "note".into(), status: Status::Confirmed, title: title.into(), body: format!("{title}的一段说明。"), aliases: vec![] };
+        let (region, here) = (id(30), id(100));
+        snap.nodes.insert(here, node(100, "地方为什么爱招商引资？"));
+        snap.regions.insert(region, Region { id: region, name: "读书".into(), bounds: [0.0, 0.0, 4000.0, 3000.0], style: Some("tint = \"violet\"".into()), page: None });
+        let place = |snap: &mut Snapshot, k: u64, pos: [f64; 2]| snap.instances.push(Instance { id: id(400 + k), node: id(k), region, parent: None, pos, size: None, style: None, pad: None, z: None });
+        place(snap, 100, [0.0, 0.0]);
+        for k in 0..n {
+            let t = id(300 + k);
+            snap.nodes.insert(t, node(300 + k, TITLES[k as usize]));
+            let rel = match k {
+                0 => Relation::new(here, t, RelationKind::Reference),
+                1 => Relation::new(t, here, RelationKind::Reference),
+                _ => Relation::new(here, t, RelationKind::Semantic("supports".into())),
+            };
+            snap.relations.push(rel);
+            place(snap, 300 + k, [(k % 3) as f64 * 340.0 - 340.0, 260.0 + (k / 3) as f64 * 220.0]);
+        }
+    });
 }
 
 fn study<'a>(sh: &'a mut Shot) -> &'a mut Study {

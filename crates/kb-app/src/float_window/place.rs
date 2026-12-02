@@ -47,7 +47,7 @@ pub(super) fn default_size(w: &FloatWin, f: &In, lim: &Limits) -> [f32; 2] {
             (f.win[0] * (1.0 - f.theme.ui.read.split) - lim.pad * 2.0).max(rule.read_min_w * d).min(max[0]),
             (f.win[1] - lim.pad * 2.0).min(max[1]),
         ],
-        Content::Board { .. } => [(rule.default_size[0] * d).min(max[0]), (rule.default_size[1] * d).min(max[1])],
+        Content::Board { .. } | Content::Locate { .. } => [(rule.default_size[0] * d).min(max[0]), (rule.default_size[1] * d).min(max[1])],
         Content::Card { .. } => [(rule.card_size[0] * d).min(max[0]), (rule.card_size[1] * d).min(max[1])],
         Content::Memo { .. } => [(rule.memo_size[0] * d).min(max[0]), (rule.memo_size[1] * d).min(max[1])],
     }
@@ -103,7 +103,7 @@ pub(super) fn target(w: &FloatWin, f: &In, lim: &Limits, def: [f32; 2]) -> Rect 
     };
     let (x0, y0) = match w.pos {
         Some([px, py]) => ((px * d).clamp(0.0, (f.win[0] - rw).max(0.0)), (py * d).clamp(0.0, (f.win[1] - lim.head_h).max(0.0))),
-        None if w.is_read() => ((f.win[0] - rw - pad).max(f.area[0] + pad * 0.5), (f.win[1] - rh) * 0.5),
+        None if w.is_read() || w.beside => ((f.win[0] - rw - pad).max(f.area[0] + pad * 0.5), (f.win[1] - rh) * 0.5),
         None => {
             let off = if w.is_demo() { 0.0 } else { (w.slot as f32) * rule.cascade * d };
             let bx = f.area[0] + (f.area[2] - f.area[0] - rw) * 0.5 + off;

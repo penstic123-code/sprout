@@ -25,6 +25,7 @@ mod study_card;
 mod study_data;
 mod study_end;
 mod study_place;
+mod study_related;
 mod suggest;
 mod transition;
 
@@ -359,7 +360,7 @@ impl Overlay for Recall {
             }
         }
         if let Some(s) = self.session.as_mut() {
-            return s.frame(ui, &study::Frame { theme: f.theme, win: f.win, input: f.input, dpr: f.dpr, now: f.now });
+            return s.frame(ui, &study::Frame { theme: f.theme, snap: f.snap, win: f.win, input: f.input, dpr: f.dpr, now: f.now });
         }
         let (theme, d) = (f.theme, f.dpr);
         let shown = self.shown();
@@ -552,7 +553,10 @@ impl Overlay for Recall {
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
         if let Some(s) = self.session.as_mut() {
             s.fields(ctx, f.theme, f.dpr, self.now);
-            s.keys(ctx, self.now);
+            // 小窗开着：键盘归小窗，复习快捷键让路（Esc 先关小窗，escape.rs）。
+            if !f.floats {
+                s.keys(ctx, self.now);
+            }
             return;
         }
         if let Some(m) = self.mover.as_mut() {
@@ -575,7 +579,8 @@ impl Overlay for Recall {
 
     fn take(&mut self) -> Vec<Effect> {
         let session = self.session.as_mut().map(Study::take_requests).unwrap_or_default();
-        self.effects.drain(..).chain(session.into_iter().map(Effect::Send)).collect()
+        let peeks = self.session.as_mut().map(Study::take_peeks).unwrap_or_default();
+        self.effects.drain(..).chain(session.into_iter().map(Effect::Send)).chain(peeks.into_iter().map(Effect::Peek)).collect()
     }
 
     /// 命令线程回来的只读 / 写入回答（按代际标签过滤旧会话 / 旧版本过期回包）。

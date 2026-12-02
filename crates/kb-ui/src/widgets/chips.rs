@@ -35,6 +35,12 @@ pub struct ChipLooks {
 }
 
 impl ChipLooks {
+    /// 最多排几行（超出收成"+N"）；不调就用主题 `[ui.chat_chips]` 的行数。
+    pub fn max_rows(mut self, n: usize) -> Self {
+        self.rows.size[0] = n as f32;
+        self
+    }
+
     /// 一排小片和上下邻居（气泡、输入框）的距离。
     pub fn gap(&self) -> f32 {
         self.rows.size[1]
