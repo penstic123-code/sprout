@@ -253,6 +253,10 @@ key        = 0.35
 zoom_start = 0.5
 # 跳转 / 聚焦的读字缩放（原来是标签级门槛 × 1.5）。
 reading    = 0.75
+# 远看时新建东西飞近到标签级门槛的 create_over 倍；触控板每格滚轮折 wheel_px 像素；捏合一次最少乘 pinch_min。
+create_over = 1.5
+wheel_px   = 120
+pinch_min  = 0.05
 
 [lod]
 # 统一 LOD 节奏（更晚收起、保留更多细节，全部带平滑过渡）：
@@ -315,6 +319,7 @@ taper             = 0.6
 points = 48
 dot    = 4
 pen    = 2.4
+hop    = [0.03, 0.1]
 meta   = "{kind} · {time}"
 
 # 缓动：三条三次贝塞尔（CSS cubic-bezier 的控制点）。悬停、状态、进场用 std，退场用 exit，只有闪卡落位用 spring。

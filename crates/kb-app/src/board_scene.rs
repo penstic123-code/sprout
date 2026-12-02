@@ -152,12 +152,12 @@ impl BoardPage {
         // 正在放（或暂停在）的录音放到哪：按探测到的时长折成 0–1（还没探测好就不画进度点）。
         let track = self.player.now();
         let audio_playing = playing(&track, &self.probe);
-        // 播放中按波形步进和 100ms 上限定时重画：白板红点和卡片内进度条/计时都能流畅跳动。
+        // 播放中按波形步进、夹在 `[wave] hop` 里定时重画：白板红点和卡片内进度条/计时都能流畅跳动。
         let hop = track
             .as_ref()
             .filter(|t| !t.paused)
             .and_then(|t| self.probe.shapes().get(&t.src))
-            .map(|s| Duration::from_secs_f32((s.secs / theme.wave.points).max(0.03)).min(Duration::from_millis(100)));
+            .map(|s| Duration::from_secs_f32((s.secs / theme.wave.points).clamp(theme.wave.hop[0], theme.wave.hop[1])));
         // 拖动预览：祖先也选中的卡跟着框走，不再自己加一次位移（和松手时 board_steps::lifted 同一份规则）。
         let drag = self.gesture.drag_offset(&l.stage.view);
         if drag.is_some() {

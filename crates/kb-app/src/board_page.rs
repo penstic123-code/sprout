@@ -603,7 +603,7 @@ impl Page for BoardPage {
         // 托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
         let spot = |at: [f32; 2]| {
             let here = l.stage.camera.here();
-            let into = Self::frame_at_board(&l.stage.board, at, &HashSet::new()).or(here);
+            let into = Self::landing(&l.stage.board, at, &HashSet::new(), here);
             let raw = l.stage.view.to_world([at[0] as f64, at[1] as f64]);
             let pos = if into == here {
                 raw

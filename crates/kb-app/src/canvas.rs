@@ -203,8 +203,7 @@ impl BoardPage {
         let readonly = cx.out.ops.is_none();
         let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit, placing);
         // 双击卡片 = 聚焦放大看（全 LOD 级别皆可）；双击区域名、收起的框 = 飞过去装下它；双击空白：卡片级新建卡，远看时区域空地飞过去。
-        let shown = l.stage.board.drawn();
-        let frame = |id: Id| shown.and_then(|c| c.spaces.at.get(&id).map(|&k| c.spaces.items[k].frame.is_some())).unwrap_or(false);
+        let frame = |id: Id| l.stage.board.is_frame(id);
         match action {
             Some(Action::Edit(id)) if cx.snap.components.get(&id).is_some_and(|c| c.kind == kb_domain::portal::KIND) => {
                 if let Some(p) = cx.snap.components.get(&id).and_then(|c| serde_json::from_str::<kb_domain::portal::Portal>(&c.data).ok()) {
@@ -433,35 +432,44 @@ impl BoardPage {
             .map(|(_, f)| f)
     }
 
+    /// 屏幕点 p 的落脚空间：下面最深的框（ids 和它们里面的不算），没有就是当前空间 here。
+    /// 新建（卡、白板、表格、传送门）、托盘落卡、笔迹归属共用这一个，"落在哪"只有一种答案。
+    pub(crate) fn landing(board: &kb_scene::Board, p: [f32; 2], ids: &HashSet<Id>, here: Option<Id>) -> Option<Id> {
+        Self::frame_at_board(board, p, ids).or(here)
+    }
+
     fn frame_at(cx: &Cx, p: [f32; 2], ids: &HashSet<Id>) -> Option<Id> {
         Self::frame_at_board(&cx.live.as_deref()?.stage.board, p, ids)
     }
 
-    /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（和拖进文件同一个判断 `frame_at`）。
-    /// 卡片级时镜头不动；远看时镜头平滑飞到卡片级、对准新卡（主人：不许瞬间跳近），好在上面写字。飞近后编辑照常（board_page.rs 的"离开"只看卡还在不在当前空间里）。
-    /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
-    pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
+    /// 新建东西前的落脚（卡、白板、表格、传送门同一条）：镜头停下，远看（不是卡片级）时平滑飞到卡片级、对准 pos（主人：不许瞬间跳近），好在上面写字；
+    /// 返回（当前空间，落进的框或当前空间）：pos 在展开的框里就进那个框（ids 和它们里面的不算，选中的东西要收进新框时用）。没有知识库窗口时 None。
+    fn land(&mut self, cx: &mut Cx, pos: [f64; 2], ids: &HashSet<Id>) -> Option<(Option<Id>, Option<Id>)> {
         let area = self.board_area(cx);
-        let Some(l) = cx.live.as_deref_mut() else { return };
+        let l = cx.live.as_deref_mut()?;
         l.stage.camera.cancel();
         let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
         if l.stage.board.lod() != kb_theme::Lod::Card {
             let now = l.start.elapsed().as_secs_f64();
-            l.stage.camera.fly_to(&l.stage.view, pos, cx.theme.lod.label_to_card * 1.5, area, now, cx.theme);
+            l.stage.camera.fly_to(&l.stage.view, pos, cx.theme.lod.label_to_card * cx.theme.view.create_over, area, now, cx.theme);
             l.window.request_redraw();
         }
-        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        Some((here, Self::landing(&l.stage.board, at, ids, here)))
+    }
+
+    /// 建好后（Created 回来时）进入编辑。pos 是当前空间的坐标；落在展开的框里就进那个框（`land`，和拖进文件同一个判断）。
+    /// 卡片级时镜头不动；远看时镜头飞近（`land`）。飞近后编辑照常（board_page.rs 的"离开"只看卡还在不在当前空间里）。
+    /// kind：功能名，None 是普通卡；自由文字（TEXT）先用皮肤的默认大小（一行高），保存时按正文写尺寸。
+    pub fn create_at(&mut self, cx: &mut Cx, pos: [f64; 2], kind: Option<&'static str>, style: Option<String>) {
+        let Some((here, into)) = self.land(cx, pos, &HashSet::new()) else { return };
         _ = cx.out.send(Request::Create { pos, here, into, kind, style });
     }
 
     /// 工具条的"白板"放置工具：在点击位置 pos 新建一块子白板（落在子白板内则嵌套进去，ops.rs `Request::Frame`，一次撤销），建好直接进改名。
     /// 有选中的卡 / 框就把它们收进这块新框（框落在它们正中），没有就是空白框；框外点的位置只决定嵌在哪一层，选中的自己和里面的不算。
     pub fn create_board_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
-        let Some(l) = cx.live.as_deref_mut() else { return };
-        l.stage.camera.cancel();
         let ids: HashSet<Id> = self.gesture.sel.cards().clone();
-        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
-        let into = Self::frame_at(cx, at, &ids).or(here);
+        let Some((here, into)) = self.land(cx, pos, &ids) else { return };
         let mut ids: Vec<Id> = ids.into_iter().collect();
         ids.sort();
         cx.out.send(Request::Frame { ids, here, into, at: pos });
@@ -469,18 +477,14 @@ impl BoardPage {
 
     /// 工具条的"表格"放置工具：在点击位置 pos 新建一个可编辑表格组件（3 列 × 2 行，点格子即改、点 + 加行列），落在展开的框里就进那个框，和卡片同一个判断。
     pub fn create_sheet_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
-        let Some(l) = cx.live.as_deref_mut() else { return };
-        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
-        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        let Some((here, into)) = self.land(cx, pos, &HashSet::new()) else { return };
         cx.out.send(Request::act("new_sheet", serde_json::json!({ "pos": pos, "here": here, "into": into })));
     }
 
     /// 工具条的"传送门"放置工具：在点击位置 pos 放下指向已选目的地 `portal_target` 的传送门组件（落在展开的框里就进那个框，一次撤销）。
     pub fn create_portal_at(&mut self, cx: &mut Cx, pos: [f64; 2]) {
         let Some(to) = self.portal_target.take() else { return };
-        let Some(l) = cx.live.as_deref_mut() else { return };
-        let (here, at) = (l.stage.camera.here(), l.stage.view.to_screen(pos).map(|v| v as f32));
-        let into = Self::frame_at(cx, at, &HashSet::new()).or(here);
+        let Some((here, into)) = self.land(cx, pos, &HashSet::new()) else { return };
         cx.out.send(Request::act("new_portal", serde_json::json!({ "to": to, "pos": pos, "here": here, "into": into })));
     }
 

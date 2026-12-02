@@ -165,7 +165,7 @@ impl Sketcher {
         let color = sk.color.clone();
         let resolve_target = |first: [f64; 3]| -> Option<Id> {
             let screen = view.to_screen([first[0], first[1]]).map(|v| v as f32);
-            crate::board_page::BoardPage::frame_at_board(board, screen, &HashSet::new()).or(space)
+            crate::board_page::BoardPage::landing(board, screen, &HashSet::new(), space)
         };
         let to_target = |pts: &[[f64; 3]], target: Option<Id>| -> Vec<[f64; 3]> {
             if target == space {

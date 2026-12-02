@@ -182,7 +182,7 @@ impl BoardPage {
             {
                 let notches = match delta {
                     MouseScrollDelta::LineDelta(_, y) => *y as f64,
-                    MouseScrollDelta::PixelDelta(p) => p.y / 120.0,
+                    MouseScrollDelta::PixelDelta(p) => p.y / theme.view.wheel_px,
                 };
                 if let Some(at) = l.cursor
                     && self.float_windows.wheel(at, notches, theme)
@@ -205,7 +205,7 @@ impl BoardPage {
                 let v = &theme.view;
                 let at = l.cursor.unwrap_or([l.stage.view.size[0] / 2.0, l.stage.view.size[1] / 2.0]);
                 l.stage.camera.cancel();
-                l.stage.view.zoom_at(at, (1.0 + delta).max(0.05), [v.zoom_min, v.zoom_max]);
+                l.stage.view.zoom_at(at, (1.0 + delta).max(v.pinch_min), [v.zoom_min, v.zoom_max]);
             }
             // 聚焦看 / 编辑页走 page_keys.rs 直接读 egui 原始事件，egui 的 consumed 为 false，键盘和输入法必须立刻重画，否则打字要等光标闪烁定时器才上屏。
             WindowEvent::KeyboardInput { .. } | WindowEvent::Ime(_) => {}
