@@ -107,7 +107,7 @@ impl Timer {
     }
 }
 
-/// 整理按哪条连接走：和聊天同一个选择、同一个退路（kb_ai::Conns）；`using()` 是 None 就是一条都用不了。
+/// 整理按哪条连接走：和聊天同一个选择（kb_ai::Conns）；`using()` 是 None 就是选的那条用不了。
 pub fn backend(settings: &kb_ai::Settings, logins: Logins) -> Conns {
     Conns::now(settings, secret::get().ok().flatten().is_some(), logins)
 }

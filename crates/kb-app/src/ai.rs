@@ -122,7 +122,7 @@ impl Ai {
         let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
         let logins = self.logins;
         let built = self.reload().and_then(|s| {
-            // 选的那条用不了就退到下一条能用的（kb_ai::Conns）；一条都用不了时聊天用假模型（不联网，角上标"假模型"）。
+            // 只用选的那条（kb_ai::Conns）；它用不了（含登录状态还没查到）时聊天用假模型（不联网，角上标"假模型"）。
             let conns = Conns::now(&s.ai, key.is_some(), logins);
             let (chat, fake) = match conns.using().and_then(ChatBackend::local) {
                 Some(kind) => (Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)?, false),

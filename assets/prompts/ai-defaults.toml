@@ -14,7 +14,7 @@ instant_suggest = 3
 instant_suggest_min = 0.7
 # AI 走哪条连接，聊天和每日整理共用这一个选择（design/chat-ai.md「连接」）：
 # "api"（Claude 密钥）、"claude_code"（本机 Claude Code）、"codex"（本机 Codex），各用各自的登录。设置页 AI 一节点选改这里。
-# 选的那条用不了（没密钥、没装、没登录）时按 api → claude_code → codex 的顺序用第一条能用的，全局状态条说缺了什么。
+# 选的那条用不了（没密钥、没装、没登录、登录状态还没查到）时什么真模型都不用：聊天走假模型、不整理，全局状态条说缺了什么。不退到别的连接。
 chat_backend = "api"
 
 # 本机 Claude Code（design/chat-ai.md）。模型用下面各任务的 model。

@@ -299,19 +299,20 @@ graph BT
 | 文件 | 起线程（行：方式） | 建通道（行） |
 |---|---|---|
 | `kb-ai/local/process.rs` | 75：thread::spawn；77：thread::spawn；84：thread::spawn | 76 |
-| `kb-ai/session.rs` | 232：thread::spawn | 229 |
+| `kb-ai/session.rs` | 250：thread::spawn | 247 |
 | `kb-app/ai.rs` | 167：thread::spawn | — |
 | `kb-app/background.rs` | 83：thread::Builder `kb-background` | 82 |
 | `kb-app/books.rs` | 48：thread::Builder `kb-book-pixels` | — |
 | `kb-app/image_pick.rs` | 44：thread::spawn | 43 |
 | `kb-app/ops/backup_job.rs` | 35：thread::spawn；45：thread::spawn | — |
-| `kb-app/ops/mod.rs` | 67：thread::spawn | 64、108 |
+| `kb-app/ops/mod.rs` | 67：thread::spawn | 64、110 |
 | `kb-app/ops/transfer.rs` | 45：thread::spawn | — |
 | `kb-app/organize_timer.rs` | 74：thread::spawn | — |
 | `kb-app/page_text.rs` | 18：thread::spawn | — |
 | `kb-app/player.rs` | 88：thread::Builder `kb-player` | 87 |
 | `kb-app/settings_page/mod.rs` | 249：thread::spawn | — |
-| `kb-app/themes.rs` | 88：thread::spawn | — |
+| `kb-app/themes.rs` | 93：thread::spawn | — |
+| `kb-app/transfer.rs` | 101：thread::spawn | — |
 | `kb-app/vault.rs` | 74：thread::Builder `kb-extract-scan` | — |
 | `kb-bridge/pipe.rs` | 129：thread::Builder `kb-bridge` | 102 |
 | `kb-cli/here.rs` | 20：thread::spawn | 17 |

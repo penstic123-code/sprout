@@ -70,6 +70,24 @@ pub struct Chat {
     demo: std::sync::Mutex<demo_step::Turn>,
 }
 
+/// 还在跑的轮（取消标记 + 线程）：程序退出时 `stop_turns` 靠它停并等，不让本机 CLI 和它的 kb-mcp 变孤儿。
+static LIVE: std::sync::Mutex<Vec<(Arc<AtomicBool>, thread::JoinHandle<()>)>> = std::sync::Mutex::new(Vec::new());
+
+/// 退出时的唯一收尾：立起所有在跑的轮的取消标记，最多等 `wait`，让各线程自己走完 `Running::drop`（杀掉 CLI 进程树，各平台一致）。
+/// 超时没停下的不再等（进程马上退出）。
+pub fn stop_turns(wait: std::time::Duration) {
+    let turns = std::mem::take(&mut *LIVE.lock().unwrap_or_else(|e| e.into_inner()));
+    for (cancel, _) in &turns {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    let end = std::time::Instant::now() + wait;
+    for (_, h) in turns {
+        while !h.is_finished() && std::time::Instant::now() < end {
+            thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+}
+
 /// 一轮对话在后台线程里跑；界面读 `events`，要停就调 `cancel`。
 pub struct TurnHandle {
     pub events: Receiver<SessionEvent>,
@@ -229,7 +247,7 @@ impl Chat {
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let (chat, flag) = (self.clone(), cancel.clone());
-        thread::spawn(move || {
+        let worker = thread::spawn(move || {
             // 取消后也照发：最后的 Action（已写进库的改动）和 Done 都要送到；没人听时 send 失败，丢掉即可。
             let send = |e: SessionEvent| {
                 let _ = tx.send(e);
@@ -238,6 +256,9 @@ impl Chat {
             let status = chat.run_with(session, canvas, &text, &picks, &flag, &mut |e| send(e));
             send(SessionEvent::Done(status));
         });
+        let mut live = LIVE.lock().unwrap_or_else(|e| e.into_inner());
+        live.retain(|(_, h)| !h.is_finished());
+        live.push((cancel.clone(), worker));
         TurnHandle { events, cancel }
     }
 
