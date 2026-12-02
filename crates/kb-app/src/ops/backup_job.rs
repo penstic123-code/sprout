@@ -13,7 +13,7 @@ impl Worker {
         let (store, vault, back) = (self.engine.shared_store(), self.vault.clone(), self.back.clone());
         self.say("正在备份…");
         thread::spawn(move || {
-            let r = backup::backup(&*store, &vault, &dir.join(backup::backup_name()));
+            let r = backup::backup(&*store, &vault, &dir.join(backup::backup_name(crate::brand::NAME)));
             let _ = back.send(Request::Push(Reply::Said(r.map_or_else(|e| e, |_| "已备份".into()))));
         });
     }

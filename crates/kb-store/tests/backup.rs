@@ -23,7 +23,7 @@ fn backup_restores_cards_reviews_and_reading() {
     fs::write(dir.join("settings.toml"), "[look]\nstyle = \"x\"\n").unwrap();
 
     // 库开着（写入线程拿着连接）就备份：副本经写入线程做。
-    let zip = out.join(backup::backup_name());
+    let zip = out.join(backup::backup_name("Sprout"));
     backup::backup(&vault, &dir, &zip).unwrap();
     assert!(backup::backup(&vault, &dir, &zip).is_err(), "不覆盖已有的备份");
     let names: Vec<String> = zip::ZipArchive::new(fs::File::open(&zip).unwrap()).unwrap().file_names().map(|n| n.unwrap().into_owned()).collect();

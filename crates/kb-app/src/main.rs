@@ -1,8 +1,7 @@
-//! Knowledge Engine 程序入口。
+//! Sprout 程序入口（名字在 brand.rs）。
 //!
-//!   kb-app [知识库文件夹]     打开知识库画出来（不写就用 %APPDATA%\knowledge-engine\demo-vault，
-//!                             空的知识库第一次打开时写进演示笔记）
-//!   kb-app <库> --empty       空库保持空的，不写演示笔记
+//!   kb-app [知识库文件夹]     打开知识库画出来（不写就开上次开的库；第一次是文档文件夹里的"Sprout 教程库"，library.rs）
+//!   kb-app --relaunch         切换库后程序自己重新启动用的：等旧进程放开库再开
 //!   kb-app --close 5          5 秒后自动关
 //!   kb-app --theme <文件>     用户主题文件（默认是程序旁边的 theme.toml）
 //!   kb-app --style <风格>     桌面风格（离屏截图看深色、冷灰；默认读设置 [look] style）
@@ -14,6 +13,7 @@
 //!   kb-app [--fake] --shots <组> <目录>  不开窗口，把一组场景画成 PNG（shots.rs 一张表有哪些组）
 
 mod board_act;
+mod brand;
 mod selection;
 mod board_menu;
 mod board_list;
@@ -217,6 +217,7 @@ mod tree_rows;
 mod progress_row;
 mod ui_input;
 mod restore;
+mod library;
 mod vault;
 #[cfg(feature = "shots")]
 mod wall;
@@ -231,8 +232,19 @@ use kb_store::Vault;
 use kb_command::Engine;
 
 /// 打开知识库；打不开（常见原因是同一个库已经在另一个窗口里开着）说一句话就退出。
-fn open_or_exit(folder: &std::path::Path, demo: bool) -> (Arc<Vault>, Arc<Engine>) {
-    vault::open(folder, demo).unwrap_or_else(|msg| {
+/// `patient`：切换库后重新启动的新进程，旧进程还在收尾、库还没放开，多等一会儿（library.rs `RELAUNCH_WAIT`）。
+fn open_or_exit(folder: &std::path::Path, demo: bool, patient: bool) -> (Arc<Vault>, Arc<Engine>) {
+    let mut retries = if patient { library::RELAUNCH_WAIT * 5 } else { 0 };
+    let opened = loop {
+        match vault::open(folder, demo) {
+            Err(_) if retries > 0 => {
+                retries -= 1;
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            done => break done,
+        }
+    };
+    opened.unwrap_or_else(|msg| {
         eprintln!("{msg}");
         _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
         std::process::exit(1)
@@ -258,11 +270,21 @@ fn main() {
 
     // 文档线程全程序只在这里起一条；书页位图和取文字各取自己的客户端。
     let mut reader = books::start_reader();
-    let folder = cli.folder.clone().unwrap_or_else(vault::default_folder);
+    let folder = cli.folder.clone().unwrap_or_else(|| {
+        // 没给文件夹：上次开的库，第一次是教程库（建它要几秒，窗口还没出来）。
+        library::startup(&library::state_dir(), &library::documents()).unwrap_or_else(|msg| {
+            eprintln!("{msg}");
+            _ = rfd::MessageDialog::new().set_title("知识库").set_description(&msg).show();
+            std::process::exit(1)
+        })
+    });
     crash::set_vault(folder.clone());
-    let (v, engine) = open_or_exit(&folder, !cli.has("--empty"));
+    let (v, engine) = open_or_exit(&folder, false, cli.has("--relaunch"));
     vault::attach_retrieval(&v, &folder);
     vault::attach_extract(&v, &folder, &mut reader);
     let notice = vault::lost_notice(&v);
-    window::run(v.feed(), Some((engine, folder)), files, reader, cli.value("--close").and_then(|s| s.parse().ok()), notice)
+    window::run(v.feed(), Some((engine, folder)), files, reader, cli.value("--close").and_then(|s| s.parse().ok()), notice);
+    // 窗口关了、知识库放开之后：要换库就再起一个自己（library.rs）。
+    drop(v);
+    library::relaunch();
 }

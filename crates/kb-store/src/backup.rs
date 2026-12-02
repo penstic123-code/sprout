@@ -29,12 +29,9 @@ fn skipped(rel: &str) -> bool {
         || name.contains(".broken-")
 }
 
-/// 文件名里的产品名：和 kb-app `brand.rs` 的 NAME 同一个名字（kb-store 在 kb-app 下面，不能引它；合并进主线后改成 kb-app 传进来或在此对齐）。
-const NAME: &str = "Sprout";
-
-/// 默认文件名：`Sprout 备份 2026-12-02 0830.zip`（本机时间）。
-pub fn backup_name() -> String {
-    chrono::Local::now().format(&format!("{NAME} 备份 %Y-%m-%d %H%M.zip")).to_string()
+/// 默认文件名：`<产品名> 备份 2026-12-02 0830.zip`（本机时间）。产品名由 kb-app 传来（brand.rs 是唯一的家）。
+pub fn backup_name(product: &str) -> String {
+    chrono::Local::now().format(&format!("{product} 备份 %Y-%m-%d %H%M.zip")).to_string()
 }
 
 /// 把 `vault` 备份成 `out`（一个 .zip，已存在就报错，不覆盖）。`store` 是这个库正开着的存储。
@@ -129,7 +126,7 @@ fn unpack(zip: &Path, dir: &Path) -> Result<(), String> {
 
 /// 备份旁边第一个没被占的恢复文件夹名：`Sprout 备份 2026-12-02 0830 恢复`、`… 恢复 2`……
 pub fn restore_dir_for(zip: &Path) -> PathBuf {
-    let stem = zip.file_stem().map_or_else(|| NAME.into(), |s| s.to_string_lossy().into_owned());
+    let stem = zip.file_stem().map_or_else(|| "备份".into(), |s| s.to_string_lossy().into_owned());
     let base = zip.parent().unwrap_or(Path::new(".")).to_path_buf();
     (1..)
         .map(|n| base.join(if n == 1 { format!("{stem} 恢复") } else { format!("{stem} 恢复 {n}") }))

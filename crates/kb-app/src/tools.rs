@@ -22,9 +22,9 @@ pub fn run(cli: &Cli, files: Files) -> Result<(), Files> {
         let count = cli.value("--nodes").and_then(|n| n.parse().ok()).unwrap_or(crate::fake::COUNT);
         (Arc::new(Feed::new(crate::fake::snapshot(count))), None)
     } else {
-        let folder = cli.folder.clone().unwrap_or_else(crate::vault::default_folder);
+        let folder = cli.folder.clone().unwrap_or_else(crate::vault::dev_folder);
         crate::crash::set_vault(folder.clone());
-        let (v, engine) = crate::open_or_exit(&folder, !cli.has("--empty"));
+        let (v, engine) = crate::open_or_exit(&folder, !cli.has("--empty"), false);
         (v.feed(), Some((v, engine, folder)))
     };
     if bench {

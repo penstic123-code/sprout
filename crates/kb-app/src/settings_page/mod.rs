@@ -1,12 +1,12 @@
 //! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
-//! 小节：字体、外观、AI、导出、数据（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
+//! 小节：字体、外观、AI、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
-//! 同步一节等 B 系列有了再出，现在不画（不放假数据）；数据一节（备份、恢复）在 data.rs；导出一节在 export.rs（状态、画、点击都在那里）。
+//! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
 //! 摆放在 place.rs（唯一的函数），画在 view.rs。
 
-mod data;
 mod export;
+mod library;
 mod place;
 mod view;
 
@@ -16,7 +16,6 @@ use toml::Value;
 
 use crate::{ai, background::Keyed, ops::Request, overlays::{Effect, Overlay, PageIn}, settings::Look};
 
-pub use data::Data;
 pub use export::Export;
 
 /// 设置页里控件的 id。
@@ -41,8 +40,9 @@ enum Ctl {
     ExportWhat,
     ExportDir,
     ExportRun,
-    Backup,
-    Restore,
+    /// 知识库一节的固定行（library.rs）和最近的第几个库。
+    Lib(library::Row),
+    LibRecent(usize),
 }
 
 impl Ctl {
@@ -61,8 +61,8 @@ impl Ctl {
             Ctl::ExportWhat => "export_what",
             Ctl::ExportDir => "export_dir",
             Ctl::ExportRun => "export_run",
-            Ctl::Backup => "backup",
-            Ctl::Restore => "restore",
+            Ctl::Lib(r) => r.name(),
+            Ctl::LibRecent(_) => "lib_recent",
         }
     }
 }
@@ -83,15 +83,24 @@ struct Section {
 const CONNS: [(&str, kb_ai::ChatBackend); 3] = [("Claude 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode), ("本机 Codex", kb_ai::ChatBackend::Codex)];
 
 /// 小节表：摆放和画都按它走，加一项只改这里。
-fn sections(look: &Look, ai: &ai::AiInfo) -> Vec<Section> {
+fn sections(look: &Look, ai: &ai::AiInfo, recent: usize) -> Vec<Section> {
     let fonts = look.fonts.choices.len();
     vec![
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
         Section { name: "AI", blocks: ai_blocks(ai) },
+        Section { name: "知识库", blocks: library_blocks(recent) },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
-        Section { name: "数据", blocks: vec![Block::Row("备份", Ctl::Backup), Block::Row("从备份恢复", Ctl::Restore)] },
     ]
+}
+
+/// 知识库一节：当前、新建、打开、教程，再是最近的库（每个一行，行名在 library.rs 里画库名）。
+fn library_blocks(recent: usize) -> Vec<Block> {
+    use library::Row::*;
+    [Block::Row("当前", Ctl::Lib(Current)), Block::Row("我自己的库", Ctl::Lib(New)), Block::Row("其他位置", Ctl::Lib(Open)), Block::Row("教程库", Ctl::Lib(Tutorial)), Block::Row("备份", Ctl::Lib(Backup)), Block::Row("从备份恢复", Ctl::Lib(Restore))]
+        .into_iter()
+        .chain((0..recent).map(|k| Block::Row("", Ctl::LibRecent(k))))
+        .collect()
 }
 
 /// AI 一节：连接三行（小字"连接"下面），模型，每日整理（开关，开了才出时间），密钥。
@@ -125,8 +134,8 @@ pub struct SettingsPage {
     requests: Vec<Request>,
     /// 导出一节的状态（export.rs）；进度由外壳按后台推来的回复写 `export.phase`。
     pub export: Export,
-    /// 数据一节的两个选框（data.rs）。
-    data: Data,
+    /// 知识库一节的状态（library.rs）。
+    library: library::Library,
 }
 
 impl SettingsPage {
@@ -161,6 +170,7 @@ impl Overlay for SettingsPage {
 
     fn close(&mut self) {
         self.open = false;
+        self.library.forget();
         self.key_open = false;
         self.key_fresh = false;
         self.key_draft.clear();
@@ -187,7 +197,8 @@ impl Overlay for SettingsPage {
         ui.surface(id("page"), p.area, "settings");
         ui.claim(p.area);
         let Some(look) = &self.look else { return false };
-        let secs = sections(look, p.ai);
+        self.library.refresh(p.root);
+        let secs = sections(look, p.ai, self.library.recent());
         let laid = place::places(p.theme, p.area, p.dpr, &secs);
         let (scroll, height) = (id("scroll"), laid.height);
         if let Some(y) = self.scroll_to.take() {
@@ -203,7 +214,7 @@ impl Overlay for SettingsPage {
                 self.desks = Some(done);
             }
             let desks = self.desks.as_deref().unwrap_or(&[]);
-            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &self.data, &mut self.measure);
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key_open, &self.export, &self.library, &mut self.measure);
         });
         self.work.busy()
     }
@@ -212,7 +223,7 @@ impl Overlay for SettingsPage {
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
-        events.iter().for_each(|e| self.data.handle(e));
+        events.iter().for_each(|e| self.library.handle(e));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
@@ -309,7 +320,7 @@ impl Overlay for SettingsPage {
     /// 页上点了什么，发给命令线程的请求（导出选位置的框在自己的线程上，关着页也要收）。
     fn take(&mut self) -> Vec<Effect> {
         self.export.poll();
-        self.requests.extend(self.data.poll());
+        self.requests.extend(self.library.poll());
         let back = std::mem::take(&mut self.back_asked).then_some(Effect::Back);
         self.requests.drain(..).map(Effect::Send).chain(back).collect()
     }

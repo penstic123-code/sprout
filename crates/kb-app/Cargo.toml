@@ -41,6 +41,8 @@ arboard.workspace = true
 rfd.workspace = true
 rodio.workspace = true
 opener.workspace = true
+dirs.workspace = true
+kb-tutorial.workspace = true
 
 [features]
 # 开发工具：离屏截图（--shots）、基准（--bench）、假数据（--fake）。正式程序不带；

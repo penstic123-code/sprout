@@ -1,14 +1,16 @@
-//! 打开知识库：命令行给的文件夹，或默认的演示知识库；空的就写进演示笔记。库里已有的东西从不清掉。
+//! 打开知识库（开哪个由 library.rs 定）：开发工具（截图、测速）可以让空库写进演示笔记。库里已有的东西从不清掉。
 //! 这里是存储和命令层接线的地方（plan.md 2.2：kb-command 不认识 kb-store）。
 
-use std::{path::PathBuf, sync::Arc};
+use std::sync::Arc;
 
 use kb_command::Engine;
 use kb_domain::Store;
 use kb_store::Vault;
 
-pub fn default_folder() -> PathBuf {
-    let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
+#[cfg(feature = "shots")]
+/// 只有开发工具（截图、测速）没给文件夹时用：旧的演示库。正式程序开哪个库由 library.rs 定。
+pub fn dev_folder() -> std::path::PathBuf {
+    let base = std::env::var_os("APPDATA").map(std::path::PathBuf::from).unwrap_or_default();
     base.join("knowledge-engine").join("demo-vault")
 }
 

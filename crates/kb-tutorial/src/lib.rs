@@ -1,4 +1,4 @@
-//! `kb <空文件夹> tutorial`：生成教程库（design/tutorial.md）。内容全在 assets/tutorial/tutorial.toml，
+//! 教程库生成器（design/tutorial.md），`kb <空文件夹> tutorial` 和程序第一次打开都调它这一份。内容全在 assets/tutorial/tutorial.toml，
 //! 这里只把它经命令层（create / place / new_frame / connect / new_portal / new_sheet / draw / map ……）建成真的卡、框、线、门，
 //! 所以位置、大小、撤销历史都和用户自己做出来的一样。库不是空的就拒绝：教程库是一份新库，不往别人的库里倒东西。
 
@@ -139,7 +139,8 @@ fn frame(run: &Run, ids: &[String], name: &str, tint: &str, skin: Option<&str>) 
     Ok((node, instance))
 }
 
-pub fn run(engine: &Engine) -> Result<(), String> {
+/// 往一个空库里建教程；成功回一句统计（调用方自己决定打印还是丢掉）。
+pub fn run(engine: &Engine) -> Result<String, String> {
     let data: Data = toml::from_str(DATA).map_err(|e| format!("tutorial.toml 读不了：{e}"))?;
     let run = Run { engine };
     let deck = run.id("deck_create", json!({ "title": data.deck }))?;
@@ -215,6 +216,5 @@ pub fn run(engine: &Engine) -> Result<(), String> {
     for n in &data.inbox {
         run.call("create", json!({ "title": n.title, "body": n.body }))?;
     }
-    println!("教程库建好了：{} 个区域、{cards} 张卡、{} 张在收集盒", data.area.len(), data.inbox.len());
-    Ok(())
+    Ok(format!("教程库建好了：{} 个区域、{cards} 张卡、{} 张在收集盒", data.area.len(), data.inbox.len()))
 }

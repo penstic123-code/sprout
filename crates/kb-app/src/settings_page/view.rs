@@ -7,12 +7,12 @@ use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{CONNS, Block, Ctl, Data, Export, Section, id, place::{Placed, Places}};
+use super::{CONNS, Block, Ctl, Export, Section, id, library::Library, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, data: &Data, m: &mut crate::measure::Measure) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, lib: &Library, m: &mut crate::measure::Measure) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
     if seen(places.back) {
@@ -38,7 +38,7 @@ pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Pla
                 }
                 (Block::Row(name, ctl), Placed::One(r)) if seen(*r) => {
                     ui.label(*r, name, "settings_label");
-                    key = row(ui, p, look, *ctl, *r, key_open, export, data).or(key);
+                    key = row(ui, p, look, *ctl, *r, key_open, export, lib).or(key);
                 }
                 _ => {}
             }
@@ -71,7 +71,8 @@ fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k:
 }
 
 /// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；密钥那一行开着时返回输入框的位置。
-fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export, data: &Data) -> Option<Rect> {
+#[allow(clippy::too_many_arguments)]
+fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export, lib: &Library) -> Option<Rect> {
     let d = p.dpr;
     let rs = p.theme.ui_style("settings_row", &[]);
     let (w, gap) = (rs.size[0] * d, rs.padding * d);
@@ -129,8 +130,8 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
         Ctl::ExportWhat => export.what_row(ui, ctl_rect, ctl.name()),
         Ctl::ExportDir => export.dir_row(ui, p, r, ctl_rect),
         Ctl::ExportRun => export.run_row(ui, p, r),
-        Ctl::Backup => data.button(ui, r, ctl.name(), Icon::Copy),
-        Ctl::Restore => data.button(ui, r, ctl.name(), Icon::History),
+        Ctl::Lib(which) => lib.row(ui, p, Ok(which), r, ctl_rect),
+        Ctl::LibRecent(k) => lib.row(ui, p, Err(k), r, ctl_rect),
         _ => {}
     }
     None

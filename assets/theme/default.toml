@@ -1870,7 +1870,7 @@ padding = "$s24"
 title   = { size = "$t_meta", weight = 400, color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 
-# 左上 logo（芽 + "brain."）：坐在导航那一条的左端、聊天面板上方，离窗口左边和右上圆钮离右边一样（[ui.nav_strip] size[0]）。size 是字框；logo_icon 的 size 是芽的边长、padding 是芽和字之间的空。
+# 左上 logo（芽 + 字标，字在 kb-app brand.rs）：坐在导航那一条的左端、聊天面板上方，离窗口左边和右上圆钮离右边一样（[ui.nav_strip] size[0]）。size 是字框；logo_icon 的 size 是芽的边长、padding 是芽和字之间的空。
 [ui.logo]
 size    = [160, 52]
 padding = 0

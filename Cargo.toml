@@ -23,6 +23,7 @@ members = [
     "crates/kb-reader",
     "crates/kb-import",
     "crates/kb-bridge",
+    "crates/kb-tutorial",
 ]
 
 [workspace.package]
@@ -43,6 +44,7 @@ kb-render = { path = "crates/kb-render" }
 kb-text = { path = "crates/kb-text" }
 kb-reader = { path = "crates/kb-reader" }
 kb-import = { path = "crates/kb-import" }
+kb-tutorial = { path = "crates/kb-tutorial" }
 kb-store = { path = "crates/kb-store" }
 kb-command = { path = "crates/kb-command" }
 kb-ai = { path = "crates/kb-ai" }
@@ -85,6 +87,8 @@ rfd = "=0.17.2"
 rodio = { version = "=0.23.0", default-features = false, features = ["playback", "mp3", "mp4", "flac", "vorbis", "wav"] }
 # 视频交给系统默认播放器（Windows 上是 ShellExecute），零编解码依赖
 opener = "=0.9.0"
+# 系统的"文档"文件夹（kb-app library.rs：教程库、新建的库放那里；Windows 上文档被重定向到 OneDrive 也认，macOS 同一份写法）
+dirs = "=6.0.0"
 serde_json = "=1.0.154"
 rusqlite = { version = "=0.43.0", features = ["bundled"] }
 arc-swap = "=1.9.5"
