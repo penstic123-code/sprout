@@ -40,7 +40,7 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - 白板上的东西聊天 AI 都能动（主人 2026-11-27 改，[ai-demo.md](ai-demo.md)「AI 权限」）：建、挪、改大小、改样式、重排、连线，也能 `delete`。安全靠撤销不靠拦：一轮 AI 是一次撤销，之后板上出「AI 改了 N 张」能整轮撤回。没人看着的调用方不删：整理的 `tools_exclude` 和 MCP 的名单里有 `delete`。
 - 命令的能力只看 `Command::traits()` 这一处，五个标记：
   - `user_only`：上面这些，以各命令的 `Traits` 为准。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
-  - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
+  - `raw`：`undo`、`redo`、`settle`、`tint_boards`。规划完不再按包含规则修（follow）。
   - `reads_store`：读存储或历史回放、不读工作快照的命令，以各命令的 `Traits` 为准。
   - `compound`：`batch` 自己。
   - `outside`：`organize`（规划时就起软件里的后台整理，[organize.md](organize.md)「聊天里叫起整理」）。
@@ -49,6 +49,8 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。
 
 ## 4.4 样式和移动的字段
+
+- **子白板自己的颜色**：`Engine::plan` 在 `follow` 之后再调 `board_tint::follow`（`kb-command/src/board_tint.rs`，规矩只在这里）：这一趟新嵌进框里的框（新建在框里、拖进框、换父级、收进新框、AI 建的）没有自己的 `tint` 就取一个，写成框实例自己的样式 `tint`（和浮条调色盘写的同一处）。按设置 `[space] tints`（和主题 `[float_bar] colors` 同一份）的顺序取第一个"外面那个框的色、同框里别的子白板的色"都没用过的；都用过了取兄弟里用得最少的，永远不取外面的色。已有自己 `tint` 的不动；根空间的框不取。旧库补色是命令 `tint_boards`（`raw`，同一条规矩，没有要补的不写），kb-app 每个库第一次打开时用 `act` 跑一次（`kb-app/src/ops/once.rs`，标记 `.kb/board-tints`），进撤销栈，一次撤销全还原。
 
 - `style { target, style?, pad? }`：style 和 pad 合起来是整份覆盖，不填就清除；pad 只对实例有效。
 - `delete { instances?, nodes?, pages? }`（命令层唯一的删除规则是 `notes::remove`，delete、deck_delete、reject_card 共用；`Snapshot::removal` 只给 kb-store 的外部删除用，check-rules R18）、`duplicate { instances, offset }`；`place` 带 `style`，输出多 `id`（新实例）。`update_view` 的 `limit` 写 0 = 不限。`draw` 加 `page`（画在笔记编辑页上，见 data.md stroke 表）。`excerpt` 加可选 `board`（读书白板的名字，不写 pos 时放它离已有卡最近的空位，没有就建，见 reading.md）。
