@@ -74,7 +74,7 @@
 | 用户正在看什么（`kb_bridge::View`：眼前的白板 / 子白板、选中） | kb-app 命令线程里的一份副本（`ops/mod.rs` `Worker::view`） | 回答转发来的 `board_summary`、`here`（kb-bridge `view.rs`） | 界面 `chat/looking.rs`：变了才发 `Request::Viewing` | 每帧页面画完后比一次 | 不落盘 |
 | 备份 | kb-store `backup.rs`（一致点由写入线程的 `Job::Backup` 给；慢的复制在备份线程） | 设置页、单卡找回 | 一键备份、每天整理前一次；恢复先自动备份当前 | 每日整理之前 | `[backup] dir` |
 | 同步：中转文件夹、HLC | kb-sync 同步线程（只写本设备的 `devices/<id>/`） | 同一线程 | 远端操作解密排序后作为请求交给命令线程，kb-command `apply_remote` 按字段合并后走写入路径；op_log 的来源设备、HLC 两列仍归写入线程 | 收到新段时 | 同步盘中转文件夹；SQLite `op_log` 两列 |
-| 卡面图集、界面材质小样、烘焙队列（〔另一版本 paperdesk 分支，PD2〕[design/paper-desk.md](design/paper-desk.md) 第 3 节） | kb-render `paper/`（渲染器持有） | 渲染器 | 渲染器每帧报缺的卡面键；kb-app `stage.rs` 交 kb-scene `face.rs` 出版面图元（限张数），下一帧带进 `Prim::Paper.face`；别处不建卡面 | 一帧开头烤，限时 `[paper] bake_ms`（`assets/render/defaults.toml`）；帧末淘汰 | 显存 |
+| 卡面图集、界面材质小样、烘焙队列（〔另一版本 paperdesk 分支，PD2〕`paperdesk-3d\docs\design\paper-desk.md` 第 3 节） | kb-render `paper/`（渲染器持有） | 渲染器 | 渲染器每帧报缺的卡面键；kb-app `stage.rs` 交 kb-scene `face.rs` 出版面图元（限张数），下一帧带进 `Prim::Paper.face`；别处不建卡面 | 一帧开头烤，限时 `[paper] bake_ms`（`assets/render/defaults.toml`）；帧末淘汰 | 显存 |
 | 背景虚化那一级（〔已设计未施工，PD0 / PD4a〕） | kb-render `paper/` | 渲染器 | `Prim::Backdrop.key` 由 kb-app 给，变了才重画、重模糊 | 打开卡、子白板浮起时 | 显存 |
 | 弹簧的位置和速度（〔另一版本 paperdesk 分支，PD1〕） | kb-motion `spring.rs` | kb-scene、kb-app 读值和 `velocity` | 只有 kb-motion 走；参数在主题 `[motion.spring.*]` | 每帧 | 内存 |
 | 浮起的子白板这一叠（〔另一版本 paperdesk 分支，PD4a〕：取代缩放进框和飞进框） | kb-app `Camera.path`（同"当前空间"一行，只换了意思：path = 浮起的这一叠） | 白板每帧经 `here`；面包屑 | 双击子白板压一层；Esc / 右键 / 点板外 / 点面包屑弹出；搜索、聊天跳转一次摆好；缩放不再改 path | 一帧的相机更新 | 内存 |

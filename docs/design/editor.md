@@ -124,13 +124,22 @@
 
 | 小节 | 内容 | 存在哪 |
 |---|---|---|
-| 字体 | 标题、正文各一排字体块（`[fonts] choices` 列的几种），字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见 [restyle-build.md](restyle-build.md) 第 5 节） |
+| 字体 | 标题、正文各一排字体块（`[fonts] choices` 列的几种），字号小 / 中 / 大三档 | `settings.toml` 的 `[fonts]`（接法见下面「字体设置的接法」） |
 | 外观 | 三张小桌面（暖白 / 冷灰 / 深色）+ 便签色 | `settings.toml` 的 `[look] style`（`warm` / `cool` / `dark`，选哪份 `assets/theme/styles/*.toml`，V4 出的三份） |
 | 画笔 | 画笔样条、墨色点；没有手写笔时按住哪个键画（未做） | `settings.toml` 的 `[pen] default_brush`、`default_color`（默认值 `assets/pen/defaults.toml`；白板开机取它） |
 | AI | 聊天用哪个模型（`task.chat.model`）、例行活用哪个模型（`task.routine.model`；分法见 [tokens.md](tokens.md) 第 5 节，`hard` 只在文件里改）、每日整理时间、聊天里建卡时当场连线（开关）、密钥（"已存在本机 · 更换"，密钥在 Windows 凭据管理器） | 知识库 `settings.toml`（kb-settings，[chat-ai.md](chat-ai.md)） |
 | 备份与同步、导出 | 见 [ui-redesign.md](ui-redesign.md)「设置规矩」「导入导出规矩」；数据设计见 [sync.md](sync.md) | 同上 |
 
-- 改了立即生效，没有"保存"按钮。设置页**只写 `settings.toml`**（发 `Request::SetLook` 给命令线程，它写完重读、回 `Reply::Look`；经命令线程持有的那一份设置，[ownership.md](../ownership.md)「设置」），程序不写任何主题文件：字体、风格这几项由 kb-app `themes.rs` 从设置生成一层小覆盖，插在风格层和用户 `theme.toml` 之间（[restyle-build.md](restyle-build.md) 第 5 节同一层），设置变了重新合并、主题版本加一。
+- 改了立即生效，没有"保存"按钮。设置页**只写 `settings.toml`**（发 `Request::SetLook` 给命令线程，它写完重读、回 `Reply::Look`；经命令线程持有的那一份设置，[ownership.md](../ownership.md)「设置」），程序不写任何主题文件：字体、风格这几项由 kb-app `themes.rs` 从设置生成一层小覆盖，插在风格层和用户 `theme.toml` 之间（即下面「字体设置的接法」那一层），设置变了重新合并、主题版本加一。
+
+## 字体设置的接法
+
+字体本来就是主题数据（`font_title`、`font_serif` 两个 token），设置只生成一层覆盖：
+
+1. **设置**：应用设置默认值里 `[fonts]` 一张表（和 `[store]` 同一套 `kb_settings::load` 分层，知识库的 `settings.toml` 覆盖）：`title`、`body`（空 = 用主题的）、`files`（自己加的字体文件，相对 `<知识库>/.kb/fonts/`）、`size`（字号倍数，乘在字号阶 `t_*` 上，三档 0.9 / 1.0 / 1.15）。
+2. **加载和生效**：kb-render `fonts::context(extra)` 把自带字体和 `files` 读到的字节一起注册；画字（`TextCache`）和量字（`Measurer`）必须拿同一份列表，否则量的和画的对不上。kb-app `themes.rs` 在磁盘 `default.toml` 之后、用户 `theme.toml` 之前插一层由设置生成的小覆盖：`[tokens] font_title = "'<选的>', <原来的列表>"`（`body` 同理改 `font_serif`），选的放最前、原列表留在后面补缺字。设置变了：重建两个字体上下文、主题版本加一；排版缓存的键里本来就有字体串。这一层是"由设置生成的主题覆盖"的唯一一处，设置页的风格选择（`[look] style`）也从这里进，程序不写任何主题文件。
+3. **设置页**：标题字体、正文字体两个列表，每项用它自己的字写名字；"加字体文件"把文件复制进 `<知识库>/.kb/fonts/` 并写 `files`。字体只在本机，不上网。
+4. **还差**：聊天栏、面包屑、提案条三处 `Measure` 仍按默认构造，没拿用户字体，加了字体文件时量的和画的会对不上。
 
 ## 画笔种类和颜色
 
@@ -161,7 +170,7 @@
 | E4 插入图片〔已做〕 | 拖入、粘贴落点、新纸图片钮选文件；`attach` 加 `into { note, after_block }` | kb-command `attach` 命令文件；kb-domain media 模块（相对路径反函数）；kb-app `page_view`（拖放、粘贴） | E3、canvas-objects.md CO2（media 模块、`import_file`、`attach`、剪贴板依赖） | Sonnet |
 | E5 页边笔迹 | 页上用同一套画笔；字 / 页边两种挂点、跟着字走、改块时更新挂点、找不到变淡 | kb-domain `stroke.rs`（`page` 挂点）；kb-store 不改表（json 多一个字段）；kb-scene `page/` 画笔迹、复用 `ink/`；kb-app `page_view` | E2（改块时更新挂点要 E3） | Opus |
 | E6 全局搜索浮层 | Ctrl+K、浮层、两组结果、键盘走、打开 / 飞到卡；查会话的只读命令 | kb-app `search.rs`（升级）；kb-ui 浮层画法；kb-command 新命令文件（查会话）；`[ui.search]` | E1 | Sonnet |
-| E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、restyle-build.md R6（字体层）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |
+| E7 设置页 | 四个小节；字体列表和示范字；只写 `settings.toml`；`themes.rs` 的设置生成层加上风格、画笔；删掉聊天栏里的旧设置面板 | kb-app 新 `settings_page`、`chat/view.rs`（删旧面板）、`themes.rs`；kb-render `fonts.rs`（系统字体列表）；kb-settings；`[ui.settings]` | E1、包 19（设置单一主人）、字体层（见上「字体设置的接法」）、tokens.md T4（模型分任务，同改设置面板） | Sonnet |
 | E8 画笔样条和颜色 | 弹出块画样条代替图标、删 `[brush.*] icon`；`assets/draw.toml` 色板名单对齐六类色板墨色 | kb-app `toolbar.rs`（原 ink_bar.rs）；kb-scene `pencil.rs`（只加画样条的入口）；`assets/theme/default.toml`；`assets/commands/defaults.toml`；`docs/design/ink.md` | 无 | Sonnet |
 
 先后：E1、E8 先开（E8 不依赖别的）；E1 合完 E2、E6、E7 并行；E2 合完 E3；E3 合完 E4、E5 并行。每批合完对照 `shots/editor-lab2/` 截两种窗口。

@@ -11,7 +11,7 @@ Start at `docs/README.md`. Each kind of fact has exactly one home; link to it in
 - phases, packages and their status: the only construction entry → `docs/roadmap.md`
 - designs by topic → `docs/design/*.md`
 - decisions and why → `docs/decisions.md`
-- batch reviews → `docs/review/`
+- kept review records (experiment data, the polish campaign plan and owner rulings) → `docs/review/`; other finished reviews live in git history
 
 When a change alters behaviour, update the one doc that owns that fact in the same commit.
 

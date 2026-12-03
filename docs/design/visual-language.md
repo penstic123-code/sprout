@@ -2,7 +2,7 @@
 
 > **2026-11-25 起外观在重做**：本页的颜色、字体、纸卡样子已被网页样张取代（"每屏一处红"、手写标题 + 宋体 + 雅黑三套字都作废；现在是近乎无色，字体全部霞鹜文楷 400 / 500，红只剩书上的摘录线；"字体"一节整节作废）（见 [ui-redesign.md](ui-redesign.md)），定稿前程序外观冻结；本页里的结构规则（层级、缩放档、线和框的行为）仍然有效。
 
-整个程序长什么样的唯一说明。本页写**定稿**（主人 2026-11-25 定，样张 `refs/directions/chosen.html`）；从现状换过去的施工方案在 [restyle-build.md](restyle-build.md)，进度看 [roadmap.md](../roadmap.md)。数值在 `assets/theme/default.toml`（这里只写规则、token 名和从样张量出来的数），主题文件的结构、分层、皮肤机制见 [visual.md](visual.md)。
+整个程序长什么样的唯一说明。本页写**定稿**（主人 2026-11-25 定，样张 `refs/directions/chosen.html`）；施工见 [restyle-v3.md](restyle-v3.md)，进度看 [roadmap.md](../roadmap.md)。数值在 `assets/theme/default.toml`（这里只写规则、token 名和从样张量出来的数），主题文件的结构、分层、皮肤机制见 [visual.md](visual.md)。
 
 **样张和白板的换算**：样张一张标准卡宽 284 px，白板上一张卡宽 220 世界单位，所以 **1 世界单位 = 样张 1.29 px**（世界 = 样张 × 0.775）。下面"样张"一栏是 CSS 像素，"白板"一栏是世界单位；界面（kb-ui）不缩放，单位是逻辑像素。白板缩放到 1.29、dpr 1 的截图和样张 100% 一一对照。
 
@@ -82,7 +82,7 @@
 
 - 手写标题加一层同色描边加粗（样张 `-webkit-text-stroke: .55px` → 白板 0.43），让楷体读作"用笔写的"而不是细的电脑字。只给手写字。
 - 两份自带字体都用 `scripts/subset-font.py <官方字体> <产物> <族名> <字重>` 裁成 GB2312 的 6763 个汉字 + 拉丁 + 标点，按 OFL 改名。来源：霞鹜文楷取自官方 GitHub 发布页；Noto Serif SC 取自 `github.com/notofonts/noto-cjk` 的 `Serif/SubsetOTF/SC/`。文件和许可证在 `assets/fonts/`；`kb-text/src/fonts.rs` 编进程序注册给 parley。缺的字按字体列表下一个补。
-- **字体可以自己选**：设置里选标题字体和正文字体，可加载自己的字体文件；选的结果改的是 `font_title` / `font_serif` 两个 token，接法见 [restyle-build.md](restyle-build.md)「字体设置」。
+- **字体可以自己选**：设置里选标题字体和正文字体，可加载自己的字体文件；选的结果改的是 `font_title` / `font_serif` 两个 token，接法见 [editor.md](editor.md)「字体设置的接法」。
 
 ## 档位
 
@@ -249,7 +249,7 @@
 
 ## 打磨检查清单
 
-主人 2026-11-25 定的"每轮必查"。每轮整体打磨（换完定稿视觉一轮，之后每个新页面合入一轮）都按下面看截图，对照样张截图（命令见 [restyle-build.md](restyle-build.md)「截图验收」）。
+主人 2026-11-25 定的"每轮必查"。每轮整体打磨（换完定稿视觉一轮，之后每个新页面合入一轮）都按下面看截图，对照样张截图（命令见本页末尾）。
 
 | 查什么 | 怎么看截图判断 | 不合格的样子 |
 |---|---|---|
@@ -282,4 +282,4 @@
 
 ## 看样
 
-`kb-app <库> --shots board <目录>`（图在 `board/paper/`）：一块自造的纸卡片白板（各种功能各一张，含日期、链接、清单、选中、悬停），四个缩放 × 两种窗口，和样张截图对照。验收组见 [restyle-build.md](restyle-build.md)「截图验收」。
+`kb-app <库> --shots board <目录>`（图在 `board/paper/`）：一块自造的纸卡片白板（各种功能各一张，含日期、链接、清单、选中、悬停），四个缩放 × 两种窗口，和样张截图对照。

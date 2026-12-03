@@ -126,7 +126,7 @@ excerpt_at: {"page":12,"rects":[[72.0,410.5,380.2,14.0]],"quote":"原文前后�
 | RD5 EPUB | rbook + XHTML → 块、CFI 生成和解析、复用编辑页只读排版 | kb-reader `epub/`、kb-app 阅读页接 EPUB | RD4 后，并且要等编辑页（P11）和块模型合入 |
 | RD6 拖上板 | 选区拖到右边白板、收集盒里的摘录拖上板 | kb-app 拖放 | P11c 收集盒（inbox.md IN5）之后 |
 
-包名带 `RD` 前缀，免得和 recursive-expand.md、restyle-build.md 的包撞名。导入管线的 IN2（取字）在 RD1 之后才能开；IN2 和 RD3 都给 kb-store 加表（`schema.rs`、schema 版本），排先后。
+包名带 `RD` 前缀，免得和 recursive-expand.md 的包撞名。导入管线的 IN2（取字）在 RD1 之后才能开；IN2 和 RD3 都给 kb-store 加表（`schema.rs`、schema 版本），排先后。
 
 退出条件（给 roadmap）：一本几百页的中文 PDF 和一本 EPUB，摘一段字、框一块图，卡片出现在收集盒；点出处回到原位并闪一下；perf-gate 绿；负责人确认样子。
 

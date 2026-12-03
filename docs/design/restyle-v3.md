@@ -8,7 +8,7 @@
 
 **取代了什么**（下文"新 `x`"是要新建的模块，不带扩展名）：
 
-- [restyle-build.md](restyle-build.md) 的第 1、2、4 节（纸面编辑风格的 token、卡片构图、连线、风格文件）和 [visual-language.md](visual-language.md) 的样子（暖纸、宋体、手写标题、每屏一处红、纸纹、歪斜）都作废，以本页和 ui-redesign.md 为准。restyle-build.md 第 5 节的字体设置机制（R6 已合）照用。
+- 旧施工方案 restyle-build（已删，见 git 历史）的第 1、2、4 节（纸面编辑风格的 token、卡片构图、连线、风格文件）和 [visual-language.md](visual-language.md) 的样子（暖纸、宋体、手写标题、每屏一处红、纸纹、歪斜）都作废，以本页和 ui-redesign.md 为准。旧方案第 5 节的字体设置机制（R6 已合）已并入 [editor.md](editor.md)「字体设置的接法」。
 - [visual.md](visual.md) 讲的机制（主题文件、分层覆盖、功能和皮肤分开、语义缩放、热重载）照用，只换数和档位。
 - 主人 2026-11-25 说过布局以后可能大改：每页摆在屏上哪儿只有一个小函数，数在主题里，不抠细节。里子（数据、命令、排版、命中、状态）先做好。
 
@@ -444,7 +444,7 @@ CSS 的 `inset 0 1px 0 #FFF, inset 0 -1px 0 墨12%` 在面里面画一道顶亮�
 
 | 包 | 做什么 | 文件范围 | `default.toml` 段 | 先后 | 模型 |
 |---|---|---|---|---|---|
-| V0 `vdocs` | 按第 5 节改各设计文档（主人回答待定项后） | `docs/design/{editor,inbox,views,reading,recall,visual,space,ink,visual-language,restyle-build}.md` | 不改 | 随时，和代码包并行 | Sonnet |
+| V0 `vdocs` | 按第 5 节改各设计文档（主人回答待定项后） | `docs/design/{editor,inbox,views,reading,recall,visual,space,ink,visual-language}.md` | 不改 | 随时，和代码包并行 | Sonnet |
 | V1 `vtokens` | 1.1–1.8 全部：新类型、`oklch()` / `mix()`、`region`、`[elev.*]`、`[type]`、`[ease]`、`[palette*]` 和别名、`[tokens]` 重写；`Ease::Bezier`；`check-theme.ps1` 新规矩（偶数格、只引成对高度、字重两档、区域色只从 `[palette]` 来）、删红色相关规矩；三份风格文件跟着改名 | kb-theme `color.rs` `style.rs` `theme.rs` `load.rs` 新 `region` `type_rule`；kb-motion `ease.rs`；`assets/theme/default.toml`、`styles/*.toml`；`scripts/check-theme.ps1` | `[tokens]` `[palette*]` `[region]` `[elev.*]` `[type]` `[ease]` `[motion]` `[ui.state.*]` | 第一个，单独 | Opus |
 | V2 `vdraw`（已做，见 2.9） | 第 2 节：`sheet.rs` 新层次、棱、凹槽、满版照片的裁法、`draw::Text.tracking` + kb-render 字距、量字并成一个入口（含 R6 三处）、`Prim::Line` 圆头、图标线宽按屏上像素、`Prim::Layer`；perf-gate | kb-scene `sheet.rs` `draw.rs` `painter.rs` `measure.rs` `doodle.rs`；kb-render `encode.rs` `text.rs`；kb-ui `paint.rs` `measure.rs` `icon.rs`；kb-app `measure.rs` | `[node.card]` `[node.label]` `[ui.icon]` | V1 后 | Opus |
 | V3 `vfont` | 第 3 节：裁 PB Kai 两份、`fonts.rs`、删 pb-hand、`subset-font.py` 字表、许可证说明、量数字宽 | `assets/fonts/*`、kb-render `fonts.rs`、`scripts/subset-font.py` | 不改（字体 token 由 V1 写成 PB Kai） | 和 V2 并行 | Sonnet |
@@ -493,7 +493,7 @@ V1 → V2 ∥ V3 → C → V4 → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c（B3 
 
 1. **导航**：editor.md「侧边导航」是左边一条窄图标栏（白板、会话、搜索、收集盒、阅读、回忆、自建页面、设置）。j 是顶部胶囊条六项（主页 / 白板 / 日程 / 闪卡 / 阅读 / 收集盒）+ 右上四枚（搜索、＋、设置、我），没有"会话"（对话栏自己就是）。j 赢。改 editor.md「侧边导航」、extending.md 的页面行说明（页面表不变，只是画在胶囊条里）。**待主人定**：自建页面（views.md「页面」）放在哪个入口。 〔V0 已同步，自建页面入口仍待主人定〕
 2. **编辑页**：editor.md 是双击原地放大、铺满 / 一半、杂志版心偏左、手写大标题 46、宋体正文、每页一处红、右上画笔工具条、右边宽页边给笔迹。j 是沉浸：其余全退下、纸居中宽 720、文楷 30 / 20 / 17、没有红、纸外只有返回 + 路径、"⋯"、状态行。j 赢，"一半"只留给阅读页。改 editor.md「编辑页」「主题段」。画笔工具放哪已定（纸下、可拖，E5 已做，见 1.29）；纸边仍待定：720 宽的纸边还留不留给页边笔迹（页边 84 写长批注会被截，纸宽待主人定）。 〔V0 已同步，两处待主人定未动〕
-3. **红色**：visual-language.md、editor.md、views.md 都有"每屏一处红"（views.md 还有一张"每种画法红在哪"的表），restyle-build.md 有"每卡至多一处红、红面积 ≤ 0.5%"的待定问题。j 界面近乎无色，颜色只来自内容和区域色，唯一的红是书上的摘录线。j 赢。删 views.md「样子」那张表、editor.md 的红；`check-theme.ps1` 的红色规矩由 V1 删；roadmap「待主人定」里定稿视觉那条作废。 〔V0 已同步 visual-language / editor / views / restyle-build；check-theme 归 V1，roadmap 归协调者〕
+3. **红色**：visual-language.md、editor.md、views.md 都有"每屏一处红"（views.md 还有一张"每种画法红在哪"的表），旧方案有"每卡至多一处红、红面积 ≤ 0.5%"的待定问题。j 界面近乎无色，颜色只来自内容和区域色，唯一的红是书上的摘录线。j 赢。删 views.md「样子」那张表、editor.md 的红；`check-theme.ps1` 的红色规矩由 V1 删；roadmap「待主人定」里定稿视觉那条作废。 〔V0 已同步 visual-language / editor / views；check-theme 归 V1，roadmap 归协调者〕
 4. **字体**：visual-language.md 是手写标题（PB Hand）+ 宋体正文（PB Serif）+ 雅黑控件。j 全部霞鹜文楷 400 / 500。j 赢。改 visual-language.md「字体」（整页标作已被取代）、editor.md 设置页字体小节的"自带两份"。 〔V0 已同步〕
 5. **远看档位**：visual.md 5.3、space.md 规则 3 / 7 是标签级 / 卡片级 + 字太小时画淡墨条（`[lod] greek / tiny`）+ 收起的框按屏上大小分目录卡 / 微缩 / 摊开。j 是三档：缩小原样 → 只剩居中标题（屏上至少 12 px，不画淡墨条）→ 区域合成一叠带封面。j 赢样子；"按屏上大小切档、带回差"这条机制留着（样张的 0.5 / 0.3 换算成屏上字号）。改 visual.md 5.3、space.md 规则 3、7。 〔V0 已同步〕
 6. **选中的样子**：现在 `[state.selected]` 是四角裁切线 + 上浮。j 是墨色 1.5 px 选中框、屏上粗细不变，锁住换淡墨 + 小锁。j 赢。书上框过的区域仍是四角裁切线（j 自己的阅读规矩），不冲突。改 visual.md 状态那段。 〔V0 已同步〕
@@ -505,7 +505,7 @@ V1 → V2 ∥ V3 → C → V4 → B1 → B2 ∥ B3 ∥ B4a → B4b → B4c（B3 
 12. **闪卡**：recall.md 的自评是四档（again / hard / good / easy），j 是三颗钮（忘了 / 模糊 / 记得）——对成 again / hard / good，不给 easy（技术取舍，P12a 写进 recall.md）。j 的卡包、子卡包、"做成闪卡"、AI 出的待收卡在 recall.md 里没有数据设计，P12a 补。roadmap P12 写侧边栏"回忆"，j 叫"闪卡"。 〔V0 已同步 recall.md，卡包数据 P12a 补〕
 13. **设置**：editor.md 的小节是字体 / 纸 / 画笔 / AI，标题下一笔红；"纸"选 `styles/*.toml`（ink、blueprint、bauhaus）。j 是字体 / 外观 / 画笔 / AI / 备份与同步 / 导出，没有红；外观是三张小桌面（冷灰 / 暖灰 / 暖纸）+ 便签色。画笔颜色 editor.md 说是六类色板的墨色，j 是墨 + 七个区域色。j 赢。旧三份风格退役进 `retired/`，`styles/` 换成三份桌面。改 editor.md「设置页」「画笔种类和颜色」、ink.md 的颜色名单。 〔V0 已同步〕
 14. **对话栏**：editor.md 说聊天是桌面上的一列字（用户的话是白纸片，AI 写在桌面上）。j 是浮动面板（面板色 + e2）、右侧冷灰气泡、AI 纯文字、可收起到零宽。j 赢。改 editor.md「侧边导航」末段、chat-ai.md 若写了样子。选取模式的"做成白板""放进收集盒"要先核有没有现成命令（多半复用聊天建白板的那条路），缺的 B3 里加。**待主人定**（ui-redesign.md 已记）：完整对话页的入口和样子。 〔V0 已同步，完整对话页仍待主人定〕
-15. **卡片构图**：restyle-build.md 2.2 的一套皮肤（右上大数字、粗墨问号、粗墨横线、手写一句、背卡歪着、行号栏）都是纸面编辑风格。j 只定了卡的材料、卡面三种（浮条里）、标题装饰（card.html 六种）。B1 先把现有皮肤的颜色、字、线换成 j 的令牌，构图保留；明显属于旧风格的（粗墨横线、红问号、手写一句）退役。**待主人定**：card.html 里卡面四种（纯白 / 卡纸 / 淡色底 / 深色）而白板浮条只给三种（纯白 / 淡色底 / 便签），标题装饰六种从哪里选——是不是都进"⋯ › 样式"。 〔V0 只给 restyle-build.md 加了作废提示；构图和卡面待主人定，B1 做〕 〔2026-11-26 定稿已回答：卡面五种、标题装饰四种（无 / 荧光笔 / 下划线 / 页签）、边框三档，都在浮条一级钮里，B1 画、B4b 接〕
+15. **卡片构图**：旧方案 2.2 的一套皮肤（右上大数字、粗墨问号、粗墨横线、手写一句、背卡歪着、行号栏）都是纸面编辑风格。j 只定了卡的材料、卡面三种（浮条里）、标题装饰（card.html 六种）。B1 先把现有皮肤的颜色、字、线换成 j 的令牌，构图保留；明显属于旧风格的（粗墨横线、红问号、手写一句）退役。**待主人定**：card.html 里卡面四种（纯白 / 卡纸 / 淡色底 / 深色）而白板浮条只给三种（纯白 / 淡色底 / 便签），标题装饰六种从哪里选——是不是都进"⋯ › 样式"。 〔V0 只给旧方案加了作废提示；构图和卡面待主人定，B1 做〕 〔2026-11-26 定稿已回答：卡面五种、标题装饰四种（无 / 荧光笔 / 下划线 / 页签）、边框三档，都在浮条一级钮里，B1 画、B4b 接〕
 16. **连线两头**：roadmap 待定"小圆点还是箭头""干净细线还是钢笔线"。j 是干净细线、两头小圆点，被回答了。删 roadmap 那两条。 〔未做：只涉及 roadmap，归协调者〕
 17. **色板名和红**：主题的六类色板（fog…rose）+ 一档点睛红，和 j 的七个 OKLCH 区域色不是一套。按 1.6 换成七色 + 别名，数据不动。改 visual.md 5.2b 调色盘。 〔V0 已同步〕
 18. **动效**：`[motion]` 现有时长（110 / 160 / 220 / 420）和曲线 vs j 的三档时长、三条曲线。j 赢（V1、B4c）。改 visual.md 5.7。 〔V0 已同步〕
