@@ -17,6 +17,7 @@ use crate::{
     event::{SessionEvent, Status},
     organize_agenda::{self, Pending},
     organize_concepts, organize_due, organize_hidden,
+    organize_progress::{Act, Progress, Step as Phase, Touched},
     provider::ModelProvider,
     session::Chat,
     settings::{AiSettings, Settings, Task},
@@ -36,6 +37,8 @@ pub struct OrganizeReport {
     pub ops: Vec<String>,
     pub confirmed: usize,
     pub suggested: usize,
+    /// 转正的、新提议了关系的卡（界面的结果行点了跳过去）。
+    pub touched: Touched,
     /// 记成"待确认"的条数。
     pub held: usize,
     pub summary: String,
@@ -50,9 +53,9 @@ fn session(engine: &Engine) -> Result<Id, String> {
     crate::session::new_session(engine, SESSION_TITLE)
 }
 
-/// 从操作记录数：草稿转正几张、新提议几条关系，和这轮动过的卡（节点 id，先后顺序、不重复）。
-fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Vec<Id>) {
-    let (mut confirmed, mut suggested, mut cards) = (0, 0, Vec::new());
+/// 从操作记录数：草稿转正几张、新提议几条关系（和各自动过的卡），和这轮动过的卡（节点 id，先后顺序、不重复）。
+fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Touched, Vec<Id>) {
+    let (mut confirmed, mut suggested, mut touched, mut cards) = (0, 0, Touched::default(), Vec::new());
     for rec in ops.iter().filter_map(|id| engine.store().op(id).ok().flatten()) {
         for ch in &rec.op.changes {
             let Change::Note { before, after: Some(a) } = ch else { continue };
@@ -60,12 +63,20 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Vec<Id>) {
                 cards.push(a.node.id);
             }
             let Some(b) = before else { continue };
-            confirmed += (b.node.status == NodeStatus::Draft && a.node.status == NodeStatus::Confirmed) as usize;
+            let was_draft = b.node.status == NodeStatus::Draft && a.node.status == NodeStatus::Confirmed;
             let was = |r: &kb_domain::Relation| b.relations.iter().any(|o| o.same_edge(r.from, r.to, &r.kind) && o.status == RelationStatus::Suggested);
-            suggested += a.relations.iter().filter(|r| r.status == RelationStatus::Suggested && !was(r)).count();
+            let new = a.relations.iter().filter(|r| r.status == RelationStatus::Suggested && !was(r)).count();
+            confirmed += was_draft as usize;
+            suggested += new;
+            if was_draft {
+                touched.confirmed.push(a.node.id);
+            }
+            if new > 0 {
+                touched.linked.push(a.node.id);
+            }
         }
     }
-    (confirmed, suggested, cards)
+    (confirmed, suggested, touched, cards)
 }
 
 /// 跑一次整理，阻塞到模型说完。第 ① 步用 `routine` 模型、第 ② 步用 `hard` 模型（design/tokens.md 第 5 节）。
@@ -73,7 +84,7 @@ fn count(engine: &Engine, ops: &[String]) -> (usize, usize, Vec<Id>) {
 /// 出发集合只有一个：上次整理（`vault` 里记的快照版本号）之后新建或改过的草稿；没处理完留作草稿的，第二天不再送。整理完整跑完才推进版本号。
 /// `cancel` 置位（关窗口）就在当前这一步停下，不再开下一步；已写的改动都在操作日志里，照常返回。
 pub fn organize(engine: Arc<Engine>, routine: Arc<dyn ModelProvider>, hard: Arc<dyn ModelProvider>, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
-    organize_with(engine, Models::Api { routine, hard }, settings, vault, cancel)
+    organize_with(engine, Models::Api { routine, hard }, settings, vault, cancel, &mut |_| {})
 }
 
 /// 谁来答整理：密钥走的接口（两步各一个模型），或一种本机 CLI（模型按设置里 routine / hard 两种任务；Codex 共用一个）。
@@ -83,7 +94,8 @@ pub enum Models {
     Local(Local),
 }
 
-pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, vault: &Path, cancel: &AtomicBool) -> Result<OrganizeReport, String> {
+/// `progress`：做到哪一步、做了哪一类事时调（organize_progress.rs），在整理线程上，界面据此显示进度。
+pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, vault: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(Progress)) -> Result<OrganizeReport, String> {
     // 带工具的步骤用的会话；不带工具的问答（写概念、隐藏联系）用 routine 那个 provider。
     let (routine, chat_for): (Arc<dyn ModelProvider>, Box<dyn Fn(Task, &AiSettings) -> Result<Chat, String>>) = match models {
         Models::Api { routine, hard } => {
@@ -110,6 +122,7 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
     let kickoff = compact(&json!({ "cards": fresh.iter().map(|n| json!({ "id": n.id, "title": n.gist() })).collect::<Vec<_>>() }), engine.store())?;
     let fresh: Vec<Id> = fresh.iter().map(|n| n.id).collect();
     drop(snap);
+    progress(Progress::Step(Phase::Connect));
     // 第 ① 步：先把包含关系和空间父级收拾一致（没有要动的就不写）。
     engine.exec("settle", json!({}), &Ctx::new(Actor::Ai)).map_err(|e| e.to_string())?;
     let session = session(&engine)?;
@@ -126,37 +139,38 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
     let connect = chat_for(Task::Routine, &ai)?.since(start);
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
 
-    let step = |chat: &Chat, text: &str, ops: &mut Vec<String>| {
-        chat.run(session, None, text, cancel, &mut |e| {
-            if let SessionEvent::Action(done) = e {
-                ops.extend(done);
-            }
+    let step = |chat: &Chat, text: &str, ops: &mut Vec<String>, progress: &mut dyn FnMut(Progress)| {
+        chat.run(session, None, text, cancel, &mut |e| match e {
+            SessionEvent::Action(done) => ops.extend(done),
+            SessionEvent::ToolCall { name, input, .. } => Act::of_call(&name, &input).into_iter().for_each(|a| progress(Progress::Did(a))),
+            _ => {}
         })
     };
     let (mut status, mut asked) = (Status::Finished, false);
     let mut judge = None;
     if !fresh.is_empty() {
         (status, asked) = (step(&connect, &format!("{KICKOFF}
-{kickoff}"), &mut ops), true);
+{kickoff}"), &mut ops, &mut *progress), true);
     }
     if status == Status::Finished
         && let Some(text) = organize_agenda::build(&engine, &fresh, &pending, s, &settings.pivot)
     {
+        progress(Progress::Step(Phase::Tidy));
         // ② 步只看自己的开场白（材料全在里面）：不带 ① 步的消息，那里有 routine 模型签名的 Thinking，换模型重放会被拒（session.rs 头注释）。
         let seen = engine.store().messages(session).map_err(|e| e.to_string())?.last().map_or(start, |m| m.seq);
         judge = Some(chat_for(Task::Hard, &ai)?.since(seen));
-        (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops), true);
+        (status, asked) = (step(judge.as_ref().unwrap(), &text, &mut ops, &mut *progress), true);
     }
     // 版本号取整理结束时的：整理自己改的卡不会在明天又算成"新"；没跑完（取消、出错提前返回）不推进，下次接着做。
     if status == Status::Finished {
         organize_due::mark_rev(vault, engine.store().snapshot().rev)?;
     }
     if !asked {
-        return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, held: 0, summary: NOTHING.into() });
+        return Ok(OrganizeReport { status, ops, confirmed: 0, suggested: 0, touched: Touched::default(), held: 0, summary: NOTHING.into() });
     }
     let mut held = connect.take_held();
     held.extend(judge.iter().flat_map(|j| j.take_held()));
-    let (confirmed, suggested, cards) = count(&engine, &ops);
+    let (confirmed, suggested, touched, cards) = count(&engine, &ops);
     // 待确认和结果小卡一起作为这轮最后一条消息；小卡带着整轮的操作 id，界面一钮整体撤销。
     let mut tail = held.clone();
     if !ops.is_empty() {
@@ -168,5 +182,5 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
     let messages = engine.store().messages(session).map_err(|e| e.to_string())?;
     let said = messages.iter().filter(|m| m.seq > start && m.role == Role::Assistant).flat_map(|m| &m.blocks);
     let summary = said.filter_map(|b| if let Block::Text { text } = b { Some(text.as_str()) } else { None }).collect::<Vec<_>>().join("\n");
-    Ok(OrganizeReport { status, ops, confirmed, suggested, held: held.len(), summary })
+    Ok(OrganizeReport { status, ops, confirmed, suggested, touched, held: held.len(), summary })
 }

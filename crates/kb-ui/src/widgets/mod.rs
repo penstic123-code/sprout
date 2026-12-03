@@ -15,6 +15,7 @@ mod icon_button;
 mod link_preview;
 mod list;
 mod menu;
+pub mod status_pop;
 pub mod navbar;
 mod path;
 mod panel;

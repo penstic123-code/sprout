@@ -151,7 +151,7 @@ impl BoardPage {
                 self.page.open(node, Origin::Inbox);
                 self.page.created();
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) | Reply::Failed(_) | Reply::Said(_) | Reply::Restored(_) | Reply::NoModel(_) => unreachable!("聊天的回复和失败的话外壳已经收走（window.rs `reply`）"),
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) | Reply::Failed(_) | Reply::Said(_) | Reply::Restored(_) | Reply::NoModel(_) | Reply::Organize(_) => unreachable!("聊天的回复和失败的话外壳已经收走（window.rs `reply`）"),
             Reply::Restyled { .. } | Reply::Created(None) | Reply::Framed(None) | Reply::Drafted(None) | Reply::Done | Reply::Stats { .. } => {}
         }
     }

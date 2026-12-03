@@ -7,6 +7,7 @@ pub mod input;
 pub mod links;
 mod looking;
 mod model;
+pub mod organize;
 pub mod preview;
 pub mod target;
 mod view;
@@ -29,6 +30,8 @@ pub use view::Fields;
 
 #[derive(Default)]
 pub struct ChatPane {
+    /// 状态行整理钮的状态和小面板。
+    pub organize: organize::Organize,
     pub entries: Vec<Entry>,
     /// 条目整体换掉（打开会话、新对话）时加一：kb-ui 的消息排版缓存按它和长度认消息，不逐帧哈希全文（chat_list.rs）。
     /// 同一 epoch 里条目只在末尾追加、最后一条只会变长（model::apply）。
@@ -251,7 +254,7 @@ impl ChatPane {
                 self.set_proposals(std::mem::take(proposals));
                 return Some(r);
             }
-            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) => {}
+            Reply::Sessions(..) | Reply::Proposals(_) | Reply::Turn { .. } | Reply::Ai(_) | Reply::Canvas { .. } | Reply::Component { .. } | Reply::AiChanged(_) | Reply::Organize(_) => {}
             _ => return Some(r),
         }
         match r {
@@ -266,6 +269,7 @@ impl ChatPane {
             Reply::Canvas { region, rev, snap } => self.previews.loaded(region, rev, snap),
             Reply::Component { id, rev, comp } => self.previews.loaded_card(id, rev, comp),
             Reply::AiChanged(c) => self.changed = c,
+            Reply::Organize(e) => self.organize.event(e),
             _ => unreachable!("上面已经筛过"),
         }
         None
@@ -478,8 +482,12 @@ impl ChatPane {
                 self.dismissed.insert(self.shown[k]);
             } else if is(e, "status") || crate::notice::Notice::settings_clicked(std::slice::from_ref(e)) {
                 self.settings = true;
+            } else if matches!(e, Event::Clicked(i) if *i == view::id("organize").part("stop")) {
+                todo.push(Intent::Send(Request::OrganizeStop));
             } else if is(e, "organize") {
-                todo.push(Intent::Send(Request::OrganizeNow));
+                if self.organize.click() {
+                    todo.push(Intent::Send(Request::OrganizeNow));
+                }
             } else if is(e, "mine") {
                 if let Some(s) = model::system_session(&self.sessions).map(|s| s.id) {
                     todo.push(Intent::Send(self.open_session(s)));
@@ -493,7 +501,16 @@ impl ChatPane {
             } else if is(e, "history") {
                 self.set_history(!self.history);
             } else if let Event::Picked(id, i) = *e {
-                if id == view::id("list").part("link") {
+                if id == view::id("organize") {
+                    match self.organize.rows().into_iter().nth(i).and_then(|(_, go)| go) {
+                        Some(organize::Go::Card(c)) => todo.push(Intent::Jump(c)),
+                        Some(organize::Go::Log) => todo.extend(model::system_session(&self.sessions).map(|s| s.id).map(|s| Intent::Send(self.open_session(s)))),
+                        None => {}
+                    }
+                    self.organize.close();
+                } else if id == view::id("organize").part("away") {
+                    self.organize.close();
+                } else if id == view::id("list").part("link") {
                     self.links.open(i as u32, link_at);
                 } else if id == view::id("list").part("pick") {
                     let turn = self.turn_of(i);

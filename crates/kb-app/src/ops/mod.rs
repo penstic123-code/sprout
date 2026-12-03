@@ -96,8 +96,7 @@ impl Ops {
                     }
                     Err(RecvTimeoutError::Timeout) => {}
                 }
-                let back = back.clone();
-                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.info().conns.using(), move |ops| _ = back.send(Request::Organized(ops)));
+                w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.info().conns.using(), back.clone());
             }
             w.timer.stop();
             // 聊天轮是游离线程：不停它们，本机 CLI 和 kb-mcp 在退出后会留成孤儿进程。等两个取消轮询周期，够线程醒来杀进程树。
@@ -283,7 +282,7 @@ impl Worker {
                 return Reply::Proposals(self.ai.proposals());
             }
             Request::Organized(ops) => {
-                self.timer.finished();
+                self.timer.finished(&self.vault);
                 self.record(ops);
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
@@ -298,6 +297,7 @@ impl Worker {
                 }
                 self.timer.now();
             }
+            Request::OrganizeStop => self.timer.cancel(),
             Request::NoPipe => return Reply::Ai(self.ai.set_piped(false)),
             Request::Scan(sources) => self.scan(sources),
             Request::Import(sources) => {

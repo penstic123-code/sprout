@@ -92,7 +92,7 @@ pub fn draw(ui: &mut Ui, pane: &mut ChatPane, theme: &Theme, win: [f32; 2], d: f
         ui.drop_title(id("history"), [head[0], head[1], title_end, head[3]], title, "chat_head", *history, &mut *measure as &mut dyn Measure);
         // 头下面的状态行：左边假模型，右边整理时间（点它 = 现在整理）。
         let status_row = [head[0], head[3], head[2], head[3] + part("chat_status").size[1] * d];
-        status_line(ui, theme, status_row, ai, turn.is_none(), &mut *measure as &mut dyn Measure);
+        status_line(ui, theme, status_row, ai, &pane.organize, turn.is_none(), [0.0, 0.0, win[0], win[1]], &mut *measure as &mut dyn Measure);
         let body = [head[0], status_row[3] + pad / 2.0, head[2], r[3] - pad];
 
         // 过去的对话：盖住消息和输入框。
@@ -253,14 +253,23 @@ fn status_mark(ai: &super::AiInfo, status: Option<&kb_ai::Status>) -> Option<Str
     None
 }
 
-/// 状态行：右边每日整理的时刻（设置里关了就没有）：钟 + 时间是一颗钮，点了现在整理（整理在跑时点不动）。
+/// 状态行：右边一颗整理钮，一直在：星芒（设置里定了每日整理的时刻就跟着时刻）。点了现在整理；在跑时星芒慢慢明暗，点了开小面板（哪一步、做了什么、停止）；
+/// 跑完变对勾，点了在同一块小面板看结果（失败写原因）；看过回到星芒（状态和规则在 organize.rs）。整理在跑时钮不受聊天一轮的影响，空闲时聊天在说话就点不动。
 /// 待整理数和托盘入口在白板工具条的收集盒钮上（toolbar.rs）。
-fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, ai: &super::AiInfo, idle: bool, measure: &mut dyn Measure) {
-    if !ai.organize.is_empty() {
-        let w = ui.labelled_width("chat_organize", &ai.organize);
-        let r = [row[2] - w, row[1], row[2], row[3]];
-        ui.button_as(id("organize"), r, Some(Icon::History), &ai.organize, "chat_organize", Flags { selected: false, disabled: !idle });
-        named(ui, theme, id("organize"), r, "chat_organize", measure);
+#[allow(clippy::too_many_arguments)]
+fn status_line(ui: &mut Ui, theme: &Theme, row: Rect, ai: &super::AiInfo, org: &super::organize::Organize, idle: bool, win: Rect, measure: &mut dyn Measure) {
+    let w = ui.labelled_width("chat_organize", &ai.organize);
+    let r = [row[2] - w, row[1], row[2], row[3]];
+    let me = id("organize");
+    let fade = if org.running() { ui.breath(me) } else { 1.0 };
+    let enabled = idle || org.running() || org.icon() != Icon::Spark;
+    ui.button_faded(me, r, Some(org.icon()), &ai.organize, "chat_organize", Flags { selected: org.open, disabled: !enabled }, fade);
+    named(ui, theme, me, r, "chat_organize", measure);
+    if org.open {
+        let rows = org.rows();
+        let texts: Vec<kb_ui::PopRow> = rows.iter().map(|(text, go)| kb_ui::PopRow { text, go: go.is_some() }).collect();
+        let stop = org.running().then(|| theme.toolbar.tag("chat_organize_stop"));
+        ui.status_pop(me, r, win, org.head().as_deref(), &texts, stop);
     }
 }
 

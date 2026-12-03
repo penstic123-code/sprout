@@ -134,6 +134,25 @@ pub fn run(c: &crate::shots::Env) {
         shoot(s, &after_organize, theme, size, &format!("chat-organize-result-undone-{tag}"), &mut list, &[]);
         list.result_open.clear();
         list.reverted.clear();
+
+        // 状态行的整理钮三种样子（chat/organize.rs）：空闲的星芒、在跑（小面板开着：第几步、做了什么、停止）、跑完的对勾（点开看结果）。
+        use crate::organize_event::{Event, Summary};
+        let mut idle = ChatPane { ai: ai_on.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
+        shoot(s, &snap, theme, size, &format!("chat-organize-btn-idle-{tag}"), &mut idle, &[]);
+        let mut running = ChatPane { ai: ai_on.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
+        for e in [Event::Step(kb_ai::OrganizeStep::Connect), Event::Did(kb_ai::Act::Confirm), Event::Did(kb_ai::Act::Confirm), Event::Did(kb_ai::Act::Link), Event::Did(kb_ai::Act::Link), Event::Did(kb_ai::Act::Link), Event::Step(kb_ai::OrganizeStep::Tidy), Event::Did(kb_ai::Act::Propose)] {
+            running.organize.event(e);
+        }
+        running.organize.open = true;
+        shoot(s, &snap, theme, size, &format!("chat-organize-btn-running-{tag}"), &mut running, &[]);
+        let summary = Summary { added: 2, linked: 5, held: 2, added_card: Some(kb_domain::Id(1)), linked_card: Some(kb_domain::Id(1)) };
+        let mut finished = ChatPane { ai: ai_on.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
+        finished.organize.event(Event::Done(Ok(summary)));
+        shoot(s, &snap, theme, size, &format!("chat-organize-btn-done-{tag}"), &mut finished, &[]);
+        finished.organize.open = true;
+        shoot(s, &snap, theme, size, &format!("chat-organize-btn-done-open-{tag}"), &mut finished, &[]);
+        finished.organize.event(Event::Done(Err("没有密钥".into())));
+        shoot(s, &snap, theme, size, &format!("chat-organize-btn-failed-{tag}"), &mut finished, &[]);
     }
 
     // AI 出的待收闪卡（propose_card）：一组三张，其中一张收下了；另一组只有一张。状态来自快照（笔记的 flashcard 字段），所以直接在库里写。
