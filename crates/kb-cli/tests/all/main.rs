@@ -3,6 +3,7 @@
 mod common;
 mod batch;
 mod bend;
+mod board_tint;
 mod chat;
 mod chat_import;
 mod claude_code;

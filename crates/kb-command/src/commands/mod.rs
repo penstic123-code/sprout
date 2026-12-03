@@ -70,6 +70,7 @@ mod search_chat;
 mod set_cover;
 mod set_property;
 mod settle;
+mod tint_boards;
 mod style;
 mod suggest;
 mod supersede;
@@ -142,6 +143,7 @@ pub const ALL: &[&dyn Command] = &[
     &accept::Accept,
     &decline::Decline,
     &settle::Settle,
+    &tint_boards::TintBoards,
     &batch::Batch,
     &make_room::MakeRoom,
     &arrange::Arrange,

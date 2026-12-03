@@ -110,6 +110,8 @@ mod edge_tags;
 mod bend_shots;
 #[cfg(feature = "shots")]
 mod board_shots;
+#[cfg(feature = "shots")]
+mod board_tint_shots;
 mod card_face;
 mod card_looks;
 #[cfg(feature = "shots")]

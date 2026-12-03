@@ -174,6 +174,8 @@ pub struct SpaceSettings {
     pub title_max: f64,
     /// 每个子项默认只画最粗的几条合并线（白板读，design/space.md 规则 4），悬停显示全部。
     pub lines: usize,
+    /// 子白板取色的顺序（区域七色名；和主题 `[float_bar] colors` 同一份，kb-app 有测试盯着一致），见 board_tint.rs。
+    pub tints: Vec<String>,
 }
 
 impl SpaceSettings {

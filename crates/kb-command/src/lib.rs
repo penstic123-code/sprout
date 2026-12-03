@@ -1,6 +1,7 @@
 //! 命令层（plan.md 4）：命令注册表、操作的组装与提交。只通过 `kb_domain::Store` 读写，不认识 kb-store。
 
 pub mod clock;
+mod board_tint;
 mod command;
 mod commands;
 mod flashcards;
@@ -206,6 +207,8 @@ impl Engine {
         // raw 的命令（撤销 / 重做原样倒回别的操作，settle 本身就是收拾的结果）不再按规则修；其余每次规划完保持空间父级和包含关系一致。
         if !cmd.traits().raw && !plan.changes.is_empty() {
             nest::follow(snap, &mut plan.changes, &self.settings.space).map_err(Error::Plan)?;
+            // 新嵌进框里的框没有自己的色就取一个，不和外面、兄弟撞（board_tint.rs）。
+            board_tint::follow(snap, &mut plan.changes, &self.settings.space);
         }
         Ok(plan)
     }

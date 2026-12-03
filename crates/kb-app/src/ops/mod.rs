@@ -11,6 +11,7 @@ use std::{path::PathBuf, sync::{Arc, atomic::{AtomicU64, Ordering}, mpsc::{self,
 mod backup_job;
 mod board;
 mod history;
+mod once;
 mod read;
 mod request;
 mod search;
@@ -79,6 +80,8 @@ impl Ops {
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框；之后没有要动的就不写）。系统写入，用 run 不用 act：不进用户的撤销栈。
             // 放在命令线程上，打开知识库不用等它。
             w.run("settle", json!({}));
+            // 旧库里嵌着的子白板补上各自的颜色（每个库一次，进撤销栈）。
+            w.tint_boards_once();
             // 固定系统页和模板对齐（模板后来加的块，旧库里的页面补上）：用 run 不用 act，是系统写入，不进撤销栈。
             for page in kb_domain::snapshot::SYSTEM_PAGES {
                 w.run("update_page", json!({ "sync": page }));

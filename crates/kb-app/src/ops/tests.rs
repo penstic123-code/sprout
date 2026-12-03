@@ -392,3 +392,11 @@ fn saying_with_unusable_connection_writes_nothing() {
     assert!(matches!(say(&mut ai), Err(SayError::NoModel(m)) if m.contains("没找到")));
     assert!(vault.sessions().unwrap().is_empty() && vault.snapshot().nodes.is_empty(), "没有连接时一个字也不写进库");
 }
+
+/// 子白板取色的色板（设置 `[space] tints`，命令层没有主题）和浮条里挑色的色板（主题 `[float_bar] colors`）是同一份。
+#[test]
+fn board_tints_are_the_float_bar_colours() {
+    let theme = kb_theme::load(&[]).unwrap();
+    let settings = kb_command::Settings::load(None).unwrap();
+    assert_eq!(settings.space.tints, theme.float_bar.colors);
+}

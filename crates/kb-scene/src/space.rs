@@ -18,7 +18,6 @@ use crate::{
     draw::{Point, Rect},
     lod,
     looks::Looks,
-    tree::Role,
 };
 
 /// 设置里的 `[space]`（kb-command 的设置，打开知识库时由界面交给白板）：框的几何和每个子项默认画几条合并线。
@@ -142,7 +141,7 @@ impl SpaceView {
             let inst = &snap.instances[items[k].inst];
             if let Some(f) = layout.frame(inst.id) {
                 items[k].frame = Some(spaces.len());
-                spaces.push(blank(Some(k), f.origin, tint(theme, basis, snap, k, &items)));
+                spaces.push(blank(Some(k), f.origin, tint(basis, snap, k, &items)));
             }
         }
         for k in 0..items.len() {
@@ -422,19 +421,12 @@ fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space 
     Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), self_links: Vec::new(), tint, title: f64::INFINITY, components: Vec::new(), tree: RTree::new() }
 }
 
-/// 框的色板：主人给这个框挑的（框自己的实例覆盖写了 tint，ui-redesign.md「区域色」）优先；没挑的分支跟它在主题 [tree] tints
-/// 里轮到的那种，根空间的框用所在区域的。
-fn tint(theme: &Theme, basis: &Basis, snap: &Snapshot, k: usize, items: &[Item]) -> Option<String> {
+/// 框的色板：框自己的实例覆盖写了 tint（主人挑的，或命令层新建时取的，ui-redesign.md「区域色」）就用它；
+/// 根空间的框没有就用所在区域的。嵌着的框不再借外面的色（命令层在建、搬进去时给它取了自己的）。
+fn tint(basis: &Basis, snap: &Snapshot, k: usize, items: &[Item]) -> Option<String> {
     let inst = &snap.instances[items[k].inst];
-    if let Some(own) = basis.patches.get(&inst.id).and_then(Option::as_ref).and_then(|p| p.tint.clone()) {
-        return Some(own);
-    }
-    let tints = &theme.tree.tints;
-    let branch = match basis.tree.role.get(&items[k].node) {
-        Some(Role::Branch(b) | Role::Leaf(b)) if !tints.is_empty() => Some(tints[b % tints.len()].clone()),
-        _ => None,
-    };
-    branch.or_else(|| basis.patches.get(&snap.instances[items[k].inst].region).and_then(Option::as_ref).and_then(|p| p.tint.clone()))
+    let patch = |id| basis.patches.get(id).and_then(Option::as_ref).and_then(|p| p.tint.clone());
+    patch(&inst.id).or_else(|| if inst.parent.is_none() { patch(&inst.region) } else { None })
 }
 
 /// 卡片级正文的字号：全局 [node.card] 合并出来的。
