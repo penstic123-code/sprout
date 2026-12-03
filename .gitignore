@@ -11,3 +11,6 @@ lab/out/
 
 # PDFium 预编译库，scripts/fetch-pdfium.ps1 下载
 third_party/
+
+# 实验程序自己生成的图（spikes/README.md 有说明），不进库
+spikes/out/

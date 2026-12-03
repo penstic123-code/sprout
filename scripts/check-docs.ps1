@@ -26,7 +26,7 @@ foreach ($f in $all) {
 $readme = [IO.File]::ReadAllText((Join-Path $docs 'README.md'), $utf8)
 foreach ($f in $all) {
     $rel = $f.FullName.Substring($docs.Length + 1).Replace('\', '/')
-    if ($rel -in @('README.md', 'plan.md')) { continue }
+    if ($rel -in @('README.md')) { continue }
     $dirLink = ($rel -replace '/[^/]+$', '/')
     if ($readme -notmatch [regex]::Escape("]($rel)") -and -not ($rel -like 'review/*' -and $readme.Contains('](review/)'))) {
         $bad += "docs/README.md 没有链到 $rel"

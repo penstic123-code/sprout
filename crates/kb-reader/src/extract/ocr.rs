@@ -82,7 +82,7 @@ fn rgba(engine: &OcrEngine, lang: &str, image: &Bitmap) -> windows::core::Result
 }
 
 /// 认出的每行：词拼成的文字和词框的并集（`[左, 上, 宽, 高]`，像素，y 向下）。
-/// 不用 `OcrLine::Text`：它在每个汉字之间都插空格（实测，docs/review/in2-ocr.md），这里只在两边都不是宽字时才隔一个空格。
+/// 不用 `OcrLine::Text`：它在每个汉字之间都插空格（实测，docs/review/2026-11-26-in2-ocr.md），这里只在两边都不是宽字时才隔一个空格。
 fn lines(result: &OcrResult, lang: &str) -> windows::core::Result<Page> {
     let mut out = Vec::new();
     for line in result.Lines()? {

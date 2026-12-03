@@ -1,4 +1,4 @@
-# 机械规则检查（审查结论 docs/review/2026-11-25-topdown.md 第六节）。依赖方向在 check-deps.ps1，文档在 check-docs.ps1，这里管代码和主题文件里的 grep 规则。
+# 机械规则检查（来自 2026-11-25 全库审查第六节；审查记录已清，见 git 历史）。依赖方向在 check-deps.ps1，文档在 check-docs.ps1，这里管代码和主题文件里的 grep 规则。
 # 用法：powershell -File scripts\check-rules.ps1            红项有新增就以 1 退出，黄项只列出
 #       powershell -File scripts\check-rules.ps1 -Baseline  把带基线的规则当前的命中写进 scripts\baseline.txt（冻结老账）
 # 基线只减不增：评审时看 baseline.txt 的 diff，只许删行；命中少了，基线里多出来的行会提示可以删。

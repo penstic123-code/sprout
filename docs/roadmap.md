@@ -2,7 +2,7 @@
 
 本文件记录 `main`（2D 空间白板主线）的总体进度、近期改动、当前未完事项与待主人裁决项。接手先看 [handoff.md](handoff.md)。设计细节在 [design/](design/)，架构与依赖边界在 [architecture.md](architecture.md)，重要取舍在 [decisions.md](decisions.md)，派包固定规矩在 [package-rules.md](package-rules.md)。
 
-> **分支说明**：`paperdesk`（3D 纸桌面版）与 `main` 自 `d05fc979` 起作为两条独立产品线并行演进，只在 `paperdesk` 分支施工，不反向覆盖 `main`；3D 版的设计和状态只在 paperdesk 分支的 `docs/roadmap.md`，见 [design/paper-desk.md](design/paper-desk.md)。
+> **分支说明**：`paperdesk`（3D 纸桌面版）与 `main` 自 `d05fc979` 起作为两条独立产品线并行演进，只在 `paperdesk` 分支施工，不反向覆盖 `main`；3D 版的设计和状态只在 paperdesk 分支的 `docs/roadmap.md`，见 `paperdesk-3d\docsoadmap.md`。
 
 ## 1. 阶段状态总览
 
@@ -18,7 +18,7 @@
 | P12 闪卡复习 | 已合 | FSRS-5 排期、多题型识别、复习弹窗与学习进度，[design/recall.md](design/recall.md) |
 | P13–P16 主页看板、日程规划、表格组件、数据库视图 | 已合 | 列表 / 表格 / 看板 / 画廊 / 四象限 / 日历 / 时间线 / 目标树、主页四块与自建页，[design/views.md](design/views.md) |
 | 阅读与摘录 | 已合 | PDFium 渲染与取字、EPUB 排版、摘录卡与原位回跳（含导入对话按轮回跳），[design/reading.md](design/reading.md) |
-| 视觉重做（样张 j）与全库审查修复（包 1–20 / 批审 9–10） | 已合 | 纸面编辑视觉语言 [design/visual-language.md](design/visual-language.md)、[design/restyle-v3.md](design/restyle-v3.md)；历史审查归档见 [review/2026-11-25-topdown.md](review/2026-11-25-topdown.md)、[review/2026-11-26-batch9.md](review/2026-11-26-batch9.md)、[review/2026-11-26-batch10.md](review/2026-11-26-batch10.md) |
+| 视觉重做（样张 j）与全库审查修复（包 1–20 / 批审 9–10） | 已合 | 纸面编辑视觉语言 [design/visual-language.md](design/visual-language.md)、[design/restyle-v3.md](design/restyle-v3.md)；历史审查已清，见 git 历史 |
 | AI 演示板与聊天交互 | 已合 | 演示板、目标白板星芒菜单、选中小片、一轮一撤销、「AI 改了 N 张」撤回、AI 落卡 / 挪卡动画，[design/ai-demo.md](design/ai-demo.md) |
 | P17–P18 备份同步、手机快速记录 | 未开始 | 主人 2026-11-26 定暂不做；设计见 [design/sync.md](design/sync.md) |
 | macOS 版 | 进行中（`mac` 分支，基于 map-m3） | 主人没有 Mac，推到私有 GitHub 仓库由 macOS 机器编、打成 .app；OCR 暂无；手感要真机试，[design/macos.md](design/macos.md)。Linux 未开始 |

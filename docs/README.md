@@ -21,7 +21,6 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 界面设计的经验教训（给主人看：基本概念、重量感、踩过的坑） | [design/ui-lessons.md](design/ui-lessons.md) |
 | 派包简报的固定规矩（环境、worktree、交回清单） | [package-rules.md](package-rules.md) |
 | 把样张 j 搬进程序的施工方案（令牌进主题、渲染能力、字体、拆包、和旧设计的冲突） | [design/restyle-v3.md](design/restyle-v3.md) |
-| 旧的纸面风格施工方案（样子已被 restyle-v3.md 取代，第 5 节字体设置照用） | [design/restyle-build.md](design/restyle-build.md) |
 | 手绘：画笔、形状辅助、贴纸、AI 画画 | [design/ink.md](design/ink.md) |
 | 加组件、命令、布局、模型要改哪些文件；四个 trait | [design/extending.md](design/extending.md) |
 | 聊天和 AI | [design/chat-ai.md](design/chat-ai.md) |
@@ -33,8 +32,8 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 视图和规划：一条查询 × 一种画法（列表、表格、看板、画廊、四象限、时间线、日历、目标树）、页面由组件摆成、主页和规划页 | [design/views.md](design/views.md) |
 | 手动弯线：把手、存法（布局表 bend）、弦上的坐标规则 | [design/line-bend.md](design/line-bend.md) |
 | 画布对象：框的样式和背景（含无背景）、自由文字、照片、音视频 | [design/canvas-objects.md](design/canvas-objects.md) |
-| 〔另一个产品，paperdesk 分支〕3D 纸桌面：设计和状态只在那个分支的 docs 里，本页只放指向 | [design/paper-desk.md](design/paper-desk.md) |
 | macOS 版：在 GitHub 上编和打包、各处怎么分平台、只能在真 Mac 上看的 | [design/macos.md](design/macos.md) |
+| 3D 纸桌面是另一个产品，设计和状态只在旁边仓库 `paperdesk-3d` 的 `docs/`，本仓库不放 | `paperdesk-3d\docsoadmap.md` |
 | 嵌套空间和枢纽 | [design/space.md](design/space.md)；施工方案 [design/space-build.md](design/space-build.md) |
 | 递归展开：框够大就一层层摊开、屏幕上卡数上限、连线换代表和绕开纸叠 | [design/recursive-expand.md](design/recursive-expand.md) |
 | 地图行为（唯一依据，施工设计）：区域的远看和画几层、区域名、连线、导航和返回、传送门、小窗、上下层、让开和 AI 自动排、多张地图、性能 | [design/map.md](design/map.md) |
@@ -50,7 +49,7 @@ Knowledge Engine：左边 AI 聊天，右边空间白板知识库。读者：AI 
 | 网页实验室（调外观、看枢纽数据）：`node lab/serve.mjs` | `lab/`；和 Rust 共用 `assets/theme/` 的主题文件 |
 | 已定但还没施工的架构（kb-text） | [architecture.md](architecture.md) 第 6 节 |
 | P0 实验和结果 | [design/spikes.md](design/spikes.md) |
-| 批量审查 | [review/](review/) |
+| 留下的审查记录：实验数据（OCR、P1P2 条目）、第六批性能、打磨战役计划和主人裁决；其余审查已清，见 git 历史 | [review/](review/) |
 
 检查：`powershell -File scripts\check-docs.ps1`（链接 + 代码地图是否过期）。重新生成代码地图：`powershell -File scripts\gen-code-map.ps1`。
 

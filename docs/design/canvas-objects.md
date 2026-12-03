@@ -94,7 +94,7 @@
 2. **CO2 自由文字和照片**：kb-domain 新模块 media（由 `image.rs` 改名扩展）、`store.rs`（`import_file`），kb-store 实现，kb-command 新命令文件 attach、`move_.rs`（`size`），kb-scene 皮肤数据 `bare` / `print` 和照片远看规则（`slots.rs`、`node.rs` 或 `looks.rs`），kb-app 拖入、粘贴、文字工具（`window.rs`、`toolbar.rs`（原 ink_bar.rs）、`interact.rs`）、四角缩放。剪贴板需要一个新依赖（`arboard`），施工时查版本写进 architecture.md 的选型表。
 3. **CO3 音视频**：kb-scene skins 下新文件 wave，kb-app 新文件 media_probe（后台探测、缓存）和 player（rodio 线程、系统播放器），`background.rs` 接线；依赖 rodio、opener、windows（Shell 部分），写进选型表。依赖 CO2 的 `attach` 和新模块 media。 已做（CO3）：视频第一版只交系统播放器，不做封面帧、时长；探测范围是快照里所有录音笔记（后台、有缓存，键是 files/ 下的相对路径）；双击录音卡放 / 暂停，双击视频卡打开。
 
-CO1 和 CO2 可并行（只共用主题文件，各开工作树）；CO3 在 CO2 之后。CO1 改的 kb-theme `theme.rs`、kb-scene `frame.rs` / `sheet.rs`、`paint_bar`（已拆成 float_bar/） 和 restyle-build.md 的 R2、R4、R5 重叠，排在定稿视觉第二波之后。照片画面描述进整理，等主人答了问题 3 再单开一个小包。
+CO1 和 CO2 可并行（只共用主题文件，各开工作树）；CO3 在 CO2 之后。CO1 改的 kb-theme `theme.rs`、kb-scene `frame.rs` / `sheet.rs`、`paint_bar`（已拆成 float_bar/） 照片画面描述进整理，等主人答了问题 3 再单开一个小包。
 
 ## 要主人定的（看起来怎样）
 

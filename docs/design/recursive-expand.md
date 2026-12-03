@@ -102,7 +102,7 @@
 
 ## 拆包建议
 
-包名带 `RX` 前缀，免得和 restyle-build.md 的 R1–R7、reading.md 的 RD1–RD6 撞名。
+包名带 `RX` 前缀，免得和 reading.md 的 RD1–RD6 撞名。
 
 先后：性能包（bench 加键盘缩放场景、量出基线）→ 包 16 → 包 18 → RX1 → RX2 →（量过不达标才做）RX3。
 
@@ -120,5 +120,5 @@
 
 **RX3 便宜纸形**（Sonnet，量过不达标才开）
 - 内容：`[lod] bare`，`far` 和 `sheet::paint` 的省略分支。
-- 和 restyle-build.md R2 的"远看省掉看不见的层"（厚度、影子小于半个像素不画）是同一方向：R2 合入后先量，那条已够就不开 RX3；要开也只加 `[lod] bare` 这一个数，改在 R2 写好的同一个省略分支里，不另写一套。
+- 和已合的"远看省掉看不见的层"（厚度、影子小于半个像素不画）是同一方向：R2 合入后先量，那条已够就不开 RX3；要开也只加 `[lod] bare` 这一个数，改在 R2 写好的同一个省略分支里，不另写一套。
 - 文件：`kb-scene/src/{board.rs（far）, sheet.rs}`；`kb-theme`；`assets/theme/*`。
