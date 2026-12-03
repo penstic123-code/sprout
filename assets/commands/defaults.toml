@@ -146,3 +146,7 @@ horizon = "horizon"
 width = 1200
 grid = 40
 min = [4, 3]
+
+# similar（找相似卡）：不写 k 时最多返回几条。
+[similar]
+k = 5

@@ -115,7 +115,8 @@ max_tool_calls = 80
 # 整理不用的工具：连线只许用 suggest（先提议，等用户确认）。确认、拒绝、撤销这些只归用户的不必列，命令自己的标记挡掉。
 # 进度只凭用户自评或问答、关系白板是对话里的讲解（没人在场的整理都不碰），手绘是用户的笔迹。
 # 删除聊天 AI 能用（有人看着，一轮一撤销），整理没人在场，原始材料不丢，不删（design/commands.md 4.3）。
-tools_exclude = ["chat_session", "chat_append", "connect", "update_progress", "update_relation_board", "draw", "erase", "delete"]
+# organize 是聊天 AI 叫起整理的入口，整理自己不能再叫起一轮。
+tools_exclude = ["chat_session", "chat_append", "connect", "update_progress", "update_relation_board", "draw", "erase", "delete", "organize"]
 # 大改动只记成"待确认"，写进整理摘要，用户点确认才执行（organize.md 结构变化）；别的工具照常立即执行。
 confirm = ["merge", "supersede", "propose_topic"]
 

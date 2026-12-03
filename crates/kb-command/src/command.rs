@@ -17,6 +17,8 @@ pub struct Cx<'a> {
     pub ctx: &'a crate::Ctx,
     /// 界面正拖着、正编辑的实例（`Engine::set_busy`）：`room` 不挪它们。
     pub busy: &'a std::sync::Mutex<std::collections::HashSet<Id>>,
+    /// 软件挂在 Engine 上的"现在整理"入口（`organize` 命令用）；没有软件在跑就是空的。
+    pub organizer: &'a std::sync::OnceLock<crate::Organizer>,
 }
 
 impl Cx<'_> {
@@ -55,12 +57,14 @@ pub struct Traits {
     pub compound: bool,
     /// 只有用户本人（`Actor::User`、`Actor::Cli`）能用；AI、MCP 调用一律拒绝，夹在 batch 里也一样。
     pub user_only: bool,
+    /// 规划时就触发库外的事（起后台整理）：不放进 batch，也不被 accept 重做。
+    pub outside: bool,
 }
 
 impl Traits {
     /// 能不能作为一步放进 batch，或被 accept 照当前状态重做。
     pub fn composable(self) -> bool {
-        !self.raw && !self.reads_store && !self.compound
+        !self.raw && !self.reads_store && !self.compound && !self.outside
     }
 }
 

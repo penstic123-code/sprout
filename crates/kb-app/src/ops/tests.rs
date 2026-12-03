@@ -317,7 +317,7 @@ fn ai_turn_is_one_undo_and_revert() {
     assert_eq!(state(&vault.snapshot()), (false, [120.0, 60.0], true), "这一轮的三件事都做了");
     let (tx, _rx) = std::sync::mpsc::channel();
     let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
-    let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
+    let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), gate: std::sync::Arc::new(crate::organize_gate::Gate::new(tx.clone())), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
     match w.handle(record.expect("这一轮改了白板，发了 Action")) {
         super::Reply::AiChanged(Some(c)) => assert_eq!((c.n, c.boards), (2, vec![None]), "挪的甲、删的乙，都在根空间；演示板和板里的实例不算"),
         _ => panic!("碰了用户的卡要回 AiChanged"),
@@ -359,7 +359,7 @@ fn act_undo_pops_history() {
     let e = Arc::new(Engine::new(vault.clone(), kb_command::Settings::load(None).unwrap()));
     let (tx, _rx) = std::sync::mpsc::channel();
     let brain = crate::ai::Ai::new(e.clone(), dir.clone(), Arc::new(|| {}));
-    let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
+    let mut w = super::Worker { engine: e.clone(), ai: brain, vault: dir.clone(), history: super::history::History::default(), timer: crate::organize_timer::Timer::new(), gate: std::sync::Arc::new(crate::organize_gate::Gate::new(tx.clone())), back: tx, jobs: Default::default(), view: Default::default(), failed: Default::default() };
     w.handle(super::Request::act("create", json!({ "title": "甲" })));
     let op = w.history.undo.last().unwrap()[0].clone();
     w.handle(super::Request::act("create", json!({ "title": "乙" })));

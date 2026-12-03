@@ -183,6 +183,7 @@ mod portal_shots;
 mod sheet_shots;
 mod player;
 mod organize_event;
+mod organize_gate;
 mod organize_timer;
 mod os_motion;
 #[cfg(feature = "shots")]
