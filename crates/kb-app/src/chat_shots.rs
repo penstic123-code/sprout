@@ -31,7 +31,7 @@ pub fn run(c: &crate::shots::Env) {
     let feed = vault.feed();
     let settings = Settings::load(None).expect("默认设置");
     let fake = |p: Box<dyn ModelProvider>| Chat::new(engine.clone(), Arc::from(p), Arc::new(providers::Fake::new(vec![])), &settings).expect("会话循环");
-    let ai = Arc::new(AiInfo { model: settings.claude.task.chat.model.clone(), routine: settings.claude.task.routine.model.clone(), choices: settings.claude.conn.choices.clone(), labels: settings.claude.conn.labels.clone(), organize: "23:00".into(), ..AiInfo::default() });
+    let ai = Arc::new(AiInfo { organize: "23:00".into(), ..AiInfo::of(&settings, kb_ai::Conns::default()) });
 
     // 一轮之后：假模型建两张卡、连线、嵌入白板。
     let chat = Arc::new(fake(Box::new(providers::Fake::demo_tagged(0))));

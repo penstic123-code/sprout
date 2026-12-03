@@ -51,9 +51,11 @@ const VAULT_FORBIDDEN: &[&[&str]] = &[
     &["ai", "claude_code", "command"],
     &["ai", "claude_code", "login"],
     &["ai", "claude_code", "args"],
+    &["ai", "claude_code", "sign_in"],
     &["ai", "codex", "command"],
     &["ai", "codex", "login"],
     &["ai", "codex", "args"],
+    &["ai", "codex", "sign_in"],
     &["model", "claude", "base_url"],
     &["retrieval", "bge", "base_url"],
 ];

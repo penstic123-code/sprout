@@ -63,12 +63,25 @@ impl Local {
         }
     }
 
-    /// 设置里写了路径就用它；没写按 PATH 找，再看官方安装方式放的位置（Claude Code 的安装脚本、npm 全局目录）。
-    pub(crate) fn find(self, configured: &str) -> Option<PathBuf> {
-        process::find(configured, match self {
+    /// 这种任务交给 CLI 的强度（空 = 不传，用它自己的默认）。
+    pub(crate) fn effort(self, s: &Settings, task: Task) -> String {
+        match self {
+            Local::ClaudeCode => s.claude.task(task).effort.clone(),
+            Local::Codex => s.ai.codex.effort.clone(),
+        }
+    }
+
+    /// 程序名（PATH 上找的、终端里敲的）。
+    pub(crate) fn program(self) -> &'static str {
+        match self {
             Local::ClaudeCode => "claude",
             Local::Codex => "codex",
-        })
+        }
+    }
+
+    /// 设置里写了路径就用它；没写按 PATH 找，再看官方安装方式放的位置（Claude Code 的安装脚本、npm 全局目录）。
+    pub(crate) fn find(self, configured: &str) -> Option<PathBuf> {
+        process::find(configured, self.program())
     }
 
     /// 拼这一次的命令行（`home` 放临时文件）。

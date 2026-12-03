@@ -23,6 +23,9 @@ pub(crate) fn command(cli: &LocalCli, exe: &Path, l: &Launch) -> Command {
     if !cli.model.is_empty() {
         c.args(["-m", &cli.model]);
     }
+    if !cli.effort.is_empty() {
+        c.arg("-c").arg(format!("model_reasoning_effort={}", lit(&cli.effort)));
+    }
     c.args(&cli.args);
     if let Some(t) = &l.tools {
         let key = |k: &str| format!("mcp_servers.{SERVER}.{k}");

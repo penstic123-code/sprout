@@ -22,6 +22,9 @@ pub(crate) fn command(cli: &LocalCli, exe: &Path, l: &Launch, home: &Path, files
     c.current_dir(l.cwd).args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
     c.args(["--strict-mcp-config", "--tools", "", "--setting-sources", "", "--disable-slash-commands"]);
     c.arg("--system-prompt-file").arg(l.system).args(["--model", &cli.model]).args(&cli.args);
+    if !cli.effort.is_empty() {
+        c.args(["--effort", &cli.effort]);
+    }
     if let Some(t) = &l.tools {
         let server = json!({ "type": "stdio", "command": t.mcp, "args": [t.vault], "env": { ENV_TURN: t.token, ENV_TURN_DENY: t.deny } });
         let config = files.write(home.join(format!("{}.mcp.json", t.token)), &json!({ "mcpServers": { SERVER: server } }).to_string())?;

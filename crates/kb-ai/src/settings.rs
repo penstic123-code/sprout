@@ -22,6 +22,7 @@ pub struct AiSettings {
     pub compact: CompactSettings,
     /// AI 走哪条连接：聊天和每日整理共用这一个选择（用不了就不用，不退到别的连接，见 connect.rs）。
     pub chat_backend: ChatBackend,
+    pub effort: EffortSettings,
     pub claude_code: CliSettings,
     pub codex: CliSettings,
 }
@@ -61,6 +62,13 @@ impl ChatBackend {
     }
 }
 
+/// 设置页能选的强度（三条连接共用）：`choices` 是传给各家的值，`labels` 是屏上的字。
+#[derive(Clone, Debug, Deserialize)]
+pub struct EffortSettings {
+    pub choices: Vec<String>,
+    pub labels: std::collections::BTreeMap<String, String>,
+}
+
 /// 一种本机 CLI 的设置：见 ai-defaults.toml `[ai.claude_code]`、`[ai.codex]`。
 #[derive(Clone, Debug, Deserialize)]
 pub struct CliSettings {
@@ -72,6 +80,16 @@ pub struct CliSettings {
     pub login: Vec<String>,
     /// 设置页"去安装"打开的官方页面。
     pub install: String,
+    /// 设置页"去登录"在终端里跑的子命令（接在程序名后面）。
+    pub sign_in: Vec<String>,
+    /// 设置页能选的模型（空串 = CLI 自己的默认）和显示名；只有 Codex 写（Claude Code 的在 `[model.claude]`）。
+    #[serde(default)]
+    pub choices: Vec<String>,
+    #[serde(default)]
+    pub labels: std::collections::BTreeMap<String, String>,
+    /// 推理强度；只有 Codex 用（Claude Code 用 `[model.claude]` 各任务的 effort），空 = CLI 自己的默认。
+    #[serde(default)]
+    pub effort: String,
     /// 模型；只有 Codex 用（Claude Code 用 `[model.claude]` 各任务的模型），空 = CLI 自己的默认。
     #[serde(default)]
     pub model: String,
@@ -106,6 +124,9 @@ pub struct ClaudeConn {
     /// 模型在界面上的名字（快 / 均衡 / 强）：模型 ID → 名字；没写的直接显示 ID。ID 本身用户看不懂，不上屏。
     #[serde(default)]
     pub labels: std::collections::BTreeMap<String, String>,
+    /// 系列名 → 密钥这条路请求里的模型 ID；没列的名字原样当 ID 用（老设置文件里写的完整 ID 照样能用）。
+    #[serde(default)]
+    pub ids: std::collections::BTreeMap<String, String>,
     pub base_url: String,
     pub api_version: String,
     pub timeout_secs: u64,
@@ -158,6 +179,18 @@ pub struct ClaudeSettings {
     #[serde(flatten)]
     pub conn: ClaudeConn,
     pub task: TaskModels,
+}
+
+impl ClaudeConn {
+    /// 设置里存的模型（系列名或完整 ID）→ 请求里用的模型 ID。
+    pub fn resolve(&self, model: &str) -> String {
+        self.ids.get(model).cloned().unwrap_or_else(|| model.to_string())
+    }
+
+    /// 设置里存的模型 → 设置页上亮哪一项：老设置里的完整 ID 也认回它的系列。
+    pub fn family(&self, model: &str) -> String {
+        self.ids.iter().find(|(_, id)| *id == model).map_or_else(|| model.to_string(), |(f, _)| f.clone())
+    }
 }
 
 impl ClaudeSettings {
@@ -275,10 +308,23 @@ impl Settings {
         Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot })
     }
 
-    /// 把选中的 Claude 模型写进知识库的 `settings.toml`（只改 `[model.claude.task.<任务>] model` 这一项，其余原样保留；注释会丢）。
-    /// 界面只给聊天和例行活两个选择，`hard` 只在文件里改。
-    pub fn save_model(vault: &Path, task: Task, model: &str) -> Result<(), String> {
-        kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], toml::Value::String(model.into()))
+    /// 把选中的模型写进知识库的 `settings.toml`（其余原样保留；注释会丢）：Codex 三种任务共用 `[ai.codex] model`，
+    /// 另两条写 `[model.claude.task.<任务>] model`。界面只给聊天和例行活两个选择，`hard` 只在文件里改。
+    pub fn save_model(vault: &Path, backend: ChatBackend, task: Task, model: &str) -> Result<(), String> {
+        let v = toml::Value::String(model.into());
+        match backend {
+            ChatBackend::Codex => kb_settings::set(vault, &["ai", "codex", "model"], v),
+            _ => kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], v),
+        }
+    }
+
+    /// 同上，写聊天的强度（Codex 的 `[ai.codex] effort`，或聊天任务的 `effort`）。
+    pub fn save_effort(vault: &Path, backend: ChatBackend, effort: &str) -> Result<(), String> {
+        let v = toml::Value::String(effort.into());
+        match backend {
+            ChatBackend::Codex => kb_settings::set(vault, &["ai", "codex", "effort"], v),
+            _ => kb_settings::set(vault, &["model", "claude", "task", "chat", "effort"], v),
+        }
     }
 
     /// 把聊天走哪条路写进知识库的 `settings.toml`。

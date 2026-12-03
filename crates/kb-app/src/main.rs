@@ -60,6 +60,7 @@ mod paint;
 mod panel_rows;
 mod modal;
 mod pop_menu;
+mod terminal;
 mod inbox_page;
 #[cfg(feature = "shots")]
 mod inbox_shots;

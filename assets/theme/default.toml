@@ -3766,26 +3766,26 @@ padding = "$s12"
 title   = { size = "$t_body", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-# 值是一行字时（密钥"已存在本机"）。
+# 值是一行字时（导出的位置、结果）。
 [ui.settings_value]
 title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-# AI 连接一行右边的状态钮（字是此刻的样子，点了选这条）：平放 = 淡纸底无影、淡字（同样张块）；选中 = 纸面 + 控件影、墨字、前面一个勾。
+# AI 连接那一条分段里每档字左边的小点（kb-ui `segmented_dotted`）：size[0] 直径，padding 离字多远；没好 = 灰，好了 = 绿。
+[ui.segmented_dot]
+size    = [8, 8]
+padding = "$s6"
+fill    = "$ink4"
+[ui.segmented_dot_ready]
+size    = [8, 8]
+padding = "$s6"
+fill    = "$palette.green"
+# AI 连接那一条分段的大小。
 [ui.settings_conn]
-size    = [96, 34]
-radius  = "$r_pill"
-padding = "$s16"
-fill    = "mix($face, $clear, 0.6)"
-elev    = "flat"
-stroke  = { color = "$clear", width = 0 }
-title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-scale   = 1
-opacity = 1
-[ui.settings_conn_selected]
-fill    = "$face"
-elev    = "ctl"
-title   = { color = "$ink" }
+size    = [396, 34]
+# 聊天一行里强度那条分段的大小（模型菜单用 [ui.settings_row] 的宽）。
+[ui.settings_effort]
+size    = [132, 34]
 # 一排样张块上面的小字（标题 / 正文）：size[1] = 那一行高，padding = 上一排样张块到它的距离。
 [ui.settings_sub]
 size    = [0, 30]

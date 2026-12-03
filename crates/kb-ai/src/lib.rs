@@ -30,7 +30,7 @@ mod session;
 mod settings;
 mod tools;
 
-pub use connect::{install_url, logins, Conns, Logins, State};
+pub use connect::{install_url, sign_in_command, logins, Conns, Logins, State};
 pub use event::{SessionEvent, Status};
 pub use local::Local;
 pub use provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest};

@@ -228,6 +228,7 @@ impl Worker {
             },
             Request::SetKey(key) => return Reply::Ai(self.ai.set_key(Some(&key))),
             Request::SetModel(task, m) => return Reply::Ai(self.ai.set_model(task, &m)),
+            Request::SetEffort(e) => return Reply::Ai(self.ai.set_effort(&e)),
             Request::SetBackend(b) => {
                 // 点选时顺便重查登录（用户可能刚装好、刚登录），回来再按新情况换一次。
                 let back = self.back.clone();

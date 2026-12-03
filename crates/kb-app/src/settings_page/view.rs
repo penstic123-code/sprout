@@ -1,18 +1,18 @@
 //! 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。
 //! 四种控件：样张块（kb-ui `tile`：字体块用自己的字写示范、小桌面用那一套桌面自己的颜色）、
-//! 分段（`segmented`）、拨钮（`toggle`，每日整理）、"名字 …… 值"（值是 `menu` 的小纸条，密钥是一行字 + "更换"）。
+//! 分段（`segmented`）、拨钮（`toggle`，每日整理）、"名字 …… 值"（值是 `menu` 的小纸条；AI 连接是带状态点的分段，缺什么补什么的那一行是一颗钮或密钥输入框）。
 
 use kb_scene::draw::{Color, Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
-use super::{CONNS, Block, Ctl, Export, Section, id, library::Library, place::{Placed, Places}};
+use super::{Block, Ctl, Export, Section, conn::{self, CONNS, Fix}, id, library::Library, place::{Placed, Places}};
 use crate::{ai, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, lib: &Library, m: &mut crate::measure::Measure) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, lib: &mut Library, m: &mut crate::measure::Measure) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
     if seen(places.back) {
@@ -38,7 +38,7 @@ pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Pla
                 }
                 (Block::Row(name, ctl), Placed::One(r)) if seen(*r) => {
                     ui.label(*r, name, "settings_label");
-                    key = row(ui, p, look, *ctl, *r, key_open, export, lib).or(key);
+                    key = row(ui, p, look, *ctl, *r, key_open, export, lib, m).or(key);
                 }
                 _ => {}
             }
@@ -70,9 +70,9 @@ fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k:
     }
 }
 
-/// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；密钥那一行开着时返回输入框的位置。
+/// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；缺的是密钥且输入框开着时返回输入框的位置。
 #[allow(clippy::too_many_arguments)]
-fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export, lib: &Library) -> Option<Rect> {
+fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export, lib: &mut Library, m: &mut crate::measure::Measure) -> Option<Rect> {
     let d = p.dpr;
     let rs = p.theme.ui_style("settings_row", &[]);
     let (w, gap) = (rs.size[0] * d, rs.padding * d);
@@ -80,9 +80,20 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
     let y = (r[1] + r[3] - h) / 2.0;
     let ctl_rect = [r[2] - w, y, r[2], y + h];
     let (ai, area) = (p.ai, p.area);
-    let menu = |ui: &mut Ui, shown: Vec<String>, current: Option<usize>| {
+    let menu = |ui: &mut Ui, at: Rect, shown: Vec<String>, current: Option<usize>| {
         let names: Vec<&str> = shown.iter().map(String::as_str).collect();
-        ui.menu(id(ctl.name()), ctl_rect, area, &names, current, names.is_empty());
+        ui.menu(id(ctl.name()), at, area, &names, current, names.is_empty());
+    };
+    // 模型菜单（聊天、整理用两行）排在强度分段的左边，两行的菜单上下对齐；强度分段右缘对齐别的控件。
+    let model_rect = [ctl_rect[0] - ui.size("settings_effort")[0] - gap, y, ctl_rect[2] - ui.size("settings_effort")[0] - gap, y + h];
+    // 一条分段：宽取部件 size[0]，右对齐；每档悬停出名字（tags[i]）。
+    let segment = |ui: &mut Ui, m: &mut crate::measure::Measure, part: &str, at: Rect, key: &str, labels: &[&str], current: usize, dots: &[&str], tags: &[&str]| {
+        let rect = [at[2] - ui.size(part)[0], y, at[2], y + h];
+        for (k, cell) in ui.segmented_dotted(id(key), rect, labels, current, dots).into_iter().enumerate() {
+            let tag = tags.get(k).copied().unwrap_or("");
+            ui.hover_tag(id(key).part("tag").child(k), cell, [(cell[0] + cell[2]) / 2.0, cell[1] - gap / 2.0], tag, "toolbar_tag", m);
+        }
+        rect
     };
     match ctl {
         Ctl::Size => {
@@ -91,10 +102,21 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
             let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
         }
-        Ctl::Conn(k) => conn(ui, &ai.conns, k, ctl_rect),
+        Ctl::Conn => {
+            let states = CONNS.map(|b| conn::status(b, ai.conns.state(b)));
+            let (tags, dots) = (states.map(|s| s.0), states.map(|s| s.1));
+            let current = CONNS.iter().position(|b| *b == ai.conns.chosen).unwrap_or(0);
+            segment(ui, m, "settings_conn", r, ctl.name(), &CONNS.map(conn::name), current, &dots, &tags);
+        }
         Ctl::Chat | Ctl::RoutineModel => {
-            let current = if ctl == Ctl::Chat { &ai.model } else { &ai.routine };
-            menu(ui, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| c == current));
+            let current = if ctl == Ctl::Chat { Some(&ai.model) } else { ai.routine.as_ref() };
+            menu(ui, model_rect, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| Some(c) == current));
+            if ctl == Ctl::Chat {
+                let labels: Vec<&str> = ai.efforts.iter().map(|e| ai.effort_labels.get(e).map_or(e.as_str(), String::as_str)).collect();
+                // 强度没选（Codex 用它自己的默认）时没有哪档是凸起的。
+                let current = ai.efforts.iter().position(|e| *e == ai.effort).unwrap_or(usize::MAX);
+                segment(ui, m, "settings_effort", r, "effort", &labels, current, &[], &[]);
+            }
         }
         Ctl::Routine => {
             let [tw, th] = ui.size("toggle");
@@ -104,59 +126,43 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
         Ctl::Organize => {
             let times = ai::organize_choices(&ai.times, &ai.organize);
             let shown = times.iter().map(|t| format!("每天 {t}")).collect();
-            menu(ui, shown, times.iter().position(|t| *t == ai.organize));
+            menu(ui, ctl_rect, shown, times.iter().position(|t| *t == ai.organize));
         }
-        Ctl::Key => {
-            let btn = ui.size("icon_button");
-            let by = (r[1] + r[3] - btn[1]) / 2.0;
-            if key_open || ai.key_tail.is_none() {
-                // 输入框 + 存（+ 已有密钥时可以不换了）。
-                let cancel = ai.key_tail.is_some();
-                let mut x = r[2];
-                if cancel {
-                    ui.icon_button(id("key-cancel"), [x - btn[0], by, x, by + btn[1]], Icon::Close, Flags::default());
-                    x -= btn[0] + gap / 2.0;
-                }
-                ui.icon_button(id("key-save"), [x - btn[0], by, x, by + btn[1]], Icon::Check, Flags::default());
-                x -= btn[0] + gap / 2.0;
-                let field = [x - w, y, x, y + h];
-                ui.surface(id("key-frame"), field, "input");
-                return Some(field);
-            }
-            let bw = ui.size("button")[0];
-            ui.button_as(id("key-change"), [r[2] - bw, y, r[2], y + h], None, "更换", "button", Flags::default());
-            ui.label([r[2] - bw - gap - w, r[1], r[2] - bw - gap, r[3]], "已存在本机", "settings_value");
-        }
+        Ctl::Fix => return fix(ui, p, conn::fix(ai, key_open)?, r, [y, h]),
         Ctl::ExportWhat => export.what_row(ui, ctl_rect, ctl.name()),
         Ctl::ExportDir => export.dir_row(ui, p, r, ctl_rect),
         Ctl::ExportRun => export.run_row(ui, p, r),
-        Ctl::Lib(which) => lib.row(ui, p, Ok(which), r, ctl_rect),
-        Ctl::LibRecent(k) => lib.row(ui, p, Err(k), r, ctl_rect),
+        Ctl::Lib => lib.row(ui, p, r, ctl_rect, m),
         _ => {}
     }
     None
 }
 
-/// 一条 AI 连接右边的钮：字是它此刻的样子（有密钥 / 没有密钥 / 已登录 / 未登录），点了选它；选中的平纸浮起、前面一个勾。
-/// 本机 CLI 没装时换成"去安装"，点了在浏览器里打开官方安装页（mod.rs `handle`）。
-fn conn(ui: &mut Ui, conns: &kb_ai::Conns, k: usize, r: Rect) {
-    use kb_ai::State::*;
-    let b = CONNS[k].1;
-    let state = conns.state(b);
-    if b.local().is_some() && state == Missing {
-        ui.button_as(id(&format!("install:{k}")), r, None, "去安装", "settings_conn", Flags::default());
-        return;
+/// 选中的连接缺的那一步：一颗钮（去安装 / 去登录），或密钥输入框（+ 存，已有密钥时还有不换了）；输入框返回它的位置。
+fn fix(ui: &mut Ui, p: &PageIn, f: Fix, r: Rect, [y, h]: [f32; 2]) -> Option<Rect> {
+    let d = p.dpr;
+    let (gap, w) = (p.theme.ui_style("settings_row", &[]).padding * d, p.theme.ui_style("settings_row", &[]).size[0] * d);
+    let btn = ui.size("icon_button");
+    let by = (r[1] + r[3] - btn[1]) / 2.0;
+    match f {
+        Fix::Install | Fix::SignIn => {
+            let bw = ui.size("button")[0];
+            ui.button_as(id("fix"), [r[2] - bw, y, r[2], y + h], None, if f == Fix::Install { "去安装" } else { "去登录" }, "button", Flags::default());
+        }
+        Fix::Key => {
+            let mut x = r[2];
+            if p.ai.key_tail.is_some() {
+                ui.icon_button(id("key-cancel"), [x - btn[0], by, x, by + btn[1]], Icon::Close, Flags::default());
+                x -= btn[0] + gap / 2.0;
+            }
+            ui.icon_button(id("key-save"), [x - btn[0], by, x, by + btn[1]], Icon::Check, Flags::default());
+            x -= btn[0] + gap / 2.0;
+            let field = [x - w, y, x, y + h];
+            ui.surface(id("key-frame"), field, "input");
+            return Some(field);
+        }
     }
-    let label = match (b.local(), state) {
-        (None, Ready) => "有密钥",
-        (None, _) => "没有密钥",
-        (Some(_), Ready) => "已登录",
-        (Some(_), Checking) => "检查中",
-        (Some(_), NoPipe) => "不可用",
-        (Some(_), _) => "未登录",
-    };
-    let chosen = conns.chosen == b;
-    ui.button_as(id(&format!("conn:{k}")), r, chosen.then_some(Icon::Check), label, "settings_conn", Flags { selected: chosen, disabled: false });
+    None
 }
 
 /// 小桌面：一块桌面色，上面一张白卡、一张便签（颜色是那一套桌面自己的，`desk_colors`）。块和卡的大小、圆角取 `[ui.settings_desk*]`。

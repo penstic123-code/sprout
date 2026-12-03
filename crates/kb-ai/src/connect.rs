@@ -86,6 +86,13 @@ impl Conns {
     }
 }
 
+/// 设置页"去登录"在终端里跑的整条命令（程序 + 子命令）：设置里写了路径用它，没写就是程序名（终端按自己的 PATH 找）。
+pub fn sign_in_command(settings: &Settings, l: Local) -> Vec<String> {
+    let s = l.settings(settings);
+    let program = if s.command.is_empty() { l.program().to_string() } else { s.command.clone() };
+    std::iter::once(program).chain(s.sign_in.iter().cloned()).collect()
+}
+
 /// 这条本机 CLI 的官方安装页（设置页"去安装"）。
 pub fn install_url(settings: &Settings, l: Local) -> &str {
     &l.settings(settings).install

@@ -1,6 +1,6 @@
-//! 设置页"知识库"一节（design/library.md）：当前库的名字，新建自己的库、打开别处的库、回教程库，下面是最近开过的库。
-//! 每行一个安静的图标钮；点了换库 = `library::switch`（记下 + 请外壳关窗口，退出后自动重新启动）。
-//! 状态（最近列表、选文件夹框）在这里，画和点击也在这里；摆放走设置页的小节表。
+//! 设置页"知识库"一节（design/library.md）：一行 —— 当前库的名字（悬停是路径）和一颗 ⋯。库上的事全在 ⋯ 的菜单里
+//! （复用白板菜单 `PopMenu`）：打开文件夹、移动、备份、恢复、新建、打开别处的库、教程库，再是最近开过的库。
+//! 换库 = `library::switch`（记下 + 请外壳关窗口，退出后自动重新启动）。状态（最近列表、选文件夹框、菜单）在这里，画和点击也在这里。
 
 use std::path::{Path, PathBuf};
 
@@ -8,38 +8,41 @@ use kb_scene::draw::Rect;
 use kb_ui::{Event, Flags, Icon, Ui};
 
 use super::id;
-use crate::{image_pick::Pick, library, ops::{Reply, Request}, overlays::PageIn};
+use crate::{
+    image_pick::Pick,
+    library,
+    measure::Measure,
+    ops::{Reply, Request},
+    overlays::PageIn,
+    pop_menu::{PopMenu, Row, column},
+};
 
-/// 当前行右边的钮：在资源管理器 / 访达里打开这个库的文件夹（不占单独一行，所以不是 `Row`、不在小节表里）。
-const REVEAL: &str = "lib_reveal";
+const MORE: &str = "lib_more";
 
-/// 固定的几行（最近的库是 `Ctl::LibRecent(k)`，名字取文件夹名）。
-#[derive(Clone, Copy, PartialEq)]
-pub enum Row {
-    Current,
-    New,
-    Open,
-    /// 把当前库整个挪到别的文件夹里（design/library.md「移动知识库」）。
+/// 菜单里的一件事。
+#[derive(Clone, Copy)]
+enum Act {
+    Reveal,
     Move,
-    Tutorial,
-    /// 备份整个库存成一个 zip，和从备份恢复成新库（design/data.md「备份和恢复」）：同一节，因为都是在管"库"。
     Backup,
     Restore,
+    New,
+    Open,
+    Tutorial,
+    /// 最近的第几个库。
+    Recent(usize),
 }
 
-impl Row {
-    pub fn name(self) -> &'static str {
-        match self {
-            Row::Current => "lib_current",
-            Row::New => "lib_new",
-            Row::Open => "lib_open",
-            Row::Move => "lib_move",
-            Row::Tutorial => "lib_tutorial",
-            Row::Backup => "lib_backup",
-            Row::Restore => "lib_restore",
-        }
-    }
-}
+/// 菜单从上到下的固定几项（最近的库接在后面）。
+const MENU: [(Act, Icon, &str); 7] = [
+    (Act::Reveal, Icon::Folder, "打开文件夹"),
+    (Act::Move, Icon::FolderMove, "移动…"),
+    (Act::Backup, Icon::Copy, "备份"),
+    (Act::Restore, Icon::History, "从备份恢复…"),
+    (Act::New, Icon::Plus, "新建库"),
+    (Act::Open, Icon::ChevronRight, "打开其他库…"),
+    (Act::Tutorial, Icon::Book, "教程库"),
+];
 
 #[derive(Default)]
 pub struct Library {
@@ -54,6 +57,12 @@ pub struct Library {
     restore: Pick<Option<PathBuf>>,
     /// 挪到哪个文件夹里的选框。
     to: Pick<Option<PathBuf>>,
+    menu: Option<PopMenu<Act, ()>>,
+    /// ⋯ 钮这一帧在哪（菜单从它那里展开）。
+    more_at: Option<Rect>,
+    /// 截图用：下一帧画完 ⋯ 就把菜单打开。
+    #[cfg(feature = "shots")]
+    shot_open: bool,
 }
 
 fn folder_name(p: &Path) -> String {
@@ -67,65 +76,72 @@ impl Library {
             return;
         }
         self.current = current.map(Path::to_path_buf);
-        self.recent = library::Libraries::load(&library::state_dir()).others(current);
+        // 教程库菜单里有固定一项，最近里不再重复。
+        let tutorial = library::tutorial_folder(&library::home());
+        self.recent = library::Libraries::load(&library::state_dir()).others(current).into_iter().filter(|d| *d != tutorial).collect();
     }
 
     pub fn forget(&mut self) {
         self.read = false;
+        self.close_menu();
     }
 
-    /// 最近的库有几个（小节表按它出行）。
-    pub fn recent(&self) -> usize {
-        self.recent.len()
+    /// 收起菜单；返回原来有没有开着（Esc 顺序用）。
+    pub fn close_menu(&mut self) -> bool {
+        self.menu.as_mut().is_some_and(PopMenu::close)
     }
 
-    /// 一行：当前库的名字，或右边一个图标钮；最近的行左边写库名。
-    pub fn row(&self, ui: &mut Ui, p: &PageIn, which: Result<Row, usize>, r: Rect, ctl: Rect) {
+    /// 截图用：不去读本机记下的最近列表（那是用户自己的），换两个样子库；`open` = 画完 ⋯ 就把菜单打开。
+    #[cfg(feature = "shots")]
+    pub fn for_shot(&mut self, open: bool) {
+        (self.read, self.shot_open) = (true, open);
+        self.recent = ["D:/笔记/旧库", "D:/书/读书笔记"].map(PathBuf::from).to_vec();
+    }
+
+    /// 那一行：左边库名（悬停出路径），右边 ⋯；菜单开着就画在 ⋯ 下面。
+    pub fn row(&mut self, ui: &mut Ui, p: &PageIn, r: Rect, ctl: Rect, m: &mut Measure) {
         let gap = p.theme.ui_style("settings_row", &[]).padding * p.dpr;
-        let bw = ui.size("button")[0];
-        let button = |ui: &mut Ui, key: &str, icon: Icon, label: &str| ui.button_as(id(key), [r[2] - bw, ctl[1], r[2], ctl[3]], Some(icon), label, "button", Flags::default());
-        match which {
-            Ok(Row::Current) => {
-                let name = p.root.map_or_else(String::new, folder_name);
-                ui.label([ctl[0] - gap, r[1], r[2] - bw - gap, r[3]], &name, "settings_value");
-                button(ui, REVEAL, Icon::Folder, "显示");
-            }
-            Ok(Row::Move) => button(ui, Row::Move.name(), Icon::FolderMove, "移动到…"),
-            Ok(Row::New) => button(ui, Row::New.name(), Icon::Plus, "新建"),
-            Ok(Row::Open) => button(ui, Row::Open.name(), Icon::ChevronRight, "选择"),
-            Ok(Row::Tutorial) => button(ui, Row::Tutorial.name(), Icon::ChevronRight, "打开"),
-            Ok(Row::Backup) => button(ui, Row::Backup.name(), Icon::Copy, "备份"),
-            Ok(Row::Restore) => button(ui, Row::Restore.name(), Icon::History, "恢复"),
-            Err(k) => {
-                if let Some(path) = self.recent.get(k) {
-                    ui.label([r[0], r[1], r[2] - bw - gap, r[3]], &folder_name(path), "settings_label");
-                    button(ui, &format!("lib_recent:{k}"), Icon::ChevronRight, "打开");
-                }
-            }
+        let btn = ui.size("icon_button");
+        let at = [r[2] - btn[0], ctl[1], r[2], ctl[1] + btn[1]];
+        let name = [r[0], r[1], at[0] - gap, r[3]];
+        ui.label(name, &p.root.map_or_else(String::new, folder_name), "settings_label");
+        let path = p.root.map(|d| d.display().to_string()).unwrap_or_default();
+        ui.hover_tag(id(MORE).part("path"), name, [(name[0] + name[2]) / 2.0, name[1]], &path, "toolbar_tag", m);
+        ui.icon_button(id(MORE), at, Icon::More, Flags::default());
+        ui.hover_tag(id(MORE).part("tag"), at, [(at[0] + at[2]) / 2.0, at[1] - gap / 2.0], "更多", "toolbar_tag", m);
+        self.more_at = Some(at);
+        #[cfg(feature = "shots")]
+        if std::mem::take(&mut self.shot_open) {
+            self.open_menu(at);
+        }
+        if let Some(menu) = &mut self.menu {
+            menu.frame(ui, p.theme, p.dpr, p.area);
         }
     }
 
-    /// 点击：新建 / 选择 / 教程 / 最近的某个 → 换库；显示 / 移动 → 当前库的文件夹。
-    /// 失败的话变成一个 `Push(Said)`，走全局状态条（同备份）。
-    pub fn handle(&mut self, e: &Event) -> Option<Request> {
-        let Event::Clicked(i) = *e else { return None };
+    fn open_menu(&mut self, at: Rect) {
+        let fixed = MENU.iter().map(|&(act, icon, label)| (act, icon, label.to_string()));
+        let recent = self.recent.iter().enumerate().map(|(k, d)| (Act::Recent(k), Icon::ChevronRight, folder_name(d)));
+        let rows = fixed.chain(recent).map(|(act, icon, label)| Row { act, icon: Some(icon), label, selected: false }).collect();
+        self.menu.get_or_insert_with(|| PopMenu::new("lib_menu")).open(at, column(rows), None, ());
+    }
+
+    /// 点击：⋯ 展开菜单；菜单里点了哪一项就做哪件事。失败的话变成一个 `Push(Said)`，走全局状态条（同备份）。
+    pub fn handle(&mut self, events: &[Event]) -> Option<Request> {
+        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id(MORE))) {
+            self.more_at.into_iter().for_each(|at| self.open_menu(at));
+        }
+        let (act, ()) = self.menu.as_mut()?.handle(events)?;
         let home = library::home();
-        if i == id(Row::New.name()) {
-            return said(library::create_own(&home).and_then(|folder| library::switch(&folder)));
-        } else if i == id(Row::Open.name()) {
-            self.pick.start(|d| d.pick_folder());
-        } else if i == id(REVEAL) {
-            self.current.iter().for_each(|c| crate::open_folder::open_folder(c));
-        } else if i == id(Row::Move.name()) {
-            self.to.start(|d| d.set_title("移动到").pick_folder());
-        } else if i == id(Row::Tutorial.name()) {
-            return said(library::switch(&library::tutorial_folder(&home)));
-        } else if i == id(Row::Backup.name()) {
-            self.backup.start(|d| d.set_title("备份到").pick_folder());
-        } else if i == id(Row::Restore.name()) {
-            self.restore.start(|d| d.set_title("从备份恢复").add_filter("备份", &["zip"]).pick_file());
-        } else if let Some(path) = (0..self.recent.len()).find(|k| i == id(&format!("lib_recent:{k}"))).map(|k| self.recent[k].clone()) {
-            return said(library::switch(&path));
+        match act {
+            Act::Reveal => self.current.iter().for_each(|c| crate::open_folder::open_folder(c)),
+            Act::Move => self.to.start(|d| d.set_title("移动到").pick_folder()),
+            Act::Backup => self.backup.start(|d| d.set_title("备份到").pick_folder()),
+            Act::Restore => self.restore.start(|d| d.set_title("从备份恢复").add_filter("备份", &["zip"]).pick_file()),
+            Act::Open => self.pick.start(|d| d.pick_folder()),
+            Act::New => return said(library::create_own(&home).and_then(|folder| library::switch(&folder))),
+            Act::Tutorial => return said(library::switch(&library::tutorial_folder(&home))),
+            Act::Recent(k) => return self.recent.get(k).and_then(|d| said(library::switch(d))),
         }
         None
     }
