@@ -86,6 +86,11 @@ impl Timer {
         self.running = Some(Running { handle, cancel });
     }
 
+    /// 有没有整理在跑（`organize_gate` 公布给聊天 AI 的 organize 命令）。
+    pub fn running(&self) -> bool {
+        self.running.is_some()
+    }
+
     /// 「现在整理」：立刻看一次钟，并且这一次不管到没到点。正在跑时什么也不记：否则这一下会留着，等这轮跑完又起一轮。
     pub fn now(&mut self) {
         if self.running.is_some() {

@@ -13,6 +13,7 @@ const DEFAULTS: &str = concat!(include_str!("../../../assets/commands/defaults.t
 pub struct Settings {
     pub replay: ReplaySettings,
     pub relations: RelationSettings,
+    pub similar: SimilarSettings,
     pub topic: TopicSettings,
     pub keep: KeepSettings,
     pub recall: RecallSettings,
@@ -227,4 +228,10 @@ pub struct KeepSettings {
     pub columns: usize,
     pub origin: [f64; 2],
     pub step: [f64; 2],
+}
+
+/// `[similar]`：`similar` 命令不写 k 时返回几条。
+#[derive(Clone, Debug, Deserialize)]
+pub struct SimilarSettings {
+    pub k: usize,
 }

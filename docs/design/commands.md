@@ -38,13 +38,14 @@ Change（封闭、很少）  Note / Instance / Region / Session / Message / Comp
 
 - `deck_delete`、`reject_card` 和 `accept`、`decline`、`review`、`confirm_relation`、`reject_relation`、`undo`、`redo` 只有用户本人能用（`Actor::User` 或 `Actor::Cli`）；聊天 AI、整理 AI、MCP 都不能调，夹在 `batch` 里调也不行。
 - 白板上的东西聊天 AI 都能动（主人 2026-11-27 改，[ai-demo.md](ai-demo.md)「AI 权限」）：建、挪、改大小、改样式、重排、连线，也能 `delete`。安全靠撤销不靠拦：一轮 AI 是一次撤销，之后板上出「AI 改了 N 张」能整轮撤回。没人看着的调用方不删：整理的 `tools_exclude` 和 MCP 的名单里有 `delete`。
-- 命令的能力只看 `Command::traits()` 这一处，四个标记：
+- 命令的能力只看 `Command::traits()` 这一处，五个标记：
   - `user_only`：上面这些，以各命令的 `Traits` 为准。AI、MCP 的工具表里没有它们（`tool_specs` 直接滤掉），调用时命令层也拒绝。
   - `raw`：`undo`、`redo`、`settle`。规划完不再按包含规则修（follow）。
   - `reads_store`：读存储或历史回放、不读工作快照的命令，以各命令的 `Traits` 为准。
   - `compound`：`batch` 自己。
-- `batch` 和 `accept` 只收三样都不是的命令，收进来的命令也要过同一道权限检查。
-- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 CLI（Claude Code / Codex）起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 CLI」）。
+  - `outside`：`organize`（规划时就起软件里的后台整理，[organize.md](organize.md)「聊天里叫起整理」）。
+- `batch` 和 `accept` 只收 raw、reads_store、compound、outside 都不是的命令，收进来的命令也要过同一道权限检查。
+- 调用方自己的禁用名单放进 `Ctx::deny`：kb-ai 是 `tools_exclude`（执行时再加上要确认的 `hold`），kb-mcp 是两个聊天命令加 `delete`、`organize`（`kb_bridge::MCP_DENY`，由主人按 actor 自己加，管道消息里没有 deny 字段）。名单里不必写只归用户的命令。例外：软件内对话经本机 CLI（Claude Code / Codex）起的 kb-mcp 带着本轮令牌，主人按令牌换成软件内 AI 的身份和名单（actor ai，[chat-ai.md](chat-ai.md)「本机 CLI」）。
 - 顶层调用和 `batch` 的每一步都走同一道检查（kb-command `admit`），所以夹在 `batch` 里也绕不过。
 
 ## 4.4 样式和移动的字段
@@ -97,4 +98,5 @@ kb-cli 和 kb-mcp 走和界面、AI 同一套命令。一个库同一时刻只�
 
 - `keep { turns: [{ask, answer}], to: inbox|board, name? }`：每轮一张草稿卡（标题 = 问的第一行，最多 `[keep] title_chars` 字；正文 = 问 + 空行 + 答）。`inbox` 只建卡，没摆在任何白板上就在收集盒里（[inbox.md](inbox.md) 第 1 节）；`board` 再新建一块白板（名字 `name`，缺省取第一张卡的标题，重名加序号），卡按网格摆（`[keep]` 的 columns、origin、step）。一次操作，一次撤销。文字由界面带来：聊天条目和库里的消息块不是一一对应。
 - `search_chat { query, limit? }`：搜会话标题和消息文字，空白分词、每个词都要出现、不分大小写，每个会话一条（`session`、`title`、`snippet`），新的在前。会话和消息不进全文索引，所以直接扫（个人库毫秒级；慢了再建消息的 fts 表）。
+- `similar { card, k? }`：给一张卡找可能相似的卡（只读，细节见 [organize.md](organize.md) 自动连接）；`organize {}`：聊天里叫起后台整理（见 organize.md「聊天里叫起整理」）。
 - `search` 的每条结果多 `kind`，摆在白板上的多 `region`（第一个实例所在白板的名字）和 `region_id`（收集盒里没摆的都没有）；还有 `gist`（卡的要点，没有就空，空时 `snippet` 才有内容）。`list` 的行也带 `gist`。

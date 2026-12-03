@@ -137,6 +137,8 @@ pub enum Request {
     Organized(Vec<String>),
     /// 聊天栏状态行的「现在整理」：不等到点，下一次看钟就起一轮（没有在跑的才起）。
     OrganizeNow,
+    /// 聊天 AI 的 `organize` 命令要起整理（`organize_gate.rs` 发的，界面不发）：走和 OrganizeNow 同一条路，不回 Reply（回答已由入口当场给了）。
+    StartOrganize,
     /// 「AI 改了 N 张」那一轮被撤出了撤销栈（`forget_turn` 发给自己），回 `AiChanged(None)`。
     TurnGone,
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。

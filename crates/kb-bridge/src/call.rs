@@ -12,8 +12,8 @@ use crate::view::{self, View};
 pub const BOARD_SUMMARY: &str = "board_summary";
 /// `kb <库> here`：用户正在看什么，给 AI 客户端的发话钩子用。不是命令，也不进 MCP 工具表。
 pub const HERE: &str = "here";
-/// MCP 不能用的命令：聊天会话是 AI 对话自己的存档，不当外部工具暴露；删除只给有一轮一撤销的聊天 AI（design/commands.md 4.3）。名单归主人，管道那头说什么都不算；kb-mcp 也按它排工具表。
-pub const MCP_DENY: [&str; 3] = ["chat_session", "chat_append", "delete"];
+/// MCP 不能用的命令：聊天会话是 AI 对话自己的存档，不当外部工具暴露；整理由用户在聊天里叫起，外部工具不碰；删除只给有一轮一撤销的聊天 AI（design/commands.md 4.3）。名单归主人，管道那头说什么都不算；kb-mcp 也按它排工具表。
+pub const MCP_DENY: [&str; 4] = ["chat_session", "chat_append", "delete", "organize"];
 
 /// board_summary 的参数；`region` 标成装 id 的，`#n` 才会换回长 id。
 pub fn board_summary_schema() -> Value {

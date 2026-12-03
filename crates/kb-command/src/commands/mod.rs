@@ -64,6 +64,8 @@ mod last_organize;
 mod note_stats;
 mod usage_days;
 mod search;
+mod organize;
+mod similar;
 mod search_chat;
 mod set_cover;
 mod set_property;
@@ -94,6 +96,8 @@ pub const ALL: &[&dyn Command] = &[
     &read_canvas::ReadCanvas,
     &read_component::ReadComponent,
     &search::Search,
+    &organize::Organize,
+    &similar::Similar,
     &keep::Keep,
     &search_chat::SearchChat,
     &style::Style,

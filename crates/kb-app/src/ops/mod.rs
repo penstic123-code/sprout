@@ -32,7 +32,7 @@ use kb_command::{Ctx, Engine};
 use kb_domain::Actor;
 use serde_json::{json, Value};
 
-use crate::{ai::{Ai, SayError}, attach_files, board_steps as steps, organize_timer};
+use crate::{ai::{Ai, SayError}, attach_files, board_steps as steps, organize_gate, organize_timer};
 use history::History;
 use transfer::Jobs;
 
@@ -64,12 +64,18 @@ impl Ops {
         let (tx, rx) = mpsc::channel();
         let back = tx.clone();
         let vault_dir = vault.clone();
+        // 聊天 AI 的 organize 命令经它起整理（organize_gate.rs）。
+        let gate = Arc::new(organize_gate::Gate::new(tx.clone()));
+        engine.set_organizer({
+            let gate = gate.clone();
+            Arc::new(move || gate.trigger())
+        });
         let worker = thread::spawn(move || {
             let ai = Ai::new(engine.clone(), vault.clone(), wake);
             // 本机 CLI 登没登录在后台查（几秒），查完回 `Logins`。
             let told = back.clone();
             ai.check_logins(move |l| _ = told.send(Request::Logins(l)));
-            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default(), failed: Default::default() };
+            let mut w = Worker { engine, ai, vault, history: History::default(), timer: organize_timer::Timer::new(), back: back.clone(), jobs: Default::default(), view: Default::default(), failed: Default::default(), gate };
             // 第一件事：收拾空间（旧库第一次打开是把有包含关系的卡收进各自的框；之后没有要动的就不写）。系统写入，用 run 不用 act：不进用户的撤销栈。
             // 放在命令线程上，打开知识库不用等它。
             w.run("settle", json!({}));
@@ -83,6 +89,7 @@ impl Ops {
                 match rx.recv_timeout(w.timer.wait()) {
                     Ok(Request::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                     Ok(Request::Remote(call, back)) => w.remote(&call, back),
+                    Ok(Request::StartOrganize) => w.start_organize(),
                     Ok(Request::Viewing(view)) => w.view = view,
                     Ok(Request::Busy(ids)) => w.engine.set_busy(ids),
                     Ok(Request::SetMapView(view)) => {
@@ -98,6 +105,7 @@ impl Ops {
                 }
                 let back = back.clone();
                 w.timer.check(&w.engine, &w.vault, w.ai.organize_settings(), w.ai.info().conns.using(), move |ops| _ = back.send(Request::Organized(ops)));
+                w.gate.publish(w.organize_problem(), w.timer.running());
             }
             w.timer.stop();
             // 聊天轮是游离线程：不停它们，本机 CLI 和 kb-mcp 在退出后会留成孤儿进程。等两个取消轮询周期，够线程醒来杀进程树。
@@ -139,6 +147,8 @@ struct Worker {
     view: kb_bridge::View,
     /// 这个请求里失败的原因（`fail` 记下，`noted` 在请求只回 Done 时换成 `Reply::Failed`）：界面的状态条说一句，不只打日志。
     failed: std::cell::Cell<Option<String>>,
+    /// 聊天 AI 的 organize 命令的入口：每转一圈公布整理的状态（organize_gate.rs）。
+    gate: Arc<organize_gate::Gate>,
 }
 
 
@@ -288,13 +298,8 @@ impl Worker {
                 return Reply::Sessions(self.ai.sessions(), self.ai.proposals());
             }
             Request::OrganizeNow => {
-                // 不能整理就当场说原因，不悄悄吞掉这一下：设置读不了、选的连接用不了。
-                if self.ai.organize_settings().is_none() {
-                    return Reply::NoModel(self.ai.info().error.clone().unwrap_or_default());
-                }
-                let conns = &self.ai.info().conns;
-                if conns.using().is_none() {
-                    return Reply::NoModel(conns.problem().map_or_else(String::new, |p| p.to_string()));
+                if let Some(problem) = self.organize_problem() {
+                    return Reply::NoModel(problem);
                 }
                 self.timer.now();
             }
@@ -310,10 +315,26 @@ impl Worker {
             Request::Push(reply) => return reply,
             Request::Stop(kind) => self.stop(kind),
             Request::Transfer { kind, phase, ops } => return self.transferred(kind, phase, ops),
-            // 这几种由事件循环自己处理（SetMapView 在上面循环里直接写库），到不了这里；万一到了就当没发生。
-            Request::Quit | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) | Request::SetMapView(_) => {}
+            // 这几种由事件循环自己处理（StartOrganize、SetMapView 在上面循环里直接处理），到不了这里；万一到了就当没发生。
+            Request::Quit | Request::StartOrganize | Request::Remote(..) | Request::Viewing(_) | Request::Busy(_) | Request::SetMapView(_) => {}
         }
         Reply::Done
+    }
+
+    /// 现在不能整理的原因：设置读不了、选的连接用不了。不悄悄吞掉：「现在整理」当场说，聊天 AI 的 organize 当场回。
+    fn organize_problem(&self) -> Option<String> {
+        if self.ai.organize_settings().is_none() {
+            return Some(self.ai.info().error.clone().unwrap_or_default());
+        }
+        let conns = &self.ai.info().conns;
+        conns.using().is_none().then(|| conns.problem().map_or_else(String::new, |p| p.to_string()))
+    }
+
+    /// 聊天 AI 的 organize 命令：入口已当场回过话，这里按当前状态再核一次，能起就起（不回 Reply）。
+    fn start_organize(&mut self) {
+        if self.organize_problem().is_none() {
+            self.timer.now();
+        }
     }
 
     fn record(&mut self, ops: Vec<String>) {

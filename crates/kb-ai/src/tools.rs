@@ -34,3 +34,24 @@ pub fn defs(ai: &AiSettings) -> Result<Vec<ToolDef>, String> {
     out.push(ToolDef { name: DEMO_STEP.into(), description: describe(DEMO_STEP)?, schema: demo_step_schema() });
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(ai: &AiSettings) -> Vec<String> {
+        defs(ai).unwrap().into_iter().map(|d| d.name).collect()
+    }
+
+    /// 聊天能用 similar 和 organize、不能用 suggest；整理的会话不能再叫起整理（organize.md、chat-ai.md）。
+    #[test]
+    fn chat_tools_have_similar_and_organize_but_not_suggest_and_organize_session_has_no_organize() {
+        let s = crate::Settings::load(None).unwrap();
+        let chat = names(&s.ai);
+        assert!(chat.contains(&"similar".to_string()) && chat.contains(&"organize".to_string()));
+        assert!(!chat.contains(&"suggest".to_string()));
+        let organize = names(&AiSettings { tools_exclude: s.organize.tools_exclude.clone(), ..s.ai.clone() });
+        assert!(organize.contains(&"similar".to_string()) && organize.contains(&"suggest".to_string()));
+        assert!(!organize.contains(&"organize".to_string()));
+    }
+}

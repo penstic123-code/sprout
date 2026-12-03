@@ -22,6 +22,7 @@ mod recall;
 mod relation_board;
 mod sheet;
 mod short_id;
+mod similar;
 mod suggest;
 mod tutorial;
 mod undo;
