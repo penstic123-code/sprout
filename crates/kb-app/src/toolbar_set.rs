@@ -5,10 +5,11 @@
 use kb_scene::ui::InkTool;
 use kb_ui::Icon;
 
-/// 一项点了做什么：换工具，或做一件一次性的事（放传送门、选附件、撤销）。
+/// 一项点了做什么：换工具，或做一件一次性的事（叫出收集盒、放传送门、选附件、撤销）。
 #[derive(Clone, Copy, PartialEq)]
 pub enum Item {
     Tool(InkTool),
+    Inbox,
     Portal,
     Attach,
     Undo,
@@ -28,11 +29,12 @@ const fn e(key: &'static str, item: Item, icon: Icon, default_on: bool) -> Entry
 }
 
 /// 全部能自定义的工具（顺序 = 默认条上的顺序，也是"⋯"菜单和备选架里的顺序）。
-pub const ENTRIES: [Entry; 11] = [
+pub const ENTRIES: [Entry; 12] = [
     e("card", Item::Tool(InkTool::Card), Icon::Card, true),
     e("brush", Item::Tool(InkTool::Brush), Icon::Pen, true),
     e("text", Item::Tool(InkTool::Text), Icon::Text, true),
     e("board", Item::Tool(InkTool::Board), Icon::Board, true),
+    e("inbox", Item::Inbox, Icon::Inbox, true),
     e("undo", Item::Undo, Icon::Undo, true),
     e("eraser", Item::Tool(InkTool::Eraser), Icon::Eraser, false),
     e("deco", Item::Tool(InkTool::Deco), Icon::Deco, false),

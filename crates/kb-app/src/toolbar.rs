@@ -34,7 +34,6 @@ const POPS: [InkTool; 3] = [InkTool::Brush, InkTool::Deco, InkTool::Eraser];
 #[derive(Clone, Copy, PartialEq)]
 enum MenuAct {
     Do(Item),
-    Inbox,
     Custom,
 }
 /// 便签卡面：新建时还要带上新建便签的颜色（[global] sticky），和以前的便签钮一样黄。
@@ -389,9 +388,9 @@ impl Toolbar {
         if a.dragging {
             let b = theme.ui_style("toolbar_badge", &[]);
             let corner = [r[0] + b.padding * d * 2.0, top - b.size[1] * d / 2.0 - b.padding * d];
-            self.inbox_at = ui.badge(id("inbox"), corner, "", "toolbar_badge", &mut self.measure);
+            self.inbox_at = ui.badge(id("inbox_drop"), corner, "", "toolbar_badge", &mut self.measure);
             let tag = [(self.inbox_at[0] + self.inbox_at[2]) / 2.0, self.inbox_at[1] - gap];
-            ui.hover_tag(id("inbox_tag"), self.inbox_at, tag, theme.toolbar.tag("inbox"), "toolbar_tag", &mut self.measure);
+            ui.hover_tag(id("inbox_drop_tag"), self.inbox_at, tag, theme.toolbar.tag("inbox"), "toolbar_tag", &mut self.measure);
         }
         ui.claim(r);
         // 名字签坐在最上面那张纸上方 gap 处。
@@ -429,11 +428,10 @@ impl Toolbar {
         self.scratch = sc;
     }
 
-    /// "⋯"菜单：没上条的工具一行一项（图标 + 名字），当前工具那行垫底；末尾是收集盒和自定义。
+    /// "⋯"菜单：没上条的工具一行一项（图标 + 名字），当前工具那行垫底；末尾是自定义。
     fn open_more(&mut self, theme: &Theme, sk: &Sketcher) {
         let row = |act, icon, key: &str, selected| Row { act, icon: Some(icon), label: theme.toolbar.tag(key).to_string(), selected };
         let mut rows: Vec<_> = self.layout.rest().map(|e| row(MenuAct::Do(e.item), e.icon, e.key, e.item == Item::Tool(sk.tool))).collect();
-        rows.push(row(MenuAct::Inbox, Icon::Inbox, "inbox", false));
         rows.push(row(MenuAct::Custom, Icon::Settings, "custom", false));
         let mut m = PopMenu::new("toolbar_more");
         m.open(self.more_at, column(rows), None, ());
@@ -472,6 +470,7 @@ impl Toolbar {
     fn run(&mut self, item: Item, sk: &Sketcher) -> Intent {
         let act = match item {
             Item::Tool(t) => return self.pick(t, sk),
+            Item::Inbox => Act::Tray,
             Item::Portal => Act::Portal,
             Item::Attach => Act::Attach,
             Item::Undo => Act::Undo,
@@ -519,10 +518,6 @@ impl Toolbar {
         if let Some((act, ())) = self.more.as_mut().and_then(|m| m.handle(events)) {
             return match act {
                 MenuAct::Do(item) => Some(self.run(item, sk)),
-                MenuAct::Inbox => {
-                    self.dismiss();
-                    Some(Intent::Board(Act::Tray))
-                }
                 MenuAct::Custom => {
                     self.dismiss();
                     self.edit = Some(Edit::default());
@@ -553,7 +548,7 @@ impl Toolbar {
                     self.cards = None;
                     return Some(self.pick(InkTool::Select, sk));
                 }
-                if i == id("inbox") {
+                if i == id("inbox_drop") {
                     self.dismiss();
                     return Some(Intent::Board(Act::Tray));
                 }
