@@ -2,6 +2,7 @@
 //! 不碰窗口和 GPU：输入是自己定义的小事件（input），输出是 DrawList 加"发生了什么"（event）。
 //! 外观全来自 kb-theme 的 [ui.*]，过渡全交给 kb-motion；这里不出现颜色、尺寸、时长的字面量。
 
+mod breath;
 mod cursor;
 pub mod event;
 pub mod flow;
@@ -36,6 +37,7 @@ pub use widgets::suggest_strip::{SuggestRow, suggest_height, suggest_height_of};
 pub use widgets::chips::{Chip, ChipLooks, ChipsLayout, chips_layout};
 pub use widgets::demo_strip::{Step, StepMark};
 pub use widgets::star_chip::star_chip_width;
+pub use widgets::status_pop::PopRow;
 pub use widgets::grip::Grip;
 pub use widgets::navbar::NavItem;
 pub use widgets::capsule::Sample;

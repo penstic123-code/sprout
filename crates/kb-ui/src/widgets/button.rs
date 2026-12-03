@@ -15,7 +15,7 @@ impl Ui<'_> {
         self.button_faded(id, rect, icon, label, part, flags, 1.0);
     }
 
-    /// 同 `button_as`，字再乘 fade（空标题的"无标题"淡成灰；别处给 1）。
+    /// 同 `button_as`，字和图标再乘 fade（空标题的"无标题"淡成灰、在跑的整理钮慢慢明暗；别处给 1）。
     #[allow(clippy::too_many_arguments)]
     pub fn button_faded(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags, fade: f32) {
         self.lead_button(id, rect, icon, label, part, flags, fade);
@@ -42,7 +42,7 @@ impl Ui<'_> {
     fn lead_button(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, part: &str, flags: Flags, fade: f32) {
         let (r, drawn, s) = self.pressable(id, rect, part, flags);
         let pad = s.padding * self.dpr;
-        let (opacity, color) = (s.opacity * fade, s.title.color.alpha(s.title.opacity * s.opacity));
+        let (opacity, color) = (s.opacity * fade, s.title.color.alpha(s.title.opacity * s.opacity * fade));
         match icon {
             // 有图标：图标 + 半个 padding + 字作为一组，整组在按钮里居中（宽按钮右边不再空一大块），无底板的行靠左；
             // 组比里框还宽时靠左对齐，字由 draw_text 在剩下的宽度里截断。

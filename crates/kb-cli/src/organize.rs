@@ -21,7 +21,7 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
         _pipe = Some(kb_bridge::serve(vault, move |call| kb_bridge::answer(&owner, &call, None).reply)?);
         Models::Local(kind)
     } else { Models::Api { routine: make(Task::Routine)?, hard: make(Task::Hard)? } };
-    let r = organize_with(engine, models, &settings, vault, &std::sync::atomic::AtomicBool::new(false))?;
+    let r = organize_with(engine, models, &settings, vault, &std::sync::atomic::AtomicBool::new(false), &mut |_| {})?;
     println!("{}\n[状态] {}  转正 {} 张，提议 {} 条关系，{} 个操作（倒着撤销：{}）", r.summary, r.status, r.confirmed, r.suggested, r.ops.len(), r.ops.iter().rev().cloned().collect::<Vec<_>>().join(" "));
     Ok(())
 }

@@ -137,6 +137,8 @@ pub enum Request {
     Organized(Vec<String>),
     /// 聊天栏状态行的「现在整理」：不等到点，下一次看钟就起一轮（没有在跑的才起）。
     OrganizeNow,
+    /// 整理钮的小面板里点了「停止」：正在跑的整理在当前一步停下，已做的照常记成一次动作。
+    OrganizeStop,
     /// 「AI 改了 N 张」那一轮被撤出了撤销栈（`forget_turn` 发给自己），回 `AiChanged(None)`。
     TurnGone,
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
@@ -239,13 +241,15 @@ pub enum Reply {
     Failed(String),
     /// 点了「现在整理」但一条能用的连接都没有：外壳在状态条说选的那条缺了什么，带"去设置"（window.rs `reply`）。
     NoModel(String),
+    /// 整理线程推来的进度和结果（后台推的，不占 pending）：聊天栏状态行的整理钮显示。
+    Organize(crate::organize_event::Event),
 }
 
 impl Reply {
     /// 不是哪个界面请求的回复（后台线程、命令线程自己发给自己的请求带回来的）：不占 pending，也不换快照。
     /// 每个界面请求恰好回一个、占一格 pending；自发的请求（整理、导入导出进度、撤出撤销栈）的回复靠这里放过，不然 pending 下溢。
     pub fn is_push(&self) -> bool {
-        matches!(self, Reply::Sessions(..) | Reply::Transfer(..) | Reply::Said(_) | Reply::Restored(_) | Reply::AiChanged(None))
+        matches!(self, Reply::Sessions(..) | Reply::Organize(_) | Reply::Transfer(..) | Reply::Said(_) | Reply::Restored(_) | Reply::AiChanged(None))
     }
 }
 
