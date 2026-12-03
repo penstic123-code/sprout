@@ -11,20 +11,20 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/board_context.rs` | 48 | 白板概要随用户发话走（design/tokens.md 第 1 节）：用户每说一句，在这条消息最前面附一个隐藏块 `Block::Context`。 |
-| `src/claude_code/mod.rs` | 38 | 本机 Claude Code 的命令行和输出格式（design/chat-ai.md「本机 CLI」）。起进程、读流、落库都在 local/，两种 CLI 共用。 |
+| `src/claude_code/mod.rs` | 41 | 本机 Claude Code 的命令行和输出格式（design/chat-ai.md「本机 CLI」）。起进程、读流、落库都在 local/，两种 CLI 共用。 |
 | `src/claude_code/stream.rs` | 113 | `claude -p --output-format stream-json --include-partial-messages` 一行一个 JSON，读成会话循环要的几种事件。只读不做事。 |
 | `src/claude_code/tests.rs` | 37 | 流的解析：对着真跑录下的样本（内容换过）。起进程、落库、撤销在 kb-cli 的 claude_code 测试里用假 CLI 走。 |
-| `src/codex/mod.rs` | 47 | 本机 Codex 的命令行和输出格式（design/chat-ai.md「本机 CLI」）。起进程、读流、落库都在 local/，两种 CLI 共用。 |
+| `src/codex/mod.rs` | 50 | 本机 Codex 的命令行和输出格式（design/chat-ai.md「本机 CLI」）。起进程、读流、落库都在 local/，两种 CLI 共用。 |
 | `src/codex/stream.rs` | 90 | `codex exec --json` 一行一个 JSON，读成会话循环要的几种事件（local/stream.rs）。只读不做事。 |
 | `src/codex/tests.rs` | 38 | 流的解析：对着真跑录下的样本（codex-cli 0.169.0，实验库的假卡片）。起进程、落库在 local/ 和 kb-cli 的测试里走。 |
 | `src/compact.rs` | 86 | 长对话自动压缩（design/tokens.md 第 2 节），取代滑动窗口。 |
-| `src/connect.rs` | 118 | AI 连接（design/chat-ai.md「连接」）：三条路（Claude 密钥、本机 Claude Code、本机 Codex）各自现在能不能用，和该用哪一条。 |
+| `src/connect.rs` | 125 | AI 连接（design/chat-ai.md「连接」）：三条路（Claude 密钥、本机 Claude Code、本机 Codex）各自现在能不能用，和该用哪一条。 |
 | `src/demo_step.rs` | 107 | 非命令工具 `demo_step`（design/ai-demo.md「做法」「目标白板」）：在这一条的目标白板上摆出这一步讲到的卡，返回消息里插的步骤块。 |
 | `src/event.rs` | 70 | 会话事件：界面和命令行都只读这个流。出错、取消、超时、断网、密钥错误也是事件（状态），不 panic、不卡住调用方。 |
 | `src/instant_suggest.rs` | 48 | 聊天里新建卡当场建议（space.md 枢纽怎么来、organize.md 自动连接）： |
 | `src/lib.rs` | 46 | AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环、由命令注册表生成的工具定义、`embed`、密钥存取。 |
-| `src/local/kind.rs` | 95 | 两种本机 CLI 各自不同的那几样，集中在一张分派表里：叫什么、程序文件名和官方安装位置、设置在哪一节、用哪个模型、 |
-| `src/local/mod.rs` | 335 | 聊天走用户本机装的 CLI（design/chat-ai.md「本机 CLI」）：Claude Code 或 Codex，用它们自己的登录，软件不碰任何密钥。 |
+| `src/local/kind.rs` | 108 | 两种本机 CLI 各自不同的那几样，集中在一张分派表里：叫什么、程序文件名和官方安装位置、设置在哪一节、用哪个模型、 |
+| `src/local/mod.rs` | 338 | 聊天走用户本机装的 CLI（design/chat-ai.md「本机 CLI」）：Claude Code 或 Codex，用它们自己的登录，软件不碰任何密钥。 |
 | `src/local/process.rs` | 112 | 找到用户装的本机 CLI（Claude Code、Codex），起它、读它、停它；两种共用这一份。只用它们公开的命令行； |
 | `src/local/process/group.rs` | 76 | 类 Unix（macOS）：CLI 单独放进一个新进程组，结束时对整组发 SIGKILL，连它起的 kb-mcp 一起收掉。 |
 | `src/local/process/job.rs` | 70 | Windows：把 CLI 和它起的 kb-mcp 装进一个 Job，丢掉 Job 句柄系统就杀光里面的进程（软件崩了也一样）；不弹黑窗口。 |
@@ -46,13 +46,13 @@ AI 后端（chat-ai.md、extending.md）：模型接入注册表、会话循环�
 | `src/providers/claude_tests.rs` | 178 | 流式时限的测试：本地起一个慢吞吞的假服务器（std TcpListener），经设置里的 base_url 注入，不碰真接口。 |
 | `src/providers/fake.rs` | 95 | 脚本化的假模型：按预先写好的步骤吐出文字和工具调用。只给 `--fake` 和测试用（不联网）；软件里没有可用连接时不造它，更不拿它改用户的库。 |
 | `src/providers/fake_organize.rs` | 131 | 整理用的假模型：没有密钥、测试时跑整理会话。不靠固定脚本，而是看这一步的开场白和走到哪： |
-| `src/providers/mod.rs` | 45 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
+| `src/providers/mod.rs` | 47 | 模型接入注册表：加一个模型 = 在 `providers/` 新建一个文件 + 在 `make` 里加一行（extending.md）。 |
 | `src/providers/sse.rs` | 47 | Server-Sent Events 的最小解析：只取 `data:` 行，空行结束一个事件。Messages API 的事件类型写在 data 的 JSON 里，不需要 `event:` 行。 |
 | `src/secret.rs` | 30 | API 密钥：存在 Windows 凭据管理器里，不写进任何文件和日志。 |
 | `src/session.rs` | 402 | 会话循环：每一轮 = 系统提示 + 工具定义 + 消息（chat-ai.md）；活跃白板概要随用户那句话存进消息（board_context.rs）。 |
 | `src/session/turns.rs` | 62 | 在跑的聊天轮：后台线程、取消标记、退出时的收尾（`Chat::start` 起线程后交给这里登记）。 |
 | `src/session/window.rs` | 98 | 一轮请求带哪些消息：开头定一次（`Window`），对话长了在新一轮开始前压缩（compact.rs）。会话循环（session.rs）只调这里。 |
-| `src/settings.rs` | 296 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
+| `src/settings.rs` | 342 | AI 设置：默认值在 `assets/prompts/ai-defaults.toml`，知识库文件夹里的 `settings.toml` 逐项覆盖。 |
 | `src/tools.rs` | 57 | AI 的工具定义：命令注册表生成的那一套（kb_command::tool_specs，和 MCP 共用）加两个不是命令的 `embed`、`demo_step`。 |
 
 ## kb-app
@@ -64,7 +64,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `build.rs` | 11 | 构建脚本：Windows 上把程序图标（assets/icon/sprout.ico，scripts/make-icon.py 生成）写进 kb-app.exe。 |
-| `src/ai.rs` | 281 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
+| `src/ai.rs` | 306 | AI 接在命令线程上（ops.rs 调用）：读设置、取密钥、造模型接入和会话循环；读最近的会话； |
 | `src/ai_board.rs` | 121 | 白板这边的 AI 演示（design/ai-demo.md「镜头跟随」「指点」「目标白板」）：只管镜头的状态和规则，画在 ai_board_view.rs。 |
 | `src/ai_board_view.rs` | 114 | 画白板这边的 AI 演示（规则在 ai_board.rs）：正在讲的卡外一圈很淡的紫光（`[ai_demo] ring`、`ring_width`，不加光点）、 |
 | `src/ai_motion.rs` | 121 | AI 落卡、挪卡的动画（design/ai-demo.md「指点」：新卡从上方快速落下；「AI 权限」：挪动有动画）。省动效设置下只出现、直接到位。 |
@@ -171,7 +171,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/library_move.rs` | 195 | 把整个知识库挪到别的文件夹里（design/library.md「移动知识库」）。库在关着的时候才动： |
 | `src/link_shots.rs` | 34 | 标题自动链接的离屏截图（`kb-app --link-shots <目录>`）：聊天里 AI 和用户的话提到了库里卡片的标题（有的是别名）， |
 | `src/list_shots.rs` | 304 | 白板目录档的离屏截图（`kb-app <空文件夹> --shots list <目录>`）：固定的假白板树（三层子白板、一块空的、另一个区域）， |
-| `src/main.rs` | 302 | Sprout 程序入口（名字在 brand.rs）。 |
+| `src/main.rs` | 303 | Sprout 程序入口（名字在 brand.rs）。 |
 | `src/materials_shots.rs` | 195 | 框的材质和卡面的样张（`kb-app --shots board <目录>` 里的 materials）：五种框材质（白板、黑板、方格纸、横线纸、软木）各一个框， |
 | `src/me_data.rs` | 121 | 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。 |
 | `src/me_layout.rs` | 95 | 个人页的摆放（design/ui-redesign.md「个人页规矩」）：唯一的摆放函数 `place`，输入窗口里能用的那块、主题、区域数，输出各块的矩形。 |
@@ -188,10 +188,10 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/ops/backup_job.rs` | 67 | 手动备份和从备份恢复的后台线程（design/data.md「备份和恢复」）。界面不阻塞：线程做完把一句话（或要打开的文件夹）排回自己的队列， |
 | `src/ops/board.rs` | 100 | 白板上写入的几步：新卡、丢掉空卡、排版、编辑页写回（正文、标题、高度）；一步一个命令，记进撤销栈。 |
 | `src/ops/history.rs` | 131 | 撤销 / 重做栈（`History`）和它在命令线程上的动作：撤销、重做、整轮撤回、AI 一轮记账；栈里每一项是一次动作的操作 id。 |
-| `src/ops/mod.rs` | 386 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
+| `src/ops/mod.rs` | 387 | 界面发出的写入：一个命令线程执行（UI 线程不写盘、不等写入，architecture.md 第 3 节）。 |
 | `src/ops/once.rs` | 21 | 每个库只跑一次的整理（旧库补新规矩）：跑完在 `.kb/` 里留个标记，之后打开不再跑。 |
 | `src/ops/read.rs` | 64 | 只读和转发：kb-bridge 转来的调用，历史版本的白板和组件（预览、截图用）。 |
-| `src/ops/request.rs` | 257 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
+| `src/ops/request.rs` | 259 | 界面和命令线程之间的两种信：`Request`（界面发来的写入、读取、聊天与导入导出请求）和 `Reply`（每个请求做完回的一句）。 |
 | `src/ops/search.rs` | 21 | 搜索：找笔记和找对话（聊天的读写在 ai.rs，这里只放搜索的命令调用）。 |
 | `src/ops/tests.rs` | 402 | 命令线程的测试：撤销分组、建卡、拖动落点、AI 一轮的撤回。 |
 | `src/ops/transfer.rs` | 122 | 导入、导出的线程：清点、起、停、把进度排回自己的队列（`Jobs` 记着正在跑的那几个）。 |
@@ -283,12 +283,13 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/search_overlay.rs` | 214 | 搜索浮层（design/ui-redesign.md「搜索规矩」、restyle-v3 S4）：整窗盖一层桌面色蒙层，正中偏上一块面板—— |
 | `src/selection.rs` | 85 | 白板上的选择：选中的卡（或区域）集合，或者选中的一条线，两者互斥；套索还能连笔迹一起圈（笔迹只跟着卡选、不单独留：换了选择就清）。 |
 | `src/settings.rs` | 177 | kb-app 的设置：命令线程（ops.rs 的 Worker，经 `Ai`）读一次、持有一份，改了再读一次； |
+| `src/settings_page/conn.rs` | 56 | AI 连接的一张表：选择条上的三档（名字、状态点、悬停名）和选中那条还缺的那一步。选择条、下面那颗按钮、点击都从这里取，页上不为哪条连接单写。 |
 | `src/settings_page/export.rs` | 111 | 设置页"导出"一节（design/export.md、ui-redesign.md「导入导出规矩」导出）：导什么（分段：全部 / 笔记 / 白板）、导到哪（选文件夹，rfd）、 |
-| `src/settings_page/library.rs` | 146 | 设置页"知识库"一节（design/library.md）：当前库的名字，新建自己的库、打开别处的库、回教程库，下面是最近开过的库。 |
-| `src/settings_page/mod.rs` | 340 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
+| `src/settings_page/library.rs` | 162 | 设置页"知识库"一节（design/library.md）：一行 —— 当前库的名字（悬停是路径）和一颗 ⋯。库上的事全在 ⋯ 的菜单里 |
+| `src/settings_page/mod.rs` | 348 | 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。 |
 | `src/settings_page/place.rs` | 111 | 设置页的摆放（唯一的函数）：一列居中、不随窗口变宽；左边小节名，右边一块块往下排（小字、一排样张块、一行"名字 …… 值"）。 |
-| `src/settings_page/view.rs` | 181 | 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。 |
-| `src/settings_shots.rs` | 82 | 设置页的离屏截图（`kb-app --fake --shots settings <目录>`，ui-redesign.md「设置规矩」，对照样张 `?s=settings&v=j`）： |
+| `src/settings_page/view.rs` | 187 | 设置页的画法：按小节表（mod.rs `sections`）和摆好的矩形（place.rs）一块块画。只画、不认事件（事件在 mod.rs `handle`）。 |
+| `src/settings_shots.rs` | 95 | 设置页的离屏截图（`kb-app --fake --shots settings <目录>`，ui-redesign.md「设置规矩」，对照样张 `?s=settings&v=j`）： |
 | `src/sheet_edit.rs` | 60 | 表格格子上的编辑：egui 单行输入框盖在那一格上，字号颜色跟着格子里的字（照 note_edit.rs 的做法）。 |
 | `src/sheet_shots.rs` | 55 | 表格组件在白板上的离屏截图（`kb-app --fake --shots board <目录>` 的 sheet 场景，design/views.md「表格组件」）： |
 | `src/shot_seed.rs` | 20 | 截图往知识库里造素材的命令：以用户身份走命令层（和用户、AI 用的是同一条路）。只给 `--shots chat` 用； |
@@ -301,6 +302,7 @@ Sprout 程序入口（名字在 brand.rs）。
 | `src/stroke_save.rs` | 58 | 圈中的笔迹存为 PNG（design/ink.md「存为图片」）：系统存文件框和画图都在一条后台线程上（`image_pick::Pick`，选框一直等用户，画图要起设备）， |
 | `src/study_shots.rs` | 207 | 闪卡复习页的离屏截图（`kb-app --fake --shots cards <目录>` 里的 study 那一份，ui-redesign.md「闪卡规矩」复习那几行， |
 | `src/surface.rs` | 120 | 窗口的画布：一个 wgpu 设备、一个 surface。vello 画到中间纹理，再拷到 surface 上屏 |
+| `src/terminal.rs` | 28 | 在新开的终端窗口里跑一条命令（设置页"去登录"：CLI 的登录要在终端里走，网页授权也由它拉起）。 |
 | `src/themes.rs` | 126 | 主题文件在哪、怎么重新加载。层：内置默认 → 磁盘上的 default.toml（开发时改它也立即生效）→ 桌面风格（设置 `[look] style`， |
 | `src/toolbar.rs` | 568 | 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸， |
 | `src/toolbar_set.rs` | 136 | 工具条上有哪些工具、按什么顺序：工具名单只在这里一份（条、"⋯"菜单、自定义的备选架都从它出）， |
@@ -834,7 +836,7 @@ DrawList → vello → wgpu 纹理（plan.md 5.4）。不认识节点、关系�
 | 文件 | 行数 | 说明 |
 |---|---|---|
 | `src/atomic.rs` | 19 | 原子写文件：先写同目录的临时文件并落盘，再改名盖上去。读的人看到的要么是旧的、要么是新的； |
-| `src/lib.rs` | 146 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
+| `src/lib.rs` | 148 | 分层设置：编进程序的默认值在最下面，知识库文件夹里的 `settings.toml` 逐项盖上去。 |
 | `tests/set.rs` | 29 | 设置的写：原子写后读回来一致；文件不存在才当没有，读不了是错（B-S23）。 |
 
 ## kb-store
@@ -1022,7 +1024,7 @@ Markdown 读写、SQLite、单一写入线程、操作日志、重建索引（pl
 | `src/widgets/rail.rs` | 106 | 页的滚动位置条（编辑页、聚焦看）：纸右沿里一条细槽，槽上一块滑块（定长的位置记号，位置 = 滚动量）， |
 | `src/widgets/scroll.rs` | 69 | 竖着滚的一块：内容比框高时，指针在框里滚轮就上下走，滚到哪记在 UiState（按 id），画出来的裁到框里， |
 | `src/widgets/search_row.rs` | 62 | 搜索结果的一条：行首内嵌色小块（里面一枚种类图标）+ 标题 + 一行摘要。命中的字只加重（标题），摘要里再加下划线； |
-| `src/widgets/segmented.rs` | 27 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
+| `src/widgets/segmented.rs` | 41 | 分段：一条凹下去的槽（部件 segmented：托盘色 + well）等分成几档，当前档凸起（segmented_item 平放， |
 | `src/widgets/slider.rs` | 30 | 滑杆：一条横着的浅槽（部件 slider，size[1] 是槽高，槽在 rect 里竖着居中），槽里左边一段墨色（slider_fill）， |
 | `src/widgets/star_chip.rs` | 56 | 星芒片（design/ai-demo.md「目标白板」）：输入框上方那一排最前面的一枚，星芒 + 目标白板的短名。没选目标时安静（`[ui.chat_target]`）， |
 | `src/widgets/status_pop.rs` | 60 | 状态小面板：一块贴着触发钮的小纸条（菜单的纸和行：主题 [ui.menu]、[ui.menu_item]），上面是一行淡字头、几行字、可选一颗底部按钮。 |

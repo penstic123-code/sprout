@@ -15,6 +15,11 @@ instant_suggest_min = 0.7
 # 选的那条用不了（没密钥、没装、没登录、登录状态还没查到）时什么模型都不用：聊天不发（说缺了什么，带去设置）、不整理。不退到别的连接，也没有假模型。
 chat_backend = "api"
 
+# 设置页"强度"能选的值（三条连接共用；Claude 密钥写进请求的 effort，Claude Code 传 --effort，Codex 传 -c model_reasoning_effort）和屏上的字。
+[ai.effort]
+choices = ["low", "medium", "high"]
+labels = { low = "低", medium = "中", high = "高" }
+
 # 本机 Claude Code（design/chat-ai.md）。模型用下面各任务的 model。
 [ai.claude_code]
 # CLI 的完整路径；空 = 按 PATH 找，再找官方安装位置。
@@ -25,6 +30,8 @@ timeout_secs = 600
 login = ["auth", "status"]
 # 设置页"去安装"打开的官方页面。
 install = "https://code.claude.com/docs/en/setup"
+# 设置页"去登录"在终端里跑的子命令。
+sign_in = ["auth", "login"]
 
 # 本机 Codex（design/chat-ai.md）：`codex exec --json`，知识库工具经每次命令行上的 -c 接上，不改用户自己的 Codex 配置。
 [ai.codex]
@@ -32,8 +39,14 @@ command = ""
 timeout_secs = 600
 login = ["login", "status"]
 install = "https://developers.openai.com/codex/cli"
+sign_in = ["login"]
 # 模型；空 = 用 Codex 自己的默认（随登录的账号）。三种任务共用这一个。
 model = ""
+# 设置页能选的模型（Codex 的型号常换，按账号能用的改这里）和显示名。
+choices = ["", "gpt-6-luna", "gpt-5.6-terra"]
+labels = { "" = "默认", "gpt-6-luna" = "GPT-6 Luna", "gpt-5.6-terra" = "GPT-5.6 Terra" }
+# 推理强度；空 = 用 Codex 自己的默认。三种任务共用这一个。
+effort = ""
 # 每次附加的命令行参数：关掉知识库工具以外的内置能力（终端、联网、插件、记忆……），它能用的只剩知识库工具。
 # 值用 TOML 单引号写法：经 npm 装的 codex.cmd 会过一道 cmd，双引号容易被吃掉。
 args = [
@@ -60,10 +73,13 @@ clip_chars = 300
 
 # Claude 的连接设置，三种任务共用；每种任务的模型在下面 [model.claude.task.*]（design/tokens.md 第 5 节）。
 [model.claude]
-# 设置面板里可选的模型。
-choices = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]
-# 设置页里显示的名字（模型 ID → 名字）：越强越慢越贵。
-labels = { "claude-opus-5-5" = "强", "claude-sonnet-5-5" = "均衡", "claude-haiku-5-5" = "快" }
+# 设置页里可选的模型：存的是系列名，不是带日期和版本的 ID，所以出新版不用改用户的选择。
+# Claude Code 直接把系列名交给 `--model`（CLI 自己解析成最新的一版）；密钥这条路按下面 ids 换成请求里的模型 ID。
+choices = ["opus", "sonnet", "haiku"]
+# 设置页里显示的名字（系列名 → 名字），不写版本号。
+labels = { opus = "Opus", sonnet = "Sonnet", haiku = "Haiku" }
+# 密钥这条路各系列当前最新的模型 ID（API 的别名不跟着出新版走，出新版时只改这一处）。
+ids = { opus = "claude-opus-5-5", sonnet = "claude-sonnet-5-5", haiku = "claude-haiku-5-5" }
 base_url = "https://api.anthropic.com"
 api_version = "2026-10-21"
 # 一次请求从发出到流读完的总时限，秒；到了就结束并报超时。
@@ -77,7 +93,7 @@ cancel_poll_secs = 3
 
 # 聊天。设置面板的"聊天模型"改这里的 model。
 [model.claude.task.chat]
-model = "claude-sonnet-5-5"
+model = "sonnet"
 # 思考深度：low / medium / high / xhigh / max。
 effort = "medium"
 # 每轮最大输出 token。
@@ -87,14 +103,14 @@ fallbacks = true
 
 # 整理第二步：去重、过时、主题命名，会改结构的判断。只在 settings.toml 里改，界面不给选择。
 [model.claude.task.hard]
-model = "claude-opus-5-5"
+model = "opus"
 effort = "medium"
 max_output_tokens = 16000
 fallbacks = true
 
 # 整理第一步（草稿转正、建议、放置）、压缩摘要、要点。设置面板的"例行活模型"改这里的 model。
 [model.claude.task.routine]
-model = "claude-haiku-5-5"
+model = "haiku"
 effort = "low"
 max_output_tokens = 8000
 # Haiku 5.5 没有服务器端备用模型；换成别的模型时再打开。

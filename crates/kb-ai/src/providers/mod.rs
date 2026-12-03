@@ -17,7 +17,9 @@ pub use fake_organize::FakeOrganize;
 
 /// 密钥那条路的 Claude 接入；`task` 决定用设置里哪一种任务的模型。
 pub fn claude(settings: &Settings, task: Task) -> Box<dyn ModelProvider> {
-    Box::new(claude::Claude::new(settings.claude.conn.clone(), settings.claude.task(task).clone(), settings.ai.cache.ttl.clone()))
+    let mut model = settings.claude.task(task).clone();
+    model.model = settings.claude.conn.resolve(&model.model);
+    Box::new(claude::Claude::new(settings.claude.conn.clone(), model, settings.ai.cache.ttl.clone()))
 }
 
 /// 按名字造一个 provider；名字不认识返回 `None`；假模型（fake*）只给 `--fake` 和测试。`task` 决定 Claude 用哪种任务的模型（假模型不分）。

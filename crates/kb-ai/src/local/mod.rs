@@ -51,6 +51,8 @@ pub(crate) struct LocalCli {
     command: String,
     /// 交给 CLI 的模型；空 = 用它自己的默认（Codex 可以这样）。
     pub(crate) model: String,
+    /// 交给 CLI 的强度；空 = 不传。
+    pub(crate) effort: String,
     /// 设置里给这种 CLI 附加的命令行参数。
     pub(crate) args: Vec<String>,
     timeout: Duration,
@@ -191,6 +193,7 @@ impl LocalCli {
             mcp: process::mcp_beside(&exe),
             command: s.command.clone(),
             model: kind.model(settings, task),
+            effort: kind.effort(settings, task),
             args: s.args.clone(),
             timeout: Duration::from_secs(s.timeout_secs),
             resumable,

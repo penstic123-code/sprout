@@ -56,6 +56,8 @@ pub enum Request {
     /// 存 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     SetModel(kb_ai::Task, String),
+    /// 聊天的强度（低 / 中 / 高，各连接怎么传见 chat-ai.md「连接」）。
+    SetEffort(String),
     /// 换 AI 走哪条连接（Claude 密钥 / 本机 Claude Code / 本机 Codex），聊天和整理共用。
     SetBackend(kb_ai::ChatBackend),
     /// 内部：后台查完两个本机 CLI 登没登录（Claude Code、Codex），命令线程按它重挑连接（ai.rs `set_logins`）。

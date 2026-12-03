@@ -1,10 +1,11 @@
 //! 设置页（restyle-v3.md S5，ui-redesign.md「设置规矩」，editor.md「设置页」）：导航右上的设置进来，盖住白板露出来的那块（同闪卡页，聊天面板留着）。
-//! 小节：字体、外观、AI、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
+//! 小节：字体、外观、AI、知识库、导出（画笔和墨色不在这里，在白板工具条的画笔小纸里，ink_pop.rs）。控件只四种：样张块、分段、拨钮、"名字 …… 值"（每日整理是拨钮，开了才出整理时间；模型显示快 / 均衡 / 强）。改了立即生效，没有保存钮：
 //! 每一下都发给命令线程（ops.rs `SetLook` / `SetModel` / `SetOrganize` / `SetKey`），由它写知识库的 settings.toml，写完回新的一份；
 //! 字体、桌面由外壳换主题层（window.rs → themes.rs）。这里先按点的那一下显示（`look` 是本地一份），回来的那份再盖上。
 //! 备份与同步一节等 B 系列有了再出，现在不画（不放假数据）；导出一节在 export.rs（状态、画、点击都在那里）。
 //! 摆放在 place.rs（唯一的函数），画在 view.rs。
 
+mod conn;
 mod export;
 mod library;
 mod place;
@@ -30,19 +31,19 @@ enum Ctl {
     FontBody,
     Size,
     Desk,
-    /// 一条 AI 连接（`CONNS` 里第几条）。
-    Conn(usize),
+    /// AI 连接的选择条；下面那一行（缺什么补什么，conn.rs `Fix`）。
+    Conn,
+    Fix,
+    /// 聊天一行：强度 + 模型。
     Chat,
     RoutineModel,
     Routine,
     Organize,
-    Key,
     ExportWhat,
     ExportDir,
     ExportRun,
-    /// 知识库一节的固定行（library.rs）和最近的第几个库。
-    Lib(library::Row),
-    LibRecent(usize),
+    /// 知识库一节那一行（library.rs）。
+    Lib,
 }
 
 impl Ctl {
@@ -53,16 +54,15 @@ impl Ctl {
             Ctl::Size => "size",
             Ctl::Desk => "desk",
             Ctl::Chat => "chat",
-            Ctl::Conn(_) => "conn",
+            Ctl::Conn => "conn",
+            Ctl::Fix => "fix",
             Ctl::RoutineModel => "routine_model",
             Ctl::Routine => "routine",
             Ctl::Organize => "organize",
-            Ctl::Key => "key",
             Ctl::ExportWhat => "export_what",
             Ctl::ExportDir => "export_dir",
             Ctl::ExportRun => "export_run",
-            Ctl::Lib(r) => r.name(),
-            Ctl::LibRecent(_) => "lib_recent",
+            Ctl::Lib => "lib",
         }
     }
 }
@@ -79,35 +79,24 @@ struct Section {
     blocks: Vec<Block>,
 }
 
-/// AI 的三条连接：行名和它的值，顺序同 `ChatBackend::ALL`（聊天和整理共用这一个选择，design/chat-ai.md「连接」）。
-const CONNS: [(&str, kb_ai::ChatBackend); 3] = [("Claude 密钥", kb_ai::ChatBackend::Api), ("本机 Claude Code", kb_ai::ChatBackend::ClaudeCode), ("本机 Codex", kb_ai::ChatBackend::Codex)];
-
 /// 小节表：摆放和画都按它走，加一项只改这里。
-fn sections(look: &Look, ai: &ai::AiInfo, recent: usize) -> Vec<Section> {
+fn sections(look: &Look, ai: &ai::AiInfo, key_open: bool) -> Vec<Section> {
     let fonts = look.fonts.choices.len();
     vec![
         Section { name: "字体", blocks: vec![Block::Sub("标题"), Block::Tiles(Ctl::FontTitle, fonts), Block::Sub("正文"), Block::Tiles(Ctl::FontBody, fonts), Block::Row("字号", Ctl::Size)] },
         Section { name: "外观", blocks: vec![Block::Tiles(Ctl::Desk, look.styles.len())] },
-        Section { name: "AI", blocks: ai_blocks(ai) },
-        Section { name: "知识库", blocks: library_blocks(recent) },
+        Section { name: "AI", blocks: ai_blocks(ai, key_open) },
+        Section { name: "知识库", blocks: vec![Block::Row("", Ctl::Lib)] },
         Section { name: "导出", blocks: vec![Block::Row("内容", Ctl::ExportWhat), Block::Row("位置", Ctl::ExportDir), Block::Row("", Ctl::ExportRun)] },
     ]
 }
 
-/// 知识库一节：当前、新建、打开、教程，再是最近的库（每个一行，行名在 library.rs 里画库名）。
-fn library_blocks(recent: usize) -> Vec<Block> {
-    use library::Row::*;
-    [Block::Row("当前", Ctl::Lib(Current)), Block::Row("我自己的库", Ctl::Lib(New)), Block::Row("其他位置", Ctl::Lib(Open)), Block::Row("移动当前库", Ctl::Lib(Move)), Block::Row("教程库", Ctl::Lib(Tutorial)), Block::Row("备份", Ctl::Lib(Backup)), Block::Row("从备份恢复", Ctl::Lib(Restore))]
-        .into_iter()
-        .chain((0..recent).map(|k| Block::Row("", Ctl::LibRecent(k))))
-        .collect()
-}
-
-/// AI 一节：连接三行（小字"连接"下面），模型，每日整理（开关，开了才出时间），密钥。
-fn ai_blocks(ai: &ai::AiInfo) -> Vec<Block> {
-    let conns = CONNS.iter().enumerate().map(|(k, (name, _))| Block::Row(name, Ctl::Conn(k)));
+/// AI 一节：连接选择条，缺什么补什么那一行（不缺就没有），聊天（强度 + 模型），整理用的模型（Codex 没有），每日整理（开关，开了才出时间）。
+fn ai_blocks(ai: &ai::AiInfo, key_open: bool) -> Vec<Block> {
+    let fix = conn::fix(ai, key_open).map(|f| Block::Row(f.label(), Ctl::Fix));
+    let routine = ai.routine.is_some().then_some(Block::Row("整理用", Ctl::RoutineModel));
     let organize = (!ai.organize.is_empty()).then_some(Block::Row("整理时间", Ctl::Organize));
-    [Block::Sub("连接")].into_iter().chain(conns).chain([Block::Row("聊天", Ctl::Chat), Block::Row("整理用", Ctl::RoutineModel), Block::Row("每日整理", Ctl::Routine)]).chain(organize).chain([Block::Row("密钥", Ctl::Key)]).collect()
+    [Block::Row("连接", Ctl::Conn)].into_iter().chain(fix).chain([Block::Row("聊天", Ctl::Chat)]).chain(routine).chain([Block::Row("每日整理", Ctl::Routine)]).chain(organize).collect()
 }
 
 #[derive(Default)]
@@ -168,6 +157,12 @@ impl SettingsPage {
         self.desks = Some(desk_colors(&names));
     }
 
+    /// 截图用：知识库一节不读本机的最近列表；open = ⋯ 菜单打开。
+    #[cfg(feature = "shots")] // 只有截图用
+    pub fn library_for_shot(&mut self, open: bool) {
+        self.library.for_shot(open);
+    }
+
     /// 截图用：翻到哪。
     #[cfg(feature = "shots")] // 只有截图用
     pub fn scroll_to(&mut self, y: f32) {
@@ -192,6 +187,9 @@ impl Overlay for SettingsPage {
     }
 
     fn back(&mut self) -> bool {
+        if self.library.close_menu() {
+            return true;
+        }
         if !self.key.open {
             return false;
         }
@@ -205,7 +203,7 @@ impl Overlay for SettingsPage {
         ui.claim(p.area);
         let Some(look) = &self.look else { return false };
         self.library.refresh(p.root);
-        let secs = sections(look, p.ai, self.library.recent());
+        let secs = sections(look, p.ai, self.key.open);
         let laid = place::places(p.theme, p.area, p.dpr, &secs);
         let (scroll, height) = (id("scroll"), laid.height);
         if let Some(y) = self.scroll_to.take() {
@@ -221,7 +219,7 @@ impl Overlay for SettingsPage {
                 self.desks = Some(done);
             }
             let desks = self.desks.as_deref().unwrap_or(&[]);
-            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key.open, &self.export, &self.library, &mut self.measure);
+            self.key_rect = view::draw(ui, p, look, &secs, &places, desks, self.key.open, &self.export, &mut self.library, &mut self.measure);
         });
         self.work.busy()
     }
@@ -230,7 +228,7 @@ impl Overlay for SettingsPage {
     fn handle(&mut self, events: &[Event], f: &PageIn) {
         let ai = f.ai;
         self.requests.extend(events.iter().filter_map(|e| self.export.handle(e)));
-        self.requests.extend(events.iter().filter_map(|e| self.library.handle(e)));
+        self.requests.extend(self.library.handle(events));
         let Some(look) = self.look.as_mut() else { return };
         let mut out = Vec::new();
         let text = |path: &'static [&'static str], v: &str| Request::SetLook(path, Value::String(v.to_string()));
@@ -249,18 +247,21 @@ impl Overlay for SettingsPage {
                     } else if let Some(k) = picked(Ctl::Desk, look.styles.len()) {
                         look.style = look.styles[k][0].clone();
                         out.push(text(&["look", "style"], &look.style));
-                    } else if let Some(k) = picked(Ctl::Conn(0), CONNS.len()) {
-                        out.push(Request::SetBackend(CONNS[k].1));
-                    } else if let Some(url) = (0..CONNS.len()).find(|k| i == id(&format!("install:{k}"))).and_then(|k| CONNS[k].1.local()).map(|l| ai.install[l as usize].clone()) {
-                        // 官方安装页交给系统浏览器（ShellExecute 可能要一会儿，不在界面线程上等）。
-                        std::thread::spawn(move || opener::open_browser(&url).inspect_err(|e| eprintln!("打不开安装页：{e}")));
+                    } else if i == id(Ctl::Fix.name()) {
+                        let local = ai.conns.chosen.local().map(|l| l as usize);
+                        match conn::fix(ai, self.key.open).zip(local) {
+                            // 官方安装页交给系统浏览器（ShellExecute 可能要一会儿，不在界面线程上等）。
+                            Some((conn::Fix::Install, l)) => {
+                                let url = ai.install[l].clone();
+                                std::thread::spawn(move || opener::open_browser(&url).inspect_err(|e| eprintln!("打不开安装页：{e}")));
+                            }
+                            Some((conn::Fix::SignIn, l)) => crate::terminal::run(&ai.sign_in[l]),
+                            _ => {}
+                        }
                     } else if i == id(Ctl::Routine.name()) {
                         // 开：先用时刻表第一个；关：空。
                         let time = if ai.organize.is_empty() { ai.times.first().cloned().unwrap_or_default() } else { String::new() };
                         out.push(Request::SetOrganize(time));
-                    } else if i == id("key-change") {
-                        self.key.open = true;
-                        self.key.fresh = true;
                     } else if i == id("key-cancel") {
                         self.key.close();
                     } else if i == id("key-save") && !self.key.draft.trim().is_empty() {
@@ -275,6 +276,13 @@ impl Overlay for SettingsPage {
                         out.push(Request::SetLook(&["fonts", "size"], Value::Float(f)));
                     }
                 }
+                // 再点一下已选中的"密钥"档 = 换密钥。
+                Event::Picked(i, k) if i == id(Ctl::Conn.name()) => match conn::CONNS.get(k) {
+                    Some(b) if *b == ai.conns.chosen && b.local().is_none() => (self.key.open, self.key.fresh) = (true, true),
+                    Some(b) => out.push(Request::SetBackend(*b)),
+                    None => {}
+                },
+                Event::Picked(i, k) if i == id("effort") => out.extend(ai.efforts.get(k).map(|e| Request::SetEffort(e.clone()))),
                 Event::Picked(i, k) if i == id(Ctl::Chat.name()) || i == id(Ctl::RoutineModel.name()) => {
                     let task = if i == id(Ctl::Chat.name()) { kb_ai::Task::Chat } else { kb_ai::Task::Routine };
                     out.extend(ai.choices.get(k).map(|m| Request::SetModel(task, m.clone())));

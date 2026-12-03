@@ -14,17 +14,22 @@ use kb_scene::ui::Proposed;
 /// 界面要知道的 AI 状态（设置面板、角上的标记）。
 #[derive(Clone, Debug, Default)]
 pub struct AiInfo {
-    /// 聊天模型。
+    /// 选中那条连接的聊天模型、能选的模型和它们的名字（模型 ID → 界面上的名字，`label`）：密钥和 Claude Code 是 `[model.claude]` 的，Codex 是 `[ai.codex]` 的。
     pub model: String,
-    /// 例行活模型（整理第一步、压缩、要点）。
-    pub routine: String,
     pub choices: Vec<String>,
-    /// 模型 ID → 界面上的名字（`label`）。
     pub labels: std::collections::BTreeMap<String, String>,
+    /// 例行活模型（整理第一步、压缩、要点）；None = 这条连接整理和聊天共用一个模型（Codex），页上不单列。
+    pub routine: Option<String>,
+    /// 聊天的强度、能选的强度和它们的名字（`[ai.effort]`）。
+    pub effort: String,
+    pub efforts: Vec<String>,
+    pub effort_labels: std::collections::BTreeMap<String, String>,
     /// 三条连接（密钥、本机 Claude Code、本机 Codex）此刻的样子和设置里选的那条；聊天、整理都按它的 `using` 走。
     pub conns: Conns,
     /// 两个本机 CLI 的官方安装页（Claude Code、Codex 的顺序），设置页"去安装"打开。
     pub install: [String; 2],
+    /// 两个本机 CLI"去登录"在终端里跑的整条命令（同样的顺序）。
+    pub sign_in: [Vec<String>; 2],
     /// 存着的密钥的末四位；界面只显示这个。
     pub key_tail: Option<String>,
     /// 设置读不了、模型造不出来时的原因。
@@ -36,6 +41,28 @@ pub struct AiInfo {
 }
 
 impl AiInfo {
+    /// 按设置和三条连接此刻的样子填全（密钥末四位、错误另填）：设置页、聊天栏、截图都从这一处来。
+    pub fn of(s: &kb_ai::Settings, conns: Conns) -> AiInfo {
+        let (claude, codex) = (&s.claude, &s.ai.codex);
+        let own = conns.chosen == ChatBackend::Codex;
+        let locals = [kb_ai::Local::ClaudeCode, kb_ai::Local::Codex];
+        AiInfo {
+            model: if own { codex.model.clone() } else { claude.conn.family(&claude.task.chat.model) },
+            choices: if own { codex.choices.clone() } else { claude.conn.choices.clone() },
+            labels: if own { codex.labels.clone() } else { claude.conn.labels.clone() },
+            routine: (!own).then(|| claude.conn.family(&claude.task.routine.model)),
+            effort: if own { codex.effort.clone() } else { claude.task.chat.effort.clone() },
+            efforts: s.ai.effort.choices.clone(),
+            effort_labels: s.ai.effort.labels.clone(),
+            conns,
+            install: locals.map(|l| kb_ai::install_url(s, l).to_string()),
+            sign_in: locals.map(|l| kb_ai::sign_in_command(s, l)),
+            organize: s.organize.time.clone(),
+            times: s.organize.times.clone(),
+            ..AiInfo::default()
+        }
+    }
+
     /// 模型在界面上叫什么：有名字用名字，没有才显示 ID。
     pub fn label<'a>(&'a self, model: &'a str) -> &'a str {
         self.labels.get(model).map_or(model, String::as_str)
@@ -129,20 +156,7 @@ impl Ai {
                 Some(b) => b.local().map(|kind| Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)).transpose()?,
                 None => None,
             };
-            let c = &s.ai.claude;
-            let install = [kb_ai::Local::ClaudeCode, kb_ai::Local::Codex].map(|l| kb_ai::install_url(&s.ai, l).to_string());
-            let info = AiInfo {
-                model: c.task.chat.model.clone(),
-                routine: c.task.routine.model.clone(),
-                choices: c.conn.choices.clone(),
-                labels: c.conn.labels.clone(),
-                conns,
-                install,
-                key_tail: key_tail.clone(),
-                error: None,
-                organize: s.ai.organize.time.clone(),
-                times: s.ai.organize.times.clone(),
-            };
+            let info = AiInfo { key_tail: key_tail.clone(), ..AiInfo::of(&s.ai, conns) };
             Ok((chat, info))
         });
         self.info = Arc::new(match built {
@@ -270,9 +284,20 @@ impl Ai {
         self.info()
     }
 
-    /// 写某种任务的模型（界面只给 chat 和 routine）；写完整个重建，新模型下一句话起生效。
+    /// 写选中那条连接某种任务的模型（界面只给 chat 和 routine）；写完整个重建，新模型下一句话起生效。
     pub fn set_model(&mut self, task: Task, model: &str) -> Arc<AiInfo> {
-        if let Err(e) = Settings::save_model(&self.vault, task, model) {
+        let backend = self.settings.ai.ai.chat_backend;
+        self.save(Settings::save_model(&self.vault, backend, task, model))
+    }
+
+    /// 写选中那条连接聊天的强度。
+    pub fn set_effort(&mut self, effort: &str) -> Arc<AiInfo> {
+        let backend = self.settings.ai.ai.chat_backend;
+        self.save(Settings::save_effort(&self.vault, backend, effort))
+    }
+
+    fn save(&mut self, saved: Result<(), String>) -> Arc<AiInfo> {
+        if let Err(e) = saved {
             eprintln!("存不了模型设置：{e}");
         }
         self.rebuild();
