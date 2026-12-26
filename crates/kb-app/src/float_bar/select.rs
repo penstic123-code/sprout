@@ -5,7 +5,7 @@ use std::collections::HashSet;
 
 use kb_domain::{Id, Snapshot, deck, prop};
 use kb_scene::Board;
-use kb_theme::{NodePatch, Theme};
+use kb_theme::{Lod, NodePatch, Theme};
 
 /// 选区里是什么：决定一级出哪几颗钮。
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -97,7 +97,11 @@ impl Sel {
         let pick = |f: fn(&NodePatch) -> &Option<String>| same(patches.iter().map(|p| f(p).clone()));
         self.tint = pick(|p| &p.tint);
         self.face = pick(|p| &p.face);
-        self.heading = pick(|p| &p.heading);
+        // 标题装饰读最后用的那个（没写的取功能、全局的默认：概念卡是色带、笔记是荧光笔），钮上才标得出当前那一枚。
+        self.heading = same(picked.iter().zip(&patches).map(|(i, p)| {
+            let kind = snap.nodes.get(&i.node).map_or("note", |n| n.kind.as_str());
+            theme.look(Lod::Card, kind, &[], Some(p), None, &[]).heading.map(String::from)
+        }));
         self.hl_tint = pick(|p| &p.hl_tint);
         // 皮肤装饰：优先读实例样式覆盖，没写时回退到节点 kind 的默认皮肤（如历史 quote / code / todo 卡），统一把 "card" 归一为 None。
         self.skin = same(picked.iter().zip(&patches).map(|(i, p)| {

@@ -54,6 +54,8 @@ pub struct ReadRule {
     pub take: String,
     /// 选区动作条里 注 钮的悬停名字（和 take 一样只有图标，名字在签上）。
     pub note: String,
+    /// 选区动作条里 制卡 钮的悬停名字（和 take / note 一样只有图标，名字在签上）。
+    pub card: String,
     pub pages: String,
     /// 顶行加书钮的字；没有书时书架中央那个空书位的宽高（逻辑像素，点它也加书）。
     pub add: String,
@@ -107,4 +109,27 @@ pub struct ReadRule {
     pub mark_line: [f32; 3],
     /// 右侧白板切换钮：[最窄宽, 字右边留的倍数（乘 bar_gap）]。
     pub switch: [f32; 2],
+    /// 多行书架：首行书底离顶行底部的距离、行距、末行书底到视口底部的留白（逻辑像素）。
+    pub row_top: f32,
+    pub row_step: f32,
+    pub row_bottom: f32,
+    /// 平铺封面书架：[封面宽, 封面高, 左侧书脊装订条宽, 横向书距, 悬停上浮高, 书底到书名签间距]（逻辑像素）。
+    pub cover_grid: [f32; 6],
+    /// EPUB 矢量分页：虚拟页纸尺寸 [宽, 高]（点）、页内边距 [左右, 上下]（点）。
+    pub epub_page: [f32; 2],
+    pub epub_inset: [f32; 2],
+    /// EPUB 字号倍数：[正文相对 page_text.body, 一级标题相对正文, 二级及以上标题相对正文, 代码块相对正文]。
+    pub epub_scale: [f32; 4],
+    /// EPUB 行高：[正文, 标题, 引文, 代码]。
+    pub epub_line: [f32; 4],
+    /// EPUB 块间距与缩进（点）：[段后, 标题前, 标题后, 引文左缩进, 代码块内边距]。
+    pub epub_step: [f32; 5],
+    /// EPUB 引文竖条与代码底：[竖条粗(点), 竖条到字(点), 代码块底透明度]。
+    pub epub_bar: [f32; 3],
+    /// EPUB 标题防孤行最小剩余高（点）、列表项悬挂缩进（点）、页脚页码 [字号(点), 离页底(点), 透明度]。
+    pub epub_min_room: f32,
+    pub epub_list_indent: f32,
+    pub epub_footer: [f32; 3],
+    /// 左右翻页模式：[页上下离顶底栏留白, 翻页钮离页边间距, 书区左右最小留边, 滚轮切页阈值]（逻辑像素）。
+    pub paged_margin: [f32; 4],
 }

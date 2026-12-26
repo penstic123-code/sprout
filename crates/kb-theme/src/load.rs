@@ -5,7 +5,7 @@ use std::path::Path;
 
 use toml::{Table, Value};
 
-use crate::{Frame, NodePatch, Recipe, Rgba, Theme, region};
+use crate::{Decor, Frame, NodePatch, Recipe, Rgba, Theme, region};
 
 /// 编进程序的默认主题，用户文件都是盖在它上面的覆盖。
 pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
@@ -13,12 +13,13 @@ pub const EMBEDDED: &str = include_str!("../../../assets/theme/default.toml");
 /// 画笔、色板的名单（功能名单，AI 命令和工具条共用的唯一来源，kb-command 读的也是这一份）。
 const DRAW: &str = include_str!("../../../assets/draw.toml");
 
-/// 三张桌面（设置 `[look] style`，restyle-v3.md「定稿后补答」）：每份只写和 default.toml 不同的部分，整套换桌面、面、墨、影色。
+/// 四张桌面（设置 `[look] style`）：每份只写和 default.toml 不同的部分，整套换桌面、面、墨、影色（night 夜读连纸面一起沉入护眼暖炭暗纸）。
 /// 暖白就是 default.toml 本身，它那份是空的。退役的旧风格在 assets/theme/retired/styles/，不加载。
-pub const STYLES: [(&str, &str); 3] = [
+pub const STYLES: [(&str, &str); 4] = [
     ("warm", include_str!("../../../assets/theme/styles/warm.toml")),
     ("cool", include_str!("../../../assets/theme/styles/cool.toml")),
     ("dark", include_str!("../../../assets/theme/styles/dark.toml")),
+    ("night", include_str!("../../../assets/theme/styles/night.toml")),
 ];
 
 /// 风格名 → 那份覆盖的 TOML 文本。不认识的名字当暖白（不加层），只在日志里说一声：设置写错不该让程序起不来。
@@ -100,6 +101,12 @@ fn build(mut tree: Table) -> Result<Theme, String> {
         .into_iter()
         .map(|(k, v)| v.try_into().map(|r| (k.clone(), r)).map_err(|e: toml::de::Error| format!("[region] {k}: {e}")))
         .collect::<Result<_, _>>()?;
+    // [heading.<名>] decor：色带、大标题这类标题装饰要皮肤装饰来画，不是样式字段。拿出来，加载完合进每套皮肤（Theme::dressed）。
+    let heading_decor: Vec<(String, Value)> = value
+        .get_mut("heading")
+        .and_then(Value::as_table_mut)
+        .map(|t| t.iter_mut().filter_map(|(n, h)| Some((n.clone(), h.as_table_mut()?.remove("decor")?))).collect())
+        .unwrap_or_default();
     check_names(&value, &recipes, &elev_names(&value))?;
     // 框的皮肤 [frame.look.<名>] 只写和 [frame] 不同的字段：拿出来，各自盖在一份 [frame] 上再转类型（同一个深合并）。
     let looks = value.get_mut("frame").and_then(Value::as_table_mut).and_then(|f| f.remove("look"));
@@ -127,23 +134,35 @@ fn build(mut tree: Table) -> Result<Theme, String> {
         let f: Frame = Value::Table(t).try_into().map_err(|e: toml::de::Error| format!("[frame.look.{name}]: {e}"))?;
         theme.frame_looks.insert(name, f);
     }
+    for (name, decor) in heading_decor {
+        let decor: Vec<Decor> = decor.try_into().map_err(|e: toml::de::Error| format!("[heading.{name}] decor: {e}"))?;
+        for (skin_name, skin) in &theme.skin {
+            let mut dressed = skin.clone();
+            dressed.decor.extend(decor.iter().filter(|d| !skin.decor.contains(d)));
+            theme.dressed.entry(skin_name.clone()).or_default().insert(name.clone(), dressed);
+        }
+    }
     let bar = &theme.float_bar;
-    let lists: [(&str, &[String], &dyn Fn(&str) -> bool); 7] = [
+    let lists: [(&str, &[String], &dyn Fn(&str) -> bool); 8] = [
         ("colors", &bar.colors, &|n| theme.palette.contains_key(n)),
         ("faces", &bar.faces, &|n| theme.face.contains_key(n)),
         ("headings", &bar.headings, &|n| theme.heading.contains_key(n)),
-        ("decors", &bar.decors, &|n| theme.skin.contains_key(n)),
+        ("types", &bar.types, &|n| theme.skin.contains_key(n)),
         ("sizes", &bar.sizes, &|n| theme.text.contains_key(n)),
         ("region_styles", &bar.region_styles, &|n| theme.frame_looks.contains_key(n)),
         ("sticky", std::slice::from_ref(&theme.global.sticky), &|n| theme.palette.contains_key(n)),
+        ("tint", std::slice::from_ref(&bar.tint), &|n| theme.palette.contains_key(n)),
     ];
     if let Some((list, n)) = lists.iter().find_map(|(list, names, ok)| names.iter().find(|n| !ok(n.as_str())).map(|n| (list, n))) {
         return Err(format!("[float_bar] {list} 里的 {n} 不存在"));
     }
+    if let Some(n) = bar.map_backdrops.iter().find(|n| !bar.region_styles.contains(n)) {
+        return Err(format!("[float_bar] map_backdrops 里的 {n} 不在 region_styles 里"));
+    }
     if let Some(n) = bar.faces.iter().find(|n| !theme.toolbar.faces.contains_key(*n)) {
         return Err(format!("[toolbar] faces 里没有卡面 {n} 的名字"));
     }
-    let named = [("heading", &bar.headings), ("decor", &bar.decors), ("size", &bar.sizes), ("style", &bar.region_styles)];
+    let named = [("heading", &bar.headings), ("type", &bar.types), ("size", &bar.sizes), ("style", &bar.region_styles)];
     for (group, list) in named {
         // 区域样式在最前多一格"托盘"（不写）。
         let want = list.len() + usize::from(group == "style");
@@ -268,7 +287,9 @@ fn named_eases(v: &mut Value, ease: &Table) {
 impl Theme {
     /// 区域、实例的样式覆盖（domain 里存的 TOML 文本），可以用本主题的 token。
     pub fn parse_patch(&self, text: &str) -> Result<NodePatch, String> {
-        let mut value = Value::Table(text.parse::<Table>().map_err(|e| e.to_string())?);
+        let mut table = text.parse::<Table>().map_err(|e| e.to_string())?;
+        crate::patch_text::upgrade(&mut table);
+        let mut value = Value::Table(table);
         resolve(&mut value, &self.tokens)?;
         value.try_into().map_err(|e: toml::de::Error| e.to_string())
     }

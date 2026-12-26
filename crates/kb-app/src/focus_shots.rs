@@ -1,6 +1,6 @@
-//! 聚焦看的离屏截图（`kb-app <库> --shots focus <目录>`，restyle-v3.md B4c）：两种窗口各一套——
-//! 卡片级对着框里一张卡，聚焦看飞到四分之一时长一张（`flip`，缓动先快，这时已走了大半）、停稳一张（`open`）、在卡上打字一张（`edit`）；
-//! 每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 一帧里聚焦看那一层（focus_view.rs）→ 合成。
+//! 卡片浮窗的离屏截图（`kb-app <库> --shots focus <目录>`）：
+//! 卡片打开停稳、翻到背面关系页、点链接跳转、直接编辑、带聊天来源按钮等状态；
+//! 每帧的步骤和窗口一样：白板（stage.rs）→ kb-ui 浮窗层（float_window）→ 合成。
 
 use std::{collections::HashSet, sync::Arc, time::Duration};
 
@@ -11,8 +11,8 @@ use kb_theme::Theme;
 use kb_ui::{Input, UiState};
 
 use crate::{
-    focus_view::{FocusView, In},
-    layers::{self, Pass},
+    float_window::{FloatWindows, In},
+    layers::{self, FLOAT, Pass},
     page::Nav,
     shots::{Env, SIZES, Shooter, plain},
     stage::{self, Stage},
@@ -24,7 +24,7 @@ struct Shot<'a> {
     stage: Stage,
     ui: UiState,
     nav: Nav,
-    focus: FocusView,
+    floats: FloatWindows,
     sketch: crate::sketch::Sketcher,
     selected: HashSet<Id>,
     now: f64,
@@ -38,7 +38,10 @@ pub fn run(c: &Env) {
     let other = snap.instances.iter().find(|i| i.node != inst.node && snap.nodes.get(&i.node).is_some_and(|n| !n.body.is_empty())).map(|i| i.node);
     let frame = inst.parent.expect("框里的卡");
     let mut s = Shooter::new(snap, c.dir);
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None, aspect: None }.run());
+    let mut with_chat = Snapshot::clone(snap);
+    kb_domain::prop::set(with_chat.props.entry(inst.node).or_default(), "chat_session", Some(format!(" {}", Id(1))));
+    let snap_chat = Arc::new(with_chat);
     let half = |name: &str| theme.transition(name).ms as f64 / 2000.0;
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -54,15 +57,19 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-back"));
         sh.flip();
         if let Some(next_node) = other {
-            sh.focus.navigate(next_node, snap);
-            // 等新文档回来起跑滑入淡出，截中段与停稳后带左外返回钮两张。
-            sh.run_for(half("card_slide"));
-            sh.shoot(&mut s, &format!("{tag}-slide"));
+            sh.floats.navigate_top(next_node, snap);
             sh.settle();
             sh.shoot(&mut s, &format!("{tag}-jumped"));
         }
         sh.keys(vec![Event::Text("就是这样，".into())]);
         sh.shoot(&mut s, &format!("{tag}-edit"));
+
+        // 卡片带 chat_session 属性时右上角出现「回原对话」图标钮。
+        let mut sc = Shot::new(&theme, &snap_chat, &cull, size);
+        sc.into_card(frame, &inst);
+        sc.open(&inst);
+        sc.settle();
+        sc.shoot(&mut s, &format!("{tag}-chat-source"));
     }
 }
 
@@ -73,7 +80,7 @@ impl<'a> Shot<'a> {
         // 截图没有知识库设置：自动链接用默认门槛（和打开知识库时 board_page 给的同一份来源）。
         stage.board.set_link(crate::settings::default_link());
         stage.install(cull.clone());
-        Shot { theme, snap, stage, ui: UiState::default(), nav: Nav::new(), focus: FocusView::default(), sketch: Default::default(), selected: HashSet::new(), now: 0.0 }
+        Shot { theme, snap, stage, ui: UiState::default(), nav: Nav::new(), floats: FloatWindows::default(), sketch: Default::default(), selected: HashSet::new(), now: 0.0 }
     }
 
     fn area(&self) -> [f64; 4] {
@@ -94,28 +101,45 @@ impl<'a> Shot<'a> {
         self.settle();
     }
 
-    /// 和双击一样：从板上它画着的地方飞出来。
+    /// 和双击一样：在统一可编辑卡片浮窗中打开。
     fn open(&mut self, inst: &Instance) {
-        let from = self.stage.board.index().rect(inst.id).expect("卡在画面里");
-        self.focus.open(inst.id, inst.node, from);
+        self.floats.open_card(inst.node, Some(inst.id));
     }
 
-    /// 一帧：白板 + 聚焦看那一层。返回合成好的清单和聚焦看还忙不忙。
+    /// 一帧：白板 + 卡片浮窗。返回合成好的清单和浮窗还忙不忙。
     fn step(&mut self) -> (DrawList, bool) {
         let theme = self.theme;
         self.stage.take_built();
         self.stage.begin(self.now, false);
-        let ui = kb_scene::Ui { selected: &self.selected, hidden: self.focus.hidden(), ..plain(None) };
+        let ui = kb_scene::Ui { selected: &self.selected, ..plain(None) };
         let frame = self.stage.draw(self.snap, theme, &ui, self.now);
         let [w, h] = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
         let input = Input::default();
         let dpr = self.stage.view.dpr as f32;
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: false, peek: false };
-        let card = self.focus.inst().and_then(|i| self.stage.board.index().rect(i));
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: None, now: self.now, reduced: false, dpr, card, layer: crate::layers::COVER, sk: &self.sketch, sounds: Default::default(), mentions: self.stage.board.drawn().map(|c| &c.basis.mentions) };
+        let area = [0.0, 0.0, w, h];
+        let f = In {
+            theme,
+            snap: self.snap,
+            area,
+            win: [w, h],
+            input: &input,
+            root: None,
+            dpr,
+            now: self.now,
+            reduced: false,
+            target: kb_ai::Target::Main,
+            space_cfg: crate::vault::default_space(),
+            main_board: "main",
+            sounds: Default::default(),
+            layer: FLOAT,
+            sk: &self.sketch,
+            mentions: self.stage.board.drawn().map(|c| &c.basis.mentions),
+            window: None,
+        };
         let mut busy = false;
-        let focus = &mut self.focus;
-        let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = focus.frame(ui, &f));
+        let floats = &mut self.floats;
+        let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| busy = floats.frame(ui, &f));
         let mut list = frame.list;
         list.items.append(&mut out.list.items);
         self.now += 1.0 / 60.0;
@@ -129,10 +153,9 @@ impl<'a> Shot<'a> {
         busy
     }
 
-    /// 点角上的翻面钮（和窗口里同一个事件），画到静下来。
+    /// 翻转看背面关联，画到静下来。
     fn flip(&mut self) {
-        let flip = kb_ui::Event::Clicked(kb_ui::id::Id::new("focus_view").part("flip"));
-        self.focus.handle(&[flip], self.theme, &mut self.sketch);
+        self.floats.flip_top();
         self.settle();
     }
 
@@ -153,9 +176,9 @@ impl<'a> Shot<'a> {
     fn keys(&mut self, events: Vec<Event>) {
         let ctx = egui::Context::default();
         let dpr = self.stage.view.dpr as f32;
-        let focus = &mut self.focus;
-        ctx.run_pass(egui::RawInput { events, ..Default::default() }, |ctx| _ = focus.keys(ctx, dpr)).textures_delta.clear();
-        self.focus.take_requests();
+        let floats = &mut self.floats;
+        ctx.run_pass(egui::RawInput { events, ..Default::default() }, |ctx| _ = floats.keys(ctx, dpr)).textures_delta.clear();
+        self.floats.take_requests();
         self.settle();
     }
 

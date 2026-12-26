@@ -21,8 +21,8 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
             text("建两张卡。"),
             call("t1", "create", json!({ "title": "甲", "body": "第一张" })),
             call("t2", "create", json!({ "title": "乙", "body": "第二张" })),
-            call("t3", "place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })),
-            call("t4", "place", json!({ "node": "乙", "region": "板", "pos": [200.0, 0.0] })),
+            call("t3", "place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })),
+            call("t4", "place", json!({ "node": "乙", "region": "板", "new": true, "pos": [200.0, 0.0] })),
             call("t5", "connect", json!({ "from": "乙", "to": "甲", "type": "supports" })),
             call("t6", "embed", json!({ "canvas_id": "板" })),
         ],
@@ -31,7 +31,7 @@ fn ai_turn_builds_cards_and_every_step_undoes() {
     let settings = Settings::load(Some(&dir)).unwrap();
     let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), Arc::new(Fake::new(vec![])), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
-    let status = chat.run(session, None, "帮我建两张卡", &AtomicBool::new(false), &mut |_| {});
+    let status = chat.run(session, "帮我建两张卡", &AtomicBool::new(false), &mut |_| {});
     assert_eq!(status, Status::Finished);
 
     // 卡片、关系、实例都写进了库；AI 新建的卡是草稿。
@@ -98,13 +98,13 @@ fn request_prefix_only_grows() {
     let mut first: Vec<ModelEvent> = vec![think("s1")];
     for (i, t) in titles.iter().enumerate() {
         first.push(call(&format!("c{i}"), "create", json!({ "title": t, "body": "卡" })));
-        first.push(call(&format!("p{i}"), "place", json!({ "node": t, "region": "板", "pos": [i as f64 * 200.0, 0.0] })));
+        first.push(call(&format!("p{i}"), "place", json!({ "node": t, "region": "板", "new": true, "pos": [i as f64 * 200.0, 0.0] })));
     }
     let script = vec![
         first,
         vec![think("s2"), text("建好了。")],
         vec![text("看到了。")],
-        vec![think("s3"), call("c9", "create", json!({ "title": "戊", "body": "卡" })), call("p9", "place", json!({ "node": "戊", "region": "板", "pos": [0.0, 300.0] }))],
+        vec![think("s3"), call("c9", "create", json!({ "title": "戊", "body": "卡" })), call("p9", "place", json!({ "node": "戊", "region": "板", "new": true, "pos": [0.0, 300.0] }))],
         vec![text("加了一张。")],
         vec![think("s6"), text("看到变化了。")],
         vec![think("s4"), call("c10", "create", json!({ "title": "己", "body": "不摆" }))],
@@ -115,10 +115,11 @@ fn request_prefix_only_grows() {
     let chat = Chat::with(engine.clone(), rec.clone(), settings.ai.clone(), "静态提示", kb_ai::Task::Chat).unwrap();
     let session = chat.new_session("前缀").unwrap();
     let no = AtomicBool::new(false);
-    assert_eq!(chat.run(session, None, "建四张卡", &no, &mut |_| {}), Status::Finished);
+    assert_eq!(chat.run(session, "建四张卡", &no, &mut |_| {}), Status::Finished);
     let board = engine.store().snapshot().region_named("板").unwrap().id;
+    let picks = kb_ai::Picks { ids: Vec::new(), target: Some(kb_ai::Target::Board(board)) };
     for say in ["看看白板", "再加一张", "现在呢"] {
-        assert_eq!(chat.run(session, Some(board), say, &no, &mut |_| {}), Status::Finished);
+        assert_eq!(chat.run_with(session, say, &picks, &no, &mut |_| {}), Status::Finished);
     }
     let seen = rec.seen.lock().unwrap().clone();
     assert_eq!(seen.len(), 6);
@@ -140,11 +141,11 @@ fn request_prefix_only_grows() {
     ai.compact.keep_turns = 1;
     let squeeze = Arc::new(Rec { inner: Fake::new(vec![vec![text("- 建了甲乙丙丁戊五张卡")]]), seen: rec.seen.clone() });
     let long = Chat::with(engine.clone(), rec.clone(), ai.clone(), "静态提示", kb_ai::Task::Chat).unwrap().compactor(squeeze.clone());
-    assert_eq!(long.run(session, Some(board), "建一张不摆的", &no, &mut |_| {}), Status::Finished);
-    assert_eq!(long.run(session, Some(board), "好的", &no, &mut |_| {}), Status::Finished);
+    assert_eq!(long.run_with(session, "建一张不摆的", &picks, &no, &mut |_| {}), Status::Finished);
+    assert_eq!(long.run_with(session, "好的", &picks, &no, &mut |_| {}), Status::Finished);
     // 重开程序：新的会话循环实例只从库里读，摘要的门槛照旧。
     let again = Chat::with(engine.clone(), rec.clone(), ai, "静态提示", kb_ai::Task::Chat).unwrap().compactor(squeeze);
-    assert_eq!(again.run(session, Some(board), "还在吗", &no, &mut |_| {}), Status::Finished);
+    assert_eq!(again.run_with(session, "还在吗", &picks, &no, &mut |_| {}), Status::Finished);
 
     let seen = rec.seen.lock().unwrap().clone();
     let is_prompt = |bs: &Vec<Block>| !bs.iter().any(|x| matches!(x, Block::ToolResult { .. }));

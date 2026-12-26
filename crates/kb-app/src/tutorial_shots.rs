@@ -10,7 +10,7 @@ const ZOOM: f64 = 0.45;
 
 pub fn run(c: &Env) {
     let theme = c.files.load().expect("主题有错");
-    let cull = Job { key: (theme.version, c.snap.rev), snap: c.snap.clone(), theme: std::sync::Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run();
+    let cull = Job { key: (theme.version, c.snap.rev), snap: c.snap.clone(), theme: std::sync::Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None, aspect: None }.run();
     let mut s = Shooter::new(&c.snap, c.dir);
     // 根空间里的框，从上到下。
     let mut tops: Vec<(f64, String, [f64; 2])> = c

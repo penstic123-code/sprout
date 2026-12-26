@@ -11,6 +11,10 @@ pub enum Key {
     Enter,
     Space,
     Escape,
+    ArrowLeft,
+    ArrowRight,
+    PageUp,
+    PageDown,
 }
 
 /// 一帧里发生的输入。按下和松开各有一个"这一帧发生了"的标记，这样一帧内按下又松开的快速点击也不丢。

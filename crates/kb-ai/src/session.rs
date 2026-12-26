@@ -24,7 +24,7 @@ pub use turns::{stop_turns, TurnHandle};
 use window::Window;
 
 use kb_command::{decode, render, tool_call, Ctx, Engine, ToolOut, OVER_LIMIT};
-use kb_domain::{Actor, Block, Id, Role, Tokens, Usage};
+use kb_domain::{Actor, Block, Id, Message, Role, Tokens, Usage};
 use serde_json::{json, Value};
 
 use crate::{
@@ -74,16 +74,27 @@ pub struct Chat {
     demo: std::sync::Mutex<demo_step::Turn>,
 }
 
-/// 一次工具调用新建的卡：直接调的 `create`，或 `batch` 里名为 `create` 的步骤（结果和步骤一一对应）。`v` 是命令的原始结果。
+/// 一次工具调用新建的卡：直接调的 `create` / `compose`，或 `batch` 里名为 `create` / `compose` 的步骤（结果和步骤一一对应）。`v` 是命令的原始结果。
 fn created_ids(name: &str, input: &str, v: &Value) -> Vec<Id> {
     let input: Value = serde_json::from_str(input).unwrap_or_default();
     let id = |r: &Value| r["id"].as_str()?.parse::<Id>().ok();
+    let cards = |r: &Value| -> Vec<Id> {
+        r["cards"].as_array().into_iter().flatten().filter_map(|x| x.as_str()?.parse::<Id>().ok()).collect()
+    };
     match name {
-        "create" => id(&v).into_iter().collect(),
+        "create" => id(v).into_iter().collect(),
+        "compose" => cards(v),
         "batch" => {
             let steps = input["commands"].as_array().into_iter().flatten();
             let results = v["results"].as_array().into_iter().flatten();
-            steps.zip(results).filter(|(s, _)| s["name"] == "create").filter_map(|(_, r)| id(r)).collect()
+            steps
+                .zip(results)
+                .flat_map(|(s, r)| match s["name"].as_str() {
+                    Some("create") => id(r).into_iter().collect(),
+                    Some("compose") => cards(r),
+                    _ => Vec::new(),
+                })
+                .collect()
         }
         _ => Vec::new(),
     }
@@ -110,6 +121,11 @@ pub(crate) fn component_event(block: Block) -> SessionEvent {
 pub(crate) fn new_session(engine: &Engine, title: &str) -> Result<Id, String> {
     let out = engine.exec("chat_session", json!({ "title": title }), &Ctx::new(Actor::User)).map_err(|e| e.to_string())?;
     out["id"].as_str().and_then(|s| s.parse().ok()).ok_or_else(|| "新会话没有 id".to_string())
+}
+
+/// 这一轮续哪个 CLI 会话（不续聊的本机 CLI 一律不续）：发话和预热按同一个算，常驻进程才对得上。
+fn cli_resume(cli: &LocalCli, history: &[Message]) -> Option<(String, u64)> {
+    local::resume(history, cli.kind).filter(|_| cli.resumable)
 }
 
 fn status_of(e: ModelError) -> Status {
@@ -183,7 +199,7 @@ impl Chat {
     }
 
     /// wake：每发出一个事件后调用一次（界面借它醒来重画，不必一轮进行中每帧空转）；不需要就传 `Arc::new(|| {})`。
-    pub fn start(self: &Arc<Self>, session: Id, canvas: Option<Id>, text: String, picks: Picks, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
+    pub fn start(self: &Arc<Self>, session: Id, text: String, picks: Picks, wake: Arc<dyn Fn() + Send + Sync>) -> TurnHandle {
         let (tx, events) = mpsc::channel();
         let cancel = Arc::new(AtomicBool::new(false));
         let (chat, flag) = (self.clone(), cancel.clone());
@@ -193,20 +209,28 @@ impl Chat {
                 let _ = tx.send(e);
                 wake();
             };
-            let status = chat.run_with(session, canvas, &text, &picks, &flag, &mut |e| send(e));
+            let status = chat.run_with(session, &text, &picks, &flag, &mut |e| send(e));
             send(SessionEvent::Done(status));
         });
         TurnHandle::register(events, cancel, worker)
     }
 
+    /// 预热（打开会话时在后台线程调）：走本机 CLI 时把接着这个会话的常驻进程先起好，第一句话不用等 CLI 起来（一次要几秒）。
+    /// 走密钥、或这种 CLI 不常驻时什么也不做。
+    pub fn warm(&self, session: Id) -> Result<(), String> {
+        let Backend::Local(cli) = &self.backend else { return Ok(()) };
+        let history = self.engine.store().messages(session).map_err(|e| e.to_string())?;
+        cli.warm(self, cli_resume(cli, &history).as_ref().map(|r| r.0.as_str()))
+    }
+
     /// 阻塞地跑完一轮对话（用户一句话 到 模型说完），返回结束状态。
-    pub fn run(&self, session: Id, canvas: Option<Id>, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
-        self.run_with(session, canvas, text, &Picks::default(), cancel, emit)
+    pub fn run(&self, session: Id, text: &str, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
+        self.run_with(session, text, &Picks::default(), cancel, emit)
     }
 
     /// 同 `run`，用户那句话还附着选中的东西 / 演示要求（`Picks`）。
-    pub fn run_with(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
-        self.turn(session, canvas, text, picks, cancel, emit).unwrap_or_else(Status::Failed)
+    pub fn run_with(&self, session: Id, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Status {
+        self.turn(session, text, picks, cancel, emit).unwrap_or_else(Status::Failed)
     }
 
     /// 按顺序追加几条消息，一次操作（工具调用和结果要一起写，见 kb-command chat_append）。
@@ -225,21 +249,21 @@ impl Chat {
         }
     }
 
-    fn turn(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
+    fn turn(&self, session: Id, text: &str, picks: &Picks, cancel: &AtomicBool, emit: &mut dyn FnMut(SessionEvent)) -> Result<Status, String> {
         // 这一轮里改了白板的操作：一轮说完作为"一次动作"交给界面，一键撤销（聊天消息本身不算）。
         let mut done_ops: Vec<String> = Vec::new();
         let mut created: Vec<Id> = Vec::new();
         let result = match &self.backend {
             Backend::Api(provider) => {
-                let window = self.open(session, canvas, text, picks, None, cancel)?;
-                *self.demo.lock().expect("演示板记录锁坏了") = demo_step::Turn { session, target: picks.target, board: None };
+                let window = self.open(session, text, picks, None, cancel)?;
+                *self.demo.lock().expect("演示板记录锁坏了") = demo_step::Turn { target: picks.target, board: None };
                 self.turn_loop(provider.as_ref(), session, &window, cancel, emit, &mut done_ops, &mut created)
             }
             Backend::Local(cli) => {
                 let history = self.engine.store().messages(session).map_err(|e| e.to_string())?;
-                let resume = local::resume(&history, cli.kind).filter(|_| cli.resumable);
+                let resume = cli_resume(cli, &history);
                 let since = resume.as_ref().map_or_else(|| history.last().map_or(0, |m| m.seq), |r| r.1);
-                self.open(session, canvas, text, picks, Some(since), cancel)?;
+                self.open(session, text, picks, Some(since), cancel)?;
                 let (status, calls) = cli.turn(self, session, resume, since, cancel, emit)?;
                 for c in calls {
                     done_ops.extend(c.raw["op"].as_str().map(String::from));
@@ -398,5 +422,33 @@ impl Chat {
         let op = v["op"].as_str().map(String::from);
         let card = component_card(name, &v);
         Ok((text, v, card, op))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn created_ids_extracts_create_compose_and_batch_cards() {
+        let (a, b, c) = (Id(1), Id(2), Id(3));
+        assert_eq!(created_ids("create", "{}", &json!({ "id": a.to_string() })), vec![a]);
+        assert_eq!(created_ids("compose", "{}", &json!({ "cards": [a.to_string(), b.to_string()] })), vec![a, b]);
+        let batch_in = json!({
+            "commands": [
+                { "name": "create", "args": {} },
+                { "name": "place", "args": {} },
+                { "name": "compose", "args": {} }
+            ]
+        })
+        .to_string();
+        let batch_out = json!({
+            "results": [
+                { "id": a.to_string() },
+                { "instance": Id(9).to_string() },
+                { "cards": [b.to_string(), c.to_string()] }
+            ]
+        });
+        assert_eq!(created_ids("batch", &batch_in, &batch_out), vec![a, b, c]);
     }
 }

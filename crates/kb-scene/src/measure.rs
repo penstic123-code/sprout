@@ -86,10 +86,14 @@ pub fn tokens(para: &str) -> Vec<&str> {
 /// 折行只看 宽 / 字号，所以这个比和框多大无关：乘框宽就是字号。在宽 1000 的框里按整数字号二分。
 pub fn fit(text: &str, tr: f32, lh: f32, aspect: f32, side: f32) -> f32 {
     const REF: u32 = 1000;
+    let max_em = text.chars().map(em).fold(0.0f32, f32::max);
     let ok = |px: u32| {
         let lines = rows_in(REF as f32 * aspect, px as f32, lh);
-        let w = REF as f32 - side * px as f32;
-        lines > 0 && w > 0.0 && wrap(text, px as f32, tr, w, lines + 1).len() <= lines
+        let w = REF as f32 - side * px as f32 - 1.0;
+        lines > 0
+            && w > 0.0
+            && (max_em + tr) * (px as f32) <= w
+            && wrap(text, px as f32, tr, w, lines + 1).len() <= lines
     };
     let (mut lo, mut hi) = (0, REF);
     while lo < hi {
@@ -105,22 +109,27 @@ pub fn rows_in(h: f32, px: f32, lh: f32) -> usize {
 }
 
 /// 同 `wrap`，折成几行时把行宽收到刚好还是这么多行：各行差不多长（"生活与 / 健康"，不是"生活与健 / 康"）。
-/// 放不下、末行带省略号的照原样（收窄只会更放不下）。
+/// 放不下、带省略号的照原样（收窄只会更放不下），试缩时也不会接受新冒出省略号的折法。
 pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Lines {
     let rows = wrap(text, size, tr, max_w, max_lines);
     let lines = rows.len();
-    if lines < 2 {
+    if lines < 2 || rows.iter().any(|x| x.ends_with('…')) {
         return rows;
     }
     let mut w = width(text, size, tr) / lines as f32;
     while w < max_w {
         let r = wrap(text, size, tr, w, lines + 1);
-        if r.len() <= lines && r.iter().all(|x| width(x, size, tr) <= w) {
+        let qw = quant(w);
+        if r.len() <= lines && r.iter().all(|x| !x.ends_with('…') && width(x, size, tr) <= qw) {
             return r;
         }
         w += size / 2.0;
     }
     rows
+}
+
+fn quant(max_w: f32) -> f32 {
+    if max_w.is_finite() && max_w > 0.0 { f32::from_bits(max_w.to_bits() & !0x3ff) } else { max_w }
 }
 
 /// 折成最多 max_lines 行，max_w 和 size 同一单位。
@@ -129,7 +138,7 @@ pub fn balanced(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) ->
 /// 宽先丢掉 f32 尾数的低 10 位（只往小取，相对差约 1/8000）再折、再当键：宽是屏上像素除回缩放倍数算的，
 /// 缩放时每帧差几位浮点尾数，按原值当键几乎每帧都不中；往小取，折好的每行仍放得进调用方给的宽（渲染器不会再折）。
 pub fn wrap(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Lines {
-    let w = if max_w.is_finite() && max_w > 0.0 { f32::from_bits(max_w.to_bits() & !0x3ff) } else { max_w };
+    let w = quant(max_w);
     let mut h = DefaultHasher::new();
     (text, size.to_bits(), tr.to_bits(), w.to_bits(), max_lines).hash(&mut h);
     WRAPS.with_borrow_mut(|m| m.get_or(h.finish(), || wrap_once(text, size, tr, w, max_lines).into()))
@@ -147,22 +156,31 @@ fn wrap_once(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Ve
         line.clear();
         let mut w = 0.0;
         // 一个词比一整行还宽（一长串数字、网址）：逐字可断，和渲染器（kb-text 的 overflow-wrap: anywhere）、聊天断行（kb-ui flow）一样，不截掉。
-        let fits = |t: &&str| ems(t, 0.0) * size <= max_w;
+        // 词尾空白只有后面还放得下字时才占宽。不能因为分词时附带的空格把整词挤到下一行。
+        let fits = |t: &str| ems(t.trim_end(), 0.0) * size <= max_w;
         // 放得下的词整个一段，放不下的逐字一段（不为每个词另开一个 Vec）。
         let units = tokens(para).into_iter().flat_map(|t| {
-            let whole = fits(&t);
+            let whole = fits(t);
             let chars = (!whole).then(|| t.char_indices().map(move |(i, c)| &t[i..i + c.len_utf8()]));
             whole.then_some(t).into_iter().chain(chars.into_iter().flatten())
         });
         for t in units {
             let next = ems(t, w);
-            if line.is_empty() || next * size <= max_w {
+            let visible = t.trim_end();
+            if line.is_empty() || next * size <= max_w || visible.is_empty() ||
+                (visible.len() < t.len() && ems(visible, w) * size <= max_w) {
                 line.push(t);
                 w = next;
                 continue;
             }
-            let carry = if t.chars().next().is_some_and(closing) && line.len() > 1 { line.pop() } else { None };
-            lines.push(line.concat().trim_end().to_string());
+            let carry = if t.chars().next().is_some_and(closing) && line.len() > 1 &&
+                line.last().is_some_and(|s| !s.ends_with(char::is_whitespace) && ems(t, ems(s, 0.0)) * size <= max_w) {
+                line.pop()
+            } else { None };
+            let row = line.concat();
+            if !row.trim_end().is_empty() {
+                lines.push(row.trim_end().to_string());
+            }
             if lines.len() > max_lines {
                 break 'paras;
             }
@@ -171,7 +189,11 @@ fn wrap_once(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Ve
             line[0] = line[0].trim_start();
             w = line.iter().fold(0.0, |w, s| ems(s, w));
         }
-        lines.push(line.concat());
+        let mut row = line.concat();
+        if w * size > max_w {
+            row.truncate(row.trim_end().len());
+        }
+        lines.push(row);
         if lines.len() > max_lines {
             break;
         }
@@ -199,6 +221,16 @@ fn wrap_once(text: &str, size: f32, tr: f32, max_w: f32, max_lines: usize) -> Ve
 mod long_word {
     use super::*;
 
+    #[test]
+    fn trailing_spaces_do_not_push_words_or_add_phantom_rows() {
+        let rows = wrap("one two three", 10.0, 0.0, 37.5, 8);
+        assert_eq!(&*rows, ["one two", "three"]);
+        let rows = wrap("甲乙  丙丁  戊己", 10.0, 0.0, 20.0, 8);
+        assert_eq!(&*rows, ["甲乙", "丙丁", "戊己"]);
+        assert_eq!(&*wrap("甲乙  ", 10.0, 0.0, 20.0, 1), ["甲乙"]);
+        assert_eq!(&*wrap("甲 乙\n丙", 10.0, 0.0, 120.0, 8), ["甲 乙", "丙"]);
+    }
+
     /// 卡片正文里没有断点的一长串：逐字折成几行、不截掉（只有行数用完才有省略号）。
     #[test]
     fn breaks_instead_of_cutting() {
@@ -207,5 +239,17 @@ mod long_word {
         assert!(rows.len() > 1);
         assert_eq!(rows.concat(), s);
         assert!(rows.iter().all(|r| width(r, 10.0, 0.0) <= 80.0));
+    }
+
+    /// 细长竖框（高远大于宽）里 fit 不能算出比单字还宽的字号，否则每行都会被截成省略号。
+    #[test]
+    fn tall_narrow_fit_keeps_all_chars_without_ellipsis() {
+        let text = "经典模型";
+        let rw = 40.0;
+        let ratio = fit(text, 0.02, 1.3, 3.5, 0.0);
+        let size = ratio * rw;
+        let rows = balanced(text, size, 0.02, rw, usize::MAX);
+        assert_eq!(rows.concat(), text);
+        assert!(rows.iter().all(|r| !r.contains('…')));
     }
 }

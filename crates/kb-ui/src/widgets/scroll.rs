@@ -42,8 +42,9 @@ impl Ui<'_> {
         }
         let w = thumb.size[0] * d;
         let inset = thumb.padding * d;
-        let min_h = (thumb.band * d / 2.0).min(view);
-        let max_h = (view / 2.0).min(thumb.band * d * 2.0).min(view);
+        // 单行附件栏或缩小的菜单可能比滑块最小高度的两倍还矮。
+        let max_h = (view / 2.0).min(thumb.band * d * 2.0).max(0.0);
+        let min_h = (thumb.band * d / 2.0).clamp(0.0, max_h);
         let h = (view * view / content).clamp(min_h, max_h);
         let travel = (view - h).max(0.0);
         let y = track[1] + travel * (top / max).clamp(0.0, 1.0);

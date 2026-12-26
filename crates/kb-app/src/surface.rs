@@ -22,8 +22,17 @@ pub struct Surface {
 impl Surface {
     /// images：卡片上位图相对的知识库文件夹；假数据时没有，图位只有占位。
     pub fn new(window: Arc<Window>, images: Option<PathBuf>, books: &mut Books) -> Self {
-        let mut cx = RenderContext { instance: kb_render::device::instance(), devices: Vec::new() };
         crate::image_pick::set_host(window.clone());
+        Self::build(window, images, Some(books))
+    }
+
+    /// 独立副窗口（全局速记小窗）的画布：不改全局文件选框的父窗口宿主，也不挂整套书页位图源。
+    pub fn new_aux(window: Arc<Window>, images: Option<PathBuf>) -> Self {
+        Self::build(window, images, None)
+    }
+
+    fn build(window: Arc<Window>, images: Option<PathBuf>, books: Option<&mut Books>) -> Self {
+        let mut cx = RenderContext { instance: kb_render::device::instance(), devices: Vec::new() };
         let size = window.inner_size();
         let surface = pollster::block_on(cx.create_surface(window.clone(), size.width.max(1), size.height.max(1), wgpu::PresentMode::AutoVsync))
             .expect("创建 surface 失败");
@@ -32,7 +41,9 @@ impl Surface {
             // 后台解好一张图就叫窗口重画一帧换上（winit 的 request_redraw 可以在别的线程上调）。
             let budget = crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes();
             renderer.set_images(root, budget, move || window.request_redraw());
-            renderer.add_source("page:", books.source());
+            if let Some(books) = books {
+                renderer.add_source("page:", books.source());
+            }
         }
         let egui = egui_wgpu::Renderer::new(&cx.devices[surface.dev_id].device, surface.format, Default::default());
         Self { cx, surface, renderer, egui, root: images }
@@ -67,12 +78,12 @@ impl Surface {
         let frame = match self.surface.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f) | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
             _ => {
-                self.upload(&mut egui);
+                let dev = &self.cx.devices[self.surface.dev_id];
+                egui.upload(&mut self.egui, &dev.device, &dev.queue);
                 self.cx.configure_surface(&self.surface);
                 return false;
             }
         };
-        self.upload(&mut egui);
         let dev = &self.cx.devices[self.surface.dev_id];
         let (device, queue) = (&dev.device, &dev.queue);
         let size = self.size();
@@ -80,13 +91,24 @@ impl Surface {
         let view = frame.texture.create_view(&Default::default());
         let mut enc = device.create_command_encoder(&Default::default());
         self.surface.blitter.copy(device, &mut enc, &self.surface.target_view, &view);
-        let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: egui.ppp };
-        let extra = self.egui.update_buffers(device, queue, &mut enc, &egui.prims, &screen);
+        egui.draw(&mut self.egui, device, queue, enc, &view, size);
+        queue.present(frame);
+        true
+    }
+
+}
+
+impl EguiFrame {
+    /// 输入层与底图分开画。真实窗口和离屏检查用同一批字形、纹理和缩放规则。
+    pub(crate) fn draw(mut self, renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device, queue: &wgpu::Queue, mut enc: wgpu::CommandEncoder, view: &wgpu::TextureView, size: [u32; 2]) {
+        self.upload(renderer, device, queue);
+        let screen = egui_wgpu::ScreenDescriptor { size_in_pixels: size, pixels_per_point: self.ppp };
+        let extra = renderer.update_buffers(device, queue, &mut enc, &self.prims, &screen);
         {
             let pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("egui"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
+                    view,
                     depth_slice: None,
                     resolve_target: None,
                     // Load：保留白板画好的内容，egui 只叠在上面。
@@ -97,24 +119,19 @@ impl Surface {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            self.egui.render(&mut pass.forget_lifetime(), &egui.prims, &screen);
+            renderer.render(&mut pass.forget_lifetime(), &self.prims, &screen);
         }
         queue.submit(extra.into_iter().chain([enc.finish()]));
-        queue.present(frame);
-        true
     }
 
-    /// 应用 egui 的纹理增量并清空（egui 要求每个增量都被处理）。
-    /// 释放可以立刻做：本帧的图元不再引用被释放的纹理，GPU 上在用的资源由 wgpu 保活。
-    fn upload(&mut self, egui: &mut EguiFrame) {
-        let dev = &self.cx.devices[self.surface.dev_id];
-        for (id, deltas) in egui.textures.set.drain() {
-            for d in &deltas {
-                self.egui.update_texture(&dev.device, &dev.queue, id, d);
+    fn upload(&mut self, renderer: &mut egui_wgpu::Renderer, device: &wgpu::Device, queue: &wgpu::Queue) {
+        for (id, deltas) in self.textures.set.drain() {
+            for delta in &deltas {
+                renderer.update_texture(device, queue, id, delta);
             }
         }
-        for id in egui.textures.free.drain() {
-            self.egui.free_texture(&id);
+        for id in self.textures.free.drain() {
+            renderer.free_texture(&id);
         }
     }
 }

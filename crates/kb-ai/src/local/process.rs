@@ -5,7 +5,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::mpsc::{self, Receiver},
+    sync::mpsc::{self, Receiver, Sender},
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -60,9 +60,11 @@ pub(crate) struct Running {
     /// 标准输出的行；进程那头关掉就断开。
     pub lines: Receiver<String>,
     errors: Option<JoinHandle<String>>,
+    /// 往标准输入写的话。取走（`hang_up`）= 关上标准输入：一次性的进程靠它知道话说完了；常驻的一直开着，一轮写一行。
+    input: Option<Sender<String>>,
 }
 
-pub(crate) fn spawn(mut command: Command, input: String) -> io::Result<Running> {
+pub(crate) fn spawn(mut command: Command) -> io::Result<Running> {
     let tree = Tree::new()?;
     tree.prepare(&mut command);
     let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn()?;
@@ -71,8 +73,15 @@ pub(crate) fn spawn(mut command: Command, input: String) -> io::Result<Running> 
         return Err(e);
     }
     let (mut stdin, stdout, mut stderr) = (child.stdin.take().expect("接了管道"), child.stdout.take().expect("接了管道"), child.stderr.take().expect("接了管道"));
-    // 写、读各开一条线程：对方不收或不说话时，会话线程照样能看取消。写完丢掉 stdin，对方就知道话说完了。
-    thread::spawn(move || stdin.write_all(input.as_bytes()));
+    // 写、读各开一条线程：对方不收或不说话时，会话线程照样能看取消。发话的一头丢掉，写线程收尾、丢掉 stdin。
+    let (input, said) = mpsc::channel::<String>();
+    thread::spawn(move || {
+        for text in said {
+            if stdin.write_all(text.as_bytes()).and_then(|()| stdin.flush()).is_err() {
+                break;
+            }
+        }
+    });
     let (tx, lines) = mpsc::channel();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines().map_while(Result::ok) {
@@ -86,10 +95,33 @@ pub(crate) fn spawn(mut command: Command, input: String) -> io::Result<Running> 
         let _ = stderr.read_to_end(&mut bytes);
         String::from_utf8_lossy(&bytes).into_owned()
     });
-    Ok(Running { child: Some(child), tree, lines, errors: Some(errors) })
+    Ok(Running { child: Some(child), tree, lines, errors: Some(errors), input: Some(input) })
 }
 
 impl Running {
+    /// 往标准输入写一段话（写线程去写，这里不等）。
+    pub fn say(&self, text: String) {
+        if let Some(input) = &self.input {
+            let _ = input.send(text);
+        }
+    }
+
+    /// 进程还在不在（常驻的在两轮之间可能自己没了）。
+    pub fn alive(&mut self) -> bool {
+        self.child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+
+    /// 进程号（测试看它是不是真的收掉了）。
+    #[cfg(test)]
+    pub fn id(&self) -> u32 {
+        self.child.as_ref().map_or(0, Child::id)
+    }
+
+    /// 关上标准输入（写完已经交出去的话之后）。
+    pub fn hang_up(&mut self) {
+        self.input = None;
+    }
+
     /// 结束整棵进程树，返回它在标准错误里说的话。
     pub fn stop(mut self) -> String {
         self.kill();

@@ -2,7 +2,6 @@
 //! 落在展开的框里就进那个框，和 new_card 同一个判断、同一个换坐标。默认标题和列名是这里的规则，界面不再手拼。
 
 use kb_domain::Id;
-use kb_layout::space::Spaces;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -37,7 +36,7 @@ impl Command for NewSheet {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let pos = Spaces::of(cx.snap, cx.settings.space.geometry()).convert(a.here, a.into, a.pos);
+        let pos = cx.geo().spaces(cx.snap).convert(a.here, a.into, a.pos);
         let cols: Vec<Value> = COLS.iter().map(|l| json!({ "label": l })).collect();
         let rows: Vec<Value> = (0..ROWS).map(|_| json!({ "cells": {} })).collect();
         let at = spot::at_args(cx.snap, &cx.settings.space, pos, a.into, &[("title", json!(TITLE)), ("add_cols", json!(cols)), ("add_rows", json!(rows))]);

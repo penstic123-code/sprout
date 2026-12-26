@@ -13,6 +13,7 @@ mod cards;
 mod comps;
 mod drawn;
 mod edges;
+mod export;
 mod hits;
 mod pick;
 
@@ -85,6 +86,8 @@ pub struct Board {
     hover_focus: Option<(Id, f64)>,
     /// 这一帧画什么（walk.rs）：展开集合、各框级别、展开进度跨帧记在里面。
     walk: Walk,
+    /// 挑出的卡片只在本帧使用。保留容量，避免全景平移时每帧重分配上万项。
+    picks: Vec<walk::Pick>,
     probe: Probe,
     /// 每做完一步调一下（`on_phase`）；平时没有。
     phase: Option<Box<dyn FnMut(Phase)>>,
@@ -118,6 +121,8 @@ pub struct Board {
     config: Config,
     /// 设置 `[link]` 的自动链接门槛（`set_link`，打开知识库时给）；没给之前不认关键词。
     link: Option<kb_domain::LinkRule>,
+    /// 量卡的人（ruler.rs）：拿着图片比例的查法（建白板时给）和白板此刻的主题；软件把它装进命令层，命令层量的卡和白板画的一样高。
+    sizer: Arc<crate::ruler::Sizer>,
 }
 
 pub struct Frame {
@@ -279,6 +284,7 @@ impl Board {
             hovered: None,
             hover_focus: None,
             walk: Walk::default(),
+            picks: Vec::new(),
             probe: Probe::default(),
             phase: None,
             pull: pick::Pull::default(),
@@ -296,7 +302,14 @@ impl Board {
             theme: None,
             config,
             link: None,
+            sizer: Arc::new(crate::ruler::Sizer::new(None)),
         }
+    }
+
+    /// 量卡的人（带图片比例的查法，ruler.rs）：建白板时给，卡按图的比例长高；软件把同一个装进命令层。
+    pub fn with_sizer(mut self, sizer: Arc<crate::ruler::Sizer>) -> Self {
+        self.sizer = sizer;
+        self
     }
 
     /// 自动链接的门槛（设置 `[link]`）：变了就重建一份缓存，卡面和反链按新门槛认。
@@ -408,10 +421,14 @@ impl Board {
         }
         let theme_arc = match &self.theme {
             Some(t) if t.version == theme.version => t.clone(),
-            _ => self.theme.insert(Arc::new(theme.clone())).clone(),
+            _ => {
+                let t = self.theme.insert(Arc::new(theme.clone())).clone();
+                self.sizer.set_theme(t.clone());
+                t
+            }
         };
         let prev = self.cull.as_ref().map(|c| c.basis.mentions.clone());
-        let job = Job { key: want, snap: snap.clone(), theme: theme_arc, config: self.config, link: self.link, prev };
+        let job = Job { key: want, snap: snap.clone(), theme: theme_arc, config: self.config, link: self.link, prev, aspect: self.sizer.aspect() };
         self.asked = Some(want);
         if self.background {
             self.job = Some(job);
@@ -473,20 +490,20 @@ impl Board {
         let cx = Cx { snap, basis: &cull.basis, sp, cur, view, theme, ui, now, level, far, hovered, active_hover, changed, zoom, dpr, screen, frozen: theme.lod.map / sp.body * dpr, missing: &self.missing };
 
         // ── 第一步：挑出这一帧要画的（只和看得见的成正比），聚焦的这一圈另外拉进来。
-        let mut picks = Vec::new();
+        self.picks.clear();
         let mut opened = std::mem::take(&mut self.opened);
         reach(&mut self.phase, Phase::Begin);
         let skip = self.pull.update(&cx, cull.key);
         let input = walk::Input { sp, snap, cur, view, theme, level, now, skip, drag: ui.drag, shift: ui.shift };
-        self.walk.run(&input, &mut picks, &mut opened);
-        self.probe = Probe { picks: picks.len(), opened: opened.len(), lift_redone: false };
+        self.walk.run(&input, &mut self.picks, &mut opened);
+        self.probe = Probe { picks: self.picks.len(), opened: opened.len(), lift_redone: false };
         reach(&mut self.phase, Phase::Walk);
-        self.pull.push(&cx, &mut picks);
+        self.pull.push(&cx, &mut self.picks);
         let shown = Shown::new(sp, cur, opened);
 
         // ── 第二步：画。框和卡；组件和卡同一层；笔迹压在卡上面；然后连线、提议框、连接点。
         self.drawn.reset(sp.items.len());
-        let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
+        let laid = self.cards.paint(&cx, cull.key, &shown, self.walk.body(), &self.picks, &mut self.drawn, &mut layers, &mut self.hits.foots);
         reach(&mut self.phase, Phase::Cards);
         if ui.focus.is_none() {
             comps::paint(&cx, &shown, &laid, &mut layers.items, &mut self.hits.pills, &mut self.hits.over);

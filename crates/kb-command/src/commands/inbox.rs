@@ -4,7 +4,7 @@
 //! 白板也能在收集盒里（主人 2026-11-26）：一块区域上全是草稿卡 = 还没整理过的材料（聊天"做成白板"、读书白板），算在收集盒；
 //! 里面有一张转正了（整理看过或用户确认）就离开。不加状态字段：认法只看卡已有的 `status`。
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use kb_domain::{excerpt, markdown, media, prop, Id, RelationKind, Snapshot, Status};
 use serde::Deserialize;
@@ -39,6 +39,7 @@ impl Command for Inbox {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let group = a.group.unwrap_or_else(|| "created".into());
+        let is_topics = group == "topics";
         let over = kb_domain::prop::Query { group: Some(group), ..Default::default() };
         let q = query::resolve(cx.settings, Some("inbox"), over)?;
         let rows = query::run(cx.snap, &q, &crate::clock::today())?;
@@ -52,24 +53,111 @@ impl Command for Inbox {
         let cards: Vec<Id> = rows.cards.into_iter().filter(keep).collect();
         let chars = cx.settings.inbox.text_chars;
         let items: Vec<Value> = cards.iter().map(|id| item(cx, *id, chars)).collect();
-        let groups: Vec<Value> = rows
-            .groups
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(|(v, ids)| {
-                let ids: Vec<Id> = ids.into_iter().filter(keep).collect();
-                (!ids.is_empty()).then(|| json!({ "value": v, "items": ids }))
-            })
-            .collect();
+        let raw_groups = rows.groups.unwrap_or_default();
+        let groups: Vec<Value> = if is_topics {
+            partition_topics(cx.snap, raw_groups, keep)
+                .into_iter()
+                .filter(|(_, ids)| !ids.is_empty())
+                .map(|(v, ids)| json!({ "value": v, "items": ids }))
+                .collect()
+        } else {
+            raw_groups
+                .into_iter()
+                .filter_map(|(v, ids)| {
+                    let ids: Vec<Id> = ids.into_iter().filter(keep).collect();
+                    (!ids.is_empty()).then(|| json!({ "value": v, "items": ids }))
+                })
+                .collect()
+        };
         Ok(Plan::read(json!({ "waiting": cards.len(), "items": items, "groups": groups, "boards": boards(cx.snap, &cx.settings.space.default_board) })))
     }
+}
+
+/// 解析卡上 `dest` 指向的区域。
+fn dest_region<'a>(snap: &'a Snapshot, id: Id) -> Option<&'a kb_domain::Region> {
+    let d = prop::of(snap, id, DEST)?.words().concat();
+    d.parse::<Id>().ok().and_then(|i| snap.regions.get(&i)).or_else(|| snap.region_named(&d))
+}
+
+/// 主题分组时，把未显式标 `topics` 的卡片按自然来源自动分桶（书摘 → 建议去处 → AI 对话 → 来源卡 → 媒体 / 资料 → 其余留 None）。
+fn partition_topics(snap: &Snapshot, raw_groups: Vec<(Option<String>, Vec<Id>)>, keep: impl Fn(&Id) -> bool) -> Vec<(Option<String>, Vec<Id>)> {
+    let mut book_of: HashMap<Id, String> = HashMap::new();
+    let mut source_of: HashMap<Id, String> = HashMap::new();
+    for r in snap.relations.iter().filter(|r| r.live()) {
+        let Some(title) = snap.nodes.get(&r.to).map(|n| n.title.trim()).filter(|t| !t.is_empty()) else { continue };
+        match &r.kind {
+            RelationKind::Semantic(k) if k == excerpt::RELATION => {
+                book_of.entry(r.from).or_insert_with(|| format!("《{title}》"));
+            }
+            RelationKind::Semantic(k) if k == kb_domain::deck::SOURCE => {
+                source_of.entry(r.from).or_insert_with(|| title.to_string());
+            }
+            _ => {}
+        }
+    }
+    let natural_bucket = |id: Id| -> Option<(u8, String)> {
+        if let Some(book) = book_of.get(&id) {
+            return Some((0, book.clone()));
+        }
+        if let Some(r) = dest_region(snap, id) {
+            return Some((1, format!("→ {}", r.name)));
+        }
+        if prop::of(snap, id, "chat_session").is_some() {
+            return Some((2, "AI 对话".into()));
+        }
+        if let Some(src) = source_of.get(&id) {
+            return Some((3, src.clone()));
+        }
+        match snap.nodes.get(&id)?.kind.as_str() {
+            "photo" => Some((4, "图片".into())),
+            "audio" => Some((4, "录音".into())),
+            "video" => Some((4, "视频".into())),
+            "source" => Some((4, "资料".into())),
+            _ => None,
+        }
+    };
+
+    let mut out: Vec<(Option<String>, Vec<Id>)> = Vec::new();
+    let mut natural: BTreeMap<(u8, String), Vec<Id>> = BTreeMap::new();
+    let mut plain: Vec<Id> = Vec::new();
+    for (v, ids) in raw_groups {
+        let ids: Vec<Id> = ids.into_iter().filter(&keep).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        if v.is_some() {
+            out.push((v, ids));
+        } else {
+            for id in ids {
+                match natural_bucket(id) {
+                    Some(bucket) => natural.entry(bucket).or_default().push(id),
+                    None => plain.push(id),
+                }
+            }
+        }
+    }
+    for ((_, label), ids) in natural {
+        if let Some((_, existing)) = out.iter_mut().find(|(v, _)| v.as_deref() == Some(label.as_str())) {
+            for id in ids {
+                if !existing.contains(&id) {
+                    existing.push(id);
+                }
+            }
+        } else {
+            out.push((Some(label), ids));
+        }
+    }
+    if !plain.is_empty() {
+        out.push((None, plain));
+    }
+    out
 }
 
 /// 一张卡：id、标题、种类、记录时间（Unix 秒，ULID 里的）、卡面摘要和附件名（card_face）、建议去处。
 fn item(cx: &Cx, id: Id, chars: usize) -> Value {
     let n = &cx.snap.nodes[&id];
     let (text, file) = card_face(&n.body, chars);
-    let dest = prop::of(cx.snap, id, DEST).map(|v| v.words().concat()).and_then(|d| d.parse::<Id>().ok().and_then(|i| cx.snap.regions.get(&i)).or_else(|| cx.snap.region_named(&d))).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
+    let dest = dest_region(cx.snap, id).map(|r| json!({ "region": r.id, "name": r.name, "at": spot(cx, r.id) }));
     json!({ "id": id, "title": n.title, "kind": n.kind, "status": n.status.word(), "ts": ts(id), "text": text, "file": file, "dest": dest })
 }
 
@@ -85,7 +173,13 @@ pub fn card_face(body: &str, chars: usize) -> (String, Option<String>) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{Actor, Change, Id, Operation, Region, Store};
+    use serde_json::json;
+
     use super::card_face;
+    use crate::{commands::tests::MemStore, Ctx, Engine, Settings};
 
     #[test]
     fn only_a_card_without_its_own_words_is_an_attachment_card() {
@@ -100,11 +194,65 @@ mod tests {
         assert_eq!(card_face(only, 120), (String::new(), Some("土壤 记录 (三月).pdf".into())));
         assert_eq!(card_face("![](<../files/阳台 照片 (1).png>)\n", 120), (String::new(), Some("阳台 照片 (1).png".into())));
     }
+
+    #[test]
+    fn topics_group_partitions_natural_sources_into_named_drawers() {
+        let store = Arc::new(MemStore::default());
+        let engine = Engine::new(store.clone(), Settings::load(None).unwrap());
+        let ctx = Ctx::new(Actor::User);
+
+        // 书卡 + 摘录卡（excerpt_of -> 书）
+        let book: Id = engine.exec("create", json!({ "title": "置身事内", "kind": "source" }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let excerpt: Id = engine.exec("excerpt", json!({ "book": book.to_string(), "page": 1, "text": "地方财政" }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+
+        // 目标区域 + 带 dest 的卡
+        let region_id = Id(100);
+        store
+            .apply(Operation {
+                id: "reg-1".into(),
+                actor: Actor::User,
+                session: None,
+                expected_rev: None,
+                undoes: Vec::new(),
+                changes: vec![Change::Region {
+                    before: None,
+                    after: Some(Region { id: region_id, name: "读书".into(), bounds: [0.0; 4], style: None, page: None }),
+                }],
+            })
+            .unwrap();
+        let with_dest: Id = engine.exec("create", json!({ "title": "有去处的卡", "kind": kb_domain::node::NOTE }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        engine.exec("set_property", json!({ "node": with_dest.to_string(), "key": "dest", "value": region_id.to_string() }), &ctx).unwrap();
+
+        // AI 对话来源卡（chat_session 属性）
+        let chat_card: Id = engine.exec("create", json!({ "title": "对话摘录", "kind": kb_domain::node::NOTE }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        engine.exec("set_property", json!({ "node": chat_card.to_string(), "key": "chat_session", "value": "sess_1" }), &ctx).unwrap();
+
+        // 图片卡 + 普通草稿卡
+        let photo: Id = engine.exec("create", json!({ "title": "窗外", "kind": "photo" }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let plain: Id = engine.exec("create", json!({ "title": "随手记", "kind": kb_domain::node::NOTE }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+
+        let res = engine.exec("inbox", json!({ "group": "topics" }), &ctx).unwrap();
+        let groups = res["groups"].as_array().unwrap();
+        let find_group = |name: Option<&str>| -> Vec<Id> {
+            groups
+                .iter()
+                .find(|g| g["value"].as_str() == name)
+                .map(|g| g["items"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().parse().unwrap()).collect())
+                .unwrap_or_default()
+        };
+
+        assert_eq!(find_group(Some("《置身事内》")), vec![excerpt]);
+        assert_eq!(find_group(Some("→ 读书")), vec![with_dest]);
+        assert_eq!(find_group(Some("AI 对话")), vec![chat_card]);
+        assert_eq!(find_group(Some("图片")), vec![photo]);
+        assert_eq!(find_group(Some("资料")), vec![book]);
+        assert_eq!(find_group(None), vec![plain]);
+    }
 }
 
 /// 照建议放过去时的落点（excerpt 的 board 也用它）：区域根空间里离已有卡的中心最近的空位（spot.rs，`[space] slot` 当卡的大小）。
 pub(super) fn spot(cx: &Cx, region: Id) -> [f64; 2] {
-    crate::spot::room_in(cx.snap, &cx.settings.space, region, None, None, cx.settings.space.slot, &cx.busy()).pos
+    crate::spot::room_in(cx.snap, cx.geo(), region, None, None, cx.settings.space.slot, &cx.busy()).pos
 }
 
 /// 收集盒里的白板：区域上有卡、而且全是草稿（主白板不算收集盒白板）；加上没保留的演示板（带 frame）。新的在前（区域 id 里的时间）。first：开它时镜头对准的那张；book：读书白板的书卡（别的白板是 null）。
@@ -113,7 +261,7 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
     for i in snap.instances.iter().filter(|i| kb_domain::board::on_map(snap, i)) {
         on.entry(i.region).or_default().push(i.node);
     }
-    let book_of: HashMap<Id, Id> = snap.relations.iter().filter(|x| x.live() && x.kind == RelationKind::Semantic(excerpt::RELATION.into())).map(|x| (x.from, x.to)).collect();
+    let books = kb_domain::board::book_boards(snap);
     let mut out: Vec<(Id, Value)> = on
         .into_iter()
         .filter_map(|(r, nodes)| {
@@ -125,7 +273,7 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
             let notes: HashSet<Id> = nodes.iter().copied().filter(|n| snap.nodes.contains_key(n)).collect();
             let draft = !notes.is_empty() && notes.iter().all(|n| snap.nodes[n].status == Status::Draft);
             // 读书白板：卡是同一本书的摘录（`excerpt_of`），带上书卡 id，收集盒点开它回这本书的阅读页（reading.md 第 2 节）。
-            let book = nodes.iter().find_map(|n| book_of.get(n)).copied();
+            let book = books.get(&r).copied();
             draft.then(|| (r, json!({ "region": r, "name": region.name, "count": notes.len(), "first": nodes[0], "ts": ts(r), "book": book })))
         })
         .collect();
@@ -139,13 +287,13 @@ fn boards(snap: &Snapshot, default_board: &str) -> Vec<Value> {
     // 收回收集盒的子白板、单张与架子读书白板（架子根上的 group 框，kb-domain shelf.rs）：一块一条，显示成一块白板而不是一堆散卡；
     // 独立地图（kind == map）列在地图下拉，不列在收集盒；收回收集盒的单张卡（非框）也不是白板。
     // 和演示板一样带 frame，拖出来就是把这个框 `move` 回白板。排序用框实例 id（收回时不换 id，就按摆上白板的时间）。
-    for f in snap.instances.iter().filter(|i| kb_domain::shelf::holds(i) && i.parent.is_none()) {
+    for f in snap.instances.iter().filter(|i| kb_domain::board::whole(i)) {
         let Some(node) = snap.nodes.get(&f.node) else { continue };
         if node.kind == kb_domain::board::MAP || !kb_domain::board::is_frame(snap, f) {
             continue;
         }
         let inside: Vec<Id> = snap.instances.iter().filter(|i| i.parent == Some(f.id)).map(|i| i.node).collect();
-        let book = inside.iter().find_map(|n| book_of.get(n)).copied();
+        let book = books.get(&f.id).copied();
         out.push((f.id, json!({ "region": f.region, "name": node.title, "count": inside.len(), "first": inside.first().copied().unwrap_or(f.node), "ts": ts(f.id), "book": book, "frame": f.id })));
     }
     out.sort_by(|a, b| b.0.cmp(&a.0));

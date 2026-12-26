@@ -52,6 +52,15 @@ pub struct Deck {
     pub suggested: usize,
 }
 
+/// 未分类闪卡按来源自动归出的一叠（来自 `deck_cards` 的 `sources`）。
+#[derive(Clone, Debug, PartialEq)]
+pub struct SourceGroup {
+    pub key: String,
+    pub kind: String,
+    pub title: String,
+    pub nodes: Vec<Id>,
+}
+
 impl Deck {
     /// 现在可学的张数（已到期 + 未复习过的新卡）。
     pub fn ready(&self) -> usize {
@@ -100,7 +109,7 @@ impl DeckList {
         self.due_total + self.new_total
     }
 
-    /// 待收的 AI 卡一共几张（闪卡页顶行的小钮）。
+    /// 各包尚未加入复习的 AI 草稿总数（首页右栏的入口）。
     pub fn suggested_total(&self) -> usize {
         self.list.iter().map(|d| d.suggested).sum()
     }
@@ -123,6 +132,19 @@ impl DeckList {
 /// `deck_cards` 的回答里的卡（待收卡不在这里）。
 pub fn cards(v: &Value) -> Vec<Card> {
     v["cards"].as_array().into_iter().flatten().filter_map(card).collect()
+}
+
+/// `deck_cards` 回答里的自动来源叠（只在未分类时非空）。
+pub fn sources(v: &Value) -> Vec<SourceGroup> {
+    v["sources"].as_array().into_iter().flatten().filter_map(source_group).collect()
+}
+
+fn source_group(v: &Value) -> Option<SourceGroup> {
+    let key = v["key"].as_str()?.to_string();
+    let kind = v["kind"].as_str().unwrap_or("note").to_string();
+    let title = v["title"].as_str()?.to_string();
+    let nodes = v["nodes"].as_array()?.iter().filter_map(|n| n.as_str()?.parse::<Id>().ok()).collect();
+    Some(SourceGroup { key, kind, title, nodes })
 }
 
 fn deck(v: &Value, key: DeckKey) -> Option<Deck> {
@@ -160,4 +182,28 @@ fn card(v: &Value) -> Option<Card> {
 
 fn count(v: &Value) -> usize {
     v.as_u64().unwrap_or(0) as usize
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn reads_inbox_sources_from_deck_cards_reply() {
+        let n1 = Id(101);
+        let n2 = Id(102);
+        let v = json!({
+            "cards": [],
+            "sources": [
+                { "key": "book:1", "kind": "book", "title": "认知科学", "nodes": [n1.to_string(), n2.to_string()] },
+                { "key": "chat", "kind": "chat", "title": "AI 对话", "nodes": [n2.to_string()] }
+            ]
+        });
+        let got = sources(&v);
+        assert_eq!(got, vec![
+            SourceGroup { key: "book:1".into(), kind: "book".into(), title: "认知科学".into(), nodes: vec![n1, n2] },
+            SourceGroup { key: "chat".into(), kind: "chat".into(), title: "AI 对话".into(), nodes: vec![n2] },
+        ]);
+    }
 }

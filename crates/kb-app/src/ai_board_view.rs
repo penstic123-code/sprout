@@ -1,6 +1,7 @@
 //! 画白板这边的 AI 演示（规则在 ai_board.rs）：正在讲的卡外一圈很淡的紫光（`[ai_demo] ring`、`ring_width`，不加光点）、
-//! 卡角小号（第几步）、板上一排图标钮（指着出名字）：演示板上 = 保留 · 拿掉（· 跟随，停了跟随时）；
-//! 被 AI 这一轮改过的板上（`ChatPane::changed` 的 boards 里有当前地图，或 boards 空 = 只有收集盒草稿）=「AI 改了 N 张」+ 保留 · 撤回。只画和认点了哪颗，做什么在 board_page.rs。
+//! 卡角小号（第几步）、板上一排图标钮（指着出名字）：演示板上 = 保留 · 拿掉；
+//! 被 AI 这一轮改过的板上（`ChatPane::changed` 的 boards 里有当前地图，或 boards 空 = 只有收集盒草稿）=「AI 改了 N 张」+ 保留 · 撤回；
+//! 这一轮还在讲、用户停了跟随时，哪块板上都在末尾加一颗跟随。只画和认点了哪颗，做什么在 board_page.rs。
 
 use kb_domain::{demo, Id, Snapshot};
 use kb_scene::{
@@ -40,10 +41,11 @@ pub type Row = (Option<String>, Vec<(&'static str, Icon, &'static str)>);
 /// 这一帧板上出哪几颗钮、前面写什么字。here 是当前空间（框实例，None = 根空间），演示板就是它的枢纽卡。
 pub fn row(ai: &AiBoard, chat: &ChatPane, snap: &Snapshot, here: Option<Id>) -> Row {
     let board = here.and_then(|f| snap.instance(f)).map(|i| i.node).filter(|n| snap.nodes.get(n).is_some_and(demo::is_demo));
+    let follow = ai.paused().then_some(FOLLOW);
     match (board, chat.changed.as_ref().filter(|c| c.boards.is_empty() || c.boards.contains(&here))) {
-        (Some(_), _) => (None, [KEEP, REMOVE].into_iter().chain(ai.paused().then_some(FOLLOW)).collect()),
-        (None, Some(c)) => (Some(format!("AI 改了 {} 张", c.n)), vec![KEEP, REVERT]),
-        (None, None) => (None, Vec::new()),
+        (Some(_), _) => (None, [KEEP, REMOVE].into_iter().chain(follow).collect()),
+        (None, Some(c)) => (Some(format!("AI 改了 {} 张", c.n)), [KEEP, REVERT].into_iter().chain(follow).collect()),
+        (None, None) => (None, follow.into_iter().collect()),
     }
 }
 

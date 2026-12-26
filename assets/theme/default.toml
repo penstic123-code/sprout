@@ -55,7 +55,7 @@ ink        = "#2A2724"
 ink2       = "#403C37"
 ink3       = "#6F6963"
 select     = "#EDE5D5"   # 编辑页的选区底：暖棕淡沙，比当前行的 $tray 浅一档
-veil       = "mix($desk, $clear, 0.38)"   # 桌面色 62%：搜索蒙层
+veil       = "mix($desk, $clear, 0.22)"   # 桌面色 78%：聚焦看与搜索蒙层更沉静，压住背景杂卡
 veil_drop  = "mix($desk, $clear, 0.12)"   # 桌面色 88%：拖文件进窗时的蒙层
 ink4       = "mix($ink, $clear, 0.66)"   # 墨 34%：线、波形、把手
 ink25      = "mix($ink, $clear, 0.75)"   # 墨 25%：远看的连线（比近看浅一档）
@@ -77,6 +77,8 @@ wash = "#C6DDF7"
 ink12 = "mix($ink, $clear, 0.88)"   # 墨 12%：格子第 1 档
 # 书（ui-redesign.md「阅读规矩」）：摘录标记的朱红（全界面唯一的红），书脊的几种封面色（按书轮流取）。
 mark_red = "#D4472A"
+spine_ink_dark  = "#2A2724"
+spine_ink_light = "#FFFDF8"
 spine1 = "#9C3B2A"
 spine2 = "#2F5D73"
 spine3 = "#3E4A3B"
@@ -89,7 +91,6 @@ ink20 = "mix($ink, $clear, 0.8)"    # 墨 20%：AI 柱"整理"
 ink24 = "mix($ink, $clear, 0.76)"   # 墨 24%：格子第 2 档
 ink40 = "mix($ink, $clear, 0.6)"    # 墨 40%：格子第 3 档、框选框的线
 ink04 = "mix($ink, $clear, 0.965)"  # 墨 3.5%：框选框的底
-ink58 = "mix($ink, $clear, 0.42)"   # 墨 58%：AI 柱"对话"
 ink60 = "mix($ink, $clear, 0.4)"    # 墨 60%：格子第 4 档
 
 # ── 影：接触影（near）+ 环境影（far），y 向下。屏里不直接引，只用 [elev.*] 成对的高度（check-look V12）。
@@ -229,6 +230,7 @@ o_faded = 0.12
 dur_fast = 160
 dur_mid  = 240
 dur_slow = 360
+o_tint  = 0.2
 o_dim   = 0.35
 o_half  = 0.5
 o_ghost = 0.25
@@ -430,6 +432,8 @@ tray_down = { ms = "$dur_fast", ease = "std" }
 tag_delay = { ms = 450, ease = "std" }
 # 全局状态条（kb-app notice.rs）：这么久后自己消失（只用 ms）。
 notice_hold = { ms = 12000, ease = "std" }
+receipt_hold = { ms = 4200, ease = "std" }
+drop_dwell = { ms = "$dur_slow", ease = "out_cubic" }
 # 页的滚动位置条（kb-ui rail.rs）：rail_hold 滚完后还清楚多久（只用 ms）、rail 淡入淡出。
 rail_hold = { ms = 1000, ease = "std" }
 rail      = { ms = "$dur_mid", ease = "std" }
@@ -517,6 +521,7 @@ opacity   = 1
 #    选一份（浮条 B4b 只写名字）；同一层里先盖标题装饰、最后卡面，所以便利贴能把荧光笔去掉。
 [face.plain]
 fill    = "$paper"
+title   = { color = "$paper_ink" }
 body    = { color = "$paper_ink2" }
 tag     = { color = "$paper_ink3" }
 surface = {}
@@ -555,6 +560,8 @@ tag   = { color = "$ink3_dark" }
 sep   = { color = "mix($ink_dark, $clear, 0.88)" }
 
 # 荧光笔 = 区域实色 35%（@mark），压在每行字的下半截（行框 54%–94%），左右各伸出 4；下划线 2，区域实色；页签 44 × 露出 8，离卡左边 18。
+# 色带、大标题也是标题装饰（标题怎么装饰只由 heading 定，类型皮肤不管）：decor 是要的皮肤装饰（kb-scene skins/），加载时合进每套皮肤。
+# 色带：顶上一条区域淡底的带（高 band，跟着标题行数长），标题写在带里；大标题：卡面上只居中放大写标题，正文打开卡才看。
 [heading.none]
 hl = { mark = "$clear", line = 0, tab = [0, 0] }
 [heading.mark]
@@ -563,6 +570,14 @@ hl = { mark = "@mark", band = [0.54, 0.94], pad = "$s4", line = 0, tab = [0, 0] 
 hl = { mark = "$clear", band = [0.95, 0.95], line = 2, tab = [0, 0], color = "@solid" }
 [heading.tab]
 hl = { mark = "$clear", line = 0, tab = [44, 8], tab_x = 18, color = "@solid" }
+[heading.band]
+decor = ["band"]
+hl    = { mark = "$clear", line = 0, tab = [0, 0] }
+band  = 30
+fill2 = "@soft"
+[heading.big]
+decor = ["title-fill"]
+hl    = { mark = "$clear", line = 0, tab = [0, 0] }
 
 # 字号三档（浮条的"字号"钮）：标题 15 / 19 / 23，正文 13 / 15 / 17；中档就是卡片本来的字号，不写 = 中档。
 [text.s]
@@ -588,13 +603,6 @@ decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 foot  = ["kind", "source", "links"]
 
-# 大标题（T7）：卡面上只居中放大显示标题，有正文的卡正文打开才看。
-[skin.title-fill]
-name  = "大标题"
-decor = ["title-fill"]
-slots = ["title", "foot"]
-foot  = ["kind", "source", "links"]
-
 [skin.outline]
 name  = "线框"
 decor = []
@@ -602,33 +610,25 @@ slots = ["title", "sub", "image", "items", "formula", "body", "source", "count",
 foot  = ["kind", "source", "links"]
 card  = { stroke = { color = "@line", width = "$w_border" } }
 
-# 角标：右上角压着一枚大号圆形打勾贴纸（与想法卡的灯泡同尺同位），保留全部卡片内容槽、不强改卡尺寸。
+# 完成：右上角压着一枚大号圆形打勾贴纸（与想法卡的灯泡同尺同位），保留全部卡片内容槽、不强改卡尺寸。
 [skin.todo]
-name  = "角标"
-decor = ["numeral"]
+name  = "完成"
+decor = []
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 foot  = ["kind", "source", "links"]
 mark  = { deco = "done", size = 58, at = [-16, -16] }
 card  = { body = { color = "$paper_ink2", line_height = "$lh_row" } }
 
-# 栏目条：顶上一条区域淡底的带，标题写在里面，下面是内容（不强改卡尺寸）。
-[skin.header-band]
-name  = "色带"
-decor = ["band"]
-slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
-foot  = ["kind", "source", "links"]
-card  = { band = 30, fill2 = "@soft", heading = "none" }
-
-# 引号：左上角一枚大引号，下面正常显示标题、清单、正文、图片与出处（不强改卡尺寸）。
+# 引用：左上角一枚大引号，下面正常显示标题、清单、正文、图片与出处（不强改卡尺寸）。类型不碰标题装饰（标题 heading 自己定）。
 [skin.quote-frame]
-name  = "引号"
+name  = "引用"
 decor = ["quote-mark"]
 slots = ["title", "sub", "image", "items", "formula", "body", "source", "count", "foot"]
 foot  = ["kind", "source", "links"]
-card  = { band = 56, heading = "none" }
+card  = { band = 56 }
 
 [skin.code]
-name  = "行号"
+name  = "代码"
 decor = ["gutter"]
 slots = ["title", "formula", "items", "body", "source", "foot"]
 foot  = ["kind", "source", "links"]
@@ -754,7 +754,8 @@ name = "笔记"
 skin = "card"
 [kind.concept]
 name = "概念"
-skin = "header-band"
+skin = "card"
+card = { heading = "band" }
 [kind.question]
 name = "问题"
 skin = "question"
@@ -848,26 +849,34 @@ butter = "sun"
 
 # 浮条（kb-app float_bar/）：选中物上方两级浮条每颗钮展开后列的选项（名字，顺序 = 屏上顺序；加载时核对都在对应的表里）。
 # colors：区域七色（卡多一格"跟框走"，再加自选色）；faces / headings / sizes：[face.*] [heading.*] [text.*]；
-# region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；frame_headings：区域"标题"钮的封面值（写区域的 cover，名字顺序同 names.heading）；sample：选项胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；heading_scale：标题样字放大倍数；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
+# headings：标题装饰（标题只此一处定，互斥）；types：类型 = 卡片皮肤（[skin.*]，不碰标题）；
+# map_backdrops：地图底纹名单（取 region_styles 的子集，名字同那边）；region_styles：[frame.look.*]（第一格"托盘"是 [frame] 本身）；frame_headings：区域"标题"钮的封面值（写区域的 cover，名字顺序同 names.heading）；sample：字号胶囊里的样字；face_cols：卡面面板每行几格；cell：选项格大小；names：选项底下的短名字（顺序同对应名单，style 在最前多一格"托盘"）；dup_offset：复制错开多少（世界单位）。
+# 每个选项的样子只显示它自己这一项（中性卡：默认卡面、无标题装饰、普通类型、中档字号），不跟选区别的设置走；卡面的颜色就是它自己这一项。
+# tint：标题、类型缩样卡垫的区域色（默认的便签黄在小样上太淡，荧光笔、色带、页签看不出）。
+# mini：标题、类型两组的缩样卡（kb-scene mini.rs）：card 缩样卡宽（卡的尺寸单位，高按胶囊比例），cell 这两组的选项格（逻辑像素，比别的组大），
+# title / big 标题条、大标题条 [占字栏宽比例, 粗]，lines 正文细线各占字栏宽比例，body 细线粗，ink 假字墨的不透明度 [标题, 正文]，decor 装饰（引号、色带、行号栏和行号）在缩样里放大几倍。
 [float_bar]
 colors        = ["coral", "sun", "lime", "green", "teal", "sky", "violet"]
 faces         = ["plain", "sticky", "kraft", "grid", "lined", "index", "dots", "dark"]
-headings      = ["none", "mark", "line", "tab"]
-decors        = ["card", "header-band", "quote-frame", "code", "todo", "title-fill"]
+headings      = ["none", "mark", "line", "tab", "band", "big"]
+types         = ["card", "quote-frame", "code", "todo"]
 sizes         = ["s", "m", "l"]
 region_styles = ["outline", "none", "whiteboard", "blackboard", "grid", "lined", "cork"]
+# 地图底纹可选（第一种 = 默认，和主地图原来的桌面一样）；不含黑板：地图根上的笔迹、自由文字还没有跟底色换粉笔白。
+map_backdrops = ["none", "whiteboard", "grid", "lined", "cork"]
 frame_headings = ["text", "mark", "line"]
-sample        = { text = "Aa", heading = "H" }
+sample        = "Aa"
+tint          = "teal"
 face_cols     = 6
 cell          = [52, 58]
-heading_scale = 1.2
-names         = { heading = ["无", "荧光笔", "下划线", "页签"], decor = ["无", "色带", "引号", "行号", "角标", "大标题"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
+mini          = { card = 200, cell = [88, 92], title = [0.55, 11], big = [0.78, 18], lines = [1.0, 0.86, 0.6], body = 5, ink = [0.9, 0.35], decor = 2.0 }
+names         = { heading = ["无", "荧光笔", "下划线", "页签", "色带", "大标题"], type = ["普通", "引用", "代码", "完成"], size = ["小", "中", "大"], style = ["托盘", "线框", "无框", "白板", "黑板", "方格", "横线", "软木"] }
 dup_offset    = 24
 
 # 白板底部工具条上的字（kb-app toolbar.rs）：tags 是每颗钮悬停时小签上的名字（键是钮名；聊天栏的钮也在这里，键以 chat_ 开头）；
 # faces 是 [float_bar] faces 每种卡面在"卡片"钮菜单里的名字（名单只在 [float_bar]，这里只给名字，加载时核对）。
 [toolbar]
-tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", custom = "自定义", done = "完成", reset = "恢复默认", undo = "撤销", back = "返回", more = "更多", float_color = "颜色", float_face = "卡面", float_heading = "标题", float_decor = "装饰", float_size = "字号", float_style = "风格", float_cover = "封面", float_portal_look = "样式", float_more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", save_image = "存为图片", chat_fold = "收起", chat_pick = "选取对话", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_organize_stop = "停止", chat_mine = "整理记录", put = "放到…", accept = "确认", reject = "忽略", accept_card = "收下", reject_card = "不要", accept_all = "全部收下", cards_suggested = "待收的卡", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", more_colors = "更多颜色", read_search = "书内搜索", settings = "去设置", locate = "在白板上看", pick_take = "选中即摘" }
+tags  = { select = "选取", brush = "画笔", text = "文字", card = "卡片", board = "白板", sheet = "表格", portal = "传送门", image = "附件", inbox = "收集盒", custom = "自定义", done = "完成", reset = "恢复默认", undo = "撤销", back = "返回", more = "更多", float_color = "颜色", float_face = "卡面", float_heading = "标题", float_type = "类型", float_size = "字号", float_style = "风格", float_cover = "封面", float_portal_look = "样式", float_more = "更多", deco = "贴纸", eraser = "橡皮擦", lasso = "套索", save_image = "存为图片", chat_fold = "收起", chat_pick = "选取对话", chat_keep = "点按存到白板，也可拖动", chat_now = "看最新", chat_settings = "去设置", chat_organize = "现在整理", chat_organize_stop = "停止", chat_mine = "整理记录", focus_chat = "回原对话", put = "放到…", accept = "确认", reject = "忽略", accept_card = "加入复习", reject_card = "删除草稿", accept_all = "全部加入复习", cards_suggested = "AI 草稿", retry = "重试", zoom_reset = "回到 100%", jump = "跳过去", toc = "目录", more_colors = "更多颜色", read_search = "书内搜索", settings = "去设置", locate = "在白板上看", pick_take = "选中即摘", page_flip = "左右翻页", page_scroll = "连续竖滚", ai_cards = "用全书摘录生成闪卡草稿" }
 faces = { plain = "默认", tint = "淡彩", sticky = "便签", stock = "卡纸", kraft = "牛皮纸", grid = "方格纸", graph = "蓝格", lined = "横线纸", index = "卡片纸", dots = "点阵", dark = "深色" }
 
 # 布局（kb-layout）：两张相邻的卡之间想要的距离，世界单位。整理布局、聚焦一圈都用它。
@@ -1273,6 +1282,7 @@ axis_scale = 1.3
 # 白板编辑（ui-redesign.md「白板编辑规矩」，样张 ED）：屏上的是逻辑像素，grid、min_* 是世界单位。字段见 kb-theme edit.rs。
 [edit]
 slop         = 4
+hold         = 450
 grid         = 8
 snap         = 6
 corner       = 8
@@ -1283,6 +1293,12 @@ ring         = "$ink"
 ring_width   = "$w_edge"
 min_card     = [120, 72]
 min_photo    = 100
+grow         = 14
+key_pan      = 48
+preview_size = [540, 400]
+preview_aspect = 1.4
+hint         = "…"
+ease         = 160
 marquee      = { color = "$ink40", width = "$w_edge" }
 marquee_fill = "$ink04"
 guide        = { color = "$ink4", width = "$w_edge" }
@@ -1300,6 +1316,8 @@ glyph = "image"
 size  = 20
 width = "$w_line"
 color = "$ink4"
+ratio = 0.62
+drop  = [200, 480]
 
 # 画笔：一段一种（字段见 design/ink.md）。颜色写 token，换调色板跟着变。按视觉语言：线都是墨色，
 # 钢笔、铅笔、马克笔干净（铅笔同 [pencil] 一遍、轻抖动），只有蜡笔、水彩带一点纹理；颜色只在荧光笔和水彩的平涂里。
@@ -2183,7 +2201,7 @@ stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
-# 操作条上的两颗按钮（做成白板、放进收集盒），平分一行：size[1] 是高。
+# 操作条上的三颗按钮（提炼、上板、收集盒），按字宽比例分一行：size[1] 是高。
 [ui.chat_pick_button]
 size    = [0, 32]
 radius  = "$r_pill"
@@ -2356,6 +2374,18 @@ title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1
 opacity = 1
 scale   = 1
 
+# AI 回复右上角悬停才出的"存上白板"圆钮：纸 + s-ctl，不挡下方正文。
+[ui.chat_keep]
+elev    = "ctl"
+size    = [24, 24]
+radius  = "$r_pill"
+padding = "$s6"
+fill    = "$face"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+
 # 状态行右边的整理钮（钟 + 整理时刻，点了现在整理）：平放无底，悬停垫内嵌色；字同状态行。
 [ui.chat_organize]
 elev    = "row"
@@ -2447,7 +2477,7 @@ scale   = 1
 [ui.float_cap_hover]
 stroke  = { color = "$hair", width = "$w_line" }
 [ui.float_item]
-size    = [84, 30]
+size    = [100, 32]
 radius  = "$r_ctl"
 padding = "$s8"
 fill    = "$clear"
@@ -2563,10 +2593,43 @@ scale   = 1
 [ui.board_bar]
 size    = [300, 40]
 padding = "$s12"
-# 全局状态条（kb-app notice.rs）：size 是条的宽、高，padding 是离窗口右边和导航条的空隙；字样子取 [ui.input_hint]。
+# 全局状态条和操作回执。按内容紧贴，动作只在本次确实能查看或撤销时出现。
 [ui.notice]
-size    = [300, 40]
+size    = [400, 40]
 padding = "$s12"
+radius  = "$r_pill"
+fill    = "$face"
+elev    = "ctl"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.drop_target]
+radius  = "$r_pill"
+fill    = "$clear"
+stroke  = { color = "$ink2", width = "$w_edge" }
+opacity = 1
+scale   = 1
+[ui.drop_hint]
+size    = [0, 28]
+padding = "$s12"
+radius  = "$r_pill"
+fill    = "$ink"
+elev    = "ink"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$face", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.notice_action]
+size    = [0, 28]
+padding = "$s12"
+radius  = "$r_pill"
+fill    = "$clear"
+elev    = "row"
+stroke  = { color = "$clear", width = 0 }
+title   = { size = "$t_btn", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
 # 搜索结果：一块底（样子同菜单），size 的高是最多占多高。
 # 白板底部的工具条（kb-app toolbar.rs，位置 layers.rs `toolbar`）：一条浮起的纸（面 + s-float、圆角 m），在白板露出来的那块里水平居中；padding 是条离白板下边。
 [ui.toolbar]
@@ -2601,7 +2664,7 @@ opacity = 1
 scale   = 1
 # 当前工具图标的淡彩层（墨色；日光黄只给"今天"和"有事等着"，同导航当前项的 nav_tint）。
 [ui.toolbar_tint]
-title   = { color = "$ink", opacity = 1 }
+title   = { color = "$ink", opacity = "$o_tint" }
 opacity = 1
 # 悬停在钮上时钮上方的名字小签（kb-ui hover_tag.rs）：纸 + 浮起，圆角 m；size[1] 是签高，padding 是字左右的空。
 [ui.toolbar_tag]
@@ -2861,6 +2924,7 @@ rest      = 0.001
 # （聊天面板、面包屑从它下面开始），padding 是圆钮之间的空。
 [ui.nav_strip]
 size    = [24, 52]
+band    = "$s8" # 阅读时鼠标靠近顶边才叫出导航
 padding = "$s2"
 # 窄窗口规矩（窗口逻辑宽）：size[0] 以下导航只留图标（名字只写在当前项上），size[1] 以下聊天面板自动收起成左下圆钮、内容居中。
 [ui.narrow]
@@ -2875,8 +2939,8 @@ size    = [800, 560]
 size    = [0, 44]
 radius  = "$r_pill"
 padding = "$s4"
-fill    = "$face"
-elev    = "float"
+fill    = "$inset"   # 只比桌面亮一点的纸：导航是切换页面用的，不抢白板上内容的眼
+elev    = "card"     # 贴着桌面的静置纸，不浮起
 stroke  = { color = "$clear", width = 0 }
 opacity = 1
 scale   = 1
@@ -2888,12 +2952,12 @@ padding = "$s16"
 fill    = "$clear"
 elev    = "row"
 stroke  = { color = "$clear", width = 0 }
-title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 # 当前项：沙色底平放（selected_row = $tray，不加影），图标取墨色（nav_tint 的字色给图标的淡彩层）。
 [ui.nav_tint]
-title   = { color = "$ink", opacity = 1 }
+title   = { color = "$ink", opacity = "$o_tint" }
 opacity = 1
 # 右上的圆钮（搜索、新建、设置、我）：平放，悬停垫半层纸色；"我"只在个人页拿起来。
 [ui.nav_corner]
@@ -3571,7 +3635,7 @@ size    = [0, 64]
 [ui.inbox_board_tray]
 size    = [0, 80]
 
-# 个人页（design/ui-redesign.md「个人页规矩」，kb-app me_page.rs）：版面数在 [ui.me]，样子是下面的 me_* 部件。逻辑像素。
+# 热力图（design/views.md、kb-scene heatmap）：版面数在 [ui.me]，格子在 [ui.me_cell*]。逻辑像素。
 [ui.me]
 col         = 340
 gap         = "$s28"
@@ -3604,71 +3668,6 @@ row         = 22
 dot         = 8
 row_gap     = 10
 
-# 整页的底（个人页不画白板，自己铺桌面色）。
-[ui.me_page]
-size    = [0, 0]
-radius  = 0
-padding = 0
-fill    = "$desk"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
-
-# 卡：同白板的纸（纸 + 棱 + e1，圆角 card）。
-[ui.me_card]
-size    = [0, 0]
-radius  = "$r_card"
-padding = 0
-fill    = "$face"
-elev    = "card"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
-
-# 字：顶行名字、卡标题、大数字（全部卡片）、次一档的数、角注（单位、名字、月份、状态）、图例、行。
-[ui.me_name]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_title", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
-opacity = 1
-[ui.me_head]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_sub", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
-opacity = 1
-[ui.me_big]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_num", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
-opacity = 1
-[ui.me_num]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_page", weight = "$w_medium", color = "$ink", opacity = 1, line_height = "$lh_tight", max_lines = 1 }
-opacity = 1
-[ui.me_meta]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-[ui.me_legend]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_meta", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-[ui.me_row]
-size    = [0, 0]
-padding = 0
-fill    = "$clear"
-title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
-opacity = 1
-
 # 一年格子：0 张 = 内嵌色，1–4 档 = 墨 12 / 24 / 40 / 60%；今天描一圈墨。
 [ui.me_cell]
 size    = [0, 0]
@@ -3690,47 +3689,6 @@ fill = "$ink60"
 ring     = { color = "$ink", width = "$w_sel" }
 ring_gap = 1
 
-# 各区域：分段条和图例页签的圆角（颜色是各区域色板的 solid）。没有色板的区域取这里的 fill。
-[ui.me_split]
-size    = [0, 0]
-radius  = "$r_pill"
-padding = 0
-fill    = "$ink4"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
-[ui.me_split_tab]
-radius = "$r_ui"
-
-# AI 按天的柱：整理（浅）垫底、对话（深）叠上；还没到的天一道内嵌色。行首的点同色。
-[ui.me_chat]
-size    = [0, 0]
-radius  = "$r_ui"
-padding = 0
-fill    = "$ink58"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
-[ui.me_routine]
-size    = [0, 0]
-radius  = "$r_ui"
-padding = 0
-fill    = "$ink20"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
-[ui.me_chat_dot]
-radius = "$r_pill"
-[ui.me_routine_dot]
-radius = "$r_pill"
-[ui.me_stub]
-size    = [0, 0]
-radius  = "$r_ui"
-padding = 0
-fill    = "$inset"
-stroke  = { color = "$clear", width = 0 }
-opacity = 1
-scale   = 1
 # 设置页（kb-app settings_page/，ui-redesign.md「设置规矩」）：盖住白板露出来的那块，一列居中、左小节名右选项，不随窗口变宽。逻辑像素。
 # 摆放只在 settings_page/place.rs 一个函数里读这些数。控件只四种：样张块、分段、拨钮、"名字 …… 值"。
 # [ui.settings]：页底（桌面色）；size = [这一列宽, 一行高]，padding = 两边留的白，lift = 页顶留的白（页名落在导航条下面一小截），band = 页名那一行高；页名的字是 [ui.settings_title]。
@@ -3782,7 +3740,7 @@ padding = "$s6"
 fill    = "$palette.green"
 # AI 连接那一条分段的大小。
 [ui.settings_conn]
-size    = [396, 34]
+size    = [520, 34]
 # 聊天一行里强度那条分段的大小（模型菜单用 [ui.settings_row] 的宽）。
 [ui.settings_effort]
 size    = [132, 34]
@@ -3862,9 +3820,9 @@ minor   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 
 [ui.user_page_row]
 size    = [8, 34]
 padding = "$s32"
-# 日程页顶行右边的两档开关（四象限 / 本周）：size = 整个开关的大小，样子用 [ui.segmented]。
+# 日程页顶行右边的三档开关（四象限 / 本周 / 本月）：size = 整个开关的大小，样子用 [ui.segmented]。
 [ui.plan_switch]
-size    = [168, 32]
+size    = [252, 32]
 # 固定页每块右上那颗安静的＋（新写一项）：位置、大小同上面的拿掉钮，只是没有底。
 [ui.user_page_plus]
 size    = [24, 24]
@@ -4019,10 +3977,9 @@ opacity = 1
 # 浮动小窗（design/map.md 第 7 节，kb-app float_window.rs）：多小窗、拖动移动、右下角改大小、最小化条、全屏切换、演示窗。
 [ui.window]
 default_size = [560, 440]
-card_size    = [460, 520]
+card_size    = [580, 520]
 memo_size    = [380, 260]
 min_size     = [360, 280]
-read_min_w   = 380
 demo         = 0.84
 cascade      = 28
 pad          = "$s12"
@@ -4045,6 +4002,35 @@ padding = "$s16"
 fill    = "$clear"
 stroke  = { color = "$clear", width = 0 }
 title   = { size = "$t_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_text", max_lines = 0 }
+opacity = 1
+scale   = 1
+# 全局独立置顶速记小窗（kb-app quick_memo.rs）：无系统边框的独立小窗，纸面 + 顶栏拖拽带 + 多行打字区 + 附件条 + 底栏目标白板与完成钮。
+# size = 初始窗口大小，padding = 左右外边距，band = 顶栏高，lift = 底栏高，gap = 块间距。
+[ui.quick_memo]
+size    = [500, 300]
+radius  = "$r_l"
+padding = "$s16"
+band    = "$s48"
+lift    = "$s48"
+gap     = "$s8"
+fill    = "$panel"
+elev    = "float"
+stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$t_card_body", weight = "$w_regular", color = "$ink", opacity = 1, line_height = "$lh_text", max_lines = 0 }
+tag     = { size = "$t_btn", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+opacity = 1
+scale   = 1
+[ui.quick_memo_min]
+size    = [380, 220]
+[ui.quick_memo_chip]
+size    = [184, 28]
+radius  = "$r_s"
+padding = "$s8"
+band    = "$s6"
+fill    = "mix($ink, $panel, 0.93)"
+elev    = "flat"
+stroke  = { color = "$hair", width = "$w_hair" }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 opacity = 1
 scale   = 1
 [ui.window_bar]
@@ -4079,7 +4065,9 @@ done    = { size = "$t_focus", weight = "$w_regular", color = "$paper_ink3", opa
 radius  = "$r_l"
 fill    = "$paper"
 elev    = "float"
-stroke  = { color = "$clear", width = 0 }
+stroke  = { color = "$paper_hair", width = 0 }
+title   = { size = "$t_btn", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+body    = { size = "$t_read", weight = "$w_regular", color = "$paper_ink2", opacity = 1, line_height = "$lh_body", font = "$font_body" }
 # 纸外左上的路径（kb-ui path.rs）：几段名字，段间一枚小箭头（图标大小 size[0]，离字 padding），当前段字深一档；
 # 收集盒的纸前面一个黄点（page_path_dot：size 点径，padding 离字）。高 size[1] 和返回钮一样。
 [ui.page_path]
@@ -4316,169 +4304,177 @@ ink = ["M4.5 12A7.5 7.5 0 1 0 19.5 12A7.5 7.5 0 1 0 4.5 12Z", "M9.5 9.5l2.5 3 2.
 [doodle.g_jp]
 ink = ["M7 7h9", "M11 5c0 7-1 11-3 13", "M16 10c-6 0-9 3-8 6s6 2 8-1 0-5-3-5"]
 [doodle.g_people]
-ink = ["M6.5 10H17.5A1.5 1.5 0 0 1 19 11.5V17.5A1.5 1.5 0 0 1 17.5 19H6.5A1.5 1.5 0 0 1 5 17.5V11.5A1.5 1.5 0 0 1 6.5 10Z", "M4 10h16v-3H4z", "M12 7v12", "M12 7c-1-3-5-3-4 0", "M12 7c1-3 5-3 4 0"]
+ink = ["M6.7 8.2A2.8 2.8 0 1 0 12.3 8.2A2.8 2.8 0 1 0 6.7 8.2Z", "M4.2 19.2C4.7 15.6 6.8 14 9.5 14C12.2 14 14.3 15.6 14.8 19.2", "M13.3 8.8A2.3 2.3 0 1 0 17.9 8.8A2.3 2.3 0 1 0 13.3 8.8Z", "M15.4 14.2C17.8 14.4 19.4 15.9 19.8 19.2"]
 [doodle.g_ideas]
 ink = ["M9 17h6", "M10 20h4", "M8 14a5 5 0 1 1 8 0c-1 1-1 2-1 3H9c0-1 0-2-1-3z"]
-# 界面图标（和 kb-ui 的 Icon 一一对应的名字）
+# 界面图标（和 kb-ui 的 Icon 一一对应：统一 24×24 网格、圆角曲率与光学视觉重心）
 [doodle.board]
 ink   = ["M5.5 4H9A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4Z", "M15 4H18.5A1.5 1.5 0 0 1 20 5.5V9A1.5 1.5 0 0 1 18.5 10.5H15A1.5 1.5 0 0 1 13.5 9V5.5A1.5 1.5 0 0 1 15 4Z", "M5.5 13.5H9A1.5 1.5 0 0 1 10.5 15V18.5A1.5 1.5 0 0 1 9 20H5.5A1.5 1.5 0 0 1 4 18.5V15A1.5 1.5 0 0 1 5.5 13.5Z", "M15 13.5H18.5A1.5 1.5 0 0 1 20 15V18.5A1.5 1.5 0 0 1 18.5 20H15A1.5 1.5 0 0 1 13.5 18.5V15A1.5 1.5 0 0 1 15 13.5Z"]
 tint  = ["M5.5 4H9A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4Z"]
 [doodle.sprout]
-ink   = ["M12 20.5V11", "M12 13.5C12 9.8 9.4 7.6 4.6 7.6C4.6 11.8 7.4 13.5 12 13.5Z", "M12 11C12 7.2 14.2 4.6 19.4 4.6C19.4 8.8 16.6 11 12 11Z"]
+ink   = ["M12 20.2V11", "M12 13.8C11.8 9.6 9 7.2 4.5 7.5C4.6 11.9 7.5 13.9 12 13.8Z", "M12 11.4C12.1 7 14.6 4.4 19.6 4.6C19.5 9.2 16.6 11.5 12 11.4Z"]
+tint  = ["M12 11.4C12.1 7 14.6 4.4 19.6 4.6C19.5 9.2 16.6 11.5 12 11.4Z"]
 [doodle.chat]
-ink   = ["M4.4 5L19.6 4.6L19.8 15.2L10.4 15.4L6 19.4L6.2 15.4L4.6 15.4Z"]
+ink   = ["M6.8 4.5H17.2A2.6 2.6 0 0 1 19.8 7.1V13.4A2.6 2.6 0 0 1 17.2 16H10.6L6.6 19.4V16A2.4 2.4 0 0 1 4.2 13.6V7.1A2.6 2.6 0 0 1 6.8 4.5Z"]
 [doodle.search]
-ink   = ["M4.6 11A6.4 6.4 0 1 0 17.4 11A6.4 6.4 0 1 0 4.6 11Z", "M15.8 15.8L20.4 20.6"]
+ink   = ["M4.8 11A6.2 6.2 0 1 0 17.2 11A6.2 6.2 0 1 0 4.8 11Z", "M15.6 15.6L19.8 19.8"]
 [doodle.inbox]
-ink   = ["M3.8 13L6.8 5H17.2L20.2 13V19.2H3.8Z", "M4 13H8.8L10 15.2H14L15.2 13H20"]
+ink   = ["M4.2 13L6.4 6.4A2 2 0 0 1 8.3 5H15.7A2 2 0 0 1 17.6 6.4L19.8 13V17.4A2 2 0 0 1 17.8 19.4H6.2A2 2 0 0 1 4.2 17.4Z", "M4.2 13H8.8A3.2 3.2 0 0 0 15.2 13H19.8"]
+tint  = ["M4.2 13H8.8A3.2 3.2 0 0 0 15.2 13H19.8V17.4A2 2 0 0 1 17.8 19.4H6.2A2 2 0 0 1 4.2 17.4Z"]
 [doodle.recall]
-ink   = ["M3.8 12A8.2 8.2 0 1 0 20.2 12A8.2 8.2 0 1 0 3.8 12Z", "M12 6.8V12.2L15.4 14.4"]
+ink   = ["M4 12A8 8 0 1 0 20 12A8 8 0 1 0 4 12Z", "M12 7.2V12.2L15.2 14.2"]
 [doodle.gear]
-ink   = ["M5 7H14", "M18 7H19", "M5 17H8", "M12 17H19", "M14 7A2 2 0 1 0 18 7A2 2 0 1 0 14 7Z", "M8 17A2 2 0 1 0 12 17A2 2 0 1 0 8 17Z"]
+ink   = ["M4.8 7.5H13.5", "M17.5 7.5H19.2", "M4.8 16.5H8.5", "M12.5 16.5H19.2", "M13.5 7.5A2 2 0 1 0 17.5 7.5A2 2 0 1 0 13.5 7.5Z", "M8.5 16.5A2 2 0 1 0 12.5 16.5A2 2 0 1 0 8.5 16.5Z"]
 [doodle.person]
-ink   = ["M8.6 8A3.4 3.4 0 1 0 15.4 8A3.4 3.4 0 1 0 8.6 8Z", "M4.8 19.6C5.4 15.6 8.4 14 12 14C15.6 14 18.6 15.6 19.2 19.6"]
+ink   = ["M8.6 8.2A3.4 3.4 0 1 0 15.4 8.2A3.4 3.4 0 1 0 8.6 8.2Z", "M5 19.4C5.6 15.6 8.4 14 12 14C15.6 14 18.4 15.6 19 19.4"]
 [doodle.plus]
-ink   = ["M12 4.6V19.4", "M4.6 12.2H19.4"]
+ink   = ["M12 5V19", "M5 12H19"]
 [doodle.up]
-ink   = ["M12 19V5.4", "M6.6 10.6L12 5.2L17.4 10.6"]
+ink   = ["M12 18.8V5.4", "M6.8 10.4L12 5.2L17.2 10.4"]
 [doodle.lock]
-ink   = ["M6 11L18 11L18 20L6 20Z", "M8.5 11L8.5 8C8.5 3.4 15.5 3.4 15.5 8L15.5 11"]
+ink   = ["M7.5 11H16.5A2 2 0 0 1 18.5 13V17.8A2 2 0 0 1 16.5 19.8H7.5A2 2 0 0 1 5.5 17.8V13A2 2 0 0 1 7.5 11Z", "M8.5 11V8A3.5 3.5 0 0 1 15.5 8V11"]
 [doodle.pointer]
-ink   = ["M5.6 3.6L18.6 11L13.2 12.6L10.6 18.6Z"]
-tint  = ["M5.6 3.6L18.6 11L13.2 12.6L10.6 18.6Z"]
+ink   = ["M6 4.2L18.4 10.8L12.8 12.6L10.4 18.4Z"]
+tint  = ["M6 4.2L18.4 10.8L12.8 12.6L10.4 18.4Z"]
 [doodle.pen]
-ink   = ["M4.6 19.4L5.8 14.8L16.2 4.4L19.6 7.8L9.2 18.2Z"]
+ink   = ["M4.8 19.2L5.9 14.8L15.2 5.5A1.8 1.8 0 0 1 17.8 5.5L18.5 6.2A1.8 1.8 0 0 1 18.5 8.8L9.2 18.1Z", "M13.6 7.1L16.9 10.4"]
 [doodle.marker]
-ink   = ["M9 15L17.2 5.8L20.4 9L12.2 18Z", "M7.4 16.8L5 20.2H10.2L11 18.6"]
+ink   = ["M8.4 14.8L15.6 5.8A1.8 1.8 0 0 1 18.2 5.8L19.2 6.8A1.8 1.8 0 0 1 19.2 9.4L11.6 17.8Z", "M8.4 14.8L5.8 18.2H11.6", "M5 20H19"]
 [doodle.eraser]
-ink   = ["M8 19.4H19.4", "M4.6 15L13 5.8L19.2 12L12.8 19.4H9Z"]
+ink   = ["M4.9 14.3L12.5 6.7A2 2 0 0 1 15.3 6.7L18.5 9.9A2 2 0 0 1 18.5 12.7L12 19.2H7.6L4.9 16.5A1.6 1.6 0 0 1 4.9 14.3Z", "M8.5 10.7L14.3 16.5", "M12 19.2H19.4"]
 [doodle.lasso]
-ink   = ["M4.6 10C4.6 6.8 8 4.6 12 4.6C16 4.6 19.4 6.8 19.4 10C19.4 13.2 16 15.4 12 15.4C10.2 15.4 8.6 15 7.4 14.4", "M8.2 14C6.8 16 7.4 19.2 9.8 19.4"]
+ink   = ["M12 5.2C16.3 5.2 19.6 7.9 19.6 11.2C19.6 14.5 16.3 17.2 12 17.2C7.7 17.2 4.4 14.5 4.4 11.2C4.4 7.9 7.7 5.2 12 5.2Z", "M9.4 16.8C7.8 18 8 19.8 10.4 19.8"]
 [doodle.bold]
-ink   = ["M7 4.6H13C15.4 4.6 16.8 6 16.8 8C16.8 10 15.4 11.4 13 11.4H7Z", "M7 11.4H14C16.6 11.4 18 13 18 15.2C18 17.4 16.6 19 14 19H7Z", "M7 4.4V19.2"]
+ink   = ["M7 4.8H13C15.3 4.8 16.8 6.1 16.8 8.1C16.8 10 15.3 11.4 13 11.4H7Z", "M7 11.4H13.8C16.4 11.4 17.8 12.9 17.8 15.1C17.8 17.3 16.4 19 13.8 19H7Z", "M7 4.8V19"]
 [doodle.list]
-ink   = ["M9.4 6.4H20", "M9.4 12H20", "M9.4 17.6H20"]
-solid = ["M4.2 6.4A1.3 1.3 0 1 0 6.8 6.4A1.3 1.3 0 1 0 4.2 6.4Z", "M4.2 12A1.3 1.3 0 1 0 6.8 12A1.3 1.3 0 1 0 4.2 12Z", "M4.2 17.6A1.3 1.3 0 1 0 6.8 17.6A1.3 1.3 0 1 0 4.2 17.6Z"]
+ink   = ["M9.5 6.5H19.5", "M9.5 12H19.5", "M9.5 17.5H19.5"]
+solid = ["M4.4 6.5A1.3 1.3 0 1 0 7 6.5A1.3 1.3 0 1 0 4.4 6.5Z", "M4.4 12A1.3 1.3 0 1 0 7 12A1.3 1.3 0 1 0 4.4 12Z", "M4.4 17.5A1.3 1.3 0 1 0 7 17.5A1.3 1.3 0 1 0 4.4 17.5Z"]
 [doodle.image]
-ink   = ["M3.6 5L20.4 4.6L20.6 19.2L3.8 19.6Z", "M4 16.6L9 11.6L12.6 15L15.2 12.6L20.2 17.2"]
-solid = ["M14.6 8.6A1.6 1.6 0 1 0 17.8 8.6A1.6 1.6 0 1 0 14.6 8.6Z"]
+ink   = ["M6 4.8H18A2 2 0 0 1 20 6.8V17.2A2 2 0 0 1 18 19.2H6A2 2 0 0 1 4 17.2V6.8A2 2 0 0 1 6 4.8Z", "M4.5 16.5L9.2 11.8L12.6 15L15.4 12.4L19.5 16.6"]
+solid = ["M14.6 8.6A1.5 1.5 0 1 0 17.6 8.6A1.5 1.5 0 1 0 14.6 8.6Z"]
 [doodle.save_image]
-ink   = ["M3.6 4.6L20.4 4.4L20.5 13.8L3.7 14Z", "M4 12L8.6 8.4L11.6 11L14 9L20 12.6", "M12 15.8V20.4", "M9.4 18L12 20.6L14.6 18"]
+ink   = ["M6 4.5H18A2 2 0 0 1 20 6.5V12.5A1.5 1.5 0 0 1 18.5 14H5.5A1.5 1.5 0 0 1 4 12.5V6.5A2 2 0 0 1 6 4.5Z", "M4.5 12L8.8 8.4L11.8 11L14.4 8.8L19.5 12.4", "M12 15.4V20", "M9.4 17.6L12 20.2L14.6 17.6"]
 # 界面图标里 sketch 之外的几枚（kb-ui 的 Icon 的名字，见 kb-ui/src/icon.rs）
 [doodle.check]
-ink   = ["M4.8 12.6L10 17.8L19.2 6.6"]
+ink   = ["M5 12.5L10 17.5L19 6.8"]
 [doodle.half]
-ink   = ["M3.8 5.2H20.2V18.8H3.8Z", "M12 5.2V18.8"]
+ink   = ["M6 5H18A2 2 0 0 1 20 7V17A2 2 0 0 1 18 19H6A2 2 0 0 1 4 17V7A2 2 0 0 1 6 5Z", "M12 5V19"]
 [doodle.close]
-ink   = ["M6 6.2L18 17.8", "M18 6L6.2 18"]
+ink   = ["M6.2 6.2L17.8 17.8", "M17.8 6.2L6.2 17.8"]
 [doodle.chevron_right]
-ink   = ["M9.2 5.4L15.8 12L9.2 18.6"]
+ink   = ["M9.4 5.6L15.8 12L9.4 18.4"]
 [doodle.chevron_left]
-ink   = ["M14.8 5.4L8.2 12L14.8 18.6"]
+ink   = ["M14.6 5.6L8.2 12L14.6 18.4"]
 [doodle.chevron_up]
-ink   = ["M5.4 14.8L12 8.2L18.6 14.8"]
+ink   = ["M5.6 14.6L12 8.2L18.4 14.6"]
 [doodle.chevron_down]
-ink   = ["M5.4 9.2L12 15.8L18.6 9.2"]
+ink   = ["M5.6 9.4L12 15.8L18.4 9.4"]
 [doodle.reset]
-ink   = ["M19.6 11.4A7.7 7.7 0 1 0 17.6 17.2", "M19.8 3.8L19.6 8.8L14.6 8.6"]
+ink   = ["M19.4 11.4A7.5 7.5 0 1 0 17.4 17", "M19.6 4.2V9H14.8"]
 [doodle.send]
-ink   = ["M4.2 12L19.8 12.2", "M13.2 5.4L19.8 12L13.4 18.6"]
+ink   = ["M4.5 12H19.5", "M13.2 5.8L19.5 12L13.2 18.2"]
 [doodle.play]
-solid = ["M8.4 5.6L18.6 12L8.4 18.4Z"]
+solid = ["M8.4 5.8L18.4 12L8.4 18.2Z"]
 [doodle.stop]
-ink   = ["M8 8.2L15.9 8L16 15.8L7.9 16Z"]
+ink   = ["M9 7.5H15A1.5 1.5 0 0 1 16.5 9V15A1.5 1.5 0 0 1 15 16.5H9A1.5 1.5 0 0 1 7.5 15V9A1.5 1.5 0 0 1 9 7.5Z"]
 [doodle.focus]
 ink   = ["M5 12A7 7 0 1 0 19 12A7 7 0 1 0 5 12Z"]
 solid = ["M10.6 12A1.4 1.4 0 1 0 13.4 12A1.4 1.4 0 1 0 10.6 12Z"]
 [doodle.tree]
-ink   = ["M4.2 9.6L9 9.4L9.2 14.2L4 14.4Z", "M15 5.4L19.8 5.2L20 9.8L15.2 10Z", "M15 14.2L19.8 14L20 18.6L15.2 18.8Z", "M9.2 12H12.4V7.6H15", "M12.4 12V16.4H15"]
+ink   = ["M5.2 9.5H8.5A1.2 1.2 0 0 1 9.7 10.7V13.3A1.2 1.2 0 0 1 8.5 14.5H5.2A1.2 1.2 0 0 1 4 13.3V10.7A1.2 1.2 0 0 1 5.2 9.5Z", "M15.5 5H18.8A1.2 1.2 0 0 1 20 6.2V8.8A1.2 1.2 0 0 1 18.8 10H15.5A1.2 1.2 0 0 1 14.3 8.8V6.2A1.2 1.2 0 0 1 15.5 5Z", "M15.5 14H18.8A1.2 1.2 0 0 1 20 15.2V17.8A1.2 1.2 0 0 1 18.8 19H15.5A1.2 1.2 0 0 1 14.3 17.8V15.2A1.2 1.2 0 0 1 15.5 14Z", "M9.7 12H12V8.5A1 1 0 0 1 13 7.5H14.3", "M12 12V15.5A1 1 0 0 0 13 16.5H14.3"]
 [doodle.newcard]
-ink   = ["M5.8 4.8L18 4.6L19.6 6.2L19.8 17.8L18.2 19.4L6 19.6L4.4 18L4.2 6.4Z", "M12 8.6V15.4", "M8.6 12.1H15.4"]
-# 顶部导航和聊天面板的几枚（样张 v3.html 的图标表，24 格）
+ink   = ["M6.5 4.5H17.5A2 2 0 0 1 19.5 6.5V17.5A2 2 0 0 1 17.5 19.5H6.5A2 2 0 0 1 4.5 17.5V6.5A2 2 0 0 1 6.5 4.5Z", "M12 8.8V15.2", "M8.8 12H15.2"]
+tint  = ["M6.5 4.5H17.5A2 2 0 0 1 19.5 6.5V17.5A2 2 0 0 1 17.5 19.5H6.5A2 2 0 0 1 4.5 17.5V6.5A2 2 0 0 1 6.5 4.5Z"]
+# 顶部导航和聊天面板的几枚（24 格）
 [doodle.home]
-ink   = ["M4 11.5L12 4.5L20 11.5", "M6.5 10V19.5H17.5V10", "M10.5 19.5V14.5H13.5V19.5"]
+ink   = ["M4.2 11.4L12 4.6L19.8 11.4", "M6.5 10V18.5A1 1 0 0 0 7.5 19.5H16.5A1 1 0 0 0 17.5 18.5V10", "M10.5 19.5V14.5H13.5V19.5"]
 [doodle.plan]
-ink   = ["M7 5H17A3 3 0 0 1 20 8V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V8A3 3 0 0 1 7 5Z", "M8 3V7", "M16 3V7", "M4 10H20", "M8.5 14H11.5"]
+ink   = ["M6.8 5H17.2A2.6 2.6 0 0 1 19.8 7.6V17.2A2.6 2.6 0 0 1 17.2 19.8H6.8A2.6 2.6 0 0 1 4.2 17.2V7.6A2.6 2.6 0 0 1 6.8 5Z", "M8.2 3.4V6.8", "M15.8 3.4V6.8", "M4.2 10H19.8", "M8.5 14.2H12"]
+tint  = ["M6.8 5H17.2A2.6 2.6 0 0 1 19.8 7.6V10H4.2V7.6A2.6 2.6 0 0 1 6.8 5Z"]
 [doodle.cards]
-ink   = ["M9 3.5H17A2.5 2.5 0 0 1 19.5 6V17A2.5 2.5 0 0 1 17 19.5H9A2.5 2.5 0 0 1 6.5 17V6A2.5 2.5 0 0 1 9 3.5Z", "M4.5 7V18.5C4.5 19.6 5.4 20.5 6.5 20.5H15.5"]
+ink   = ["M9 3.8H17A2.4 2.4 0 0 1 19.4 6.2V16.8A2.4 2.4 0 0 1 17 19.2H9A2.4 2.4 0 0 1 6.6 16.8V6.2A2.4 2.4 0 0 1 9 3.8Z", "M4.6 7.2V18A2.4 2.4 0 0 0 7 20.4H15.4"]
+tint  = ["M9 3.8H17A2.4 2.4 0 0 1 19.4 6.2V16.8A2.4 2.4 0 0 1 17 19.2H9A2.4 2.4 0 0 1 6.6 16.8V6.2A2.4 2.4 0 0 1 9 3.8Z"]
 [doodle.book]
-ink   = ["M5 5.5C5 4.4 5.9 3.5 7 3.5H18V18.5H7C5.9 18.5 5 19.4 5 20.5Z", "M5 20.5C5 19.4 5.9 18.5 7 18.5H18V20.5"]
-# 卡页脚的链接（样张 j 的两节链环，24 网格；页脚的"⋯"用 more）。
+ink   = ["M5.4 5.8A2.2 2.2 0 0 1 7.6 3.6H17.6A1.2 1.2 0 0 1 18.8 4.8V17.8H7.6A2.2 2.2 0 0 0 5.4 20V5.8Z", "M5.4 18.4A2 2 0 0 1 7.4 16.4H18.8V20.4H7.4A2 2 0 0 1 5.4 18.4Z"]
+tint  = ["M5.4 5.8A2.2 2.2 0 0 1 7.6 3.6H17.6A1.2 1.2 0 0 1 18.8 4.8V16.4H7.4A2 2 0 0 0 5.4 18.4Z"]
+# 卡页脚的链接（圆润两节链环，24 网格；页脚的"⋯"用 more）。
 [doodle.link]
-ink   = ["M10 14L14 10", "M8.5 11.5L6 14L6.5 17.5L10 18L12.5 15.5", "M11.5 8.5L14 6L17.5 6.5L18 10L15.5 12.5"]
-# "⋯"：三点半径 1.2（样张 v3.html I.more）。界面"⋯"钮和卡页脚共用。
+ink   = ["M9.8 14.2L14.2 9.8", "M8.8 11.4L6.8 13.4A2.8 2.8 0 0 0 10.8 17.4L12.6 15.6", "M11.4 8.4L13.2 6.6A2.8 2.8 0 0 1 17.2 10.6L15.2 12.6"]
+# "⋯"：三点半径 1.2。界面"⋯"钮和卡页脚共用。
 [doodle.more]
 solid = ["M4.8 12A1.2 1.2 0 1 0 7.2 12A1.2 1.2 0 1 0 4.8 12Z", "M10.8 12A1.2 1.2 0 1 0 13.2 12A1.2 1.2 0 1 0 10.8 12Z", "M16.8 12A1.2 1.2 0 1 0 19.2 12A1.2 1.2 0 1 0 16.8 12Z"]
 [doodle.mic]
-ink   = ["M12 3.5A3 3 0 0 1 15 6.5V11.5A3 3 0 0 1 9 11.5V6.5A3 3 0 0 1 12 3.5Z", "M5.5 11A6.5 6.5 0 0 0 18.5 11", "M12 17.5V21"]
+ink   = ["M12 3.8A2.8 2.8 0 0 1 14.8 6.6V11.4A2.8 2.8 0 0 1 9.2 11.4V6.6A2.8 2.8 0 0 1 12 3.8Z", "M6 11.2A6 6 0 0 0 18 11.2", "M12 17.2V20.5"]
 [doodle.doc]
-ink   = ["M6.5 3.5H13.5L18.5 8.5V19A1.5 1.5 0 0 1 17 20.5H7A1.5 1.5 0 0 1 5.5 19V4.5A1 1 0 0 1 6.5 3.5Z", "M13.5 3.5V8.5H18.5", "M8.8 12.8H15.2", "M8.8 16.2H13.4"]
-# 浮条"⋯"和右键菜单、新建便签的图标（kb-ui Icon::Link … Sticky，24 格）
+ink   = ["M7 3.8H13.6L18.4 8.6V18.6A1.8 1.8 0 0 1 16.6 20.4H7A1.8 1.8 0 0 1 5.2 18.6V5.6A1.8 1.8 0 0 1 7 3.8Z", "M13.6 3.8V7.8A1 1 0 0 0 14.6 8.8H18.4", "M8.8 12.8H15.2", "M8.8 16.2H13.4"]
+# 浮条"⋯"和右键菜单图标（圆润统一风格）
 [doodle.copy]
-ink   = ["M9 9H19V19H9Z", "M15 9V5H5V15H9"]
+ink   = ["M10.5 8.5H17.4A1.8 1.8 0 0 1 19.2 10.3V17.6A1.8 1.8 0 0 1 17.4 19.4H10.5A1.8 1.8 0 0 1 8.7 17.6V10.3A1.8 1.8 0 0 1 10.5 8.5Z", "M15.2 8.5V6.4A1.8 1.8 0 0 0 13.4 4.6H6.6A1.8 1.8 0 0 0 4.8 6.4V13.6A1.8 1.8 0 0 0 6.6 15.4H8.7"]
 [doodle.trash]
-ink   = ["M5 7H19", "M9.5 7V4.8H14.5V7", "M6.8 7L7.8 19.4H16.2L17.2 7", "M10.2 10.6V16", "M13.8 10.6V16"]
+ink   = ["M4.8 7H19.2", "M9.5 7V5.4A1.2 1.2 0 0 1 10.7 4.2H13.3A1.2 1.2 0 0 1 14.5 5.4V7", "M6.8 7L7.6 17.8A1.8 1.8 0 0 0 9.4 19.5H14.6A1.8 1.8 0 0 0 16.4 17.8L17.2 7", "M10.3 10.8V15.8", "M13.7 10.8V15.8"]
 [doodle.enter]
-ink   = ["M4.5 4.5H19.5V19.5H4.5Z", "M8.5 15.5L15.5 8.5", "M10 8.5H15.5V14"]
-# 聚焦看右上的"展开"（进沉浸编辑页）：两角往外的箭头。
+ink   = ["M6.5 4.6H17.5A2 2 0 0 1 19.5 6.6V17.4A2 2 0 0 1 17.5 19.4H6.5A2 2 0 0 1 4.5 17.4V6.6A2 2 0 0 1 6.5 4.6Z", "M8.8 15.2L15.2 8.8", "M10.2 8.8H15.2V13.8"]
+# 聚焦看右上的"展开"（弹出独立对照小窗）：两角往外的箭头。
 [doodle.expand]
-ink   = ["M14 4H20V10", "M20 4L13 11", "M10 20H4V14", "M4 20L11 13"]
+ink   = ["M14.2 4.5H19.5V9.8", "M19.5 4.5L13.2 10.8", "M9.8 19.5H4.5V14.2", "M4.5 19.5L10.8 13.2"]
+[doodle.shrink]
+ink   = ["M13.2 5.5V10.8H18.5", "M19.5 4.5L13.2 10.8", "M5.5 13.2H10.8V18.5", "M4.5 19.5L10.8 13.2"]
+[doodle.minimize]
+ink   = ["M5.5 12H18.5"]
 [doodle.card]
-ink   = ["M6.5 5.5H17.5A1.5 1.5 0 0 1 19 7V17A1.5 1.5 0 0 1 17.5 18.5H6.5A1.5 1.5 0 0 1 5 17V7A1.5 1.5 0 0 1 6.5 5.5Z", "M8 9.5H13"]
-tint  = ["M6.5 5.5H17.5A1.5 1.5 0 0 1 19 7V17A1.5 1.5 0 0 1 17.5 18.5H6.5A1.5 1.5 0 0 1 5 17V7A1.5 1.5 0 0 1 6.5 5.5Z"]
+ink   = ["M6.5 5.2H17.5A1.8 1.8 0 0 1 19.3 7V17A1.8 1.8 0 0 1 17.5 18.8H6.5A1.8 1.8 0 0 1 4.7 17V7A1.8 1.8 0 0 1 6.5 5.2Z", "M8.2 9.5H13.5"]
+tint  = ["M6.5 5.2H17.5A1.8 1.8 0 0 1 19.3 7V17A1.8 1.8 0 0 1 17.5 18.8H6.5A1.8 1.8 0 0 1 4.7 17V7A1.8 1.8 0 0 1 6.5 5.2Z"]
 [doodle.frame]
-ink   = ["M4 9V5.5Q4 4 5.5 4H9", "M15 4H18.5Q20 4 20 5.5V9", "M20 15V18.5Q20 20 18.5 20H15", "M9 20H5.5Q4 20 4 18.5V15"]
+ink   = ["M4.2 9V6A1.8 1.8 0 0 1 6 4.2H9", "M15 4.2H18A1.8 1.8 0 0 1 19.8 6V9", "M19.8 15V18A1.8 1.8 0 0 1 18 19.8H15", "M9 19.8H6A1.8 1.8 0 0 1 4.2 18V15"]
 # "让开"钮：两张卡中间留缝、各朝外一个箭头。
 [doodle.apart]
-ink   = ["M9 6.5H4.5V17.5H9", "M15 6.5H19.5V17.5H15", "M10.5 9.5L8 12L10.5 14.5", "M13.5 9.5L16 12L13.5 14.5"]
+ink   = ["M8.8 6.5H5.8A1.3 1.3 0 0 0 4.5 7.8V16.2A1.3 1.3 0 0 0 5.8 17.5H8.8", "M15.2 6.5H18.2A1.3 1.3 0 0 1 19.5 7.8V16.2A1.3 1.3 0 0 1 18.2 17.5H15.2", "M10.5 9.6L8.1 12L10.5 14.4", "M13.5 9.6L15.9 12L13.5 14.4"]
 [doodle.rows]
-ink   = ["M4.5 5H19.5V19H4.5Z", "M9.5 5V19", "M12.5 9H16.5", "M12.5 15H16.5"]
+ink   = ["M6.4 5H17.6A2 2 0 0 1 19.6 7V17A2 2 0 0 1 17.6 19H6.4A2 2 0 0 1 4.4 17V7A2 2 0 0 1 6.4 5Z", "M9.6 5V19", "M12.6 9.5H16.6", "M12.6 14.5H16.6"]
 [doodle.undo]
-ink   = ["M8.5 8.5L5 12L8.5 15.5", "M5 12H14Q18.4 12 18.4 16.6V19"]
-# 星芒：演示板名字签前那枚记号（[frame.look.ai_demo] mark），聊天的星芒片、演示条也用它（kb-ui Icon::Spark）。
+ink   = ["M8.6 8.5L5.1 12L8.6 15.5", "M5.1 12H14A4.4 4.4 0 0 1 18.4 16.4V18.8"]
+# 星芒：圆滑凹弧四角星芒
 [doodle.spark]
-ink   = ["M12 2.5L13.8 10.2L21.5 12L13.8 13.8L12 21.5L10.2 13.8L2.5 12L10.2 10.2Z"]
+ink   = ["M12 3Q12 12 21 12Q12 12 12 21Q12 12 3 12Q12 12 12 3Z"]
+tint  = ["M12 3Q12 12 21 12Q12 12 12 21Q12 12 3 12Q12 12 12 3Z"]
 [doodle.deco]
-ink   = ["M12 4L14.3 9.1L19.6 9.6L15.6 13.2L16.8 18.6L12 15.8L7.2 18.6L8.4 13.2L4.4 9.6L9.7 9.1Z"]
-# 浮条一级的装饰 / 卡面 / 边框三颗钮（kb-ui Icon::Ribbon / FaceSheet / PicFrame）。
-[doodle.ribbon]
-ink   = ["M3 8H21L18 12L21 16H3L6 12Z"]
+ink   = ["M12 4.2L14.2 9L19.4 9.6L15.5 13.1L16.6 18.4L12 15.7L7.4 18.4L8.5 13.1L4.6 9.6L9.8 9Z"]
+# 浮条一级的卡面与标题（H）图标
 [doodle.face_sheet]
-ink   = ["M5.5 4H18.5V14.5L13.5 19.5H5.5Z", "M18.5 14.5H13.5V19.5", "M8.5 8.5H15.5", "M8.5 12H15.5"]
-[doodle.picframe]
-ink   = ["M7 4H17A3 3 0 0 1 20 7V17A3 3 0 0 1 17 20H7A3 3 0 0 1 4 17V7A3 3 0 0 1 7 4Z", "M9 8H15A1 1 0 0 1 16 9V15A1 1 0 0 1 15 16H9A1 1 0 0 1 8 15V9A1 1 0 0 1 9 8Z"]
+ink   = ["M7.2 4.4H16.6A2 2 0 0 1 18.6 6.4V14.2L13.6 19.4H7.2A2 2 0 0 1 5.2 17.4V6.4A2 2 0 0 1 7.2 4.4Z", "M18.6 14H14.6A1 1 0 0 0 13.6 15V19.4", "M8.6 8.8H15.2", "M8.6 12.2H12.8"]
 [doodle.heading]
-ink   = ["M7 5.5V18.5", "M17 5.5V18.5", "M7 12H17"]
+ink   = ["M7.2 5.6V18.4", "M16.8 5.6V18.4", "M7.2 12H16.8"]
 [doodle.follow]
-ink   = ["M12 3.6A8.4 8.4 0 1 0 12 20.4A8.4 8.4 0 1 0 12 3.6Z"]
+ink   = ["M12 3.8A8.2 8.2 0 1 0 12 20.2A8.2 8.2 0 1 0 12 3.8Z", "M8.6 12.2L10.9 14.5L15.5 9.7"]
 [doodle.wave]
-ink   = ["M3.8 13.4C6.4 9.2 8.8 9.2 11.6 12S17.4 14.8 20.2 10.6"]
+ink   = ["M4 13.2C6.6 9.2 8.8 9.2 11.6 12S17.4 14.8 20 10.8"]
 [doodle.clip]
-ink   = ["M19 11.5L11.8 18.7A4.5 4.5 0 0 1 5.4 12.3L13 4.7A3 3 0 0 1 17.2 8.9L9.8 16.3A1.5 1.5 0 0 1 7.7 14.2L14.5 7.4"]
+ink   = ["M18.8 11.5L11.8 18.5A4.4 4.4 0 0 1 5.6 12.3L13 4.9A3 3 0 0 1 17.2 9.1L9.8 16.5A1.5 1.5 0 0 1 7.7 14.4L14.5 7.6"]
 [doodle.star]
-ink   = ["M12 3.5L13.7 10.3L20.5 12L13.7 13.7L12 20.5L10.3 13.7L3.5 12L10.3 10.3Z"]
+ink   = ["M12 3.6Q12 12 20.4 12Q12 12 12 20.4Q12 12 3.6 12Q12 12 12 3.6Z"]
 [doodle.pick]
-ink   = ["M3.5 12A8.5 8.5 0 1 0 20.5 12A8.5 8.5 0 1 0 3.5 12Z", "M8.5 12.2L10.9 14.6L15.5 9.6"]
+ink   = ["M3.8 12A8.2 8.2 0 1 0 20.2 12A8.2 8.2 0 1 0 3.8 12Z", "M8.6 12.2L10.9 14.5L15.5 9.7"]
 [doodle.panel]
 ink   = ["M6.5 4.5H17.5A3 3 0 0 1 20.5 7.5V16.5A3 3 0 0 1 17.5 19.5H6.5A3 3 0 0 1 3.5 16.5V7.5A3 3 0 0 1 6.5 4.5Z", "M9.5 4.5V19.5"]
 [doodle.text]
-ink   = ["M5.4 5.6L18.6 5.4", "M5.4 5.6V7.8", "M18.6 5.4V7.6", "M12 5.6L12.1 19.2", "M9.6 19.2H14.6"]
+ink   = ["M5.6 5.6H18.4", "M5.6 5.6V7.8", "M18.4 5.6V7.8", "M12 5.6V19", "M9.5 19H14.5"]
 [doodle.portal]
-ink   = ["M5.5 20V11A6.5 6.5 0 0 1 18.5 11V20", "M3.5 20H20.5", "M9.5 20V12.5A2.5 2.5 0 0 1 14.5 12.5V20"]
+ink   = ["M5.5 19.8V11A6.5 6.5 0 0 1 18.5 11V19.8", "M3.8 19.8H20.2", "M9.5 19.8V12.5A2.5 2.5 0 0 1 14.5 12.5V19.8"]
 [doodle.back]
-ink   = ["M9 6L4.5 10.5L9 15", "M4.5 10.5H14.5A4.75 4.75 0 0 1 14.5 20H11"]
+ink   = ["M8.8 6.2L4.5 10.5L8.8 14.8", "M4.5 10.5H14.5A4.6 4.6 0 0 1 14.5 19.7H11.2"]
 [doodle.swap]
-ink   = ["M5 8H19", "M15.5 4.5L19 8L15.5 11.5", "M19 16H5", "M8.5 12.5L5 16L8.5 19.5"]
+ink   = ["M5.2 8.2H18.8", "M15.4 4.8L18.8 8.2L15.4 11.6", "M18.8 15.8H5.2", "M8.6 12.4L5.2 15.8L8.6 19.2"]
 [doodle.folder]
-ink   = ["M3.5 7.5A1.5 1.5 0 0 1 5 6H9.5L11.5 8.5H19A1.5 1.5 0 0 1 20.5 10V17.5A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5Z"]
+ink   = ["M3.8 7.6A1.6 1.6 0 0 1 5.4 6H9.6L11.6 8.4H18.6A1.6 1.6 0 0 1 20.2 10V17.4A1.6 1.6 0 0 1 18.6 19H5.4A1.6 1.6 0 0 1 3.8 17.4Z"]
+tint  = ["M3.8 7.6A1.6 1.6 0 0 1 5.4 6H9.6L11.6 8.4H18.6A1.6 1.6 0 0 1 20.2 10V17.4A1.6 1.6 0 0 1 18.6 19H5.4A1.6 1.6 0 0 1 3.8 17.4Z"]
 [doodle.folder_move]
-ink   = ["M3.5 7.5A1.5 1.5 0 0 1 5 6H9.5L11.5 8.5H19A1.5 1.5 0 0 1 20.5 10V17.5A1.5 1.5 0 0 1 19 19H5A1.5 1.5 0 0 1 3.5 17.5Z", "M8.5 13.5H15.5", "M13 11L15.5 13.5L13 16"]
+ink   = ["M3.8 7.6A1.6 1.6 0 0 1 5.4 6H9.6L11.6 8.4H18.6A1.6 1.6 0 0 1 20.2 10V17.4A1.6 1.6 0 0 1 18.6 19H5.4A1.6 1.6 0 0 1 3.8 17.4Z", "M8.8 13.6H15.4", "M13 11.2L15.4 13.6L13 16"]
 [doodle.quote]
-ink   = ["M10 7.5H6.5V12H10V12.5C10 14.5 8.8 15.8 6.5 16.5", "M18 7.5H14.5V12H18V12.5C18 14.5 16.8 15.8 14.5 16.5"]
+ink   = ["M9.8 7.6H7.2A1 1 0 0 0 6.2 8.6V11.2A1 1 0 0 0 7.2 12.2H9.8V12.8C9.8 14.7 8.6 15.9 6.5 16.5", "M17.8 7.6H15.2A1 1 0 0 0 14.2 8.6V11.2A1 1 0 0 0 15.2 12.2H17.8V12.8C17.8 14.7 16.6 15.9 14.5 16.5"]
 [doodle.pencil]
-ink   = ["M5 19L6 15L16 5L19 8L9 18Z", "M14 7L17 10"]
+ink   = ["M4.8 19.2L5.9 14.8L15.2 5.5A1.8 1.8 0 0 1 17.8 5.5L18.5 6.2A1.8 1.8 0 0 1 18.5 8.8L9.2 18.1Z", "M13.6 7.1L16.9 10.4"]
 [doodle.locate]
-ink   = ["M8.5 12A3.5 3.5 0 1 0 15.5 12A3.5 3.5 0 1 0 8.5 12Z", "M12 3.5V6.5", "M12 17.5V20.5", "M3.5 12H6.5", "M17.5 12H20.5"]
+ink   = ["M8.5 12A3.5 3.5 0 1 0 15.5 12A3.5 3.5 0 1 0 8.5 12Z", "M12 3.8V6.6", "M12 17.4V20.2", "M3.8 12H6.6", "M17.4 12H20.2"]
 
 # 书架和阅读页（design/ui-redesign.md「阅读规矩」，kb-app read_page/）：版面数在 [ui.read]，样子是下面的 read_* 部件。逻辑像素。
 [ui.read]
@@ -4512,6 +4508,7 @@ title    = "阅读"
 start    = "开始读"
 take     = "摘录"
 note     = "批注"
+card     = "闪卡"
 pages    = "{} / {}"
 add      = "加书"
 slot     = [200, 292]
@@ -4545,9 +4542,23 @@ ring     = [2, 1.5]
 ink_text = [13, 11, 24, 12, 40, 1.4, 6]
 ink_box  = [0.92, 0.65, 1.2]
 hit_alpha = [0.42, 0.2]
-sel_alpha = 0.32
+sel_alpha = 0.28
 mark_line = [0.28, 0.85, 1.4]
 switch   = [140, 2.5]
+row_top    = 248
+row_step   = 288
+row_bottom = 56
+cover_grid = [148, 212, 10, 26, 8, 10]
+epub_page        = [540, 740]
+epub_inset       = [46, 50]
+epub_scale       = [0.85, 1.45, 1.2, 0.85]
+epub_line        = [1.72, 1.35, 1.65, 1.55]
+epub_step        = [10, 14, 10, 16, 8]
+epub_bar         = [3, 6, 0.06]
+epub_min_room    = 80
+epub_list_indent = 16
+epub_footer      = [11, 22, 0.55]
+paged_margin     = [16, 12, 56, 120]
 # 顶行："阅读"：size = 一格的宽高。
 [ui.read_head]
 size    = [120, 34]
@@ -4562,14 +4573,14 @@ padding = "$s16"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_spine", weight = "$w_medium", color = "$ink", opacity = 1, line_height = 1, max_lines = 1 }
+title   = { size = "$t_spine", weight = "$w_medium", color = "$spine_ink_dark", opacity = 1, line_height = 1, max_lines = 1 }
 [ui.read_spine_light]
 size    = [18, 0]
 padding = "$s16"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_spine", weight = "$w_medium", color = "$paper", opacity = 1, line_height = 1, max_lines = 1 }
+title   = { size = "$t_spine", weight = "$w_medium", color = "$spine_ink_light", opacity = 1, line_height = 1, max_lines = 1 }
 # 书架脚下那道桌面软影：size[1] = 影高，fill = 影色。
 [ui.read_floor]
 size    = [0, 18]
@@ -4581,14 +4592,14 @@ padding = "$s20"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_cover", weight = "$w_medium", color = "$ink", opacity = 1, line_height = 1.35, max_lines = 4 }
+title   = { size = "$t_cover", weight = "$w_medium", color = "$spine_ink_dark", opacity = 1, line_height = 1.35, max_lines = 4 }
 [ui.read_cover_light]
 size    = [0, 128]
 padding = "$s20"
 fill    = "$clear"
 opacity = 1
 scale   = 1
-title   = { size = "$t_cover", weight = "$w_medium", color = "$paper", opacity = 1, line_height = 1.35, max_lines = 4 }
+title   = { size = "$t_cover", weight = "$w_medium", color = "$spine_ink_light", opacity = 1, line_height = 1.35, max_lines = 4 }
 # 顶栏右边页码：同路径小字。
 [ui.read_pages]
 size    = [70, 34]
@@ -4596,6 +4607,19 @@ fill    = "$clear"
 opacity = 1
 scale   = 1
 title   = { size = "$t_meta", weight = "$w_regular", color = "$ink3", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
+# 平铺封面书架的卡片立体底与书底单行书名签。
+[ui.read_book_card]
+radius  = "$r_s"
+fill    = "$paper"
+elev    = "card"
+stroke  = { color = "$ink12", width = "$w_hair" }
+[ui.read_caption]
+size    = [0, 24]
+padding = "$s4"
+fill    = "$clear"
+opacity = 1
+scale   = 1
+title   = { size = "$t_meta", weight = "$w_medium", color = "$ink2", opacity = 1, line_height = "$lh_meta", max_lines = 1 }
 # 没有书时书架上的空书位：凹下去的一小块纸（不描边），点它加书。
 [ui.read_slot]
 radius  = "$r_card"

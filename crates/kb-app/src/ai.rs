@@ -14,23 +14,23 @@ use kb_scene::ui::Proposed;
 /// 界面要知道的 AI 状态（设置面板、角上的标记）。
 #[derive(Clone, Debug, Default)]
 pub struct AiInfo {
-    /// 选中那条连接的聊天模型、能选的模型和它们的名字（模型 ID → 界面上的名字，`label`）：密钥和 Claude Code 是 `[model.claude]` 的，Codex 是 `[ai.codex]` 的。
+    /// 选中那条连接的聊天模型、能选的模型和它们的名字（模型 ID → 界面上的名字，`label`）：密钥和 Claude Code 是 `[model.claude]` 的，Codex 是 `[ai.codex]` 的，Gemini / DeepSeek 是 `[model.compat.*]` 的。
     pub model: String,
     pub choices: Vec<String>,
     pub labels: std::collections::BTreeMap<String, String>,
     /// 例行活模型（整理第一步、压缩、要点）；None = 这条连接整理和聊天共用一个模型（Codex），页上不单列。
     pub routine: Option<String>,
-    /// 聊天的强度、能选的强度和它们的名字（`[ai.effort]`）。
+    /// 聊天的强度、能选的强度和它们的名字（`[ai.effort]`）；Gemini / DeepSeek 没有强度，两个都是空。
     pub effort: String,
     pub efforts: Vec<String>,
     pub effort_labels: std::collections::BTreeMap<String, String>,
-    /// 三条连接（密钥、本机 Claude Code、本机 Codex）此刻的样子和设置里选的那条；聊天、整理都按它的 `using` 走。
+    /// 五条连接（Claude 密钥、本机 Claude Code、本机 Codex、Gemini 密钥、DeepSeek 密钥）此刻的样子和设置里选的那条；聊天、整理都按它的 `using` 走。
     pub conns: Conns,
-    /// 两个本机 CLI 的官方安装页（Claude Code、Codex 的顺序），设置页"去安装"打开。
-    pub install: [String; 2],
-    /// 两个本机 CLI"去登录"在终端里跑的整条命令（同样的顺序）。
-    pub sign_in: [Vec<String>; 2],
-    /// 存着的密钥的末四位；界面只显示这个。
+    /// 三个本机 CLI 的官方安装页（Claude Code、Codex、Gemini CLI 的顺序），设置页"去安装"打开。
+    pub install: [String; kb_ai::Local::COUNT],
+    /// 三个本机 CLI"去登录"在终端里跑的整条命令（同样的顺序）。
+    pub sign_in: [Vec<String>; kb_ai::Local::COUNT],
+    /// 选中那条连接存着的密钥的末四位（本机 CLI 没有）；界面只显示这个。
     pub key_tail: Option<String>,
     /// 设置读不了、模型造不出来时的原因。
     pub error: Option<String>,
@@ -41,18 +41,29 @@ pub struct AiInfo {
 }
 
 impl AiInfo {
-    /// 按设置和三条连接此刻的样子填全（密钥末四位、错误另填）：设置页、聊天栏、截图都从这一处来。
+    /// 按设置和五条连接此刻的样子填全（密钥末四位、错误另填）：设置页、聊天栏、截图都从这一处来。
     pub fn of(s: &kb_ai::Settings, conns: Conns) -> AiInfo {
-        let (claude, codex) = (&s.claude, &s.ai.codex);
-        let own = conns.chosen == ChatBackend::Codex;
-        let locals = [kb_ai::Local::ClaudeCode, kb_ai::Local::Codex];
+        let (claude, codex, gemini_cli) = (&s.claude, &s.ai.codex, &s.ai.gemini_cli);
+        let (model, choices, labels, routine, effort, efforts) = match conns.chosen {
+            ChatBackend::Codex => (codex.model.clone(), codex.choices.clone(), codex.labels.clone(), None, codex.effort.clone(), s.ai.effort.choices.clone()),
+            ChatBackend::GeminiCli => (gemini_cli.model.clone(), gemini_cli.choices.clone(), gemini_cli.labels.clone(), None, String::new(), Vec::new()),
+            ChatBackend::DeepSeek | ChatBackend::Gemini => {
+                let p = &s.compat[conns.chosen.name()];
+                (p.model(Task::Chat).into(), p.choices.clone(), p.labels.clone(), Some(p.model(Task::Routine).into()), String::new(), Vec::new())
+            }
+            ChatBackend::Api | ChatBackend::ClaudeCode => {
+                let conn = &claude.conn;
+                (conn.family(&claude.task.chat.model), conn.choices.clone(), conn.labels.clone(), Some(conn.family(&claude.task.routine.model)), claude.task.chat.effort.clone(), s.ai.effort.choices.clone())
+            }
+        };
+        let locals = kb_ai::Local::ALL;
         AiInfo {
-            model: if own { codex.model.clone() } else { claude.conn.family(&claude.task.chat.model) },
-            choices: if own { codex.choices.clone() } else { claude.conn.choices.clone() },
-            labels: if own { codex.labels.clone() } else { claude.conn.labels.clone() },
-            routine: (!own).then(|| claude.conn.family(&claude.task.routine.model)),
-            effort: if own { codex.effort.clone() } else { claude.task.chat.effort.clone() },
-            efforts: s.ai.effort.choices.clone(),
+            model,
+            choices,
+            labels,
+            routine,
+            effort,
+            efforts,
             effort_labels: s.ai.effort.labels.clone(),
             conns,
             install: locals.map(|l| kb_ai::install_url(s, l).to_string()),
@@ -99,6 +110,8 @@ pub struct Ai {
     logins: Logins,
     /// 本机管道（kb-bridge）开成了没有：没开成，本机 CLI 的知识库工具接不回来（`set_piped`）。
     piped: bool,
+    /// 聊天栏开着的会话：常驻的本机 CLI 按它预热（`warm`）。
+    shown: Option<Id>,
 }
 
 /// 新会话的标题取第一句话的前这么多个字。
@@ -107,7 +120,7 @@ const TITLE_CHARS: usize = 20;
 impl Ai {
     pub fn new(engine: Arc<Engine>, vault: PathBuf, wake: Arc<dyn Fn() + Send + Sync>) -> Self {
         let settings = Arc::new(AppSettings::load(None).expect("默认设置"));
-        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default(), logins: None, piped: true };
+        let mut ai = Self { engine, wake, vault, settings, unread: None, chat: None, info: Arc::default(), logins: None, piped: true, shown: None };
         ai.rebuild();
         ai
     }
@@ -138,25 +151,36 @@ impl Ai {
 
     /// 按此刻的设置和密钥重建；出错时 chat 为 None，原因记在 info.error。
     fn rebuild(&mut self) {
-        let key = secret::get().unwrap_or_else(|e| {
-            eprintln!("读不了凭据管理器：{e}");
-            None
+        // 每条走密钥的连接各一个密钥；按 ChatBackend::ALL 的顺序，本机 CLI 的位置是 None。
+        let keys = ChatBackend::ALL.map(|b| {
+            b.account().and_then(|a| {
+                secret::get(a).unwrap_or_else(|e| {
+                    eprintln!("读不了凭据管理器：{e}");
+                    None
+                })
+            })
         });
-        let key_tail = key.as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect());
+        let tail = |chosen: ChatBackend| {
+            let at = ChatBackend::ALL.iter().position(|b| *b == chosen)?;
+            keys[at].as_deref().map(|k| k.chars().rev().take(4).collect::<Vec<_>>().into_iter().rev().collect::<String>())
+        };
         let (logins, piped) = (self.logins, self.piped);
         let built = self.reload().and_then(|s| {
-            // 只用选的那条（kb_ai::Conns）：Api 用密钥，本机 CLI 用它自己的登录；它用不了（含还在检查）就不造聊天，
+            // 只用选的那条（kb_ai::Conns）：走密钥的用它的密钥，本机 CLI 用它自己的登录；它用不了（含还在检查）就不造聊天，
             // 发话时说缺了什么。不退到别的连接，也不造假模型。
-            let conns = Conns::now(s.ai.ai.chat_backend, key.is_some(), logins, piped);
+            let chosen = s.ai.ai.chat_backend;
+            let conns = Conns::now(chosen, keys.each_ref().map(Option::is_some), logins, piped);
             let chat = match conns.using() {
-                Some(ChatBackend::Api) => {
-                    let (provider, compactor) = (providers::claude(&s.ai, Task::Chat), providers::claude(&s.ai, Task::Routine));
-                    Some(Chat::new(self.engine.clone(), Arc::from(provider), Arc::from(compactor), &s.ai)?)
-                }
-                Some(b) => b.local().map(|kind| Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)).transpose()?,
+                Some(b) => match (b.remote(), b.local()) {
+                    (Some(name), _) => {
+                        let make = |task| providers::make(name, &s.ai, task).map(Arc::from).ok_or_else(|| format!("没有这个模型：{name}"));
+                        Some(Chat::new(self.engine.clone(), make(Task::Chat)?, make(Task::Routine)?, &s.ai)?)
+                    }
+                    (None, kind) => kind.map(|kind| Chat::local(kind, self.engine.clone(), &self.vault, &s.ai)).transpose()?,
+                },
                 None => None,
             };
-            let info = AiInfo { key_tail: key_tail.clone(), ..AiInfo::of(&s.ai, conns) };
+            let info = AiInfo { key_tail: tail(chosen), ..AiInfo::of(&s.ai, conns) };
             Ok((chat, info))
         });
         self.info = Arc::new(match built {
@@ -166,19 +190,32 @@ impl Ai {
             }
             Err(e) => {
                 self.chat = None;
-                AiInfo { key_tail, error: Some(e), ..AiInfo::default() }
+                AiInfo { error: Some(e), ..AiInfo::default() }
             }
         });
+        self.warm();
     }
 
-    /// 在后台问两个本机 CLI 登没登录（一次三四秒，不能卡命令线程）；查完 `done` 在那条线程上调，命令线程收到后 `set_logins`。
-    pub fn check_logins(&self, done: impl FnOnce([kb_ai::State; 2]) + Send + 'static) {
+    /// 走本机 CLI 时把聊天的常驻进程先起好（接着聊天栏开着的会话），第一句话不用等 CLI 起来：打开会话和重建聊天之后各一次。
+    /// 在后台线程起，不卡命令线程；重建时旧聊天连同它的常驻进程一起丢掉。
+    fn warm(&self) {
+        if let (Some(chat), Some(id)) = (self.chat.clone(), self.shown) {
+            std::thread::spawn(move || {
+                if let Err(e) = chat.warm(id) {
+                    eprintln!("预热本机 CLI 失败：{e}");
+                }
+            });
+        }
+    }
+
+    /// 在后台问三个本机 CLI 登没登录（一次三四秒，不能卡命令线程）；查完 `done` 在那条线程上调，命令线程收到后 `set_logins`。
+    pub fn check_logins(&self, done: impl FnOnce([kb_ai::State; kb_ai::Local::COUNT]) + Send + 'static) {
         let settings = self.settings.clone();
         std::thread::spawn(move || done(kb_ai::logins(&settings.ai)));
     }
 
     /// 后台查到的登录情况：变了才重建（聊天可能要换一条连接）；返回给界面的新状态，没变是 None。
-    pub fn set_logins(&mut self, logins: [kb_ai::State; 2]) -> Option<Arc<AiInfo>> {
+    pub fn set_logins(&mut self, logins: [kb_ai::State; kb_ai::Local::COUNT]) -> Option<Arc<AiInfo>> {
         if self.logins == Some(logins) {
             return None;
         }
@@ -200,8 +237,10 @@ impl Ai {
     }
 
     /// 指定的会话（None = 最近一个）和它的消息；找不到时都是空的。
-    pub fn open(&self, id: Option<Id>) -> (Option<Session>, Vec<Message>) {
+    pub fn open(&mut self, id: Option<Id>) -> (Option<Session>, Vec<Message>) {
         let session = self.sessions().into_iter().rev().find(|s| id.is_none_or(|i| s.id == i));
+        self.shown = session.as_ref().map(|s| s.id);
+        self.warm();
         let messages = session.as_ref().and_then(|s| self.engine.store().messages(s.id).inspect_err(|e| eprintln!("读不了消息：{e}")).ok()).unwrap_or_default();
         (session, messages)
     }
@@ -244,7 +283,7 @@ impl Ai {
         self.settings()
     }
 
-    pub fn say(&mut self, session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks) -> Result<(Session, TurnHandle), SayError> {
+    pub fn say(&mut self, session: Option<Id>, text: String, picks: kb_ai::Picks) -> Result<(Session, TurnHandle), SayError> {
         // 没造出聊天：设置读不了（原因在 error），或选的连接用不了（说缺了什么）。不换别的连接代发。
         let Some(chat) = self.chat.clone() else {
             return Err(match &self.info.error {
@@ -259,15 +298,16 @@ impl Ai {
                 Session { id: chat.new_session(&title).map_err(SayError::Failed)?, title }
             }
         };
-        let turn = chat.start(session.id, canvas, text, picks, self.wake.clone());
+        let turn = chat.start(session.id, text, picks, self.wake.clone());
         Ok((session, turn))
     }
 
+    /// 存（或删）选中那条连接的密钥；本机 CLI 没有密钥，界面不会发这个。
     pub fn set_key(&mut self, key: Option<&str>) -> Arc<AiInfo> {
-        let done = match key {
-            Some(k) => secret::set(k),
-            None => secret::clear(),
-        };
+        let done = self.settings.ai.ai.chat_backend.account().ok_or_else(|| "这条连接没有密钥".to_string()).and_then(|a| match key {
+            Some(k) => secret::set(a, k),
+            None => secret::clear(a),
+        });
         if let Err(e) = done {
             eprintln!("凭据管理器写不进去：{e}");
         }

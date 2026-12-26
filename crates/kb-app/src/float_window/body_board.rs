@@ -38,12 +38,13 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
     let stage = w.stage.get_or_insert_with(|| {
         // 和主窗口同一套：缓存在后台重建，做好了叫窗口醒来（不落在界面线程上）。
         let view = Viewport { pan: [0.0, 0.0], zoom: 1.0, size: [cw, ch], dpr: d as f64 };
+        let board = crate::window::with_aspect(Board::new(f.space_cfg), f.root.map(std::path::Path::to_path_buf));
         match f.window {
             Some(win) => {
                 let win = win.clone();
-                Stage::new(Board::new(f.space_cfg).background(), view).with_wake(move || win.request_redraw())
+                Stage::new(board.background(), view).with_wake(move || win.request_redraw())
             }
-            None => Stage::new(Board::new(f.space_cfg), view),
+            None => Stage::new(board, view),
         }
     });
     stage.view.size = [cw, ch];
@@ -94,12 +95,10 @@ pub(super) fn draw(w: &mut FloatWin, f: &In, canvas: Rect, grip: Rect, active: b
         && (w.fullscreen || !contains(grip, p))
     {
         let p64 = [p[0] as f64, p[1] as f64];
+        // 视口的 pan 是世界原点在屏幕上的位置（屏幕像素），跟手平移就是加上指针挪的屏幕像素，和主白板同一条规则。
         if let Some(prev) = w.panning {
-            let scale = stage.view.zoom * stage.view.dpr;
-            if scale > 0.0 {
-                stage.view.pan[0] -= (p64[0] - prev[0]) / scale;
-                stage.view.pan[1] -= (p64[1] - prev[1]) / scale;
-            }
+            stage.view.pan[0] += p64[0] - prev[0];
+            stage.view.pan[1] += p64[1] - prev[1];
         }
         w.panning = Some(p64);
     }

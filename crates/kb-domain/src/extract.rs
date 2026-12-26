@@ -2,18 +2,21 @@
 //! 取字在 kb-reader 的 `extract/`（PDF 走 PDFium 文字层，图片和扫描页走 OCR），存取经 `Store`。
 //! 哪些格式能取字只在这里定一份（`format`）：kb-reader 按它分派，`media::attached` 按它挑卡引用的附件。
 
-/// 能取字的两类文件。
+/// 能取字的三类文件。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Format {
     /// PDFium 文字层，字太少的页画成位图走 OCR。
     Pdf,
     /// 整张交给 OCR（解码归 Windows 的 WIC，它认的格式才列在这里）。
     Image,
+    /// EPUB 电子书，按章取正文。
+    Epub,
 }
 
 /// 扩展名（小写）→ 格式；加一种格式加一行。
-const FORMATS: [(&str, Format); 8] = [
+const FORMATS: [(&str, Format); 9] = [
     ("pdf", Format::Pdf),
+    ("epub", Format::Epub),
     ("png", Format::Image),
     ("jpg", Format::Image),
     ("jpeg", Format::Image),
@@ -60,7 +63,7 @@ pub struct Page {
     /// 每行的框 `[左, 下, 宽, 高]`：原点在左下、y 向上，和 PDF 用户空间同一种约定，
     /// 所以检索命中能直接画成书上的位置。单位：PDF 是点，图片是原图像素。
     pub lines: Vec<[f32; 4]>,
-    /// 谁取的："pdfium"，或 "ocr:<识别语言>"（如 "ocr:zh-Hans-CN"）。
+    /// 谁取的："pdfium"、"epub"，或 "ocr:<识别语言>"（如 "ocr:zh-Hans-CN"）。
     pub engine: String,
 }
 

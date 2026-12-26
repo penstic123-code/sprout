@@ -239,7 +239,47 @@ impl Ui<'_> {
                             }
                         }
                     }
-                    ChatItem::Ai(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.text.body)),
+                    ChatItem::Ai(txt) => {
+                        let msg_r = [rect[0], rect[1] + y0 * d, right, rect[1] + y1 * d];
+                        let kid = id.child(i).part("keep");
+                        let sz = ui.size("chat_keep");
+                        let max_y = l.lines.last().map_or(0.0, |(y, _, _)| *y);
+                        let last_end = l
+                            .lines
+                            .iter()
+                            .rev()
+                            .take_while(|(y, _, _)| *y == max_y)
+                            .map(|(_, x0, segs)| segs.last().map_or(*x0, |s| *x0 + s.x + s.w))
+                            .fold(0.0_f32, f32::max);
+                        let btn_r = if last_end + sz[0] / d + looks.card.padding <= width {
+                            [right - sz[0], msg_r[3] - sz[1], right, msg_r[3]]
+                        } else {
+                            let by = (msg_r[3] + 2.0 * d).min(full[3] - sz[1]);
+                            [right - sz[0], by, right, by + sz[1]]
+                        };
+                        let btn_hover = [btn_r[0], msg_r[3].min(btn_r[1]), btn_r[2], btn_r[3]];
+                        let keep = (pick.is_none() && !txt.trim().is_empty() && (ui.reaches(msg_r) || ui.reaches(btn_hover))).then(|| (btn_r, ui.interact(kid, btn_r, true)));
+                        if keep.is_none() && ui.st.tag.is_some_and(|h| h.id == kid.part("tag")) {
+                            ui.st.tag = None;
+                        }
+                        ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.text.body));
+                        if let Some((r, resp)) = keep {
+                            let st = ui.style(kid, "chat_keep", &resp, Flags::default());
+                            let b = ui.draw_box(kid, r, &st);
+                            ui.draw_icon(Icon::Board, b, fade(st.title.color.0, st.title.opacity * st.opacity));
+                            let tag_text = ui.theme.toolbar.tag("chat_keep");
+                            let tag_s = ui.look("toolbar_tag", 0);
+                            let tag_w = crate::fit(m, &ui.theme.global.font, &tag_s.title, tag_text, d) + tag_s.padding * d * 2.0;
+                            let tag_cx = ((r[0] + r[2]) / 2.0).min(edge - tag_w / 2.0 - looks.text.padding * d);
+                            ui.hover_tag(kid.part("tag"), r, [tag_cx, r[3] + tag_s.size[1] * d], tag_text, "toolbar_tag", m);
+                            if ui.input().pressed && resp.pressed {
+                                ui.emit(Event::Picked(id.part("lift_answer"), i));
+                            }
+                            if resp.clicked {
+                                ui.emit(Event::Picked(id.part("keep"), i));
+                            }
+                        }
+                    }
                     ChatItem::Faint(_) => ui.lines(id, i, l, at(0.0, y0), &looks, &faded(&looks.tool.body)),
                     ChatItem::Canvas { stale, latest } => {
                         let [x, yy] = at(0.0, y0);

@@ -40,7 +40,7 @@ pub fn run(c: &Env) {
     }
     let card = base.instances[leaves[1]].id;
     // 左卡标为闪卡（T5 闪卡底边），右卡清空正文留标题（T7 无正文卡默认大标题占满）。
-    // 左卡：长标题 + 色带（色带跟着标题长到几行）。
+    // 左卡：长标题 + 色带（色带跟着标题长到几行）；写的是旧的"色带皮肤"，看旧卡读成标题装饰后是不是还一样。
     if let Some(n) = base.nodes.get_mut(&base.instances[leaves[0]].node) {
         n.title = "这是一个特别长的标题用来看色带会不会跟着标题一起长高而不是让字掉到带子外面".into();
     }
@@ -76,7 +76,7 @@ pub fn run(c: &Env) {
             i.style = Some("frame = \"whiteboard\"".into());
         }
     }
-    // 选中的卡真带着引号装饰的快照：标题钮和标题选项的小样要连这条装饰一起显示（选了才算，不是悬停预览）。
+    // 选中的卡真带着引用类型的快照：标题选项的缩样仍是中性卡，不跟着带引号（样子只显示自己这一项）。
     let mut quoted = base.clone();
     quoted.instances.iter_mut().find(|i| i.id == card).expect("实例在库里").style = Some("skin = \"quote-frame\"".into());
     let quoted = &Arc::new(quoted);
@@ -87,10 +87,12 @@ pub fn run(c: &Env) {
         Case { name: "color", selected: [card].into(), expand: Some(Group::Color), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "face", selected: [card].into(), expand: Some(Group::Face), point: Some(sticky), menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "heading", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("mark".into()))), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "decor", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "decor-title-fill", selected: [card].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("title-fill".into()))), menu: false, foot: false, focus: (card, 1.0) },
-        Case { name: "band-long", selected: [long].into(), expand: Some(Group::Decor), point: Some(PatchEdit::Skin(Some("header-band".into()))), menu: false, foot: false, focus: (long, 1.0) },
-        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "heading-band", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("band".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "heading-big", selected: [card].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Heading(Some("big".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "type", selected: [card].into(), expand: Some(Group::Type), point: Some(PatchEdit::Skin(Some("quote-frame".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "type-todo", selected: [card].into(), expand: Some(Group::Type), point: Some(PatchEdit::Skin(Some("todo".into()))), menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "size", selected: [card].into(), expand: Some(Group::Size), point: None, menu: false, foot: false, focus: (card, 1.0) },
+        Case { name: "band-long", selected: [long].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (long, 1.0) },
         Case { name: "heading-quote", selected: [card].into(), expand: Some(Group::Heading), point: None, menu: false, foot: false, focus: (card, 1.0) },
         Case { name: "region-cover", selected: [region].into(), expand: Some(Group::Cover), point: None, menu: false, foot: false, focus: (region, 0.12) },
         Case { name: "region-cover-open", selected: [region].into(), expand: Some(Group::Cover), point: Some(PatchEdit::Cover(None)), menu: false, foot: false, focus: (region, 0.2) },
@@ -104,6 +106,8 @@ pub fn run(c: &Env) {
         Case { name: "region-heading", selected: [region].into(), expand: Some(Group::Heading), point: Some(PatchEdit::Cover(Some("mark".into()))), menu: false, foot: false, focus: (region, 0.25) },
         Case { name: "menu-foot", selected: [card].into(), expand: None, point: None, menu: true, foot: true, focus: (card, 1.0) },
         Case { name: "menu", selected: [card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 1.0) },
+        Case { name: "multi-more", selected: [long, card].into(), expand: Some(Group::More), point: None, menu: false, foot: false, focus: (card, 0.8) },
+        Case { name: "multi-menu", selected: [long, card].into(), expand: None, point: None, menu: true, foot: false, focus: (card, 0.8) },
     ];
     let mut s = Shooter::new(snap, dir);
     // 浮条的图标钮要在 200% 下也看一眼（只有这一组多出一种窗口）。

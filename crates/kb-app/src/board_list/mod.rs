@@ -29,8 +29,9 @@ use crate::{
     ops::Request,
     overlays::{Effect, Overlay, PageIn},
     page::Opens,
-    page_view::Origin,
-    tree_rows::{Row, TreeNode},
+    page_doc::Origin,
+    pop_menu::{PopMenu, Row},
+    tree_rows::{Row as TreeRowItem, TreeNode},
 };
 
 fn id(part: &str) -> UiId {
@@ -48,7 +49,6 @@ pub fn switch(ui: &mut Ui, theme: &Theme, area: Rect, d: f32, list: bool, m: &mu
         let tag = theme.toolbar.tag(if k == 0 { "board" } else { "toc" });
         ui.hover_tag(switch_id(name), cell, [(cell[0] + cell[2]) / 2.0, cell[3] + tag_gap], tag, "toolbar_tag", m);
     }
-    ui.claim(r);
 }
 
 fn switch_id(name: &str) -> UiId {
@@ -58,6 +58,15 @@ fn switch_id(name: &str) -> UiId {
 /// 白板档里点了"目录"。
 pub fn to_list(events: &[Event]) -> bool {
     events.contains(&Event::Clicked(switch_id("list")))
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum CardAct {
+    Open,
+    Locate(Id),
+    Flashcard(bool),
+    Move,
+    Delete,
 }
 
 /// 树和分节：快照换了版本才重建树，换了选中的一格才重分节。
@@ -80,8 +89,9 @@ struct FlowKey {
     theme: u64,
 }
 
-/// 在选中的卡上按下之后：挪过 [edit] slop 就算拖。
+/// 单张可直接拖。起点在勾选范围内才带上整组。
 struct Drag {
+    key: Id,
     press: crate::press::Press,
     /// 指着树里的哪块白板。
     over: Option<Key>,
@@ -94,6 +104,8 @@ pub struct BoardList {
     board: Spot,
     /// 进目录时指定的白板（区域 id 或框实例；Some(None) = 主白板）：主白板叫什么要读设置，下一帧画之前才换成树里的键。
     want: Option<Option<Id>>,
+    /// 目录列的是哪个世界（那棵树的根键）：进目录时按眼前那块白板定，开着期间不变。
+    world: Option<Key>,
     /// "查看"带来的卡：下一次建好树就选中装得下它们的那一层。
     reveal: Option<Arc<[Id]>>,
     /// 刚进来：树滚到当前白板、卡流回到顶。
@@ -114,9 +126,10 @@ pub struct BoardList {
     faces: HashMap<Id, Item>,
     measure: Measure,
     /// 树里展开着的行（树换了、开合了才重列）、这一帧摆出来的卡，事件按下标认。
-    tree: Vec<Row<Spot>>,
+    tree: Vec<TreeRowItem<Spot>>,
     tree_stale: bool,
     shown: Vec<data::Card>,
+    card_menu: Option<PopMenu<CardAct, data::Card>>,
     drag: Option<Drag>,
     /// 这一帧刚拖完松手：同一下的点击不算点卡。
     dragged: bool,
@@ -132,6 +145,7 @@ impl Default for BoardList {
             reveal: None,
             fresh: false,
             want: None,
+            world: None,
             closed: HashSet::new(),
             folded: HashSet::new(),
             picked: HashSet::new(),
@@ -145,6 +159,7 @@ impl Default for BoardList {
             tree: Vec::new(),
             tree_stale: true,
             shown: Vec::new(),
+            card_menu: None,
             drag: None,
             dragged: false,
             out: Vec::new(),
@@ -158,6 +173,7 @@ impl BoardList {
         self.open = true;
         self.fresh = true;
         self.built = None;
+        self.world = None;
         self.want = Some(at);
     }
 
@@ -176,6 +192,7 @@ impl BoardList {
         if key != self.board {
             self.board = key;
             self.picked.clear();
+            self.card_menu = None;
             self.fresh = true;
         }
     }
@@ -186,10 +203,22 @@ impl BoardList {
         self.built.iter().flat_map(|b| &b.sections).flat_map(|s| &s.cards).filter(|c| picked.contains(&c.key)).copied().collect()
     }
 
+    pub(crate) fn carrying(&self) -> bool {
+        self.drag.as_ref().is_some_and(|drag| drag.press.moved)
+    }
+
+    pub(crate) fn cancel_drag(&mut self) -> bool {
+        self.drag.take().is_some()
+    }
+
     /// 勾上的卡搬到树里的这块白板：已经在白板上的挪过去，还没上板的摆上去。
     fn gather(&mut self, snap: &Snapshot, main: &str, to: Key) {
-        if let Some(to) = board_picker::space_of(snap, main, to) {
-            let cards = self.take_picked();
+        let cards = self.take_picked();
+        self.gather_cards(snap, main, to, &cards);
+    }
+
+    fn gather_cards(&mut self, snap: &Snapshot, main: &str, to: Key, cards: &[data::Card]) {
+        if !cards.is_empty() && let Some(to) = board_picker::space_of(snap, main, to) {
             let moving = cards.iter().filter_map(|c| c.inst).collect();
             let bringing = cards.iter().filter(|c| c.inst.is_none()).map(|c| c.node).collect();
             self.out.push(Effect::Gather(moving, bringing, to));
@@ -224,6 +253,7 @@ impl Overlay for BoardList {
         self.open = false;
         self.picked.clear();
         self.picker.close();
+        self.card_menu = None;
         self.drag = None;
         self.built = None;
         self.flow = None;
@@ -235,6 +265,10 @@ impl Overlay for BoardList {
     }
 
     fn handle(&mut self, events: &[Event], f: &PageIn) {
+        if let Some((act, card)) = self.card_menu.as_mut().and_then(|m| m.handle(events)) {
+            self.run_card_act(act, card);
+            return;
+        }
         if let Some(choice) = self.picker.handle(events) {
             let key = board_picker::key_of(f.snap, &f.settings.space.default_board, &choice);
             self.gather(f.snap, &f.settings.space.default_board, key);
@@ -265,6 +299,7 @@ impl Overlay for BoardList {
     fn back(&mut self) -> bool {
         if self.picker.is_open() {
             self.picker.close();
+        } else if self.card_menu.as_mut().is_some_and(PopMenu::close) {
         } else if self.drag.take().is_some() {
         } else if !self.picked.is_empty() {
             self.picked.clear();
@@ -280,6 +315,39 @@ impl Overlay for BoardList {
 }
 
 impl BoardList {
+    pub(super) fn card_menu_rows(snap: &Snapshot, card: data::Card) -> Vec<Row<CardAct>> {
+        let row = |act, icon, label: &str| Row { act, icon: Some(icon), label: label.into(), selected: false };
+        let is_flash = snap.nodes.get(&card.node).is_some_and(|n| kb_domain::deck::mark(snap, n).is_some());
+        let flash = if is_flash { row(CardAct::Flashcard(false), Icon::Cards, "取消闪卡") } else { row(CardAct::Flashcard(true), Icon::Cards, "闪卡") };
+        let mut rows = vec![row(CardAct::Open, Icon::Expand, "打开")];
+        if let Some(inst) = card.inst {
+            rows.push(row(CardAct::Locate(inst), Icon::Locate, "在白板上看"));
+        }
+        rows.extend([flash, row(CardAct::Move, Icon::FolderMove, "移到…"), row(CardAct::Delete, Icon::Trash, "删除")]);
+        rows
+    }
+
+    fn run_card_act(&mut self, act: CardAct, card: data::Card) {
+        match act {
+            CardAct::Open => self.out.push(Effect::Open(card.node, Origin::Note)),
+            CardAct::Locate(inst) => self.out.push(Effect::Go(Opens::JumpInst(inst))),
+            CardAct::Flashcard(on) => self.out.push(Effect::Send(Request::act("flashcard", json!({ "nodes": [card.node], "on": on })))),
+            CardAct::Move => {
+                self.picked = [card.key].into();
+                self.picker.toggle();
+            }
+            CardAct::Delete => {
+                self.picked.remove(&card.key);
+                let args = match card.inst {
+                    Some(inst) => json!({ "instances": [inst] }),
+                    None => json!({ "nodes": [card.node] }),
+                };
+                self.out.push(Effect::Send(Request::act("delete", args)));
+                self.out.push(Effect::Notice("已删除".into()));
+            }
+        }
+    }
+
     /// 树的行、节头、卡和卡上两样东西的点击。
     fn clicked(&mut self, i: UiId, dragged: bool) {
         for (k, r) in self.tree.iter().enumerate() {
@@ -354,5 +422,35 @@ mod tests {
         let effects = list.take();
         assert_eq!(effects.len(), 1);
         assert!(matches!(effects[0], Effect::Go(Opens::JumpInst(Id(201)))));
+    }
+
+    #[test]
+    fn card_context_menu_builds_rows_and_dispatches_actions() {
+        let mut snap = Snapshot::default();
+        snap.nodes.insert(Id(10), Node { id: Id(10), kind: "note".into(), status: Status::Confirmed, title: "未标".into(), body: String::new(), aliases: vec![] });
+        snap.nodes.insert(Id(11), Node { id: Id(11), kind: "note".into(), status: Status::Confirmed, title: "已标".into(), body: String::new(), aliases: vec![] });
+        snap.props.insert(Id(11), vec![(kb_domain::deck::MARK.into(), kb_domain::deck::Mark::Card.raw())]);
+
+        let placed = data::Card { node: Id(10), inst: Some(Id(100)), key: Id(100) };
+        let unplaced = data::Card { node: Id(11), inst: None, key: Id(11) };
+        let labels = |c| BoardList::card_menu_rows(&snap, c).into_iter().map(|r| r.label).collect::<Vec<_>>();
+        assert_eq!(labels(placed), vec!["打开", "在白板上看", "闪卡", "移到…", "删除"]);
+        assert_eq!(labels(unplaced), vec!["打开", "取消闪卡", "移到…", "删除"]);
+
+        let mut list = BoardList::default();
+        list.run_card_act(CardAct::Open, placed);
+        list.run_card_act(CardAct::Locate(Id(100)), placed);
+        list.run_card_act(CardAct::Flashcard(true), placed);
+        list.run_card_act(CardAct::Move, placed);
+        assert!(list.picked.contains(&Id(100)));
+        assert!(list.picking());
+        list.run_card_act(CardAct::Delete, placed);
+        assert!(!list.picked.contains(&Id(100)));
+        let effs = list.take();
+        assert!(matches!(effs[0], Effect::Open(Id(10), Origin::Note)));
+        assert!(matches!(effs[1], Effect::Go(Opens::JumpInst(Id(100)))));
+        assert!(matches!(effs[2], Effect::Send(_)));
+        assert!(matches!(effs[3], Effect::Send(_)));
+        assert!(matches!(effs[4], Effect::Notice(_)));
     }
 }

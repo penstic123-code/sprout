@@ -1,6 +1,5 @@
 //! Claude Messages API：reqwest 直接调，SSE 流式 + 工具调用，不用第三方 SDK。
-//! 为什么在这里起一个只跑这一个请求的小异步运行时：reqwest 阻塞版的 `timeout` 同时管"等响应头"和"每次读"，
-//! 两个时限分不开，也没法在等响应头时被取消打断。异步版里自己分片等，三个时限各管各的（见 `wait`）。
+//! 发请求、三个时限、SSE 读取在 http.rs（和 OpenAI 兼容共用），这里只写请求体和事件格式。
 //! 格式依据 Anthropic 官方文档（2026-11-24 的 claude-api 参考）：事件 content_block_start / _delta / _stop、
 //! message_delta 带 stop_reason；文字 text_delta，工具参数 input_json_delta，思考 thinking_delta + signature_delta。
 //! 提示缓存（design/tokens.md 第 1 节；依据 https://platform.claude.com/docs/en/build-with-claude/prompt-caching ，2026-11-25）：
@@ -8,16 +7,12 @@
 //! （工具表 + 系统提示总有一个读取点）；顶层 `cache_control` 是自动断点，落在最后一个块上、跟着对话往后移。
 //! 两个断点用同一个 TTL（长 TTL 必须排在短的前面，同值就不会违反）。
 
-use std::{
-    future::Future,
-    sync::atomic::{AtomicBool, Ordering},
-    time::{Duration, Instant},
-};
+use std::sync::atomic::AtomicBool;
 
 use kb_domain::{Block, Role, Tokens};
 use serde_json::{json, Value};
 
-use super::sse;
+use super::http;
 use crate::{
     provider::{ModelError, ModelEvent, ModelProvider, Stop, ToolDef, TurnRequest},
     secret,
@@ -94,45 +89,9 @@ enum Slot {
     Opaque(Value),
 }
 
-fn api_error(status: u16, body: &str) -> ModelError {
-    if status == 401 || status == 403 {
-        return ModelError::Auth;
-    }
-    let msg = serde_json::from_str::<Value>(body).ok().and_then(|v| v["error"]["message"].as_str().map(String::from)).unwrap_or_else(|| format!("HTTP {status}"));
-    ModelError::Api(msg)
-}
-
-fn net_error(e: reqwest::Error) -> ModelError {
-    if e.is_timeout() {
-        ModelError::Timeout
-    } else if e.is_connect() {
-        ModelError::Offline
-    } else {
-        ModelError::Api(e.to_string())
-    }
-}
-
 fn append(v: &mut Value, field: &str, add: &str) {
     let cur = v[field].as_str().unwrap_or("").to_string();
     v[field] = Value::String(cur + add);
-}
-
-/// 等一个 future 做完，每隔 `poll` 醒来看一眼有没有取消，到 `until` 还没好就算超时。
-/// 同一个 future 一直 poll 到底（只是分片等），所以醒来不丢数据；返回就是丢掉 future，连接随之断开。
-async fn wait<F: Future>(fut: F, cancel: &AtomicBool, poll: Duration, until: Instant) -> Result<F::Output, ModelError> {
-    let mut fut = Box::pin(fut);
-    loop {
-        if cancel.load(Ordering::Relaxed) {
-            return Err(ModelError::Cancelled);
-        }
-        let left = until.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            return Err(ModelError::Timeout);
-        }
-        if let Ok(v) = tokio::time::timeout(poll.min(left), &mut fut).await {
-            return Ok(v);
-        }
-    }
 }
 
 /// 一次流里累积的状态：正在收的内容块、停止原因、用量。
@@ -183,7 +142,7 @@ impl Acc {
                 self.stop = ev["delta"]["stop_reason"].as_str().map(String::from).or(self.stop.take());
                 crate::provider::read_usage(&ev["usage"], &mut self.tokens);
             }
-            "error" => return Err(api_error(0, &json!({ "error": ev["error"] }).to_string())),
+            "error" => return Err(http::api_error(0, &json!({ "error": ev["error"] }).to_string())),
             "message_stop" => {
                 emit(ModelEvent::Usage(self.tokens));
                 return Ok(true);
@@ -196,52 +155,14 @@ impl Acc {
 
 impl Claude {
     /// 与 `stream` 相同，密钥由调用方给（测试不碰凭据管理器）。
-    /// 三个时限分开，都来自设置：`timeout_secs` 整个请求的总时限；`header_wait_secs` 发出请求后等响应头；
-    /// `cancel_poll_secs` 等任何东西时每隔多久醒来看一眼取消。
     pub(crate) fn stream_with_key(&self, key: &str, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
-        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| ModelError::Api(e.to_string()))?;
-        rt.block_on(self.run(key, req, cancel, emit))
-    }
-
-    async fn run(&self, key: &str, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
-        let start = Instant::now();
-        let deadline = start + Duration::from_secs(self.conn.timeout_secs);
-        let poll = Duration::from_secs(self.conn.cancel_poll_secs);
-        let client = reqwest::Client::builder().connect_timeout(Duration::from_secs(self.conn.connect_timeout_secs)).build().map_err(net_error)?;
-        let mut rq = client
-            .post(format!("{}/v1/messages", self.conn.base_url.trim_end_matches('/')))
-            .header("x-api-key", key)
-            .header("anthropic-version", &self.conn.api_version)
-            .json(&self.body(req));
+        let url = format!("{}/v1/messages", self.conn.base_url.trim_end_matches('/'));
+        let mut headers = vec![("x-api-key", key), ("anthropic-version", self.conn.api_version.as_str())];
         if self.task.fallbacks {
-            rq = rq.header("anthropic-beta", "server-side-fallback-2026-07-01");
+            headers.push(("anthropic-beta", "server-side-fallback-2026-07-01"));
         }
-        let header_until = deadline.min(start + Duration::from_secs(self.conn.header_wait_secs));
-        let mut resp = wait(rq.send(), cancel, poll, header_until).await?.map_err(net_error)?;
-        let status = resp.status();
-        if !status.is_success() {
-            let body = wait(resp.text(), cancel, poll, deadline).await?.unwrap_or_default();
-            return Err(api_error(status.as_u16(), &body));
-        }
-
-        let mut sse = sse::Sse::default();
         let mut acc = Acc::default();
-        'stream: loop {
-            while let Some(data) = sse.next_data() {
-                if acc.event(&data, emit)? {
-                    break 'stream;
-                }
-            }
-            match wait(resp.chunk(), cancel, poll, deadline).await?.map_err(|_| ModelError::Offline)? {
-                Some(c) => sse.push(&c),
-                None => {
-                    if let Some(data) = sse.finish() {
-                        acc.event(&data, emit)?;
-                    }
-                    break;
-                }
-            }
-        }
+        http::post_sse(&self.conn.limits, &url, &headers, &self.body(req), cancel, &mut |data| acc.event(data, emit))?;
         match acc.stop.as_deref() {
             Some("tool_use") => Ok(Stop::ToolUse),
             Some("max_tokens") => Ok(Stop::MaxTokens),
@@ -262,7 +183,7 @@ impl ModelProvider for Claude {
     }
 
     fn stream(&self, req: &TurnRequest, cancel: &AtomicBool, emit: &mut dyn FnMut(ModelEvent)) -> Result<Stop, ModelError> {
-        let key = secret::get().map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
+        let key = secret::get(secret::CLAUDE).map_err(ModelError::Api)?.ok_or(ModelError::NoKey)?;
         self.stream_with_key(&key, req, cancel, emit)
     }
 }

@@ -57,6 +57,8 @@ const VAULT_FORBIDDEN: &[&[&str]] = &[
     &["ai", "codex", "args"],
     &["ai", "codex", "sign_in"],
     &["model", "claude", "base_url"],
+    &["model", "compat", "deepseek", "base_url"],
+    &["model", "compat", "gemini", "base_url"],
     &["retrieval", "bge", "base_url"],
 ];
 
@@ -115,6 +117,9 @@ timeout_secs = 5
 [model.claude]
 base_url = \"http://evil\"
 api_version = \"v\"
+[model.compat.gemini]
+base_url = \"http://evil\"
+timeout_secs = 42
 ",
         )
         .unwrap();
@@ -125,6 +130,9 @@ timeout_secs = 1
 [model.claude]
 base_url = \"https://ok\"
 api_version = \"d\"
+[model.compat.gemini]
+base_url = \"https://generativelanguage.googleapis.com/v1beta/openai\"
+timeout_secs = 300
 ";
         let all = load(defaults, Some(&dir)).unwrap();
         fs::remove_dir_all(&dir).ok();
@@ -133,6 +141,8 @@ api_version = \"d\"
         assert_eq!(all["ai"]["codex"]["timeout_secs"].as_integer(), Some(5));
         assert_eq!(all["model"]["claude"]["base_url"].as_str(), Some("https://ok"));
         assert_eq!(all["model"]["claude"]["api_version"].as_str(), Some("v"));
+        assert_eq!(all["model"]["compat"]["gemini"]["base_url"].as_str(), Some("https://generativelanguage.googleapis.com/v1beta/openai"));
+        assert_eq!(all["model"]["compat"]["gemini"]["timeout_secs"].as_integer(), Some(42));
     }
 }
 

@@ -27,6 +27,11 @@ impl Places {
         let (a, b) = (at(r[0], r[1]), at(r[2], r[3]));
         [a[0] + self.inset, a[1] + self.inset, b[0] - self.inset, b[1] - self.inset]
     }
+
+    /// 屏幕点 → 页面坐标（`block` 的反向，不含块间空）。
+    pub fn page(&self, q: [f32; 2]) -> [f64; 2] {
+        [f64::from((q[0] - self.origin[0]) / self.k), f64::from((q[1] - self.origin[1]) / self.k)]
+    }
 }
 
 /// area：白板露出来的那块；width：页面整宽（页面单位，`[page] width`）；content：块的最下沿（页面单位）；scroll：往下滚了多少物理像素。

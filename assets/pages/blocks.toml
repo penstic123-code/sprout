@@ -18,6 +18,12 @@ size = [24, 16]
 data = { title = "本月日历", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
 
 [[block]]
+name = "待确认"
+kind = "view"
+size = [15, 8]
+data = { title = "待确认", source = "waiting", show = "proposals" }
+
+[[block]]
 name = "手填表格"
 kind = "sheet"
 size = [15, 7]

@@ -24,9 +24,9 @@ fn delete_card_takes_its_edges_and_region_keeps_cards() {
     for t in ["甲", "乙", "框"] {
         run("create", json!({ "title": t })).unwrap();
     }
-    let a = id(&run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap(), "instance");
-    run("place", json!({ "node": "乙", "region": "板", "pos": [400.0, 0.0] })).unwrap();
-    let frame = id(&run("place", json!({ "node": "框", "region": "板", "pos": [0.0, 900.0] })).unwrap(), "instance");
+    let a = id(&run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap(), "instance");
+    run("place", json!({ "node": "乙", "region": "板", "new": true, "pos": [400.0, 0.0] })).unwrap();
+    let frame = id(&run("place", json!({ "node": "框", "region": "板", "new": true, "pos": [0.0, 900.0] })).unwrap(), "instance");
     run("connect", json!({ "from": "乙", "to": "甲", "type": "supports" })).unwrap();
     assert_eq!(e.store().snapshot().relations.len(), 1);
 
@@ -60,8 +60,8 @@ fn duplicate_region_copies_its_cards() {
     for t in ["甲", "框"] {
         run("create", json!({ "title": t })).unwrap();
     }
-    let frame = id(&run("place", json!({ "node": "框", "region": "板", "pos": [0.0, 0.0] })).unwrap(), "instance");
-    let a = id(&run("place", json!({ "node": "甲", "region": "板", "pos": [5.0, 5.0], "parent": frame })).unwrap(), "instance");
+    let frame = id(&run("place", json!({ "node": "框", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap(), "instance");
+    let a = id(&run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [5.0, 5.0], "parent": frame })).unwrap(), "instance");
     let before = e.store().snapshot().instances.len();
     let done = run("duplicate", json!({ "instances": [frame], "offset": [24.0, 24.0] })).unwrap();
     let snap = e.store().snapshot();
@@ -88,8 +88,8 @@ fn deck_delete_keeps_other_containment_and_is_user_only() {
     for t in ["主题", "甲"] {
         run("create", json!({ "title": t }));
     }
-    let deck = id(&run("place", json!({ "node": "包", "region": "板", "pos": [0.0, 0.0] })), "instance");
-    run("place", json!({ "node": "甲", "region": "板", "pos": [5.0, 5.0], "parent": deck }));
+    let deck = id(&run("place", json!({ "node": "包", "region": "板", "new": true, "pos": [0.0, 0.0] })), "instance");
+    run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [5.0, 5.0], "parent": deck }));
     run("connect", json!({ "from": "主题", "to": "甲", "type": "child" }));
     assert!(e.exec("deck_delete", json!({ "deck": "包" }), &Ctx::new(Actor::Ai)).is_err());
     run("deck_delete", json!({ "deck": "包" }));

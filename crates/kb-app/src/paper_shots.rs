@@ -106,6 +106,8 @@ pub fn snapshot() -> Snapshot {
     for (a, b) in LINKS {
         snap.relations.push(Relation::new(cards[a], cards[b], RelationKind::Reference));
     }
+    // 和正式快照一致，按 id 排好后才能用 Snapshot::instance 查找。
+    snap.instances.sort_unstable_by_key(|i| i.id);
     snap
 }
 

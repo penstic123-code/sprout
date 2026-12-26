@@ -5,7 +5,7 @@
 use std::collections::HashSet;
 
 use kb_domain::{Id, Instance};
-use kb_layout::space::{ancestors, Spaces};
+use kb_layout::space::ancestors;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -20,8 +20,8 @@ struct Args {
     ids: HashSet<Id>,
     #[serde(default)]
     bring: Vec<Id>,
-    region: Id,
-    parent: Option<Id>,
+    region: String,
+    parent: Option<String>,
 }
 
 impl Command for Gather {
@@ -36,20 +36,26 @@ impl Command for Gather {
     fn schema(&self) -> Value {
         obj(
             "把实例（ids）移到另一块白板或框上、把还没上板的卡（bring）放上去，都落在那里的空位。",
-            &[("ids", ids("要挪的实例")), ("bring", ids("要放上去的卡（笔记 id）")), ("region", id("目标区域 id")), ("parent", id("目标框的实例 id，不写是区域的根空间"))],
+            &[("ids", ids("要挪的实例")), ("bring", ids("要放上去的卡（笔记 id）")), ("region", id("目标白板（区域、子白板或地图的 id 或名字）")), ("parent", id("目标框的实例 id，不写是区域的根空间"))],
             &["region"],
         )
     }
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let (snap, s) = (cx.snap, &cx.settings.space);
-        let (region, parent) = (a.region, a.parent);
+        let (snap, s) = (cx.snap, cx.geo());
+        // 目标白板按 target.rs 认（区域、子白板、地图的 id 或名字）；这条命令只出步骤，不随它建区域。
+        let (space, made) = crate::target::space(cx, Some(&a.region), a.parent.as_deref())?;
+        if !made.is_empty() {
+            return Err(crate::target::unknown(&a.region));
+        }
+        let (region, parent) = (space.region(), space.parent());
         let around: Vec<Id> = parent.map(|f| ancestors(snap, f).map(|i| i.id).collect()).unwrap_or_default();
         // 祖先也选中的卡跟着框走，不单独挪（拖动预览同一条规则：kb_layout::space::lifted）。
         let lifted = kb_layout::space::lifted(snap, &a.ids);
         let moving = |i: &Instance| lifted.contains(&i.id) && !(i.region == region && i.parent == parent) && !around.contains(&i.id);
-        let sizes = Spaces::of(snap, s.geometry());
+        let ruler = s.ruler(snap);
+        let sizes = ruler.spaces();
         // 先把要挪的从原处拿开，它们不能互相占位。
         let mut work = snap.clone();
         work.instances.retain(|i| !moving(i));
@@ -68,9 +74,11 @@ impl Command for Gather {
             })
             .collect();
         for &node in &a.bring {
-            let pos = spot::room_in(&work, s, region, parent, None, s.geometry().slot, &Default::default()).pos;
-            // 工作快照里占住这一格（实例 id 借节点的：只为找空位，不会写出去）。
-            work.instances.push(Instance { id: node, node, region, parent, pos, size: None, style: None, pad: None, z: None });
+            // 工作快照里占住这一格（实例 id 借节点的：只为找空位，不会写出去）；按这张卡的内容量多大。
+            let mut held = Instance { id: node, node, region, parent, pos: [0.0; 2], size: None, style: None, pad: None, z: None };
+            held.pos = spot::room_in(&work, s, region, parent, None, ruler.card(&held), &Default::default()).pos;
+            let pos = held.pos;
+            work.instances.push(held);
             let args = match parent {
                 Some(f) => json!({ "node": node, "pos": pos, "parent": f }),
                 None => json!({ "node": node, "pos": pos, "region": region }),

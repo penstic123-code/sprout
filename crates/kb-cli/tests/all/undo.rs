@@ -54,7 +54,7 @@ fn undo_restores_initial_state() {
     for t in &titles {
         run("create", json!({ "title": t, "body": format!("[[{}]] 初始", titles[0]) })).unwrap();
     }
-    let placed = run("place", json!({ "node": "甲", "region": "板", "pos": [1.0, 2.0] })).unwrap();
+    let placed = run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [1.0, 2.0] })).unwrap();
     let mut instances = vec![placed["instance"].as_str().unwrap().to_string()];
     run("connect", json!({ "from": "甲", "to": "乙", "type": "supports" })).unwrap();
     let (want, want_files) = (canon(&e.store().snapshot()), files(&dir));

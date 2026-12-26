@@ -8,11 +8,11 @@ use kb_ui::{Flags, Icon, Ui};
 
 use crate::overlays::PageIn;
 use super::{Block, Ctl, Export, Section, conn::{self, CONNS, Fix}, id, library::Library, place::{Placed, Places}};
-use crate::{ai, settings::Look};
+use crate::{ai, me_data::{MeData, thousands}, settings::Look};
 
 /// 画整页；返回密钥输入框的位置（开着时）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, lib: &mut Library, m: &mut crate::measure::Measure) -> Option<Rect> {
+pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Places, desks: &[[Color; 3]], key_open: bool, export: &Export, lib: &mut Library, stats: Option<&MeData>, m: &mut crate::measure::Measure) -> Option<Rect> {
     let seen = |r: Rect| r[3] > p.area[1] && r[1] < p.area[3];
     let mut key = None;
     if seen(places.back) {
@@ -38,7 +38,7 @@ pub fn draw(ui: &mut Ui, p: &PageIn, look: &Look, secs: &[Section], places: &Pla
                 }
                 (Block::Row(name, ctl), Placed::One(r)) if seen(*r) => {
                     ui.label(*r, name, "settings_label");
-                    key = row(ui, p, look, *ctl, *r, key_open, export, lib, m).or(key);
+                    key = row(ui, p, look, *ctl, name, *r, key_open, export, lib, stats, m).or(key);
                 }
                 _ => {}
             }
@@ -72,7 +72,7 @@ fn tile(ui: &mut Ui, p: &PageIn, look: &Look, desks: &[[Color; 3]], ctl: Ctl, k:
 
 /// 一行右边的控件（右对齐，宽取 `[ui.settings_row]` size[0]）；缺的是密钥且输入框开着时返回输入框的位置。
 #[allow(clippy::too_many_arguments)]
-fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, export: &Export, lib: &mut Library, m: &mut crate::measure::Measure) -> Option<Rect> {
+fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, name: &str, r: Rect, key_open: bool, export: &Export, lib: &mut Library, stats: Option<&MeData>, m: &mut crate::measure::Measure) -> Option<Rect> {
     let d = p.dpr;
     let rs = p.theme.ui_style("settings_row", &[]);
     let (w, gap) = (rs.size[0] * d, rs.padding * d);
@@ -102,6 +102,20 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
             let current = sizes.iter().enumerate().min_by(|a, b| (a.1.1 - look.fonts.size).abs().total_cmp(&(b.1.1 - look.fonts.size).abs())).map_or(1, |(i, _)| i);
             ui.segmented(id(ctl.name()), ctl_rect, &labels, current);
         }
+        Ctl::DragMode => {
+            ui.segmented(id(ctl.name()), ctl_rect, &["平移", "框选"], usize::from(look.drag_marquee));
+        }
+        Ctl::QuickKey => {
+            let choices = look.quick_options();
+            let current = choices.iter().position(|[k, _]| *k == look.quick_hotkey);
+            let shown = choices.into_iter().map(|[_, label]| label).collect();
+            menu(ui, ctl_rect, shown, current);
+        }
+        Ctl::CloseTray => {
+            let [tw, th] = ui.size("toggle");
+            let ty = (r[1] + r[3] - th) / 2.0;
+            ui.toggle(id(ctl.name()), [r[2] - tw, ty, r[2], ty + th], look.close_tray, false);
+        }
         Ctl::Conn => {
             let states = CONNS.map(|b| conn::status(b, ai.conns.state(b)));
             let (tags, dots) = (states.map(|s| s.0), states.map(|s| s.1));
@@ -111,7 +125,8 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
         Ctl::Chat | Ctl::RoutineModel => {
             let current = if ctl == Ctl::Chat { Some(&ai.model) } else { ai.routine.as_ref() };
             menu(ui, model_rect, ai.choices.iter().map(|c| ai.label(c).to_string()).collect(), ai.choices.iter().position(|c| Some(c) == current));
-            if ctl == Ctl::Chat {
+            // Gemini / DeepSeek 没有强度可选：不画这一条。
+            if ctl == Ctl::Chat && !ai.efforts.is_empty() {
                 let labels: Vec<&str> = ai.efforts.iter().map(|e| ai.effort_labels.get(e).map_or(e.as_str(), String::as_str)).collect();
                 // 强度没选（Codex 用它自己的默认）时没有哪档是凸起的。
                 let current = ai.efforts.iter().position(|e| *e == ai.effort).unwrap_or(usize::MAX);
@@ -133,9 +148,24 @@ fn row(ui: &mut Ui, p: &PageIn, look: &Look, ctl: Ctl, r: Rect, key_open: bool, 
         Ctl::ExportDir => export.dir_row(ui, p, r, ctl_rect),
         Ctl::ExportRun => export.run_row(ui, p, r),
         Ctl::Lib => lib.row(ui, p, r, ctl_rect, m),
+        Ctl::LibBackup => lib.backup_row(ui, p, r, ctl_rect),
+        Ctl::AiSpend | Ctl::NoteStats => {
+            let text = stat_text(stats, ctl);
+            let min_x = r[0] + ui.text_width("settings_label", name) + gap;
+            let vw = ui.text_width("settings_value", &text);
+            ui.label([(r[2] - vw).max(min_x), r[1], r[2], r[3]], &text, "settings_value");
+        }
         _ => {}
     }
     None
+}
+
+fn stat_text(stats: Option<&MeData>, ctl: Ctl) -> String {
+    match (stats, ctl) {
+        (Some(s), Ctl::AiSpend) => format!("${:.2}（对话 {} 次 · 整理 {} 次）", s.month_cost(), s.tasks[0].requests, s.tasks[1].requests),
+        (Some(s), Ctl::NoteStats) => format!("共 {} 张 · 本月 {} 张 · 连续 {} 天", thousands(s.total), s.month, s.streak),
+        _ => "—".into(),
+    }
 }
 
 /// 选中的连接缺的那一步：一颗钮（去安装 / 去登录），或密钥输入框（+ 存，已有密钥时还有不换了）；输入框返回它的位置。

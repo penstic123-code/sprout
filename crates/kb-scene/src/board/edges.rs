@@ -47,8 +47,10 @@ pub fn paint(cx: &Cx, lift: &Lift, drawn: &Drawn, shown: &Shown, snap: &Arc<Snap
     let near: HashSet<Id> = focus_items.iter().map(|&k| sp.items[k].node).collect();
     let dim_others = !near.is_empty() || ui.selected_edge.is_some();
     let dim = theme.edge.dim_alpha;
-    let mut wanted = Vec::new();
-    let mut candidates = Vec::new();
+    // 全景的候选通常和可见卡片数接近。空白板或没有线时不分配。
+    let estimate = drawn.touched().len().next_power_of_two().min(lift.line_count());
+    let mut wanted = Vec::with_capacity(estimate);
+    let mut candidates = Vec::with_capacity(estimate);
     let real_of = |k: usize| sp.ancestors(k).find(|&x| drawn.get(x).is_some());
     // 走法是 lift.rs 平移好的，存的是线所在空间的局部坐标：换到当前空间再到屏幕。
     // 树状图里被拉出来的空间位置是临时的，没有走法（route::line 按两头直接走）。
@@ -253,8 +255,19 @@ fn offscreen_tags(cx: &Cx, focus_items: &HashSet<usize>, drawn: &Drawn, snap: &S
                     sp.at.get(&inst.id).is_some_and(|&k| sp.ancestors(k).any(|a| sp.items[a].frame == Some(cx.cur)))
                 }
             };
-            let inst_same = snap.instances.iter().find(|i| i.node == other_node && same_map(i));
-            let inst_any = inst_same.or_else(|| kb_domain::board::placed(snap, other_node).next());
+            let mut inst_same = None;
+            let mut inst_any = None;
+            for k in sp.node_items(other_node) {
+                let Some(i) = snap.instance(snap.instances[sp.items[k].inst].id) else { continue };
+                if same_map(i) {
+                    inst_same = Some(i);
+                    break;
+                }
+                if inst_any.is_none() && (!kb_domain::shelf::holds(i) || kb_domain::board::map_of(snap, i).is_some()) {
+                    inst_any = Some(i);
+                }
+            }
+            let inst_any = inst_same.or(inst_any);
             let Some(other_inst) = inst_any else { continue };
             let is_frame = sp.at.get(&other_inst.id).is_some_and(|&k| sp.items[k].frame.is_some()) || kb_domain::board::is_board(other_n);
             let label = dest_label(snap, other_inst, other_n, theme);

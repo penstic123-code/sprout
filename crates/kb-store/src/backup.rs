@@ -80,12 +80,16 @@ fn pack(vault: &Path, db: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
+fn partial_of(dest: &Path) -> PathBuf {
+    PathBuf::from(format!("{}.partial", dest.display()))
+}
+
 /// 把备份 `zip` 恢复成新文件夹 `dest`（必须还不存在）。数据库做一遍 `quick_check`，坏的备份当场报错，不留半成品。
 pub fn restore(zip: &Path, dest: &Path) -> Result<PathBuf, String> {
     if dest.exists() {
         return Err(format!("{} 已经有了", dest.display()));
     }
-    let part = PathBuf::from(format!("{}.partial", dest.display()));
+    let part = partial_of(dest);
     let _ = fs::remove_dir_all(&part);
     unpack(zip, &part).and_then(|()| fs::rename(&part, dest).map_err(|e| e.to_string())).inspect_err(|_| {
         let _ = fs::remove_dir_all(&part);
@@ -128,6 +132,26 @@ pub fn restore_dir_for(zip: &Path) -> PathBuf {
     let base = zip.parent().unwrap_or(Path::new(".")).to_path_buf();
     (1..)
         .map(|n| base.join(if n == 1 { format!("{stem} 恢复") } else { format!("{stem} 恢复 {n}") }))
-        .find(|p| !p.exists())
+        .find(|p| !p.exists() && !partial_of(p).exists())
         .expect("总有一个没被占的名字")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restore_dir_for_skips_existing_and_partial_dirs() {
+        let tmp = std::env::temp_dir().join(format!("kb-restore-dir-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&tmp);
+        fs::create_dir_all(&tmp).unwrap();
+        let zip = tmp.join("Sprout 备份.zip");
+        let first = tmp.join("Sprout 备份 恢复");
+        let second_partial = partial_of(&tmp.join("Sprout 备份 恢复 2"));
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second_partial).unwrap();
+
+        assert_eq!(restore_dir_for(&zip), tmp.join("Sprout 备份 恢复 3"));
+        let _ = fs::remove_dir_all(&tmp);
+    }
 }

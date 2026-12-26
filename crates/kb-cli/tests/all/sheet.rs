@@ -21,7 +21,7 @@ fn sheet_round_trip_and_undo() {
     let ctx = Ctx::new(Actor::Ai);
     let run = |e: &Engine, args: Value| e.exec("update_sheet", args, &ctx).unwrap();
     e.exec("create", json!({ "title": "甲" }), &ctx).unwrap();
-    e.exec("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] }), &ctx).unwrap();
+    e.exec("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] }), &ctx).unwrap();
     let made = run(&e, json!({ "title": "账", "region": "板", "add_cols": [{ "key": "n", "label": "名" }, { "key": "d", "label": "日期" }], "add_rows": [{ "key": "r1", "cells": { "n": "茶", "d": "2026-11-30" } }, { "key": "r2" }] }));
     let id: Id = made["component"].as_str().unwrap().parse().unwrap();
     let filled = run(&e, json!({ "component": id, "set": [{ "row": "r2", "col": "n", "value": "米" }, { "row": "r1", "col": "d", "value": "" }], "add_rows": [{}], "remove": { "cols": ["d"] } }));

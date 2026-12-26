@@ -27,9 +27,8 @@ struct Open {
 #[derive(Default)]
 pub struct Picker {
     open: Option<Open>,
-    /// 上一帧画出来的纸（点它外面就关）、各种类的行（截图按它点）。
+    /// 上一帧画出来的纸（点它外面就关）。
     paper: Option<Rect>,
-    items: Vec<Rect>,
     work: Keyed<Key, Option<Feed>>,
     asked: Option<Key>,
     shown: Option<(Key, Option<Feed>)>,
@@ -98,7 +97,6 @@ impl Picker {
     /// 关掉；返回原来开没开着（Esc 顺序用）。
     pub fn close(&mut self) -> bool {
         self.paper = None;
-        self.items.clear();
         self.open.take().is_some()
     }
 
@@ -109,12 +107,6 @@ impl Picker {
         {
             self.close();
         }
-    }
-
-    /// 上一帧第 i 种那一行（截图按它点）。
-    #[cfg(feature = "shots")] // 只有截图用
-    pub fn item_rect(&self, i: usize) -> Option<Rect> {
-        self.items.get(i).copied()
     }
 
     /// 预览还在后台出着。
@@ -132,12 +124,10 @@ impl Picker {
             ui.claim(f.area);
             ui.surface(id("paper"), sheet, "panel_picker");
             let row = theme.ui_style("board_item", &[]).size[1] * d;
-            self.items.clear();
             for (i, p) in presets.iter().enumerate() {
                 let top = left[1] + i as f32 * row;
                 let r = [left[0], top, left[2], top + row];
                 ui.button_as(id("kind").child(i), r, Some(icon(&p.block)), &p.name, "board_item", Flags { selected: i == sel, disabled: false });
-                self.items.push(r);
             }
             ui.surface(id("stage"), stage, "panel_picker_stage");
             self.preview(ui, f, material, sel, stage);
@@ -190,7 +180,7 @@ impl Picker {
         for e in events {
             let Event::Clicked(i) = *e else { continue };
             let open = self.open.as_mut()?;
-            if let Some(n) = (0..self.items.len()).find(|n| i == id("kind").child(*n)) {
+            if let Some(n) = (0..page_template::presets().len()).find(|n| i == id("kind").child(*n)) {
                 open.sel = n;
             } else if i == id("ok") {
                 let picked = Picked { block: open.target.map(|t| t.0), preset: open.sel };

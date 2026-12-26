@@ -12,11 +12,11 @@ use crate::pop_menu::{PopMenu, Row, column};
 /// 点了要做的事：（操作，要改的实例，单选的那个）。
 type Tag = (Vec<Id>, Option<Id>);
 
-pub struct BoardMenu(PopMenu<Act, Tag>);
+pub struct BoardMenu(PopMenu<Act, Tag>, [f32; 2]);
 
 impl Default for BoardMenu {
     fn default() -> Self {
-        Self(PopMenu::new("board_menu"))
+        Self(PopMenu::new("board_menu"), [0.0; 2])
     }
 }
 
@@ -34,8 +34,11 @@ impl DerefMut for BoardMenu {
 }
 
 impl BoardMenu {
+    pub fn anchor(&self) -> [f64; 2] { self.1.map(f64::from) }
+
     /// at：指针按下的屏幕位置（菜单的角落）。
     pub fn open(&mut self, at: [f32; 2], items: Vec<Item>, targets: Vec<Id>, single: Option<Id>) {
+        self.1 = at;
         let rows = items.into_iter().map(|it| Row { act: it.act, icon: Some(it.icon), label: it.label.into(), selected: false }).collect();
         self.0.open([at[0], at[1], at[0], at[1]], column(rows), None, (targets, single));
     }

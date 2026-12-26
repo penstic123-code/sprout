@@ -18,6 +18,8 @@ use crate::{
 };
 
 const MORE: &str = "lib_more";
+const BACKUP: &str = "lib_backup";
+const RESTORE: &str = "lib_restore";
 
 /// 菜单里的一件事。
 #[derive(Clone, Copy)]
@@ -119,6 +121,19 @@ impl Library {
         }
     }
 
+    /// 快照备份一行：右侧「立即备份」与「恢复…」两颗按钮并排。
+    pub fn backup_row(&self, ui: &mut Ui, p: &PageIn, r: Rect, ctl: Rect) {
+        let gap = p.theme.ui_style("settings_row", &[]).padding * p.dpr;
+        let min_w = ui.size("button")[0];
+        let h = ctl[3] - ctl[1];
+        let rw = ui.labelled_width("button", "恢复…").max(min_w);
+        let bw = ui.labelled_width("button", "立即备份").max(min_w);
+        let restore_r = [r[2] - rw, ctl[1], r[2], ctl[1] + h];
+        let backup_r = [restore_r[0] - gap - bw, ctl[1], restore_r[0] - gap, ctl[1] + h];
+        ui.button_as(id(BACKUP), backup_r, Some(Icon::Copy), "立即备份", "button", Flags::default());
+        ui.button_as(id(RESTORE), restore_r, Some(Icon::History), "恢复…", "button", Flags::default());
+    }
+
     fn open_menu(&mut self, at: Rect) {
         let fixed = MENU.iter().map(|&(act, icon, label)| (act, icon, label.to_string()));
         let recent = self.recent.iter().enumerate().map(|(k, d)| (Act::Recent(k), Icon::ChevronRight, folder_name(d)));
@@ -126,10 +141,16 @@ impl Library {
         self.menu.get_or_insert_with(|| PopMenu::new("lib_menu")).open(at, column(rows), None, ());
     }
 
-    /// 点击：⋯ 展开菜单；菜单里点了哪一项就做哪件事。失败的话变成一个 `Push(Said)`，走全局状态条（同备份）。
+    /// 点击：⋯ 展开菜单、一键备份/恢复按钮、以及菜单项动作。失败的话变成一个 `Push(Said)`，走全局状态条（同备份）。
     pub fn handle(&mut self, events: &[Event]) -> Option<Request> {
         if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id(MORE))) {
             self.more_at.into_iter().for_each(|at| self.open_menu(at));
+        }
+        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id(BACKUP))) {
+            self.backup.start(|d| d.set_title("备份到").pick_folder());
+        }
+        if events.iter().any(|e| matches!(*e, Event::Clicked(i) if i == id(RESTORE))) {
+            self.restore.start(|d| d.set_title("从备份恢复").add_filter("备份", &["zip"]).pick_file());
         }
         let (act, ()) = self.menu.as_mut()?.handle(events)?;
         let home = library::home();

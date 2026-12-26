@@ -48,7 +48,7 @@ pub(crate) struct Win<'a> {
 
 /// pane：一轮之后的聊天栏（含嵌入的白板）；snap 是聊天那一轮之后的最新快照。
 pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>, pane: &dyn Fn() -> ChatPane) {
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None, aspect: None }.run());
     // 飞到框：根空间里第一个有子项的框；聚焦：这个框里关系最多的那个子项（起始视口对着这个框，聚焦的一圈排在它周围看得见的地方）。
     let has_kids = |id: Id| snap.instances.iter().any(|i| i.parent == Some(id));
     let frame = snap.instances.iter().find(|i| i.parent.is_none() && has_kids(i.id)).expect("演示库里有框").id;
@@ -119,7 +119,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Engine, snap: &Arc<Snapshot>
         let mut w = new();
         let (strip, corner, d) = (theme.ui_style("nav_strip", &[]), theme.ui_style("nav_corner", &[]), size.2 as f32);
         let step = corner.size[0] + strip.padding;
-        w.pointer = Some([size.0 as f32 - (strip.size[0] + 3.0 * step + corner.size[0] / 2.0) * d, strip.size[1] * d / 2.0]);
+        w.pointer = Some([size.0 as f32 - (strip.size[0] + 2.0 * step + corner.size[0] / 2.0) * d, strip.size[1] * d / 2.0]);
         w.settle();
         w.shoot(s, &format!("full/{tag}-nav"));
     }
@@ -139,7 +139,7 @@ impl<'a> Win<'a> {
 
     /// 换上另一份快照（库里又写了东西）：当场建好缓存装上，同窗口里后台做好换上。
     pub(crate) fn load(&mut self, snap: Arc<Snapshot>) {
-        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config, link: Some(crate::settings::default_link()), prev: None }.run());
+        let cull = Arc::new(Job { key: (self.theme.version, snap.rev), snap, theme: Arc::new(self.theme.clone()), config: self.cull.spaces.config, link: Some(crate::settings::default_link()), prev: None, aspect: None }.run());
         self.stage.install(cull.clone());
         self.cull = cull;
     }
@@ -159,13 +159,13 @@ impl<'a> Win<'a> {
         self.pane.previews.poll();
         self.pane.previews.set_space(config);
         self.stage.begin(self.now, false);
-        // AI 演示：同 board_page.rs 那一帧（开讲切镜头、跟新卡；落卡挪卡按白板正在画的那份快照比）。
+        // AI 演示：同 board_page.rs 那一帧（落卡挪卡按白板正在画的那份快照比，镜头跟着 AI 写的卡）。
         let area = self.area();
-        self.ai.tick(&self.pane, snap, &mut self.stage, area, config.geometry, self.now, theme);
         let running = self.pane.turn.is_some();
         if let Some(c) = self.stage.board.drawn() {
             self.motion.tick(&c.snap, snap.rev, running, &self.selected, self.stage.view.zoom, theme, self.now, false);
         }
+        self.ai.tick(&self.pane, snap, &mut self.stage, area, self.motion.written(), self.now, theme);
         let here = self.stage.camera.here();
         self.spot.poll(here);
         let ui = kb_scene::Ui { selected: &self.selected, shift: self.motion.offsets(), focus: self.spot.view(), ..plain(None) };
@@ -176,7 +176,7 @@ impl<'a> Win<'a> {
         let dpr = self.stage.view.dpr as f32;
         let marks = crate::ai_board_view::marks(&self.pane, &self.ai, snap, &self.stage.board, here, theme, dpr);
         let row = crate::ai_board_view::row(&self.ai, &self.pane, snap, here);
-        self.room.update(snap, self.engine.settings(), 0);
+        self.room.update(snap, self.stage.board.drawn(), false);
         let (area32, measure) = (area.map(|v| v as f32), &mut self.measure);
         let input = Input { pointer: self.pointer, ..Input::default() };
         let win = [self.stage.view.size[0] as f32, self.stage.view.size[1] as f32];
@@ -190,7 +190,7 @@ impl<'a> Win<'a> {
             ui.layer(layers::TOOLBAR, |ui| room.buttons(ui, theme, board, area32, dpr, measure));
             {
                 layers::bars(ui, theme, pane, bar, &tools, crumbs, snap, view, area32, here, &path, false, false);
-                layers::panels(ui, theme, pane, snap, view, |_| {})
+                layers::chat(ui, pane, snap, theme, win, dpr)
             }
         });
         // 要预览的历史版本：窗口里发给命令线程，这里当场向命令层取（白板预览、组件卡）。
@@ -227,6 +227,17 @@ impl<'a> Win<'a> {
         let left = self.area()[0];
         crate::shots::fit_points(&mut self.stage.view, at, 200.0, left);
         // 镜头变了，缩放级别的过渡要重新走完。
+        self.settle();
+    }
+
+    /// 换到某张地图（None = 主地图）并装下它的全部内容（同窗口里 nav.rs `switch_map` 的首次打开）。
+    pub(crate) fn open_map(&mut self, map: Option<Id>) {
+        self.stage.camera.switch_map(map);
+        self.settle();
+        let area = self.area();
+        if let Some(c) = self.stage.board.drawn() {
+            self.stage.camera.fit_all_instant(&mut self.stage.view, c, area, self.theme);
+        }
         self.settle();
     }
 

@@ -47,8 +47,11 @@ pub(super) fn place(ui: &Ui, theme: &Theme, d: f32, area: Rect) -> Dock {
 }
 
 impl Reading {
-    /// 样式面板（开着时）：上行色点，下行细 / 中 / 粗。
+    /// 样式面板（开着时）：上行色点，下行细 / 中 / 粗；EPUB 重排模式无手绘笔工具，直接跳过。
     pub(super) fn draw_style_pop(&mut self, ui: &mut Ui, theme: &Theme, d: f32, k: &Dock) {
+        if self.is_epub {
+            return;
+        }
         let Some(tool) = self.style_pop else { return };
         let r = &theme.ui.read;
         let (color, width) = if tool == ReadTool::Highlighter { (&self.hl_color, self.hl_width) } else { (&self.pen_color, self.pen_width) };
@@ -58,13 +61,17 @@ impl Reading {
         ui.segmented(id("pop_width"), k.pop_seg, &WIDTHS.map(|(label, _)| label), width);
     }
 
-    /// 底栏：5 颗工具（荧光笔、画笔的图标带当前颜色）。
+    /// 底栏：PDF 5 颗工具（荧光笔、画笔的图标带当前颜色）；EPUB 无可用自由手绘工具，直接收起不画空底栏。
     pub(super) fn draw_dock(&mut self, ui: &mut Ui, theme: &Theme, d: f32, k: &Dock) {
+        if self.is_epub {
+            return;
+        }
         let r = &theme.ui.read;
         let (hl_rgba, pen_rgba) = (palette_rgba(theme, &self.hl_color, r.mark), palette_rgba(theme, &self.pen_color, r.mark));
         ui.surface(id("dock"), k.dock, "page_pen");
         let is_on = |t: ReadTool| Flags { selected: self.tool == t, disabled: false };
-        ui.icon_button_as(id("tool_crop"), k.cells[0], Icon::Frame, "toolbar_tool", is_on(ReadTool::Crop));
+        let crop_flags = Flags { selected: !self.is_epub && self.tool == ReadTool::Crop, disabled: self.is_epub };
+        ui.icon_button_as(id("tool_crop"), k.cells[0], Icon::Frame, "toolbar_tool", crop_flags);
         ui.tool_button(id("tool_text"), k.cells[1], Icon::Text, "toolbar_tool", "toolbar_tint", is_on(ReadTool::TextNote));
         let hc = k.cells[2];
         let (hx, hy) = ((hc[0] + hc[2]) / 2.0, (hc[1] + hc[3]) / 2.0);

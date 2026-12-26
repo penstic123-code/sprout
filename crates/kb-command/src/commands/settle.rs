@@ -21,6 +21,6 @@ impl Command for Settle {
     }
 
     fn plan(&self, cx: &Cx, _: Value) -> Result<Plan, String> {
-        Ok(Plan::write(crate::nest::settle(cx.snap, &cx.settings.space), json!({})))
+        Ok(Plan::write(crate::nest::settle(cx.snap, cx.geo()), json!({})))
     }
 }

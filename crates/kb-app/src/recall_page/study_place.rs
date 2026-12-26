@@ -13,6 +13,7 @@ pub struct Shape {
     /// 问题里有图：问题区左图右字。
     pub image: bool,
     pub options: usize,
+    pub explanation: bool,
     pub blanks: usize,
     /// 揭开后「相关」一行占的高（物理像素，0 = 没有这一行，答案区不让位）。
     pub related: f32,
@@ -31,6 +32,8 @@ pub struct Places {
     pub tag: Rect,
     /// 卡右上「在白板上看」钮、卡内底部「相关」一行（没有这一行是零矩形）。
     pub locate: Rect,
+    pub note: Rect,
+    pub source: Rect,
     pub related: Rect,
     pub prev: Rect,
     pub next: Rect,
@@ -64,17 +67,25 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let [gw, gh] = grade.size.map(|v| v * d);
     let (top, bottom) = (r.top * d, win[1] - r.bottom * d - gh - r.grade_gap * d);
     let cw = (r.card_w * d).min(win[0] - 2.0 * (r.side * d + round.size[0] * d) - 2.0 * bar[0]);
-    let ch = (bottom - top).clamp(r.card_h[0] * d, r.card_h[1] * d);
+    // 最矮卡高只是首选尺寸；小窗口必须先留出评分区、下边距和按钮的出场空间。
+    let available = (win[1] - top - gh - r.grade_gap * d - bar[1].max(r.grade_gap * d)).max(0.0);
+    let ch = (bottom - top).clamp(r.card_h[0] * d, r.card_h[1] * d).min(available);
     let cy = top + ((bottom - top - ch) / 2.0).max(0.0);
     let cx = (win[0] - cw) / 2.0;
     let card_r = [cx, cy, cx + cw, cy + ch];
     let pad = card.padding * d;
-    let inner = [card_r[0] + pad, card_r[1] + pad, card_r[2] - pad, card_r[3] - pad];
+    let lower = if ch < r.card_h[0] * d { pad / 2.0 } else { pad };
+    let inner = [card_r[0] + pad, card_r[1] + pad, card_r[2] - pad, card_r[3] - lower];
     let tag_h = card.minor.line(d);
     let [tw, th] = part("chat_tool_button").size.map(|v| v * d);
     let mid_tag = card_r[1] + pad / 2.0 + tag_h / 2.0;
     let locate = [inner[2] - tw, mid_tag - th / 2.0, inner[2], mid_tag + th / 2.0];
-    let tag = [inner[0], card_r[1] + pad / 2.0, locate[0] - pad / 2.0, card_r[1] + pad / 2.0 + tag_h];
+    let tool = part("chat_tool_button");
+    // 两个汉字，保留两侧内边距和字宽取整余量。
+    let label_w = (tool.title.size + tool.padding * 2.0) * 2.0 * d;
+    let note = [locate[0] - label_w, locate[1], locate[0], locate[3]];
+    let source = [note[0] - label_w, locate[1], note[0], locate[3]];
+    let tag = [inner[0], card_r[1] + pad / 2.0, source[0] - pad / 2.0, card_r[1] + pad / 2.0 + tag_h];
     // 上问下答：问题区占卡高一个比例（选择题小一点，带图大一点），细线下面是答案区。
     let share = match (s.kind, s.image) {
         (_, true) => r.ask_img,
@@ -88,14 +99,17 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let related = if rel_h > 0.0 { [inner[0], inner[3] - rel_h, inner[2], inner[3]] } else { [0.0; 4] };
     let answer = [inner[0], split + pad / 2.0, inner[2], if rel_h > 0.0 { related[1] - pad / 2.0 } else { inner[3] }];
     // 选项、空、作答框都在答案区里从上往下排。
-    let (oh, og) = (r.option_h * d, r.option_gap * d);
+    let og = r.option_gap * d;
     let row = |i: usize, h: f32| [answer[0], answer[1] + i as f32 * (h + og), answer[2], answer[1] + i as f32 * (h + og) + h];
+    let fit = |n: usize, h: f32, tail: f32| (((answer[3] - answer[1] + og - tail) / n.max(1) as f32 - og).max(th)).min(h);
+    // 从一开始就为解析留一行，揭开后选项位置保持稳定。
+    let tail = if s.explanation { part("study_answer").title.line(d) + og } else { 0.0 };
+    let oh = fit(s.options, r.option_h * d, tail);
     let options = (0..s.options).map(|i| row(i, oh)).collect();
-    let fh = r.field_h * d;
+    let fh = fit(s.blanks, r.field_h * d, 0.0);
     let blanks = (0..s.blanks).map(|i| row(i, fh)).collect();
     let field = row(0, fh);
     let [ow, oh2] = ok.size.map(|v| v * d);
-    let ok_r = [answer[2] - ow, card_r[3] - pad / 2.0 - oh2, answer[2], card_r[3] - pad / 2.0];
     // 卡两边 ‹ ›，竖着居中。
     let [rw, rh] = round.size.map(|v| v * d);
     let side = r.side * d;
@@ -105,6 +119,8 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     // 三颗评分钮：卡下面居中一排。
     let gg = grade.padding * d;
     let gy = card_r[3] + r.grade_gap * d;
+    // 多选确认与评分互斥，共用下方操作区，不盖住最后一行选项。
+    let ok_r = [(win[0] - ow) / 2.0, gy, (win[0] + ow) / 2.0, gy + oh2];
     let gx = (win[0] - 3.0 * gw - 2.0 * gg) / 2.0;
     let grades = [0, 1, 2].map(|i| [gx + i as f32 * (gw + gg), gy, gx + i as f32 * (gw + gg) + gw, gy + gh]);
     let [pw, ph] = r.pile.map(|v| v * d);
@@ -121,5 +137,5 @@ pub fn places(theme: &Theme, win: [f32; 2], d: f32, s: &Shape) -> Places {
     let stats = [ex, ey + eh + 2.0 * er, ex + 3.0 * ew + 2.0 * eg, ey + eh + 3.0 * er];
     let dw = ow;
     let done = [(win[0] - dw) / 2.0, stats[3] + er, (win[0] + dw) / 2.0, stats[3] + er + oh2];
-    Places { back, path, progress, card: card_r, ask, answer, tag, locate, related, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
+    Places { back, path, progress, card: card_r, ask, answer, tag, locate, note, source, related, prev, next, grades, pile, options, ok: ok_r, field, blanks, ends, stats, done }
 }

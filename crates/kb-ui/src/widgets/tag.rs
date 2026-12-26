@@ -18,12 +18,17 @@ impl Ui<'_> {
     /// 指针停在 hot 里够久（且这次悬停没按过）时，在 at（签的底边中点）上方出一枚写着 text 的小签；
     /// 签高是部件 part 的 size[1]，宽 = 字宽 + 左右 padding。还没到时间时让这一帧报"还在动"，到点才有下一帧来画。
     pub fn hover_tag(&mut self, id: Id, hot: Rect, at: [f32; 2], text: &str, part: &str, m: &mut dyn Measure) {
+        self.hover_tag_rect(id, hot, at, text, part, m);
+    }
+
+    /// 返回这一帧真正显示的悬停签范围，供独立的输入层避让。
+    pub fn hover_tag_rect(&mut self, id: Id, hot: Rect, at: [f32; 2], text: &str, part: &str, m: &mut dyn Measure) -> Option<Rect> {
         self.st.tag_seen = true;
         if text.is_empty() || !self.reaches(hot) {
             if self.st.tag.is_some_and(|h| h.id == id) {
                 self.st.tag = None;
             }
-            return;
+            return None;
         }
         let now = self.now;
         let h = match self.st.tag {
@@ -33,21 +38,24 @@ impl Ui<'_> {
         let h = Hover { hushed: h.hushed || self.input.pressed || self.input.down, ..h };
         self.st.tag = Some(h);
         if h.hushed {
-            return;
+            return None;
         }
         let delay = self.theme.transition("tag_delay").secs();
         if now - h.since < delay {
             self.waiting = true;
-            return;
+            return None;
         }
         let s = self.look(part, 0);
         let d = self.dpr;
         let w = fit(m, &self.theme.global.font, &s.title, text, d) + s.padding * d * 2.0;
         let rect = [at[0] - w / 2.0, at[1] - s.size[1] * d, at[0] + w / 2.0, at[1]];
         self.layer(Layer::POPUP, |ui| {
-            ui.surface(id.part("tag"), rect, part);
-            ui.label(rect, text, part);
+            ui.through(|ui| {
+                ui.surface(id.part("tag"), rect, part);
+                ui.label(rect, text, part);
+            })
         });
+        Some(rect)
     }
 
     /// 角上的数字签：一枚胶囊，中心落在 corner（钮的右上角）往里收部件 padding 处，宽 = 字宽 + 左右 padding，至少 size[0]。

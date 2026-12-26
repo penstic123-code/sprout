@@ -1,7 +1,8 @@
-//! 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字；附件取文字（`extract`，design/inbox.md 5.5）。
+//! 读书（design/reading.md）：打开 PDF、取页尺寸、按档渲染页面位图、取逐字的文字层、选字；解析 EPUB 并渲染封面；附件取文字（`extract`，design/inbox.md 5.5）。
 //! PDFium 不能并发，全程序只有一条文档线程持有它（`Reader`）；阅读页和导入管线各拿一个 `Client` 往同一个优先队列里交活。
 //! 坐标一律是页面自己的 PDF 用户空间（点，原点在左下），和缩放、渲染分辨率无关——摘录的 `source.rects` 存的就是它。
 
+pub mod epub;
 pub mod extract;
 mod pdf;
 mod queue;
@@ -9,6 +10,7 @@ mod select;
 mod text;
 mod thread;
 
+pub use epub::{EpubBlock, EpubBook, EpubChapter, EpubToc};
 pub use pdf::{library_file, Bitmap, OutlineItem, SearchHit, Tile};
 pub use select::{hit, quote, rects, span};
 pub use text::{Char, TextLayer};

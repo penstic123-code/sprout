@@ -11,7 +11,7 @@ use crate::{
     pencil::ring,
 };
 
-/// 一张卡给哪些手柄：全部八个（卡），只有四角（照片、视频：锁比例），只有左右两边加四角（自由文字：只改宽，高跟着字）。
+/// 四角手柄的行为：普通卡指定宽高，照片和视频锁比例，自由文字只改宽、高跟着字。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Handles {
     All,
@@ -22,7 +22,20 @@ pub enum Handles {
 /// 手柄 = 每轴 -1 起边 / 1 止边，只留四个角（四边中点专给连线点，不重叠）。
 const CORNERS: [[i8; 2]; 4] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 
+/// 自由文字的功能名（design/canvas-objects.md「数据」）：只有正文，标题取第一行。
+pub const TEXT: &str = "text";
+
 impl Handles {
+    /// 这个功能的卡给哪些手柄（ui-redesign.md「白板编辑规矩」手柄）。卡多高（fit.rs）也认它：只有 `All` 的卡能手拉高。
+    pub fn of(kind: &str) -> Handles {
+        use kb_domain::media::Media;
+        match kind {
+            TEXT => Handles::Width,
+            k if k == Media::Image.kind() || k == Media::Video.kind() => Handles::Corners,
+            _ => Handles::All,
+        }
+    }
+
     /// 这一组里有没有 h。
     pub fn has(self, h: [i8; 2]) -> bool {
         match self {
@@ -86,6 +99,35 @@ pub fn glow(out: &mut Vec<Prim>, rect: Rect, radius: f32, s: &GlowStyle, locked:
     }
 }
 
+/// 无底色（线框 / 透明框）的选中光晕：不画实心阴影（透明底会透出整块灰影），改为沿边框外扩几圈渐淡柔和环线，中间保持完全透明。
+pub fn glow_ring(out: &mut Vec<Prim>, rect: Rect, radius: f32, s: &GlowStyle, locked: bool, doodles: &Doodles, dpr: f32, o: f32) {
+    if !lit(s, locked, o) {
+        return;
+    }
+    let color = if locked { s.faint } else { s.color };
+    let (spread, bare_blur) = (s.spread * dpr, s.bare_blur * dpr);
+    // 由外向内叠四圈渐浓的圆角环，内缘严格落在边框外侧，框内保持透明。
+    let layers = 4u32;
+    let span = spread.max(bare_blur);
+    let step = span / layers as f32;
+    for i in (0..layers).rev() {
+        let t = (i + 1) as f32 / layers as f32;
+        let pad = span * t;
+        let w = step * (1.0 + t * 0.5);
+        let a = o * (1.0 - t * 0.5) / layers as f32;
+        let r = [rect[0] - pad, rect[1] - pad, rect[2] + pad, rect[3] + pad];
+        ring(out, r, radius + pad, 1.0, color.alpha(a), w);
+    }
+    let outer = [rect[0] - spread, rect[1] - spread, rect[2] + spread, rect[3] + spread];
+    let size = s.lock * dpr;
+    if locked && size > 0.0
+        && let Some(d) = doodles.get("lock")
+    {
+        let at = [outer[2] - size, outer[1] - size - spread];
+        doodle::paint(out, d, at, size, &doodle::Ink { ink: s.color.alpha(o), paper: [0.0; 4], tint: None, width: s.lock_width * dpr });
+    }
+}
+
 /// 锁住的卡右上角里的小锁（平时就画，选中时光晕那枚在卡外，两枚不同时出现：选中的锁住卡只留光晕的）。
 pub fn lock_badge(out: &mut Vec<Prim>, rect: Rect, e: &EditRule, doodles: &Doodles, dpr: f32, o: f32) {
     let b = &e.lock;
@@ -136,13 +178,17 @@ pub fn paint(out: &mut Vec<Prim>, m: &Marks, theme: &Theme, dpr: f32) {
 }
 
 /// 选中的区域（展开的身子）和文件夹（收起的框）的光晕：它们的纸不经过 node.rs，由 board/cards.rs 在画纸之前调用（光晕是阴影，要垫在纸下面）。
-/// radius 是屏上圆角（样式圆角 × 这块此刻的尺寸单位）；没有选中光晕样式的主题什么也不画。
-pub fn halo(out: &mut Vec<Prim>, theme: &Theme, rect: Rect, radius: f32, locked: bool, dpr: f32, o: f32) {
+/// radius 是屏上圆角（样式圆角 × 这块此刻的尺寸单位）；`bare` 为透明底（线框）时只画外圈环状柔光、不铺整块底影；没有选中光晕样式的主题什么也不画。
+pub fn halo(out: &mut Vec<Prim>, theme: &Theme, rect: Rect, radius: f32, locked: bool, bare: bool, dpr: f32, o: f32) {
     let Some(s) = theme.state.get("selected").and_then(|p| p.glow.as_ref()) else { return };
     let mut style = GlowStyle::default();
     kb_theme::Field::apply(&mut style, s, &kb_theme::Cx { palette: None });
     let radius = radius.min((rect[2] - rect[0]) / 2.0).min((rect[3] - rect[1]) / 2.0);
-    glow(out, rect, radius, &style, locked, &theme.doodle, dpr, o);
+    if bare {
+        glow_ring(out, rect, radius, &style, locked, &theme.doodle, dpr, o);
+    } else {
+        glow(out, rect, radius, &style, locked, &theme.doodle, dpr, o);
+    }
 }
 
 /// 墨色小签：左上角在指针右下 [edit] pill.at，字居中。

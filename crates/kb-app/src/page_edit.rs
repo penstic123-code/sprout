@@ -14,10 +14,40 @@ use std::{collections::BTreeSet, ops::Range, sync::Arc};
 
 use kb_domain::{Id, block_edit::{self, Back, Piece}, markdown::{Block, Kind}, markdown_reveal::View, markdown_write::{self, Draft, Inline, Part}, rewrite};
 use kb_render::text::{spans, style};
-use kb_scene::{draw::Text, page::{self, Caret, Doc, Overlay, Slot}};
+use kb_scene::{draw::Text, page::{self, BlockSel, Caret, Doc, Overlay, Slot}};
 use kb_text::{Field, Move, Typesetter};
 
 use crate::ops::Request;
+
+/// 文档里的文字位置：大标题字节偏移，或编辑叠层后的页块序号 + 该块草稿字节偏移。
+/// 变体顺序即文档顺序（标题在正文各块之前），可直接比较先后。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Mark {
+    Title(usize),
+    Block(usize, usize),
+}
+
+fn clamp_char(s: &str, i: usize) -> usize {
+    let mut p = i.min(s.len());
+    while p > 0 && !s.is_char_boundary(p) {
+        p -= 1;
+    }
+    p
+}
+
+/// 按给定排版参数算出这段字内 `range` 的选区矩形（用于跨块选区固定端的部分高亮）。
+fn rects_for(ts: &mut Typesetter, slot: &Text, range: Range<usize>) -> Vec<[f32; 4]> {
+    let a = clamp_char(&slot.text, range.start);
+    let b = clamp_char(&slot.text, range.end);
+    if a == b {
+        return Vec::new();
+    }
+    let sp = spans(slot);
+    let st = style(slot, &sp);
+    let mut f = Field::new(ts, &st, b);
+    f.select(a..b);
+    f.selection()
+}
 
 pub struct Session {
     pub node: Id,
@@ -52,6 +82,10 @@ pub struct Session {
     title_join: bool,
     /// 发出去、doc 还没跟上的那次标题（跟上之前不拿 doc 的标题盖掉自己的）。
     title_sent: Option<String>,
+    /// 跨块选区的固定端（None = 单块内选区或光标）；活动端是当前光标（`on_title`/`at` + `focus()`）。
+    span_anchor: Option<Mark>,
+    /// 跨块选区固定端所在块（None = 标题，Some(i) = 页块序号）的部分选区矩形；None 表示整块全选。
+    span_anchor_rects: Option<(Option<usize>, Vec<[f32; 4]>)>,
 }
 
 pub fn editable(k: &Kind) -> bool {
@@ -84,7 +118,7 @@ impl Session {
 
     fn with(doc: Arc<Doc>, first: usize, count: usize, base: Range<usize>, piece: Piece) -> Self {
         let (node, title) = (doc.node, doc.title.clone());
-        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, view: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false, title, on_title: false, title_dirty: false, title_join: false, title_sent: None }
+        Self { node, doc, first, count, base, written: Vec::new(), pieces: vec![piece], at: 0, field: None, view: None, slot: None, dirty: false, edited: 0.0, join: false, complete: None, pick: 0, interrupt: false, title, on_title: false, title_dirty: false, title_join: false, title_sent: None, span_anchor: None, span_anchor_rects: None }
     }
 
     /// 页上第 i 块（盖上编辑之后的顺序）是这次编辑的第几块；不是就是 doc 里的第几块（Err）。
@@ -103,11 +137,77 @@ impl Session {
         let shown = |k: usize| self.view.as_ref().filter(|_| k == self.at && !self.on_title);
         let blocks = self.pieces.iter().enumerate().map(|(k, p)| shown(k).map_or_else(|| p.draft.block(), |v| v.block(&p.draft))).collect();
         let faint = shown(self.at).map_or_else(Vec::new, View::faint);
+        let cross = self.span_anchor.is_some();
         let caret = match &self.field {
-            Some(f) => Caret { caret: f.caret(0.0), lit: true, selection: f.selection(), compose: f.composing(), faint },
+            Some(f) => Caret { caret: f.caret(0.0), lit: !cross, selection: f.selection(), compose: f.composing(), faint },
             None => Caret { caret: [0.0; 4], lit: false, selection: Vec::new(), compose: Vec::new(), faint },
         };
-        Overlay { first: self.first, count: self.count, blocks, title: self.title.clone(), at: (!self.on_title).then_some(self.at), caret }
+        let (title_sel, block_sels) = self.cross_sels();
+        Overlay { first: self.first, count: self.count, blocks, title: self.title.clone(), at: (!self.on_title).then_some(self.at), caret, title_sel, block_sels }
+    }
+
+    fn clear_span(&mut self) {
+        self.span_anchor = None;
+        self.span_anchor_rects = None;
+    }
+
+    fn focus_mark(&self) -> Mark {
+        if self.on_title { Mark::Title(self.focus()) } else { Mark::Block(self.block(), self.focus()) }
+    }
+
+    fn anchor_mark(&self) -> Mark {
+        if let Some(m) = self.span_anchor {
+            return m;
+        }
+        let a = self.sel().start;
+        if self.on_title { Mark::Title(a) } else { Mark::Block(self.block(), a) }
+    }
+
+    fn span_bounds(&self) -> Option<(Mark, Mark)> {
+        let anc = self.span_anchor?;
+        let foc = self.focus_mark();
+        Some(if anc <= foc { (anc, foc) } else { (foc, anc) })
+    }
+
+    fn block_text(&self, i: usize) -> Option<String> {
+        match self.source(i) {
+            Ok(k) => self.pieces.get(k).filter(|p| editable(&p.draft.kind)).map(|p| p.draft.text.clone()),
+            Err(j) => self.doc.blocks.get(j).filter(|b| editable(&b.kind)).map(|b| Draft::read(b, &self.doc.body).text),
+        }
+    }
+
+    fn cross_sels(&self) -> (Option<BlockSel>, Vec<(usize, BlockSel)>) {
+        let Some((lo, hi)) = self.span_bounds() else { return (None, Vec::new()) };
+        let title_sel = if !self.on_title && matches!(lo, Mark::Title(_)) && !self.title.is_empty() {
+            match &self.span_anchor_rects {
+                Some((None, rects)) => Some(BlockSel::Rects(rects.clone())),
+                _ => Some(BlockSel::Full),
+            }
+        } else {
+            None
+        };
+        let mut block_sels = Vec::new();
+        if let Mark::Block(hi_b, _) = hi {
+            let lo_b = match lo {
+                Mark::Title(_) => 0,
+                Mark::Block(b, _) => b,
+            };
+            let total = self.total();
+            for i in lo_b..=hi_b.min(total.saturating_sub(1)) {
+                if !self.on_title && i == self.block() {
+                    continue;
+                }
+                if !self.editable_at(i) {
+                    continue;
+                }
+                let sel = match &self.span_anchor_rects {
+                    Some((Some(b), rects)) if *b == i => BlockSel::Rects(rects.clone()),
+                    _ => BlockSel::Full,
+                };
+                block_sels.push((i, sel));
+            }
+        }
+        (title_sel, block_sels)
     }
 
     /// 光标在标题里。
@@ -157,9 +257,21 @@ impl Session {
         let end = at + cands[k].len();
         let landed = k < self.written.len();
         let inside: Vec<usize> = (0..doc.blocks.len()).filter(|&j| doc.blocks[j].src.start >= at && doc.blocks[j].src.start < end.max(at + 1)).collect();
+        let old_first = self.first;
         self.first = inside.first().copied().unwrap_or_else(|| doc.blocks.iter().position(|b| b.src.start >= end).unwrap_or(doc.blocks.len()));
         self.count = inside.len();
         self.base = at..end;
+        if let Some(Mark::Block(b, off)) = self.span_anchor {
+            let shifted = b as isize + (self.first as isize - old_first as isize);
+            if shifted >= 0 {
+                self.span_anchor = Some(Mark::Block(shifted as usize, off));
+                if let Some((Some(rb), _)) = self.span_anchor_rects.as_mut() {
+                    *rb = shifted as usize;
+                }
+            } else {
+                self.clear_span();
+            }
+        }
         if landed {
             // 这一次和比它早发的都已经在库里了。
             let n = self.written.len() - k;
@@ -331,6 +443,9 @@ impl Session {
         if extend && !self.on_title {
             return;
         }
+        if !extend {
+            self.clear_span();
+        }
         self.focus_title(out);
         if self.field.is_none() {
             self.slot = Some(head.text.clone());
@@ -339,6 +454,143 @@ impl Session {
         if let Some(f) = &mut self.field {
             if word { f.word(xy[0], xy[1]) } else { f.point(xy[0], xy[1], extend) }
         }
+    }
+
+    /// 跨块拖选 / Shift+点击落到标题里的 (x, y)。
+    pub fn drag_title(&mut self, ts: &mut Typesetter, head: &Slot, xy: [f32; 2], slots: &[Slot], out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
+        let anc = self.anchor_mark();
+        let off = {
+            let sp = spans(&head.text);
+            let st = style(&head.text, &sp);
+            let mut f = Field::new(ts, &st, 0);
+            f.point(xy[0], xy[1], false);
+            clamp_char(&self.title, f.focus())
+        };
+        self.extend_to(ts, anc, Mark::Title(off), slots, Some(head), out);
+    }
+
+    /// 跨块拖选 / Shift+点击落到第 i 块里的 (x, y)。
+    pub fn drag(&mut self, ts: &mut Typesetter, i: usize, xy: [f32; 2], slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
+        if !self.editable_at(i) {
+            return;
+        }
+        let anc = self.anchor_mark();
+        let off = if !self.on_title && i == self.block() {
+            let raw = if let Some(f) = &mut self.field {
+                let saved = f.anchor()..f.focus();
+                f.point(xy[0], xy[1], false);
+                let p = f.focus();
+                f.select(saved);
+                Some(p)
+            } else {
+                None
+            };
+            raw.map_or(0, |p| self.view.as_ref().map_or(p, |v| v.to_draft(p)))
+        } else if let Some(slot) = slots.iter().find(|s| s.block == i) {
+            let sp = spans(&slot.text);
+            let st = style(&slot.text, &sp);
+            let mut f = Field::new(ts, &st, 0);
+            f.point(xy[0], xy[1], false);
+            let text_len = self.block_text(i).map_or(0, |t| t.len());
+            f.focus().min(text_len)
+        } else {
+            self.block_text(i).map_or(0, |t| t.len())
+        };
+        self.extend_to(ts, anc, Mark::Block(i, off), slots, head, out);
+    }
+
+    /// 把选区从固定端 `anc` 拉到活动端 `target`（同块则自动退回单块选区，跨块则点亮全部中间块与两端）。
+    fn extend_to(&mut self, ts: &mut Typesetter, anc: Mark, target: Mark, slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
+        self.complete = None;
+        match (anc, target) {
+            (Mark::Title(a), Mark::Title(b)) => {
+                self.clear_span();
+                self.focus_title(out);
+                if let Some(h) = head {
+                    self.slot = Some(h.text.clone());
+                }
+                let (a, b) = (clamp_char(&self.title, a), clamp_char(&self.title, b));
+                self.relayout(ts, a..b);
+                return;
+            }
+            (Mark::Block(bi, a), Mark::Block(bj, b)) if bi == bj => {
+                self.clear_span();
+                let k = match self.source(bi) {
+                    Ok(k) => k,
+                    Err(j) if self.doc.blocks.get(j).is_some_and(|blk| editable(&blk.kind)) => self.reach(j),
+                    Err(_) => return,
+                };
+                self.focus_piece(k, out);
+                if self.slot.is_none() {
+                    self.slot = slots.iter().find(|s| s.block == bi).map(|s| s.text.clone());
+                }
+                let text = &self.pieces[self.at].draft.text;
+                let (a, b) = (clamp_char(text, a), clamp_char(text, b));
+                self.relayout(ts, a..b);
+                return;
+            }
+            _ => {}
+        }
+
+        // 真正跨块（或跨标题与正文）：先聚焦活动端并按方向拉满该端选区，再记下固定端位置与部分选区矩形。
+        let forward = anc <= target;
+        match target {
+            Mark::Title(off) => {
+                self.focus_title(out);
+                if let Some(h) = head {
+                    self.slot = Some(h.text.clone());
+                }
+                let off = clamp_char(&self.title, off);
+                let end = self.title.len();
+                let r = if forward { 0..off } else { end..off };
+                self.relayout(ts, r);
+            }
+            Mark::Block(bi, off) => {
+                let k = match self.source(bi) {
+                    Ok(k) => k,
+                    Err(j) if self.doc.blocks.get(j).is_some_and(|blk| editable(&blk.kind)) => self.reach(j),
+                    Err(_) => return,
+                };
+                self.focus_piece(k, out);
+                if let Some(sl) = slots.iter().find(|s| s.block == bi) {
+                    self.slot = Some(sl.text.clone());
+                }
+                let end = self.pieces[self.at].draft.text.len();
+                let off = clamp_char(&self.pieces[self.at].draft.text, off);
+                let r = if forward { 0..off } else { end..off };
+                self.relayout(ts, r);
+            }
+        }
+        self.span_anchor = Some(anc);
+        self.span_anchor_rects = match anc {
+            Mark::Title(a) => {
+                let end = self.title.len();
+                let a = clamp_char(&self.title, a);
+                let r = if forward { a..end } else { 0..a };
+                if r.start == 0 && r.end >= end {
+                    None
+                } else if r.is_empty() {
+                    Some((None, Vec::new()))
+                } else {
+                    head.map(|h| (None, rects_for(ts, &h.text, r)))
+                }
+            }
+            Mark::Block(bi, a) => {
+                let text = self.block_text(bi).unwrap_or_default();
+                let end = text.len();
+                let a = clamp_char(&text, a);
+                let r = if forward { a..end } else { 0..a };
+                if r.start == 0 && r.end >= end {
+                    None
+                } else if r.is_empty() {
+                    Some((Some(bi), Vec::new()))
+                } else {
+                    slots.iter().find(|s| s.block == bi).map(|sl| (Some(bi), rects_for(ts, &sl.text, r)))
+                }
+            }
+        };
     }
 
     /// 从标题下到正文第一块能打字的块开头（回车、↓）。
@@ -397,15 +649,16 @@ impl Session {
 
     /// 点在页上第 i 块、这段字里的 (x, y)（排版单位）。extend：按住拖。
     pub fn point(&mut self, ts: &mut Typesetter, i: usize, xy: [f32; 2], extend: bool, word: bool, slots: &[Slot], out: &mut Vec<Request>) {
+        if extend {
+            return self.drag(ts, i, xy, slots, None, out);
+        }
         self.cancel_compose(ts);
+        self.clear_span();
         let k = match self.source(i) {
             Ok(k) => k,
             Err(j) if self.doc.blocks.get(j).is_some_and(|b| editable(&b.kind)) => self.reach(j),
             Err(_) => return,
         };
-        if extend && k != self.at {
-            return;
-        }
         self.focus_piece(k, out);
         // 点到别处：`[[` 补全的起点作废（不然之后回车、打 `]]` 会把起点到光标的一大段换成双链）。
         self.complete = None;
@@ -414,13 +667,17 @@ impl Session {
             self.relayout(ts, 0..0);
         }
         if let Some(f) = &mut self.field {
-            if word { f.word(xy[0], xy[1]) } else { f.point(xy[0], xy[1], extend) }
+            if word { f.word(xy[0], xy[1]) } else { f.point(xy[0], xy[1], false) }
         }
         self.reveal(ts);
     }
 
-    /// 改光标这块的字：选区（或组字的那段）换成 s，光标放到 s 后面。
+    /// 改光标这块的字：选区（或组字的那段）换成 s，光标放到 s 后面；跨块选区会先删掉跨块内容再插入。
     fn put(&mut self, ts: &mut Typesetter, s: &str, now: f64) {
+        if self.span_anchor.is_some() {
+            self.replace_span(ts, s, now);
+            return;
+        }
         let Some(f) = &self.field else { return };
         let r = f.compose.clone().unwrap_or_else(|| f.range());
         // 空范围换成空字什么也没改（块尾按 Delete、没选中就剪切）：不动字、不标脏、不重序列化这一块。
@@ -431,6 +688,102 @@ impl Session {
         let s = if self.on_title { s.replace('\n', " ") } else { s.to_string() };
         self.edit(ts, r, &s);
         self.edited = now;
+    }
+
+    /// 删除或替换跨块选区：保留首块前缀与尾块后缀并合并成一块（选到标题时同步裁掉标题与选中的正文）。
+    fn replace_span(&mut self, ts: &mut Typesetter, s: &str, now: f64) {
+        let Some((lo, hi)) = self.span_bounds() else { return };
+        self.clear_span();
+        self.complete = None;
+        match (lo, hi) {
+            (Mark::Title(t_off), Mark::Title(t_end)) => {
+                let (a, b) = (clamp_char(&self.title, t_off), clamp_char(&self.title, t_end));
+                let rep = s.replace('\n', " ");
+                self.title.replace_range(a..b, &rep);
+                (self.on_title, self.title_dirty, self.edited, self.title_join) = (true, true, now, false);
+                let caret = a + rep.len();
+                self.relayout(ts, caret..caret);
+            }
+            (Mark::Title(t_off), Mark::Block(hi_b, hi_off)) => {
+                let t_off = clamp_char(&self.title, t_off);
+                let rep = s.replace('\n', " ");
+                self.title.replace_range(t_off.., &rep);
+                self.title_dirty = true;
+                self.title_join = false;
+                // 选中的正文块全部收进来裁掉（0..=hi_b）。
+                if let Err(j) = self.source(0)
+                    && j < self.doc.blocks.len()
+                {
+                    self.reach(j);
+                }
+                if let Err(j) = self.source(hi_b)
+                    && j < self.doc.blocks.len()
+                {
+                    self.reach(j);
+                }
+                if let (Ok(lo_k), Ok(hi_k)) = (self.source(0), self.source(hi_b)) {
+                    let mut tail = self.pieces[hi_k].draft.clone();
+                    let cut = clamp_char(&tail.text, hi_off);
+                    tail.replace(0..cut, "");
+                    if tail.text.is_empty() && lo_k == 0 && hi_k + 1 == self.pieces.len() {
+                        tail = Draft::para();
+                    }
+                    self.pieces[lo_k].draft = tail;
+                    self.pieces[lo_k].orig = None;
+                    if hi_k > lo_k {
+                        self.pieces.drain(lo_k + 1..=hi_k);
+                    }
+                    self.at = lo_k;
+                    self.dirty = true;
+                    self.join = false;
+                }
+                (self.on_title, self.edited, self.field, self.view) = (true, now, None, None);
+                let caret = t_off + rep.len();
+                self.relayout(ts, caret..caret);
+            }
+            (Mark::Block(lo_b, lo_off), Mark::Block(hi_b, hi_off)) => {
+                if let Err(j) = self.source(lo_b)
+                    && j < self.doc.blocks.len()
+                {
+                    self.reach(j);
+                }
+                if let Err(j) = self.source(hi_b)
+                    && j < self.doc.blocks.len()
+                {
+                    self.reach(j);
+                }
+                let (Ok(lo_k), Ok(hi_k)) = (self.source(lo_b), self.source(hi_b)) else { return };
+                let lo_off = clamp_char(&self.pieces[lo_k].draft.text, lo_off);
+                let hi_end = self.pieces[hi_k].draft.text.len();
+                let hi_off = clamp_char(&self.pieces[hi_k].draft.text, hi_off);
+                let mut tail = self.pieces[hi_k].draft.clone();
+                tail.replace(0..hi_off, "");
+                let wiped_all = lo_off == 0 && hi_off >= hi_end && lo_k < hi_k;
+                let head = &mut self.pieces[lo_k];
+                let head_end = head.draft.text.len();
+                head.draft.replace(lo_off..head_end, s);
+                if wiped_all {
+                    head.draft.kind = Kind::Para;
+                    head.draft.indent = 0;
+                }
+                let caret = lo_off + s.len();
+                if lo_k < hi_k {
+                    let seam = head.draft.text.len();
+                    head.draft.replace(seam..seam, &tail.text);
+                    for sp in tail.spans {
+                        head.draft.paint(sp.range.start + seam..sp.range.end + seam, Some(sp.mark));
+                    }
+                    self.pieces[lo_k].orig = None;
+                    self.pieces.drain(lo_k + 1..=hi_k);
+                } else {
+                    self.pieces[lo_k].orig = None;
+                }
+                self.at = lo_k;
+                (self.on_title, self.dirty, self.edited, self.join, self.field, self.view) = (false, true, now, false, None, None);
+                self.relayout(ts, caret..caret);
+            }
+            (Mark::Block(..), Mark::Title(_)) => {}
+        }
     }
 
     /// 打字、粘贴、输入法提交。打完看行首快捷写法和 `[[` 补全。
@@ -503,18 +856,51 @@ impl Session {
     }
 
     /// 方向键：出了这块的上 / 下边就走到相邻能打字、且没被折叠藏住的块（光标放到那块的开头 / 结尾）；正文最上面再往上是标题（head 那段字），标题往下是正文。
+    /// 按着 Shift（`extend`）时支持跨块、跨标题连续拉选区。
     #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, ts: &mut Typesetter, m: Move, extend: bool, slots: &[Slot], head: Option<&Slot>, folded: &BTreeSet<usize>, out: &mut Vec<Request>) {
-        let Some(f) = &mut self.field else { return };
-        if f.step(m, extend) || extend {
-            self.reveal(ts);
-            let at = self.focus();
-            self.complete = self.complete.filter(|&s| at >= s + 2);
+        // 跨块选区下按不带 Shift 的方向键：收拢到选区的头或尾。
+        if !extend && let Some((lo, hi)) = self.span_bounds() {
+            let to = match m {
+                Move::Left | Move::WordLeft | Move::Up | Move::LineStart => lo,
+                Move::Right | Move::WordRight | Move::Down | Move::LineEnd => hi,
+            };
+            self.extend_to(ts, to, to, slots, head, out);
             return;
         }
+        let anc = extend.then(|| self.anchor_mark());
+        let at_start = self.focus() == 0;
+        let at_end = self.focus() >= self.text().len();
+        let cross_prev = extend && matches!(m, Move::Left | Move::WordLeft) && at_start;
+        let cross_next = extend && matches!(m, Move::Right | Move::WordRight) && at_end;
+        let Some(f) = &mut self.field else { return };
+        if !cross_prev && !cross_next && f.step(m, extend) {
+            if let Some(anc) = anc {
+                if self.span_anchor.is_some() {
+                    let foc = self.focus_mark();
+                    self.extend_to(ts, anc, foc, slots, head, out);
+                } else {
+                    self.reveal(ts);
+                }
+            } else {
+                self.reveal(ts);
+                let at = self.focus();
+                self.complete = self.complete.filter(|&s| at >= s + 2);
+            }
+            return;
+        }
+        let going_up = matches!(m, Move::Up | Move::Left | Move::WordLeft);
         if self.on_title {
-            if m == Move::Down {
-                self.to_body(ts, slots, out);
+            if !going_up {
+                let states = self.fold_states(folded);
+                let can = |i: usize| self.editable_at(i) && states.get(i).is_none_or(|s| *s != kb_scene::page::FoldState::Hidden);
+                if let Some(i) = (0..self.total()).find(|&i| can(i)) {
+                    if let Some(anc) = anc {
+                        self.extend_to(ts, anc, Mark::Block(i, 0), slots, head, out);
+                    } else {
+                        self.point(ts, i, [0.0, 0.0], false, false, slots, out);
+                    }
+                }
             }
             return;
         }
@@ -522,15 +908,24 @@ impl Session {
         let total = self.total();
         let states = self.fold_states(folded);
         let can = |i: usize| self.editable_at(i) && states.get(i).is_none_or(|s| *s != kb_scene::page::FoldState::Hidden);
-        let next = if m == Move::Up { (0..me).rev().find(|&i| can(i)) } else { (me + 1..total).find(|&i| can(i)) };
+        let next = if going_up { (0..me).rev().find(|&i| can(i)) } else { (me + 1..total).find(|&i| can(i)) };
         let Some(i) = next else {
-            if let (Move::Up, Some(h)) = (m, head) {
-                self.point_title(ts, h, [f32::MAX, f32::MAX], false, false, out);
+            if going_up && let Some(h) = head {
+                if let Some(anc) = anc {
+                    self.extend_to(ts, anc, Mark::Title(self.title.len()), slots, Some(h), out);
+                } else {
+                    self.point_title(ts, h, [f32::MAX, f32::MAX], false, false, out);
+                }
             }
             return;
         };
+        if let Some(anc) = anc {
+            let off = if going_up { self.block_text(i).map_or(0, |t| t.len()) } else { 0 };
+            self.extend_to(ts, anc, Mark::Block(i, off), slots, head, out);
+            return;
+        }
         self.point(ts, i, [0.0, 0.0], false, false, slots, out);
-        if m == Move::Up {
+        if going_up {
             let end = self.text().len();
             self.relayout(ts, end..end);
         }
@@ -579,6 +974,10 @@ impl Session {
 
     /// 退格：有选区删选区；在块开头时，列表项 / 标题 / 引文先变回段落，段落就接到前一块后面。
     pub fn backspace(&mut self, ts: &mut Typesetter, now: f64) {
+        if self.span_anchor.is_some() {
+            self.replace_span(ts, "", now);
+            return;
+        }
         let Some(f) = &mut self.field else { return };
         if f.range().is_empty() {
             if f.focus() == 0 {
@@ -596,6 +995,10 @@ impl Session {
 
     /// 删除键：有选区删选区，否则删光标后面一个字（块尾不动）。
     pub fn delete(&mut self, ts: &mut Typesetter, now: f64) {
+        if self.span_anchor.is_some() {
+            self.replace_span(ts, "", now);
+            return;
+        }
         let Some(f) = &mut self.field else { return };
         if f.range().is_empty() {
             f.step(Move::Right, true);
@@ -715,6 +1118,12 @@ impl Session {
     /// 回车：代码块和表格里换行（表格末尾空行再按回车退出表格）；空的列表项变回段落；
     /// 段落里输完 `| --- | --- |` 且上一块是 `| 列1 | 列2 |` 时自动合并成表格块；否则从光标处切成两块。
     pub fn enter(&mut self, ts: &mut Typesetter, soft: bool, now: f64) {
+        if self.span_anchor.is_some() {
+            self.replace_span(ts, "", now);
+            if self.on_title {
+                return;
+            }
+        }
         if self.field.is_none() {
             return;
         }
@@ -843,17 +1252,85 @@ impl Session {
         self.relayout(ts, keep);
     }
 
-    pub fn select_all(&mut self) {
-        // 显示的字整段（露出的块头也在内，选中后打字会连块头一起换掉）。
-        let n = self.view.as_ref().map_or(self.title.len(), |v| v.text.len());
-        if let Some(f) = &mut self.field {
-            f.select(0..n);
+    /// Ctrl+A 全选：正文里首次全选整篇正文（跨全部行/块），再次按则把大标题一并选进；标题里首次全选标题，再次按选进全部正文。
+    pub fn select_all(&mut self, ts: &mut Typesetter, slots: &[Slot], head: Option<&Slot>, out: &mut Vec<Request>) {
+        self.cancel_compose(ts);
+        let total = self.total();
+        let first_edit = (0..total).find(|&i| self.editable_at(i));
+        let last_edit = (0..total).rev().find(|&i| self.editable_at(i));
+        let Some((first, last)) = first_edit.zip(last_edit) else {
+            // 没有可编辑正文块时全选标题。
+            let n = self.title.len();
+            if let Some(f) = &mut self.field {
+                f.select(0..n);
+            }
+            return;
+        };
+        let last_end = self.block_text(last).map_or(0, |t| t.len());
+        let all_body_selected = if first == last {
+            self.span_anchor.is_none() && !self.on_title && self.block() == first && self.range() == (0..last_end)
+        } else {
+            self.span_bounds() == Some((Mark::Block(first, 0), Mark::Block(last, last_end)))
+        };
+        if self.on_title {
+            let title_full = self.span_anchor.is_none() && self.range() == (0..self.title.len());
+            if !self.title.is_empty() && !title_full {
+                let n = self.title.len();
+                if let Some(f) = &mut self.field {
+                    f.select(0..n);
+                }
+                return;
+            }
+            self.extend_to(ts, Mark::Title(0), Mark::Block(last, last_end), slots, head, out);
+            return;
+        }
+        if all_body_selected && !self.title.is_empty() {
+            self.extend_to(ts, Mark::Title(0), Mark::Block(last, last_end), slots, head, out);
+            return;
+        }
+        if first == last {
+            // 单块正文：保持露出块头也一并选中（打字可替换块头）。
+            self.clear_span();
+            let n = self.view.as_ref().map_or(self.text().len(), |v| v.text.len());
+            if let Some(f) = &mut self.field {
+                f.select(0..n);
+            }
+        } else {
+            self.extend_to(ts, Mark::Block(first, 0), Mark::Block(last, last_end), slots, head, out);
         }
     }
 
-    /// 选中的字（复制、剪切）。
+    /// 选中的字（复制、剪切）：支持跨块与跨标题完整提取。
     pub fn selected(&self) -> String {
-        self.text()[self.range()].to_string()
+        let Some((lo, hi)) = self.span_bounds() else {
+            return self.text()[self.range()].to_string();
+        };
+        let mut parts = Vec::new();
+        if let Mark::Title(ts) = lo {
+            let ts = clamp_char(&self.title, ts);
+            if let Mark::Title(te) = hi {
+                let te = clamp_char(&self.title, te);
+                return self.title[ts..te.max(ts)].to_string();
+            }
+            parts.push(self.title[ts..].to_string());
+        }
+        if let Mark::Block(hi_b, hi_off) = hi {
+            let lo_b = match lo {
+                Mark::Title(_) => 0,
+                Mark::Block(b, _) => b,
+            };
+            let total = self.total();
+            for i in lo_b..=hi_b.min(total.saturating_sub(1)) {
+                let Some(text) = self.block_text(i) else { continue };
+                let start = match lo {
+                    Mark::Block(b, off) if b == i => clamp_char(&text, off),
+                    _ => 0,
+                };
+                let end = if i == hi_b { clamp_char(&text, hi_off) } else { text.len() };
+                parts.push(text[start..end.max(start)].to_string());
+            }
+        }
+        parts.join("\n")
     }
 
     pub fn cut(&mut self, ts: &mut Typesetter, now: f64) {

@@ -32,7 +32,7 @@ impl Command for NestBoard {
     fn schema(&self) -> Value {
         obj(
             "把一整块白板放进另一块白板的某个位置，成为那里的子白板：里面的卡、子白板、组件、笔迹原样搬进去，原来那块白板不再单独存在。返回框的实例 id。",
-            &[("board", id("要放进去的白板（区域 id）")), ("region", id("放到哪块白板（区域 id 或名字），不写放默认白板")), ("pos", pair("中心位置 [x, y]")), ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标；不写放在根空间"))],
+            &[("board", id("要放进去的白板（区域 id）")), ("region", id("放到哪块白板（区域、子白板或地图的 id 或名字），不写放用户眼前那块")), ("pos", pair("中心位置 [x, y]")), ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标；不写放在根空间"))],
             &["board", "pos"],
         )
     }
@@ -41,7 +41,10 @@ impl Command for NestBoard {
         let a: Args = parse_args(args)?;
         let src = cx.snap.regions.get(&a.board).filter(|r| r.page.is_none()).ok_or("没有这块白板")?.clone();
         let node = Node { id: new_id(), kind: kb_domain::board::KIND.into(), status: Status::Draft, title: src.name.clone(), body: String::new(), aliases: vec![] };
-        let (mut changes, frame, region) = super::place::put(cx, node.id, a.region.as_deref(), a.pos, None, a.parent.as_deref(), None)?;
+        let (space, mut changes) = crate::target::space(cx, a.region.as_deref(), a.parent.as_deref())?;
+        let region = space.region();
+        let (placed, frame) = super::place::put(cx, node.id, space, a.pos, None, None)?;
+        changes.extend(placed);
         if region == src.id {
             return Err("不能把白板放进它自己里面".into());
         }

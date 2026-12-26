@@ -5,7 +5,7 @@ use kb_command::{board_summary, clip, selected_lines, shorten, Engine};
 use kb_domain::Id;
 
 /// 软件界面交给命令线程的一份现状。
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
     /// 眼前这块：区域（白板）或框实例（子白板）。还没看过任何白板是 None。
     pub here: Option<Id>,
@@ -13,6 +13,8 @@ pub struct View {
     pub selected: Vec<Id>,
     /// 停在别的页时是 false：`here` 是刚才看的那块，选中不带过来。
     pub on_board: bool,
+    /// 正看着的那张地图和视野中心（kb-command `Centre`）：没给坐标的卡放这附近。停在别的页、开着子白板时是 None。
+    pub centre: Option<kb_command::Centre>,
 }
 
 /// `board_summary` 的回答。`view` = None：软件没开着（主人是 kb-mcp / kb 自己）。
@@ -21,12 +23,12 @@ pub(crate) fn summary(engine: &Engine, view: Option<&View>, key: Option<&str>) -
     let board = |key: Option<&str>| board_summary(&snap, settings, key, settings.summary.max_items);
     let text = match (key, view) {
         (Some(key), _) => board(Some(key))?,
-        (None, None) => format!("（软件没开着，不知道用户正在看哪块；下面是最新建的白板）\n{}", board(None)?),
+        (None, None) => format!("（软件没开着，不知道用户正在看哪块；下面是主地图）\n{}", board(None)?),
         (None, Some(view)) => {
             // 刚才看的那块可能已经删了。
             let here = view.here.filter(|id| snap.regions.contains_key(id) || snap.instance(*id).is_some()).map(|id| id.to_string());
             let status = match (&here, view.on_board) {
-                (None, _) => "（软件开着，但不知道用户在看哪块；下面是最新建的白板）",
+                (None, _) => "（软件开着，但不知道用户在看哪块；下面是主地图）",
                 (Some(_), true) => "（下面是用户正在看的这块）",
                 (Some(_), false) => "（用户现在不在白板页；下面是刚才看的那块）",
             };

@@ -3,7 +3,6 @@
 //! 结果同 batch：新框的实例在 `results[1].instance`。
 
 use kb_domain::Id;
-use kb_layout::space::Spaces;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -40,10 +39,10 @@ impl Command for NewFrame {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let spaces = Spaces::of(cx.snap, cx.settings.space.geometry());
+        let spaces = cx.geo().spaces(cx.snap);
         let kids: Vec<(Id, [f64; 2])> = cx.snap.instances.iter().filter(|i| a.ids.contains(&i.id)).map(|i| (i.id, spaces.convert(i.parent, a.into, i.pos))).collect();
         let n = kids.len() as f64;
-        let mid = if kids.is_empty() { spot::free_near(cx.snap, &cx.settings.space, a.into, spaces.convert(a.here, a.into, a.at), cx.settings.space.slot, &cx.busy()) } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
+        let mid = if kids.is_empty() { spot::free_near(cx.snap, cx.geo(), a.into, spaces.convert(a.here, a.into, a.at), cx.settings.space.slot, &cx.busy()) } else { kids.iter().fold([0.0, 0.0], |c, (_, p)| [c[0] + p[0] / n, c[1] + p[1] / n]) };
         let head = [
             step("create", json!({ "kind": kb_domain::board::KIND })),
             step("place", spot::at_args(cx.snap, &cx.settings.space, mid, a.into, &[("node", json!("$0")), ("style", json!(null))])),

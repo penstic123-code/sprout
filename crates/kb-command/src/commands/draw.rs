@@ -13,8 +13,6 @@ use crate::{command::*, ids::new_id, notes::node_id};
 
 pub struct Draw;
 
-/// 卡没写 size 时的标称大小（世界单位，和默认卡片皮肤差不多）。只影响参照框，画的时候按真实矩形映射。
-const CARD: [f64; 2] = [220.0, 130.0];
 /// 框、圈、下划线离卡的空隙，箭头两头离卡边的空隙（世界单位）。
 const GAP: f64 = 12.0;
 
@@ -118,7 +116,7 @@ impl Command for Draw {
                 ("size", json!({ "type": "number", "description": "画笔粗细的倍数，一般省略" })),
                 ("alpha", json!({ "type": "number", "description": "0–1，一般省略" })),
                 ("parent", id("框实例 id，root 或省略 = 根空间；连着卡画的取卡所在空间")),
-                ("region", id("白板，省略取卡所在的")),
+                ("region", id("白板（区域、子白板或地图的 id 或名字），省略取卡所在的")),
                 ("members", array("跟着的实例 id（手画的圈）", json!({ "type": "string", "description": "实例 id" }))),
                 ("arrow", json!({ "type": "boolean", "description": "末端画箭头" })),
                 ("page", json!({ "type": "object", "description": "编辑页手画：{ note, at, home }，points 相对挂点；给了不画进白板" })),
@@ -130,6 +128,9 @@ impl Command for Draw {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let snap = cx.snap;
+        // 卡的外框按量出来的真大小（measure.rs；框按几何）；用到才量。
+        let spaces = std::cell::OnceCell::new();
+        let rect = |i: &Instance| bounds(i, spaces.get_or_init(|| cx.geo().spaces(snap)).size(i.id));
         if let Some(b) = a.brush.as_deref()
             && !draw_names().brushes.iter().any(|n| n == b)
         {
@@ -154,7 +155,9 @@ impl Command for Draw {
         {
             return Err("透明度必须在 0 到 1 之间".into());
         }
-        let card = |s: &str| instance(snap, s, a.region.as_deref());
+        // 白板按 target.rs 认（区域、子白板、地图）；认不出报错。
+        let board = a.region.as_deref().map(|r| crate::target::find(snap, cx.settings, r)?.ok_or_else(|| crate::target::unknown(r))).transpose()?;
+        let card = |s: &str| instance(snap, s, board);
         let pts: Vec<[f64; 3]> = a
             .points
             .iter()
@@ -289,15 +292,26 @@ impl Command for Draw {
             let id = s.id;
             return Ok(Plan::write(vec![Change::Stroke { before: None, after: Some(s) }], json!({ "stroke": id })));
         }
-        s.region = match (a.region.as_deref(), cards.first(), frame) {
-            (Some(r), _, _) => snap.region_named(r).map(|x| x.id).ok_or("找不到这块白板")?,
-            (None, Some(i), _) => i.region,
-            (None, None, Some(f)) => f.region,
-            (None, None, None) => snap.regions.values().find(|x| x.name == cx.settings.space.default_board).or_else(|| snap.regions.values().find(|x| x.page.is_none())).map(|x| x.id).ok_or("还没有白板")?,
+        s.region = match (cards.first(), frame, board) {
+            (Some(i), _, _) => i.region,
+            (None, Some(f), _) => f.region,
+            (None, None, Some(b)) => {
+                s.parent = b.parent();
+                b.region()
+            }
+            // 没给白板：落在用户眼前那块，没开软件是主地图（target.rs）；笔迹不随它建区域。
+            (None, None, None) => match crate::target::space(cx, None, None)? {
+                (b, made) if made.is_empty() => {
+                    s.parent = b.parent();
+                    b.region()
+                }
+                _ => return Err("还没有白板".into()),
+            },
         };
         let union = |b: [f64; 4], r: [f64; 4]| [b[0].min(r[0]), b[1].min(r[1]), b[2].max(r[2]), b[3].max(r[3])];
         if !cards.is_empty() {
             s.members = cards.iter().map(|i| i.id).collect();
+            // 参照框按卡的真大小，画的时候再按真实矩形映射。
             s.anchor = cards.iter().map(|i| rect(i)).reduce(union);
             s.fit = true;
         } else if !a.members.is_empty() {
@@ -317,17 +331,16 @@ fn hex(c: &str) -> bool {
 }
 
 /// 参数里的"某张卡"：实例 id，或者卡片 id / 标题（取它在指定区域里的第一个实例，没指定区域就取任一个）。
-fn instance<'s>(snap: &'s Snapshot, s: &str, region: Option<&str>) -> Result<&'s Instance, String> {
+fn instance<'s>(snap: &'s Snapshot, s: &str, board: Option<kb_domain::board::Space>) -> Result<&'s Instance, String> {
     if let Some(i) = s.parse::<Id>().ok().and_then(|id| snap.instance(id)) {
         return Ok(i);
     }
     let node = node_id(snap, s)?;
-    let in_region = |i: &&Instance| region.is_none_or(|r| snap.region_named(r).is_some_and(|x| x.id == i.region));
-    kb_domain::board::placed(snap, node).find(in_region).ok_or_else(|| format!("这张卡不在白板上：{s}"))
+    let in_board = |i: &&Instance| board.is_none_or(|b| i.region == b.region() && b.parent().is_none_or(|f| kb_layout::space::ancestors(snap, i.id).any(|x| x.id == f)));
+    kb_domain::board::placed(snap, node).find(in_board).ok_or_else(|| format!("这张卡不在白板上：{s}"))
 }
 
-fn rect(i: &Instance) -> [f64; 4] {
-    let [w, h] = i.size.unwrap_or(CARD);
+fn bounds(i: &Instance, [w, h]: [f64; 2]) -> [f64; 4] {
     [i.pos[0] - w / 2.0, i.pos[1] - h / 2.0, i.pos[0] + w / 2.0, i.pos[1] + h / 2.0]
 }
 

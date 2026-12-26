@@ -2,6 +2,7 @@
 
 mod common;
 mod batch;
+mod board_target;
 mod bend;
 mod board_tint;
 mod chat;

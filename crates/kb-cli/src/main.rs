@@ -34,6 +34,7 @@ fn local(model: &str) -> Option<kb_ai::Local> {
     match model {
         "claude-code" => Some(kb_ai::Local::ClaudeCode),
         "codex" => Some(kb_ai::Local::Codex),
+        "gemini-cli" | "gemini_cli" => Some(kb_ai::Local::Gemini),
         _ => None,
     }
 }
@@ -73,9 +74,15 @@ fn run() -> Result<(), String> {
         print!("{}", help::text(&kb_command::commands()));
         return Ok(());
     };
-    // 混合检索只接给用得上它的 chat 和 search：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
+    // 混合检索只接给用得上它的 chat、search 与非 fake 的 organize：别的一次性命令不必去加载模型、补算向量（进程马上就退出）。
     // 模型在后台加载，没好之前只用全文。转发给程序时用程序自己接好的检索。
-    let real_organize = command == "organize" && argv.iter().any(|a| a == "claude");
+    let rest = &argv[2..];
+    let organize_model = rest
+        .windows(2)
+        .find(|w| w[0] == "--model")
+        .map(|w| w[1].as_str())
+        .or_else(|| rest.iter().find_map(|a| a.strip_prefix("--model=")));
+    let real_organize = command == "organize" && !matches!(organize_model, Some("fake" | "fake-organize"));
     let retrieve = matches!(command, "chat" | "search") || real_organize;
     let folder = dir.to_path_buf();
     let link = Link::new(dir, false, move |v| {
@@ -83,7 +90,6 @@ fn run() -> Result<(), String> {
             kb_retrieval::attach(v.clone(), &folder);
         }
     })?;
-    let rest = &argv[2..];
     if matches!(command, "usage" | "chat" | "organize" | "pivots" | "import" | "export" | "backup" | "tutorial") {
         let own = link.local()?.ok_or_else(|| format!("程序开着这个知识库：{command} 请在程序里做，或者先关掉程序"))?;
         let (store, engine) = (own.vault, own.engine);

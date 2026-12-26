@@ -17,7 +17,7 @@ fn progress_update_undoes() {
     let ctx = Ctx::new(Actor::Ai);
     let run = |name: &str, args: Value| e.exec(name, args, &ctx);
     run("create", json!({ "title": "甲" })).unwrap();
-    run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap();
+    run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap();
     let made = run("update_progress", json!({ "title": "反向传播", "track": "learning", "region": "板", "state": "introduced", "evidence_kind": "message", "evidence": "讲过一遍" })).unwrap();
     let id: Id = made["component"].as_str().unwrap().parse().unwrap();
     let state = |e: &Engine| e.store().snapshot().components.get(&id).map(|c| serde_json::from_str::<Progress>(&c.data).unwrap());
@@ -46,7 +46,7 @@ fn strokes_undo() {
     let ctx = Ctx::new(Actor::User);
     let run = |name: &str, args: Value| e.exec(name, args, &ctx);
     run("create", json!({ "title": "甲" })).unwrap();
-    let placed = run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap();
+    let placed = run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap();
     let region = placed["region"].clone();
     let drawn = run("draw", json!({ "region": region, "tool": "pen", "points": [[-50.0, 0.0, 1.0], [0.0, -50.0, 0.5], [50.0, 0.0, 1.0]], "members": [placed["instance"]] })).unwrap();
     let id: Id = drawn["stroke"].as_str().unwrap().parse().unwrap();

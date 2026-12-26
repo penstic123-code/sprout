@@ -29,11 +29,21 @@ pub fn run(c: &Env) {
         let card = sh.first_card();
         sh.pointer = Some(card);
         sh.shoot(&mut s, &format!("{tag}-hover"));
+        use crate::{cross_drop::Source, overlays::Effect};
+        let flash = kb_ui::geom::centre(sh.cover.nav.rect_of(Opens::Cards).unwrap());
+        sh.drag(&mut s, &format!("{tag}-drop-flash"), card, flash);
+        assert!(matches!(sh.last.as_slice(), [Effect::DropCards(Source::List, nodes, p)] if nodes.len() == 1 && *p == flash), "未勾选也可拖一张");
+        // 先划过树，最后一帧才移到闪卡，不能意外搬到刚才的白板上。
+        sh.step(&Input { pointer: Some(card), pressed: true, down: true, ..Input::default() });
+        sh.step(&Input { pointer: Some(sh.tree_row(2)), down: true, ..Input::default() });
+        sh.step(&Input { pointer: Some(flash), released: true, ..Input::default() });
+        assert!(matches!(sh.last.as_slice(), [Effect::DropCards(Source::List, nodes, p)] if nodes.len() == 1 && *p == flash));
         sh.pointer = None;
         sh.list.pick_first(3);
         sh.shoot(&mut s, &format!("{tag}-picked"));
         // 从勾上的第一张拖到树里第三行。
         sh.drag(&mut s, &format!("{tag}-drag"), card, sh.tree_row(2));
+        assert!(matches!(sh.last.as_slice(), [Effect::Gather(ids, bring, _)] if ids.len() + bring.len() == 3), "仍然能把选中的三张一起拖进白板");
         sh.list.pick_first(3);
         sh.list.open_picker();
         sh.shoot(&mut s, &format!("{tag}-move"));
@@ -41,6 +51,11 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-empty"));
         let mut sh = Shot::new(&theme, size, snap.clone(), Some(id(HISTORY_FRAME)));
         sh.shoot(&mut s, &format!("{tag}-sub"));
+        // 在独立地图里进目录：只列那张地图的树。
+        let mut sh = Shot::new(&theme, size, snap.clone(), Some(id(MAP_ROOT)));
+        sh.shoot(&mut s, &format!("{tag}-map"));
+        let mut sh = Shot::new(&theme, size, snap.clone(), Some(id(MAP_SUB)));
+        sh.shoot(&mut s, &format!("{tag}-map-sub"));
         // 导入过东西以后：树下面多出"导入的资料"。查看某次导入 = 选中装得下那次的卡的那一层。
         let (with, batches) = imported();
         let with = Arc::new(with);
@@ -170,6 +185,7 @@ pub(crate) struct Shot<'a> {
     snap: Arc<Snapshot>,
     now: f64,
     pointer: Option<[f32; 2]>,
+    last: Vec<crate::overlays::Effect>,
 }
 
 impl<'a> Shot<'a> {
@@ -178,7 +194,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::List(at));
         let mut list = BoardList::default();
         list.show(at);
-        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), list, snap, now: 0.0, pointer: None }
+        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), list, snap, now: 0.0, pointer: None, last: Vec::new() }
     }
 
     fn page(&self) -> (kb_scene::draw::Rect, f32) {
@@ -205,10 +221,11 @@ impl<'a> Shot<'a> {
 
     fn step(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
         let f = PageIn { now: self.now, unix: crate::inbox_shots::now(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
+        self.cover.nav.zones.source = self.list.carrying().then_some(crate::cross_drop::Source::List);
         let list = &mut self.list;
         let (out, busy) = self.cover.frame(&f, false, |ui| list.frame(ui, &f));
         self.list.handle(&out.events, &f);
-        self.list.take();
+        self.last = self.list.take();
         self.now += 1.0 / 60.0;
         (out.list, busy || out.animating)
     }
@@ -242,6 +259,8 @@ impl<'a> Shot<'a> {
 
 const HISTORY_FRAME: u64 = 40;
 const EMPTY_FRAME: u64 = 60;
+const MAP_ROOT: u64 = 70;
+const MAP_SUB: u64 = 71;
 
 /// 固定的时间（ULID 高位是毫秒）：卡角注的日期每次一样。
 fn id(n: u64) -> Id {
@@ -299,6 +318,14 @@ fn fake() -> Snapshot {
     many(&mut put, 3, Some(50), main);
     put(EMPTY_FRAME, board::KIND, "旅行计划", "", None, main, 16);
     many(&mut put, 6, None, other);
+    // 独立地图「新世界」：架子上的根框，里面两层子白板。
+    let shelf = kb_domain::shelf::ID;
+    put(MAP_SUB, board::KIND, "航线", "", Some(MAP_ROOT), shelf, 0);
+    many(&mut put, 3, Some(MAP_SUB), shelf);
+    put(MAP_SUB + 1, board::KIND, "港口", "", Some(MAP_SUB), shelf, 4);
+    many(&mut put, 4, Some(MAP_SUB + 1), shelf);
+    snap.nodes.insert(id(MAP_ROOT + 2000), Node { id: id(MAP_ROOT + 2000), kind: board::MAP.into(), status: Status::Confirmed, title: "新世界".into(), body: String::new(), aliases: vec![] });
+    snap.instances.push(Instance { id: id(MAP_ROOT), node: id(MAP_ROOT + 2000), region: shelf, parent: None, pos: [0.0; 2], size: None, style: None, pad: None, z: None });
     snap.instances.sort_by_key(|i| i.id);
     snap
 }

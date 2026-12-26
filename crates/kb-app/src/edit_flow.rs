@@ -20,7 +20,11 @@ impl BoardPage {
         self.editing = Some(Editing::Name(crate::name_edit::NameEdit::new(inst, node, title)));
     }
 
+    /// 已在编辑这张卡就什么都不做（再开一次会先收口：空的新卡被删，接着编辑一张没了的卡）。
     pub fn start_edit(&mut self, cx: &mut Cx, inst: Id) {
+        if self.editing.as_ref().is_some_and(|e| e.is_card(inst)) {
+            return;
+        }
         let snap = cx.snap;
         let Some(i) = snap.instances.iter().find(|i| i.id == inst) else { return };
         let Some(n) = snap.nodes.get(&i.node) else { return };
@@ -28,14 +32,20 @@ impl BoardPage {
         // 正在编辑的别的卡先保存：编辑只有一个槽，直接覆盖会丢掉没存的字。
         self.finish_edit(cx);
         self.gesture.sel.set([inst]);
-        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free)));
+        self.editing = Some(Editing::Card(Edit::new(inst, node, title, body, free, snap.rev)));
     }
 
     /// 保存并结束编辑（卡、批注或表格格子）：与切页 / 关窗收口共用同一套 `Editing::into_requests`。
     pub fn finish_edit(&mut self, cx: &mut Cx) {
         if let Some(e) = self.editing.take() {
-            for r in e.into_requests(cx.theme, cx.snap) {
-                cx.out.send(r);
+            let mut last = None;
+            for r in e.into_requests(cx.snap) {
+                last = cx.out.send(r).or(last);
+            }
+            if let Editing::Card(mut c) = e {
+                c.leaving = true;
+                self.overlay.push(last, crate::overlay::Patch::Hold(c.inst));
+                self.leaving = Some(c);
             }
         }
     }

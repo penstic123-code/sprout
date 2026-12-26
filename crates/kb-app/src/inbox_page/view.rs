@@ -9,20 +9,30 @@ use super::{Drawer, id, place};
 use crate::{measure::Measure, overlays::PageIn, paint};
 use super::data::Last;
 
-/// 时间线上的一个节点名：圆点在线上（开着的墨色深）；名字 + 箭头（黄点只留在最深一层的抽屉面上，年、月节点不带），整行指着垫浅底、点一下折起 / 展开。
+/// 时间线上的一个时段头：圆点在线上（有今天新卡的是黄点，其余开着墨色深、折着浅）；时段名 + 张数 + 箭头，整行指着垫浅底、点一下折起 / 展开。
 pub(super) fn draw_node(ui: &mut Ui, theme: &Theme, m: &mut Measure, d: f32, np: &place::NodePlace, dr: &Drawer, open: bool) {
     let st = paint::style(theme, &["inbox_line"], None);
-    let node = paint::style(theme, if open { &["inbox_node", "inbox_node_selected"] } else { &["inbox_node"] }, None);
-    ui.prims([Prim::Fill { rect: np.dot, radius: (np.dot[2] - np.dot[0]) / 2.0, corner: 1.0, color: node.fill.0 }]);
+    let dot_color = if dr.fresh {
+        paint::style(theme, &["inbox_dot"], None).fill.0
+    } else {
+        paint::style(theme, if open { &["inbox_node", "inbox_node_selected"] } else { &["inbox_node"] }, None).fill.0
+    };
+    ui.prims([Prim::Fill { rect: np.dot, radius: (np.dot[2] - np.dot[0]) / 2.0, corner: 1.0, color: dot_color }]);
     // 右边有"都照建议放好"时整行让出它那一截。先摆钮、后画字：悬停的浅底垫在字下面。
     let pad = st.padding * d;
     let end = if np.all == [0.0; 4] { np.title[2] } else { np.all[0] - pad };
     ui.button_as(id("node").child(np.drawer), [np.title[0], np.title[1], end, np.title[3]], None, "", "hit_row", Flags::default());
     let y = |t: &kb_theme::TextStyle| paint::mid_y(np.title, t, d);
+    let side = st.lift * d;
     let mut out = Vec::new();
     let mut x = np.title[0] + pad;
-    x += paint::text_line(&mut out, theme, m, [x, y(&st.title)], end - x, &dr.name, &st.title, d) + pad;
-    let side = st.lift * d;
+    let room = (end - x - side - pad).max(0.0);
+    x += paint::text_line(&mut out, theme, m, [x, y(&st.title)], room, &dr.name, &st.title, d) + pad;
+    let count = format!("{} 张", dr.entries.len());
+    let room = (end - x - side - pad).max(0.0);
+    if room > 0.0 {
+        x += paint::text_line(&mut out, theme, m, [x, y(&st.minor)], room, &count, &st.minor, d) + pad;
+    }
     let cy = (np.title[1] + np.title[3]) / 2.0;
     let chev = [x, cy - side / 2.0, x + side, cy + side / 2.0];
     ui.prims(out);

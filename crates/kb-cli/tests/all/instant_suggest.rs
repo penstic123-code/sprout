@@ -53,7 +53,7 @@ fn chat_created_cards_get_instant_suggestions_capped_undoable_and_rejections_sti
     let chat = Chat::new(engine.clone(), Arc::new(Fake::new(script)), Arc::new(Fake::new(vec![])), &settings).unwrap();
     let session = chat.new_session("测试").unwrap();
     let mut action = Vec::new();
-    let status = chat.run(session, None, "建两张卡", &AtomicBool::new(false), &mut |e| {
+    let status = chat.run(session, "建两张卡", &AtomicBool::new(false), &mut |e| {
         if let SessionEvent::Action(ops) = e {
             action = ops;
         }
@@ -85,7 +85,7 @@ fn chat_created_cards_get_instant_suggestions_capped_undoable_and_rejections_sti
 
     // 被拒绝的边不再提：再来一轮建新C，用户拒绝新C→旧甲后对新C再取一次当场建议，旧甲不回来（旧丁补上空位）。
     let chat = Chat::new(engine.clone(), Arc::new(Fake::new(vec![vec![call("c", "create", json!({ "title": "新C", "body": "z" }))], vec![text("好了。")]])), Arc::new(Fake::new(vec![])), &settings).unwrap();
-    chat.run(session, None, "再建一张", &AtomicBool::new(false), &mut |_| {});
+    chat.run(session, "再建一张", &AtomicBool::new(false), &mut |_| {});
     let c = engine.store().snapshot().nodes.values().find(|n| n.title == "新C").unwrap().id;
     let jia = engine.store().snapshot().nodes.values().find(|n| n.title == "旧甲").unwrap().id;
     engine.exec("reject_relation", json!({ "from": c.to_string(), "to": jia.to_string(), "type": "related" }), &user).unwrap();

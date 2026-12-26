@@ -1,104 +1,173 @@
-//! 全局状态条：整个窗口唯一的一句安静的话，右上角、导航下面，哪一页都看得见（画在每页那个 Ui 里，layers.rs `run`）。
-//! 两种：只有一句话（后台失败 `Reply::Failed`、打开时的提示），或"已…"加一枚撤销图标（点一下等于 Ctrl+Z，悬停出名字）。
-//! 谁都不直接画它：外壳（window.rs）和页面只调 `show`；过一会儿自己消失（时长在主题 `[motion] notice_hold`），
-//! 到点由页面把 `wake` 并进下一次重绘的时刻，条不会留在静止的屏上。各动作接不接"已…　撤销"，在各自的体验包里决定。
-
+//! 每次只说一件事。新回执带当次写入的 op 和卡片，切页、连拖或继续编辑都不会串到别的卡。
 use std::time::{Duration, Instant};
 
-use kb_scene::draw::Rect;
+use kb_scene::draw::{Rect, contains};
 use kb_theme::Theme;
-use kb_ui::{Event, Flags, Icon, Measure as _, Ui, font_of, id::Id as UiId};
+use kb_ui::{Event, Flags, Icon, Ui, id::Id as UiId};
 
-use crate::measure::Measure;
+use crate::float_window::Peek;
 
-/// 句子后面跟的图标：撤销（点一下等于 Ctrl+Z）或跳过去（页面自己接，`jump_clicked`）。
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Tail {
     Plain,
     Undo,
-    Jump,
-    /// 去设置（选的 AI 连接用不了：没密钥、没装、没登录）：聊天栏接（`settings_clicked`），打开设置页。
     Settings,
 }
 
+#[derive(Debug)]
+pub struct Receipt {
+    pub text: String,
+    pub view: Option<Peek>,
+    pub op: Option<String>,
+}
+
+impl Receipt {
+    pub fn new(text: impl Into<String>, view: Option<Peek>, result: &serde_json::Value) -> Self {
+        Self { text: text.into(), view, op: result["op"].as_str().map(str::to_owned) }
+    }
+}
+
+pub enum Action {
+    View(Peek),
+    Undo(String),
+}
+
 struct Shown {
-    text: String,
+    receipt: Receipt,
     since: Instant,
-    tail: Tail,
+    tail: Option<Tail>,
+    hovering: bool,
 }
 
 #[derive(Default)]
-pub struct Notice(Option<Shown>);
+pub struct Notice {
+    shown: Option<Shown>,
+    serial: usize,
+}
 
 fn id(name: &str) -> UiId {
     UiId::new("notice").part(name)
 }
 
+/// 操作提示和结果轮流用一个弹层，快速松手时不会有两行文字叠在一起淡出。
+pub(crate) fn bubble() -> UiId {
+    id("bubble")
+}
+
+fn clicked(events: &[Event], target: UiId) -> bool {
+    events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == target))
+}
+
 impl Notice {
-    /// 说一句话（顶掉上一句）。undo 为真：旁边一枚撤销图标，点它 `undo_clicked` 为真，页面发一次撤销（"已…　撤销"）。
     pub fn show(&mut self, text: impl Into<String>, undo: bool) {
         self.say(text, if undo { Tail::Undo } else { Tail::Plain });
     }
 
-    /// 说一句话并指定尾巴（"已加入　跳过去"用 `Tail::Jump`）。
     pub fn say(&mut self, text: impl Into<String>, tail: Tail) {
-        self.0 = Some(Shown { text: text.into(), since: Instant::now(), tail });
+        self.replace(Receipt { text: text.into(), view: None, op: None }, Some(tail));
     }
 
-    /// 还要多久消失（页面并进下一次重绘的时刻）；没有条就是 None。
+    pub fn saved(&mut self, receipt: Receipt) {
+        self.replace(receipt, None);
+    }
+
+    fn replace(&mut self, receipt: Receipt, tail: Option<Tail>) {
+        self.serial = self.serial.wrapping_add(1);
+        self.shown = Some(Shown { receipt, tail, since: Instant::now(), hovering: false });
+    }
+
     pub fn wake(&self, theme: &Theme) -> Option<Duration> {
-        let s = self.0.as_ref()?;
-        Some(hold(theme).saturating_sub(s.since.elapsed()))
+        let s = self.shown.as_ref()?;
+        (!s.hovering).then(|| s.hold(theme).saturating_sub(s.since.elapsed()))
     }
 
-    /// 这一帧点了撤销图标没有。
-    pub fn undo_clicked(&self, events: &[Event]) -> bool {
-        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("undo")))
+    pub fn undo_clicked(&mut self, events: &[Event]) -> bool {
+        if self.shown.as_ref().and_then(|s| s.tail) == Some(Tail::Undo) && clicked(events, id("undo").child(self.serial)) {
+            self.shown = None;
+            return true;
+        }
+        false
     }
 
-    /// 这一帧点了"跳过去"没有（哪页弹的条哪页接）。
-    pub fn jump_clicked(events: &[Event]) -> bool {
-        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("jump")))
-    }
-
-    /// 这一帧点了"去设置"没有（聊天栏收，各页都画同一条）。
     pub fn settings_clicked(events: &[Event]) -> bool {
-        events.iter().any(|e| matches!(e, Event::Clicked(i) if *i == id("settings")))
+        clicked(events, id("settings"))
     }
 
-    /// 摆在窗口右上、导航条下面（跟白板右上那句旧状态句同一处）；到点就收。strip：导航那一条。
-    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, strip: Rect, win: [f32; 2], d: f32, m: &mut Measure) {
-        let Some(s) = &self.0 else { return };
-        if s.since.elapsed() >= hold(theme) {
-            self.0 = None;
+    /// 按下后若被下一条回执替换，释放时旧按钮不应操作新卡。
+    pub fn take_action(&mut self, events: &[Event]) -> Option<Action> {
+        let s = self.shown.as_ref()?;
+        let act = if clicked(events, id("view").child(self.serial)) {
+            Action::View(s.receipt.view?)
+        } else if clicked(events, id("revert").child(self.serial)) {
+            Action::Undo(s.receipt.op.clone()?)
+        } else {
+            return None;
+        };
+        self.shown = None;
+        Some(act)
+    }
+
+    pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, strip: Rect, win: [f32; 2], d: f32, measure: &mut crate::measure::Measure) {
+        let Some(s) = &mut self.shown else { return };
+        if !s.hovering && s.since.elapsed() >= s.hold(theme) {
+            self.shown = None;
             return;
         }
-        let style = theme.ui_style("notice", &[]);
-        let (gap, [w, h]) = (style.padding * d, [style.size[0] * d, style.size[1] * d]);
-        let top = strip[3] + gap + h + gap / 2.0;
-        let row = [win[0] - gap - w, top, win[0] - gap, top + h];
-        // 字靠右（有撤销图标时贴在图标左边）：宽度量出来，字和图标是一整条，不散在两头。
-        let (icon, hint) = (ui.size("icon_button"), theme.ui_style("input_hint", &[]));
-        let tw = (m.width(&s.text, font_of(&hint.title, &theme.global.font), hint.title.size, hint.title.weight, hint.title.tracking) * d).ceil();
-        let mut right = row[2];
-        let button = match s.tail {
-            Tail::Plain => None,
-            Tail::Undo => Some(("undo", Icon::Undo)),
-            Tail::Jump => Some(("jump", Icon::ChevronRight)),
-            Tail::Settings => Some(("settings", Icon::Settings)),
+        let ns = theme.ui_style("notice", &[]);
+        let (gap, h) = (ns.padding * d, ns.size[1] * d);
+        let receipt = &s.receipt;
+        let icon = match s.tail {
+            Some(Tail::Undo) => Some((id("undo").child(self.serial), Icon::Undo)),
+            Some(Tail::Settings) => Some((id("settings"), Icon::Settings)),
+            _ => None,
         };
-        if let Some((name, glyph)) = button {
-            let at = [right - icon[0], row[1], right, row[1] + icon[1]];
-            ui.icon_button(id(name), at, glyph, Flags::default());
-            // 名字悬停才出，落在钮下面（小签的锚点在签的下边）。
-            let tag = ui.size("toolbar_tag")[1];
-            ui.hover_tag(id(name), at, [(at[0] + at[2]) / 2.0, at[3] + gap / 2.0 + tag], theme.toolbar.tag(name), "toolbar_tag", m);
-            right = at[0] - gap / 2.0;
+        let buttons = [
+            receipt.view.map(|_| (id("view").child(self.serial), "查看")),
+            receipt.op.as_ref().map(|_| (id("revert").child(self.serial), "撤销")),
+        ];
+        let (ib, bh) = (ui.size("icon_button"), ui.size("notice_action")[1]);
+        let ap = theme.ui_style("notice_action", &[]).padding * d;
+        let actions = buttons.into_iter().flatten().map(|(key, text)| (key, text, ui.text_width("notice_action", text) + ap * 2.0)).collect::<Vec<_>>();
+        let bw = actions.iter().map(|a| a.2).sum::<f32>() + if icon.is_some() { ib[0] } else { 0.0 };
+        let tw = ui.text_width("notice", &receipt.text);
+        let width = (tw + gap * 2.0 + bw).min(ns.size[0] * d).min((win[0] - gap * 2.0).max(0.0));
+        let (right, top, h) = if s.tail.is_none() {
+            // 收在导航和页面首行之间，给收集盒的时间/主题切换和闪卡复习按钮留出操作区。
+            let inset = theme.ui_style("nav_strip", &[]).padding * d;
+            let right = ((strip[0] + strip[2] + width) / 2.0).min(win[0] - gap);
+            (right, strip[3] + inset, bh + inset * 2.0)
+        } else {
+            (win[0] - gap, strip[3] + gap + h + gap / 2.0, h)
+        };
+        let row = [right - width, top, right, top + h];
+        let y = top + h / 2.0;
+        let hovering = bw > 0.0 && ui.input().pointer.is_some_and(|p| contains(row, p));
+        if s.hovering && !hovering {
+            s.since = Instant::now();
         }
-        ui.label([(right - tw).max(row[0]), row[1], right, row[3]], &s.text, "input_hint");
+        s.hovering = hovering;
+        ui.pop(bubble(), None, |ui| {
+            ui.surface(id("paper"), row, "notice");
+            let mut x = right - bw - if actions.is_empty() { 0.0 } else { gap / 2.0 };
+            ui.label([row[0], top, x + gap / 2.0, row[3]], &receipt.text, "notice");
+            if let Some((key, glyph)) = icon {
+                let r = [x, y - ib[1] / 2.0, right, y + ib[1] / 2.0];
+                ui.icon_button(key, r, glyph, Flags::default());
+                let hint = if key == id("settings") { "打开设置" } else { "撤销" };
+                ui.hover_tag(key, r, [x + ib[0] / 2.0, row[3] + gap + ui.size("toolbar_tag")[1]], hint, "toolbar_tag", measure);
+            }
+            for (key, text, w) in actions {
+                let flags = Flags { selected: key == id("view").child(self.serial), ..Default::default() };
+                ui.button_as(key, [x, y - bh / 2.0, x + w, y + bh / 2.0], None, text, "notice_action", flags);
+                x += w;
+            }
+            row
+        });
     }
 }
 
-fn hold(theme: &Theme) -> Duration {
-    Duration::from_secs_f64(theme.transition("notice_hold").secs())
+impl Shown {
+    fn hold(&self, theme: &Theme) -> Duration {
+        Duration::from_secs_f64(theme.transition(if self.tail.is_none() { "receipt_hold" } else { "notice_hold" }).secs())
+    }
 }

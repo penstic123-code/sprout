@@ -24,6 +24,8 @@ pub fn font_of<'a>(t: &'a TextStyle, global: &'a str) -> &'a str {
 impl Ui<'_> {
     /// 画底：缩放围着中心、上浮往上。返回实际画出的矩形。
     pub(crate) fn draw_box(&mut self, id: Id, rect: Rect, s: &NodeStyle) -> Rect {
+        // 画出来的面就占住它那块（按没缩放的 rect，悬停放大不让命中区跟着抖）。
+        self.hold(rect);
         let d = self.dpr;
         let r = self.placed(rect, s);
         // 圆角最多到短边的一半：r_pill（999）就读作胶囊，圆钮就是圆。
@@ -141,7 +143,7 @@ impl Ui<'_> {
         let [cx, cy] = geom::centre(rect);
         let size = spec.size[0] * d;
         // 线宽是屏上逻辑像素（[ui.icon] stroke = $w_ico），只乘 dpr、不随图标大小变。
-        let ink = kb_scene::doodle::Ink { ink: color, paper: color, tint, width: spec.stroke.width * d };
+        let ink = kb_scene::doodle::Ink { ink: color, paper: self.theme.global.background.0, tint, width: spec.stroke.width * d };
         kb_scene::doodle::paint(self.sink(), doodle, [cx - size / 2.0, cy - size / 2.0], size, &ink);
     }
 

@@ -1,7 +1,7 @@
-//! 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」，对照样张 `?s=inbox&v=j`）：
+//! 收集盒页的离屏截图（`kb-app --fake --shots inbox <目录>`，ui-redesign.md「收集盒规矩」）：
 //! 假卡（今天 5 张：语音、照片、附件、便签、普通，三张带去处；昨天 3 张）、一块收集盒里的白板、昨晚整理 4 张，直接装进页面（截图没有命令线程）。
-//! 每种窗口出跨月跨年的时间线：默认、再开一个节点、往年节点开一格、小格和节点名悬停、昨晚整理展开；再出一个窄窗口（小格换排）
-//! 和按主题分的几张。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
+//! 每种窗口出平铺四个时段（今天 / 本周 / 本月 / 更早）的时间线：默认全开、折起一段、滚下去、时段头和普通卡悬停、昨晚整理展开；
+//! 再出一个窄窗口和按主题分的几张。每帧和窗口里同一条路：layers::run 一帧里聊天面板 + 收集盒那一层 + 导航。
 
 use std::sync::Arc;
 
@@ -26,41 +26,49 @@ pub fn run(c: &Env) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.shoot(&mut s, &format!("{tag}-inbox"));
-        // 第二个月也开着、点开它的第一个小格（第 0 组是年节点）。
-        sh.inbox.toggle_node(2);
-        sh.inbox.pick_box(2, 0);
-        sh.shoot(&mut s, &format!("{tag}-second"));
+        assert_eq!(sh.inbox.drawer_count(), 4);
+        // 折起「今天」，下面「本周」「本月」紧接着露出来；再往下滚。
+        sh.inbox.toggle_node(0);
+        sh.shoot(&mut s, &format!("{tag}-fold"));
         sh.scroll(420.0);
-        sh.shoot(&mut s, &format!("{tag}-second-down"));
-        // 往年（2025 年）展开到月、再到周小格。
+        sh.shoot(&mut s, &format!("{tag}-down"));
+        // 折起「今天」后「本周」露在上面：指针停在时段头上、停在没有角注行的普通文字卡上（悬停钮坐右上角，不压字）。
         let mut sh = Shot::spread(&theme, size, snap.clone());
-        sh.shoot(&mut s, &format!("{tag}-rest"));
-        sh.open_past_year();
-        sh.shoot(&mut s, &format!("{tag}-year"));
-        // 指针停在没开的第二个小格上、停在节点名上。
-        let mut sh = Shot::spread(&theme, size, snap.clone());
-        sh.shoot(&mut s, &format!("{tag}-start"));
-        sh.pointer = Some(middle(sh.inbox.face_at(1)));
-        sh.shoot(&mut s, &format!("{tag}-box-hover"));
-        sh.pointer = Some(middle(sh.inbox.title_at(2)));
-        sh.shoot(&mut s, &format!("{tag}-node-hover"));
-        // 没有角注行的普通文字卡：悬停钮坐右上角，不压字。
-        sh.pointer = None;
-        sh.inbox.toggle_node(2);
-        sh.inbox.pick_box(2, 0);
-        sh.scroll(420.0);
+        sh.step(&Input::default());
+        sh.inbox.toggle_node(0);
         sh.shoot(&mut s, &format!("{tag}-bare"));
-        sh.pointer = Some(middle(sh.inbox.bare_card_at()));
+        sh.pointer = Some(middle(sh.inbox.title_at(1)));
+        sh.shoot(&mut s, &format!("{tag}-node-hover"));
+        let bare = sh.inbox.bare_card_at();
+        assert_ne!(bare, [0.0; 4]);
+        sh.pointer = Some(middle(bare));
         sh.shoot(&mut s, &format!("{tag}-bare-hover"));
+        use crate::{cross_drop::Source, overlays::Effect};
+        let flash = middle(sh.cover.nav.rect_of(Opens::Cards).unwrap());
+        sh.step(&Input { pointer: Some(middle(bare)), pressed: true, down: true, ..Input::default() });
+        let held = Input { pointer: Some(flash), down: true, ..Input::default() };
+        for _ in 0..30 {
+            sh.step(&held);
+            assert!(!sh.last.iter().any(|e| matches!(e, Effect::HandOffDrag(_) | Effect::Go(_))));
+        }
+        let (list, _) = sh.step(&held);
+        assert!(sh.inbox.carrying());
+        s.save(&format!("{tag}-drop-flash"), &list, [size.0, size.1]);
+        sh.step(&Input { pointer: Some(flash), released: true, ..Input::default() });
+        assert!(sh.last.iter().any(|e| matches!(e, Effect::DropCards(Source::Inbox, cards, p) if cards.len() == 1 && *p == flash)));
+        let receipt = crate::notice::Receipt::new("已加入闪卡", Some(crate::float_window::Peek::Card(id(1))), &serde_json::json!({"op": "example"}));
+        sh.cover.nav.notice.saved(receipt);
+        sh.pointer = None;
+        sh.shoot(&mut s, &format!("{tag}-drop-saved"));
         let mut sh = Shot::spread(&theme, size, snap.clone());
         sh.inbox.last_open = true;
         sh.shoot(&mut s, &format!("{tag}-last"));
     }
-    // 窄窗口：小格换排。
+    // 窄窗口：列宽自适应。
     let mut sh = Shot::spread(&theme, (900, 760, 1.0), snap.clone());
     sh.shoot(&mut s, "900x760-inbox");
-    sh.open_past_year();
-    sh.shoot(&mut s, "900x760-year-wrap");
+    sh.inbox.toggle_node(0);
+    sh.shoot(&mut s, "900x760-fold");
     let mut sh = Shot::new(&theme, SIZES[0], snap, Group::Topics);
     sh.shoot(&mut s, "1280x800-topics");
     sh.pointer = Some(middle(sh.inbox.face_at(2)));
@@ -88,6 +96,7 @@ struct Shot<'a> {
     now: f64,
     /// 截图时指针停在哪（None = 没有指针）。
     pointer: Option<[f32; 2]>,
+    last: Vec<crate::overlays::Effect>,
 }
 
 impl<'a> Shot<'a> {
@@ -100,7 +109,7 @@ impl<'a> Shot<'a> {
         let (data, last) = fake(group);
         inbox.fill(data, last, 0);
         let pane = ChatPane { inbox_count: Some(1), ..ChatPane::default() };
-        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None, wide_chat: false }
+        Shot { theme, size, cover: Rig::new(nav, pane), inbox, snap, now: 0.0, pointer: None, wide_chat: false, last: Vec::new() }
     }
 
     /// 时间视图跨很多日子的一份：今年几个月（本月几周）和往年两年。
@@ -133,16 +142,6 @@ impl<'a> Shot<'a> {
         sh
     }
 
-    /// 折起今年，展开 2025 年、它最新的月和那个月最新的周小格。组倒着数是：2025 年、12 / 9 / 2 月、2024 年、7 月。
-    fn open_past_year(&mut self) {
-        self.step(&Input::default());
-        let year = self.inbox.drawer_count() - 6;
-        self.inbox.toggle_node(0);
-        self.inbox.toggle_node(year);
-        self.inbox.toggle_node(year + 1);
-        self.inbox.pick_box(year + 1, 0);
-    }
-
     /// 滚轮滚一下（正数往下看）。
     fn scroll(&mut self, by: f32) {
         self.step(&Input::default());
@@ -161,10 +160,11 @@ impl<'a> Shot<'a> {
         } else {
             f
         };
+        self.cover.nav.zones.source = self.inbox.carrying().then_some(crate::cross_drop::Source::Inbox);
         let inbox = &mut self.inbox;
         let (out, busy) = self.cover.frame(&f, false, |ui| inbox.frame(ui, &f));
         self.inbox.handle(&out.events, &f);
-        self.inbox.take();
+        self.last = self.inbox.take();
         self.now += 1.0 / 60.0;
         (out.list, busy || out.animating)
     }
@@ -203,7 +203,7 @@ pub fn regions() -> Snapshot {
     snap
 }
 
-/// 基准：收集盒页装一千张卡（最新节点的最新小格开着）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
+/// 基准：收集盒页装一千张卡（四个时段都开着）来回滚 `PAN_FRAMES` 帧，每帧交一份清单。
 pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_scene::DrawList)) {
     let snap = Arc::new(regions());
     let mut sh = Shot::new(theme, size, snap, Group::Created);

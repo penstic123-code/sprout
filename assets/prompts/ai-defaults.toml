@@ -11,7 +11,7 @@ instant_suggest = 3
 # 当场建议的相似度（余弦）下限，也就是写进关系的把握；和检索扩展的 suggested_min_confidence 各管各的。
 instant_suggest_min = 0.7
 # AI 走哪条连接，聊天和每日整理共用这一个选择（design/chat-ai.md「连接」）：
-# "api"（Claude 密钥）、"claude_code"（本机 Claude Code）、"codex"（本机 Codex），各用各自的登录。设置页 AI 一节点选改这里。
+# "api"（Claude 密钥）、"claude_code"（本机 Claude Code）、"codex"（本机 Codex）、"gemini_cli"（本机 Gemini CLI）、"gemini"（Gemini 密钥）、"deepseek"（DeepSeek 密钥），各用各自的登录。设置页 AI 一节点选改这里。
 # 选的那条用不了（没密钥、没装、没登录、登录状态还没查到）时什么模型都不用：聊天不发（说缺了什么，带去设置）、不整理。不退到别的连接，也没有假模型。
 chat_backend = "api"
 
@@ -56,6 +56,18 @@ args = [
   "--disable", "sleep_tool", "--disable", "tool_suggest", "-c", "web_search='disabled'",
 ]
 
+# 本机 Antigravity CLI（`agy`，走 Antigravity 订阅额度）。
+[ai.gemini_cli]
+command = ""
+timeout_secs = 600
+login = []
+install = "https://antigravity.google"
+sign_in = []
+# 模型；空 = 用 agy 自己的默认。三种任务共用这一个。
+model = ""
+choices = ["", "gemini-4-neon-medium", "gemini-4-neon-high", "gemini-4-carbon-medium", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low"]
+labels = { "" = "默认", "gemini-4-neon-medium" = "Neon", "gemini-4-neon-high" = "Neon 强", "gemini-4-carbon-medium" = "Carbon", "gemini-4-hydrogen-medium" = "Hydrogen", "gemini-4-hydrogen-low" = "Hydrogen 快" }
+
 # 提示缓存（design/tokens.md 第 1 节）：工具表 + 系统提示一个断点，对话一个自动断点。
 [ai.cache]
 # 缓存多久："5m"（默认，一轮工具循环里每次请求都续上）或 "1h"（写入贵一倍，用户常隔 5 到 60 分钟才回话时才划算）。
@@ -94,8 +106,8 @@ cancel_poll_secs = 3
 # 聊天。设置面板的"聊天模型"改这里的 model。
 [model.claude.task.chat]
 model = "sonnet"
-# 思考深度：low / medium / high / xhigh / max。
-effort = "medium"
+# 思考深度：low / medium / high / xhigh / max。聊天默认低：要等多久主要看思考多久，要更深的在设置页调高。
+effort = "low"
 # 每轮最大输出 token。
 max_output_tokens = 16000
 # 被安全分类器拒绝时让服务器改用备用模型重跑。
@@ -115,6 +127,41 @@ effort = "low"
 max_output_tokens = 8000
 # Haiku 5.5 没有服务器端备用模型；换成别的模型时再打开。
 fallbacks = false
+
+# OpenAI 兼容接口的各家预设（`/chat/completions`，密钥单独存在凭据管理器）。
+# 地址不给用户看。再加一家 = 在这里加一段 [model.compat.<名>]（再让 `ChatBackend` 有对应的一档）。
+[model.compat.deepseek]
+base_url = "https://api.deepseek.com"
+choices = ["deepseek-chat", "deepseek-reasoner"]
+labels = { deepseek-chat = "对话", deepseek-reasoner = "推理" }
+# 每轮最大输出 token（deepseek-chat 上限 8K）。
+max_output_tokens = 8000
+# 时限含义同 [model.claude]。
+timeout_secs = 300
+header_wait_secs = 60
+connect_timeout_secs = 15
+cancel_poll_secs = 3
+
+# 三种任务各用哪个模型：设置面板的"聊天模型"改 chat，"例行活模型"改 routine，hard 只在 settings.toml 里改。
+[model.compat.deepseek.task]
+chat = "deepseek-chat"
+hard = "deepseek-reasoner"
+routine = "deepseek-chat"
+
+[model.compat.gemini]
+base_url = "https://generativelanguage.googleapis.com/v1beta/openai"
+choices = ["gemini-2.5-flash", "gemini-2.5-pro"]
+labels = { "gemini-2.5-flash" = "Flash", "gemini-2.5-pro" = "Pro" }
+max_output_tokens = 8192
+timeout_secs = 300
+header_wait_secs = 60
+connect_timeout_secs = 15
+cancel_poll_secs = 3
+
+[model.compat.gemini.task]
+chat = "gemini-2.5-flash"
+hard = "gemini-2.5-pro"
+routine = "gemini-2.5-flash"
 
 [model.fake]
 

@@ -51,7 +51,7 @@ impl Command for Attach {
             &[
                 ("file", string("文件的完整路径")),
                 ("pos", pair("中心位置 [x, y]；不写就只建卡、进收集盒")),
-                ("region", id("区域 id 或名字，不写放默认白板")),
+                ("region", id("白板（区域、子白板或地图的 id 或名字），不写放用户眼前那块")),
                 ("parent", id("放进哪个框（框的实例 id），pos 是框里的局部坐标")),
                 ("size", pair("尺寸 [w, h]，可省略")),
                 ("caption", string("说明文字（图片的替代文字），可省略")),
@@ -87,10 +87,11 @@ impl Command for Attach {
         let mut changes = vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props: vec![] }) }];
         let mut out = json!({ "id": id, "file": name });
         if let Some(pos) = a.pos {
-            let (placed, inst, region) = put(cx, id, a.region.as_deref(), pos, a.size, a.parent.as_deref(), None)?;
-            changes.extend(placed);
+            let (space, made) = crate::target::space(cx, a.region.as_deref(), a.parent.as_deref())?;
+            let (placed, inst) = put(cx, id, space, pos, a.size, None)?;
+            changes.extend(made.into_iter().chain(placed));
             out["instance"] = json!(inst);
-            out["region"] = json!(region);
+            out["region"] = json!(space.region());
         }
         Ok(Plan::write(changes, out))
     }

@@ -16,6 +16,9 @@ pub(super) const CONTEXT: usize = 20;
 pub(super) const PALETTE: [&str; 5] = ["sun", "green", "sky", "coral", "violet"];
 
 pub(super) fn palette_rgba(theme: &Theme, name: &str, fallback: Rgba) -> Rgba {
+    if name.starts_with('#') && name.len() == 7 && name[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Rgba::parse(name).unwrap_or(fallback);
+    }
     theme.family(name).and_then(|f| f.get("solid")).unwrap_or(fallback)
 }
 
@@ -28,35 +31,50 @@ pub(super) fn picks(on: bool, s: &Sel) -> bool {
 const PICK_MIN: usize = 2;
 
 impl Reading {
-    /// 构造 excerpt 命令参数（含目标白板与 MarginNote 标注色）。
-    pub(super) fn build_excerpt_args(&self, snap: &Snapshot, s: &Sel) -> Value {
+    /// 构造 excerpt 命令参数（含目标白板、MarginNote 标注色，以及可选的一键制卡标记与 EPUB CFI）。
+    pub(super) fn build_excerpt_args(&self, snap: &Snapshot, s: &Sel, flashcard: bool) -> Value {
         let mut args = json!({
             "book": self.book.id.to_string(),
-            "page": s.page + 1,
             "rects": s.rects,
             "quote": s.quote,
             "color": self.excerpt_color,
         });
+        if let Some(cfi) = &s.cfi {
+            args["cfi"] = json!(cfi);
+        } else {
+            args["page"] = json!(s.page + 1);
+        }
         if !s.cropped {
             args["text"] = json!(s.text);
         }
+        if flashcard {
+            args["flashcard"] = json!(true);
+        }
         match &self.target {
             BoardTarget::Book => {
-                args["board"] = json!(self.book.title);
+                args["board"] = json!("");
             }
             BoardTarget::Main => {
-                args["board"] = json!("main");
+                let main_reg = snap
+                    .region_named(&self.main_board)
+                    .filter(|r| r.page.is_none() && r.id != kb_domain::shelf::ID)
+                    .or_else(|| snap.regions.values().find(|r| r.page.is_none() && r.id != kb_domain::shelf::ID));
+                if let Some(reg) = main_reg {
+                    args["region"] = json!(reg.id);
+                } else {
+                    args["region"] = json!(kb_domain::board::main_name(snap));
+                }
             }
             BoardTarget::Board { id, name } => match kb_domain::board::space(snap, *id) {
                 Some((kb_domain::board::Space::Root(r), _)) => {
-                    args["board"] = json!(r);
+                    args["region"] = json!(r);
                 }
                 Some((kb_domain::board::Space::Frame { region, frame }, _)) => {
-                    args["board"] = json!(region);
+                    args["region"] = json!(region);
                     args["parent"] = json!(frame);
                 }
                 None => {
-                    args["board"] = json!(name);
+                    args["region"] = json!(name);
                 }
             },
         }
@@ -65,12 +83,18 @@ impl Reading {
 
     /// 执行摘录：文字摘录直接发 `Request::act("excerpt", ...)`，框选截图返回 `CropJob` 让文档线程裁高清 PNG。
     pub(super) fn trigger_excerpt(&mut self, snap: &Snapshot, open_note: bool) -> (Option<(Request, bool)>, Option<CropJob>) {
+        self.trigger_excerpt_with(snap, open_note, false)
+    }
+
+    /// 执行摘录并可选同时制卡（`flashcard: true`）。
+    pub(in crate::read_page) fn trigger_excerpt_with(&mut self, snap: &Snapshot, open_note: bool, flashcard: bool) -> (Option<(Request, bool)>, Option<CropJob>) {
         let Some(s) = self.sel.take() else { return (None, None) };
-        let args = self.build_excerpt_args(snap, &s);
+        let args = self.build_excerpt_args(snap, &s, flashcard);
         if s.cropped
+            && !self.is_epub
             && let Some(&rect) = s.rects.first()
         {
-            return (None, Some(CropJob { page: s.page, rect, args, open_note }));
+            return (None, Some(CropJob { copy_intent: None, page: s.page, rect, args, open_note, tag: 0 }));
         }
         (Some((Request::act("excerpt", args), open_note)), None)
     }

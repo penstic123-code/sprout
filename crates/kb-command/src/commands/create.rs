@@ -63,12 +63,42 @@ impl Command for Create {
         if !is_word(&a.kind) {
             return Err("类型只能是字母数字下划线".into());
         }
-        let props: kb_domain::Props = frontmatter::fields(&a.props).into_iter().map(|(k, raw)| (k.to_string(), raw)).collect();
+        let mut props: kb_domain::Props = frontmatter::fields(&a.props).into_iter().map(|(k, raw)| (k.to_string(), raw)).collect();
         if let Some((k, _)) = props.iter().find(|(k, _)| !prop::key_ok(k)) {
             return Err(format!("不能用这个属性名：{k}"));
+        }
+        if let Some(sid) = cx.ctx.session.as_deref().map(str::trim).filter(|s| !s.is_empty())
+            && prop::get(&props, "chat_session").is_none()
+        {
+            prop::set(&mut props, "chat_session", Some(prop::text_raw(sid)));
         }
         let id = new_or_given(cx.snap, a.id.as_deref())?;
         let node = Node { id, kind: a.kind, status: a.status, title: a.title, body: a.body, aliases: a.aliases };
         Ok(Plan::write(vec![Change::Note { before: None, after: Some(Note { node, relations: vec![], props }) }], json!({ "id": id })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{prop, Actor, Id};
+    use serde_json::json;
+
+    use crate::{commands::tests::MemStore, Ctx, Engine, Settings};
+
+    #[test]
+    fn create_records_chat_session_unless_explicitly_set() {
+        let e = Engine::new(Arc::new(MemStore::default()), Settings::load(None).unwrap());
+        let ctx = Ctx { session: Some("01ARZ3NDEKTSV4RRFFQ69G5FAV".into()), ..Ctx::new(Actor::Ai) };
+
+        let id1: Id = e.exec("create", json!({ "title": "对话建卡" }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let id2: Id = e.exec("create", json!({ "title": "显式覆盖", "props": "chat_session: custom_sess" }), &ctx).unwrap()["id"].as_str().unwrap().parse().unwrap();
+        let id3: Id = e.exec("create", json!({ "title": "无会话" }), &Ctx::new(Actor::User)).unwrap()["id"].as_str().unwrap().parse().unwrap();
+
+        let snap = e.store().snapshot();
+        assert_eq!(prop::get(&snap.props[&id1], "chat_session"), Some(" 01ARZ3NDEKTSV4RRFFQ69G5FAV"));
+        assert_eq!(prop::get(&snap.props[&id2], "chat_session"), Some(" custom_sess"));
+        assert!(snap.props.get(&id3).and_then(|p| prop::get(p, "chat_session")).is_none());
     }
 }

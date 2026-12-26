@@ -10,7 +10,7 @@ const FROM_LIMIT: usize = 8;
 impl BoardPage {
     /// 选白板的几个弹层开着：滚轮只归它们，egui 里只有它们的搜索框打字。
     pub(crate) fn picker_open(&self) -> bool {
-        self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open()
+        self.float_windows.picker_open() || self.read_board_picker.is_open() || self.portal_picker.is_open() || self.target_picker.is_open()
     }
 
     /// 地图下拉或选白板弹层开着：滚轮只归它（白板不跟着缩放）。
@@ -18,16 +18,23 @@ impl BoardPage {
         self.crumbs.menu_open() || self.picker_open()
     }
 
-    /// 弹层栈（菜单、选白板弹层、托盘……）：收起最上面开着的那一个，收了返回 true。所有弹层都在这一张清单里。
-    fn close_menu(&mut self) -> bool {
-        if self.crumbs.close_menu() || self.float_windows.close_picker() {
+    fn close_pickers(&mut self) -> bool {
+        if self.float_windows.close_picker() {
             return true;
         }
-        for picker in [&mut self.portal_picker, &mut self.read_board_picker] {
+        for picker in [&mut self.portal_picker, &mut self.read_board_picker, &mut self.target_picker] {
             if picker.is_open() {
                 picker.close();
                 return true;
             }
+        }
+        false
+    }
+
+    /// 弹层栈（菜单、选白板弹层、托盘……）：收起最上面开着的那一个，收了返回 true。所有弹层都在这一张清单里。
+    fn close_menu(&mut self) -> bool {
+        if self.crumbs.close_menu() || self.close_pickers() {
+            return true;
         }
         if self.toolbar.has_popup() {
             self.toolbar.dismiss();
@@ -46,9 +53,9 @@ impl BoardPage {
         self.close_menu() || self.float.back()
     }
 
-    /// 白板页内退一级，退了返回 true：编辑页、聚焦看、播放 → 聚焦 → 放下工具 → 清选中 → 关掉单独打开的板。
+    /// 白板页内退一级，退了返回 true：播放 → 聚焦 → 放下工具 → 清选中 → 关掉单独打开的板。
     fn step_board(&mut self, cx: &mut Cx) -> bool {
-        if self.page.close() || self.focus.escape() || self.play_view.escape() {
+        if self.play_view.escape() {
             return true;
         }
         if self.spot.active() {
@@ -58,10 +65,7 @@ impl BoardPage {
         }
         if self.sketch.tool != kb_scene::ui::InkTool::Select {
             // 拿着画笔 / 橡皮擦 / 套索 / 贴纸 / 卡片 / 文字 / 白板 / 传送门工具：放下，回到选取。
-            self.sketch.tool = kb_scene::ui::InkTool::Select;
-            self.sketch.live = None;
-            self.portal_target = None;
-            self.toolbar.dismiss();
+            self.select_tool();
             return true;
         }
         if !self.gesture.sel.is_empty() {
@@ -74,14 +78,17 @@ impl BoardPage {
     }
 
     /// Esc 的唯一入口（壳层在 kb-ui 没用掉 Esc 时调）。
+    /// 顺序：搜索 → 播放（含播放上的卡片浮窗）→ 模态选板弹层 → 可见浮窗（先收画笔/工具，再关最顶层浮窗）→ 弹层与浮条 → 盖层页退步 → 白板退步 → 退出盖层页。
     pub fn escape(&mut self, cx: &mut Cx) {
         if self.search.open {
             self.search.close();
-        } else if self.close_popup() || self.float_windows.esc() {
-            // 浮窗盖在所有页之上：盖层页开着时 Esc 也先关它。
-        } else if !self.page.zen()
-            && let Some(o) = self.overlays.top()
-        {
+        } else if self.play_view.shown() {
+            if !self.float_windows.esc() {
+                self.play_view.escape();
+            }
+        } else if self.close_pickers() || self.float_windows.esc() || self.close_popup() {
+            // 模态选白板弹层和最顶层可见浮窗先于底层托盘与浮条。
+        } else if let Some(o) = self.overlays.top() {
             if !o.back() {
                 self.back_page(cx);
             }
@@ -102,7 +109,7 @@ impl BoardPage {
     /// 现在开着的盖层页对应的去处（切走前记作来源）。
     fn place_now(&self) -> Option<Opens> {
         let o = &self.overlays;
-        [(o.recall.is_open(), Opens::Cards), (o.settings.is_open(), Opens::Settings), (o.home.is_open(), Opens::Home), (o.plan.is_open(), Opens::Plan), (o.inbox.is_open(), Opens::Inbox), (o.read.is_open(), Opens::Read), (o.list.is_open(), Opens::List(None))]
+        [(o.recall.is_open(), Opens::Cards), (o.settings.is_open(), Opens::Settings), (o.plan.is_open(), Opens::Plan), (o.inbox.is_open(), Opens::Inbox), (o.read.is_open(), Opens::Read), (o.list.is_open(), Opens::List(None))]
             .into_iter()
             .find_map(|(open, at)| open.then_some(at))
     }

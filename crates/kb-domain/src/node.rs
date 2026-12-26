@@ -87,6 +87,11 @@ pub struct Node {
 }
 
 impl Node {
+    /// 算不算"一张能被找到的卡"：检索、列卡、联想、标题自动链接只认这一处。已并走 / 扔掉的不算；主地图的名片（`board::MAIN`）只是记名字和底纹，也不算。
+    pub fn findable(&self) -> bool {
+        !self.status.gone() && self.kind != crate::board::MAIN
+    }
+
     /// 给 AI、检索看的"这张卡叫什么"：标题；没写标题（新卡可以空着）就拿正文第一行当内容。界面上的空标题另有规则（kb-theme untitled.rs）。
     pub fn gist(&self) -> &str {
         if self.title.trim().is_empty() { self.body.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("") } else { &self.title }

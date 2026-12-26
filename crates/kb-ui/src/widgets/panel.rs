@@ -10,7 +10,7 @@ impl Ui<'_> {
     pub fn panel(&mut self, id: Id, rect: Rect, part: &str, folded: bool, body: impl FnOnce(&mut Ui<'_>, Rect)) -> Rect {
         let full = geom::width(rect);
         // 收起 / 展开按"露出几成"过渡，不按宽：拖宽时面板的宽就是手给的宽，不慢一拍。
-        let w = full * self.glide(id.part("w"), if folded { 0.0 } else { 1.0 });
+        let w = full * self.st.floats.drive(id.part("w").0, if folded { 0.0 } else { 1.0 }, self.theme.transition("panel"), self.now);
         let shell = [rect[0], rect[1], rect[0] + w, rect[3]];
         if w <= 0.0 {
             return shell;

@@ -85,7 +85,6 @@ impl EdgeTags {
             let w = (tw + pad * 2.0).min(max_w);
             let rect = place_tag(tag, w, h, area, margin);
             ui.button_as(tag_id(i), rect, None, &text, "edge_tag", Flags::default());
-            ui.claim(rect);
             self.rects.push(rect);
         }
         self.menu.frame(ui, theme, d, area);

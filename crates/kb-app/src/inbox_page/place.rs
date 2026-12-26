@@ -1,7 +1,7 @@
 //! 收集盒页的摆放：唯一的函数 `places`，输入白板露出来的那块、主题和要摆几样东西，输出每一块的矩形（物理像素，没滚动时的位置）。
 //! 从上往下：顶行（名字、张数、时间 / 主题切换）→ 昨晚整理一行（展开时下面逐张一行）→ 柜子（浅槽）。柜子里：主题视图是
-//! 一排排抽屉面、细线、拉开那格的头一行和卡列；时间视图是一条竖时间线（左边留一栏），节点分年和月（月缩进在年下面，圆点都在线上）；月节点从上往下是节点名一行、
-//! 一排小格（放不下换排）、开着那格的卡列（周格按天分，每天一个小标题）。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
+//! 一排排抽屉面、细线、拉开那格的头一行和卡列；时间视图是一条竖时间线（左边留一栏），今天 / 本周 / 本月 / 更早四个平铺时段，
+//! 每个时段从上往下是时段名一行和卡列。数全在主题 `[ui.inbox*]`；主人改布局只改这里（ui-layout-may-change：每页一个摆放函数）。
 
 use std::ops::Range;
 
@@ -50,39 +50,21 @@ pub struct NodePlace {
     pub all: Rect,
     /// 节点名下面露出来的那块（折起 / 展开时缩高，里面的东西按它裁）。
     pub body: Rect,
-    /// 小格；节点折到底是空的。
-    pub boxes: Vec<Rect>,
-    /// 开着那格的卡，按天分；折着是空的。
-    pub days: Vec<DayPlace>,
-    /// 停稳了（节点和卡区都全开）：卡才有点按块。
-    pub settled: bool,
-}
-
-#[derive(Clone, Default)]
-pub struct DayPlace {
-    /// 日期小标题（没有小标题是零矩形）。
-    pub head: Rect,
+    /// 这一组里的卡；折着是空的。
     pub cards: Vec<Rect>,
+    /// 停稳了（全开）：卡才有点按块。
+    pub settled: bool,
 }
 
 /// 要摆的一组。
 pub struct NodeIn {
     pub drawer: usize,
     pub titled: bool,
-    /// 年下面的月：名字、小格和卡再往里缩一档。
-    pub nested: bool,
     pub all: bool,
-    /// 节点展开了几成（1 全开，0 折起）。
+    /// 展开了几成（1 全开，0 折起）。
     pub reveal: f32,
-    /// 每个小格的宽（物理像素，已按名字量过）。
-    pub boxes: Vec<f32>,
-    pub cards: Option<CardsIn>,
-}
-
-/// 开着那格的卡：按天分的几截（有没有小标题、是组里第几到第几样）、卡区展开了几成。
-pub struct CardsIn {
-    pub days: Vec<(bool, Range<usize>)>,
-    pub reveal: f32,
+    /// 卡的范围（折着是 None，不问卡高）。
+    pub cards: Option<Range<usize>>,
 }
 
 impl Places {
@@ -97,10 +79,7 @@ impl Places {
         for r in [&mut self.back, &mut self.name, &mut self.count, &mut self.switch, &mut self.import, &mut self.progress, &mut self.last, &mut self.last_block, &mut self.cab, &mut self.head, &mut self.line] {
             mv(r);
         }
-        let nodes = self.nodes.iter_mut().flat_map(|n| {
-            let days = n.days.iter_mut().flat_map(|s| std::iter::once(&mut s.head).chain(s.cards.iter_mut()));
-            [&mut n.title, &mut n.dot, &mut n.all, &mut n.body].into_iter().chain(n.boxes.iter_mut()).chain(days)
-        });
+        let nodes = self.nodes.iter_mut().flat_map(|n| [&mut n.title, &mut n.dot, &mut n.all, &mut n.body].into_iter().chain(n.cards.iter_mut()));
         for r in self.last_rows.iter_mut().chain(self.faces.iter_mut()).chain(nodes) {
             mv(r);
         }
@@ -190,21 +169,18 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
         head_all = right(y, hh);
         y += hh;
     }
-    // 时间线占左边一栏，节点名、小格和卡往右让开；节点从上往下接着排。
-    let (line, dot, boxed, day) = (part("inbox_line"), part("inbox_node"), part("inbox_box"), part("inbox_day"));
+    // 时间线占左边一栏，时段名和卡往右让开；时段从上往下接着排。
+    let (line, dot) = (part("inbox_line"), part("inbox_node"));
     let titled = n.nodes.iter().any(|s| s.titled);
     let [gutter, th] = if titled { line.size.map(|v| v * d) } else { [0.0; 2] };
     let (lx, cx) = (ix0 + gutter / 2.0, ix0 + gutter);
     let spec = Spec { col: cols.size[0] * d, gap: cols.padding * d, row_gap: cols.band * d, max: cols.lift.max(1.0) as usize };
-    // 卡只在月节点（时间线）或主题格里出现，列宽按它们的左边算。
-    let indent = part("inbox_indent").size[0] * d;
-    let (_, cw) = card_columns::fit(ix1 - cx - if titled { indent } else { 0.0 }, spec);
+    let (_, cw) = card_columns::fit(ix1 - cx, spec);
     for node in &n.nodes {
-        let cx = if node.nested { cx + indent } else { cx };
         let mut np = NodePlace { drawer: node.drawer, settled: node.reveal >= 1.0, ..NodePlace::default() };
         if node.titled {
             np.title = [cx, y, ix1, y + th];
-            // 圆点跟着节点名缩进：在节点名左边让出的那一栏正中。
+            // 圆点在时段名左边让出的那一栏正中。
             let (dx, [rx, ry]) = (cx - gutter / 2.0, dot.size.map(|v| v * d / 2.0));
             np.dot = [dx - rx, y + th / 2.0 - ry, dx + rx, y + th / 2.0 + ry];
         }
@@ -216,35 +192,13 @@ pub fn places(theme: &Theme, area: Rect, d: f32, n: &Counts, mut heights: impl F
         }
         np.body = [cx, y, ix1, y];
         if node.reveal > 0.0 {
-            // 节点名下面、下一个节点名上面留一点空，跟着一起收放。
+            // 时段名下面、下一个时段名上面留一点空，跟着一起收放。
             let (above, below) = if node.titled { (line.padding * d, line.band * d) } else { (0.0, 0.0) };
             let mut at = y + above;
-            if !node.boxes.is_empty() {
-                // 小格高一样、宽跟名字走，从左往右排，放不下换排。
-                np.boxes = flow(&node.boxes, cx, ix1, at, boxed.size[1] * d, boxed.padding * d);
-                at = np.boxes.last().map_or(at, |r| r[3]);
-            }
-            if let Some(cards) = &node.cards {
-                np.settled &= cards.reveal >= 1.0;
-                let top = at;
-                if !node.boxes.is_empty() {
-                    at += boxed.band * d;
-                }
-                for (k, (headed, range)) in cards.days.iter().enumerate() {
-                    if k > 0 {
-                        at += day.padding * d;
-                    }
-                    let mut dp = DayPlace::default();
-                    if *headed {
-                        dp.head = [cx, at, ix1, at + day.size[1] * d];
-                        at = dp.head[3];
-                    }
-                    let laid = card_columns::columns(cx, at, ix1 - cx, spec, &heights(node.drawer, range.clone(), cw));
-                    at += laid.height;
-                    dp.cards = laid.rects;
-                    np.days.push(dp);
-                }
-                at = top + (at - top) * cards.reveal;
+            if let Some(range) = &node.cards {
+                let laid = card_columns::columns(cx, at, ix1 - cx, spec, &heights(node.drawer, range.clone(), cw));
+                at += laid.height;
+                np.cards = laid.rects;
             }
             let h = (at - y + below) * node.reveal;
             np.body[3] = y + h;

@@ -18,7 +18,7 @@ fn review_round_trip_and_undo() {
     let run = |name: &str, args: Value| e.exec(name, args, &ctx);
     run("create", json!({ "title": "甲", "body": "甲的正文" })).unwrap();
     run("create", json!({ "title": "乙", "body": "乙的正文" })).unwrap();
-    run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap();
+    run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap();
     run("flashcard", json!({ "nodes": ["甲", "乙"], "on": true })).unwrap();
     let made = run("update_progress", json!({ "title": "甲", "track": "learning", "region": "板", "state": "introduced", "evidence_kind": "message", "evidence": "讲过" })).unwrap();
     let comp: Id = made["component"].as_str().unwrap().parse().unwrap();

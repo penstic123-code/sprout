@@ -55,6 +55,10 @@ pub struct Theme {
     pub face: HashMap<String, NodePatch>,
     #[serde(default)]
     pub heading: HashMap<String, NodePatch>,
+    /// 每套皮肤穿上带装饰的标题装饰以后的样子（皮肤名 → 标题装饰名 → 皮肤 + [heading.<名>] decor，加载时合好，load.rs）：
+    /// 色带、大标题是标题装饰（标题怎么装饰只由 heading 定），画它们的却是皮肤装饰；`look` 按最后的标题装饰挑这一份。
+    #[serde(skip)]
+    pub dressed: HashMap<String, HashMap<String, Skin>>,
     /// [text.<名>]：字号三档（浮条的"字号"钮，标题 15 / 19 / 23、正文 12 / 14 / 16）。同 face，样式里 `text = "s"` 选一份；没写 = 中档（卡片本来的字号）。
     #[serde(default)]
     pub text: HashMap<String, NodePatch>,
@@ -142,10 +146,10 @@ impl Theme {
         let chosen = base.iter().copied().chain(instance).filter_map(|p| p.skin.as_deref()).last();
         let default = self.kind.get(kind).map(|k| k.skin.as_str());
         // 写错的皮肤名不报错（退役的旧名先按 skin_alias 换），退回功能的默认皮肤，再退回 card（load 时已保证 card 存在）。
-        let skin = [chosen, default, Some("card")]
+        let (skin_name, skin) = [chosen, default, Some("card")]
             .into_iter()
             .flatten()
-            .find_map(|n| self.skin.get(self.skin_alias.get(n).map_or(n, String::as_str)))
+            .find_map(|n| self.skin.get_key_value(self.skin_alias.get(n).map_or(n, String::as_str)))
             .expect("主题里有 card 皮肤");
         let skin_layer = levels(lod, &skin.label, &skin.card);
         let kind_layer = self.kind.get(kind).and_then(|k| levels(lod, &k.label, &k.card));
@@ -158,6 +162,9 @@ impl Theme {
             .chain(base.iter().copied())
             .chain([instance, status].into_iter().flatten())
             .chain(states.iter().filter_map(|s| self.state.get(*s)));
+        // 标题装饰：各层最后写的那个（实例显式挑的盖过功能、全局的默认）；带装饰的（色带、大标题）换成穿好它的那套皮肤。
+        let heading = layers.clone().filter_map(|l| l.heading.as_deref()).last().and_then(|h| self.heading.get_key_value(h)).map(|(h, _)| h.as_str());
+        let skin = heading.and_then(|h| self.dressed.get(skin_name)?.get(h)).unwrap_or(skin);
         let mut style = self.resolve(layers);
         // 卡片显式选了纸色（instance.tint）：
         // 1) 普通卡面与纸纹卡面（plain / grid / lined / index / dots）直接把纸底色染成淡彩 @tint；
@@ -182,7 +189,7 @@ impl Theme {
                 }
             }
         }
-        Look { style, skin }
+        Look { style, skin, heading }
     }
 
     /// 同一个合并函数，后者盖前者。先找出最终的色板（任何一层都可能写 tint），再逐层盖。

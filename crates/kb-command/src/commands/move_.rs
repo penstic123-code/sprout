@@ -2,7 +2,7 @@
 
 use std::{cmp::Ordering, collections::HashSet};
 
-use kb_domain::{Change, Component, Id, Instance, Snapshot, Stroke};
+use kb_domain::{Change, Component, Id, Instance, Snapshot, Stroke, instance::AUTO_H};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -64,8 +64,8 @@ impl Command for Move {
                 ("instance", id("实例 id 或组件 id")),
                 ("pos", pair("中心位置 [x, y]，是所在空间的局部坐标")),
                 ("parent", id("换到哪个框（框的实例 id）；root 是根空间；不写不换")),
-                ("region", id("挪到哪块白板的根空间（区域 id 或名字）；不写不换")),
-                ("size", pair("新的尺寸 [宽, 高]；不写不改")),
+                ("region", id("挪到哪块白板（区域、子白板或地图的 id 或名字）；不写不换")),
+                ("size", pair("新的尺寸 [宽, 高]；不写不改；[0, 0] 回到自动大小")),
                 ("z", one_of("层次：top 放到最上面，bottom 放到最底下；不写不改", &["top", "bottom"])),
             ],
             &["instance", "pos"],
@@ -75,9 +75,11 @@ impl Command for Move {
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
         let pos = super::check_pos(a.pos)?;
-        let size = a.size.map(super::check_size).transpose()?;
+        // [0, 0] = 回到自动大小（双击改大小的手柄）：宽随字、高跟内容，同没写过尺寸。
+        let auto = a.size == Some([AUTO_H, AUTO_H]);
+        let size = a.size.filter(|_| !auto).map(super::check_size).transpose()?;
         let me = cx.snap.instance(a.instance).map(|i| i.id);
-        let to = target(cx.snap, a.parent.as_deref(), a.region.as_deref(), me)?;
+        let to = target(cx, a.parent.as_deref(), a.region.as_deref(), me)?;
         if let Some(before) = cx.snap.components.get(&a.instance) {
             let z = a.z.and_then(|l| layered(cx.snap, before.layer(), l)).unwrap_or(before.z);
             let mut after = Component { pos, size: size.or(before.size), z, ..before.clone() };
@@ -94,20 +96,30 @@ impl Command for Move {
             return Err("页面上不放卡（用视图把卡显示在页面上）".into());
         }
         let z = a.z.and_then(|l| layered(cx.snap, before.layer(), l)).or(before.z);
-        let after = Instance { pos, size: size.or(before.size), parent, region, z, ..before.clone() };
+        let size = if auto { None } else { size.or(before.size) };
+        let after = Instance { pos, size, parent, region, z, ..before.clone() };
         Ok(Plan::write(relocate(cx.snap, before, after), json!({ "instance": a.instance })))
     }
 }
 
-/// 落到哪：（框，区域）。框 = 那个框（区域跟框）；`root` = 根空间（区域给了就换，没给不换）；只给区域 = 那块白板的根空间。
-fn target(snap: &Snapshot, parent: Option<&str>, region: Option<&str>, me: Option<Id>) -> Result<Option<(Option<Id>, Option<Id>)>, String> {
-    let region = region.map(|r| r.parse::<Id>().ok().and_then(|id| snap.regions.get(&id)).or_else(|| snap.region_named(r)).map(|r| r.id).ok_or("找不到这块白板")).transpose()?;
+/// 落到哪：（框，区域）。框 = 那个框（区域跟框）；`root` = 根空间（区域给了就换，没给不换）；只给区域 = 那块白板（target.rs 认，
+/// 子白板或地图就是进那个框）。不建东西：认不出就报错。
+fn target(cx: &Cx, parent: Option<&str>, region: Option<&str>, me: Option<Id>) -> Result<Option<(Option<Id>, Option<Id>)>, String> {
+    let snap = cx.snap;
+    let space = region.map(|r| crate::target::find(snap, cx.settings, r)?.ok_or_else(|| crate::target::unknown(r))).transpose()?;
     Ok(match parent {
         Some(p) => Some(match frame(snap, p, me)? {
             Some(f) => (Some(f.id), Some(f.region)),
-            None => (None, region),
+            None => (None, space.map(|s| s.region())),
         }),
-        None => region.map(|r| (None, Some(r))),
+        None => match space {
+            // 叫的是框（子白板 / 地图）：照 parent 那条认，免得放进自己里面。
+            Some(s) => Some(match s.parent() {
+                Some(f) => (Some(frame(snap, &f.to_string(), me)?.map_or(f, |x| x.id)), Some(s.region())),
+                None => (None, Some(s.region())),
+            }),
+            None => None,
+        },
     })
 }
 

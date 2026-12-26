@@ -11,22 +11,35 @@ use serde_json::Value;
 use crate::{ai::AiInfo, settings::Settings, transfer::{Kind, Phase}};
 
 pub enum Request {
+    Picture { node: Id, body: String, block: usize, edit: super::PictureEdit },
+    /// 只撤销点中的回执，不能回退后续编辑。
+    UndoSaved(String),
     /// 拖动松手：这些实例各平移 delta（当前空间 here 的单位），落到空间 into（框的实例 id；None = 根空间）里，一次操作。
     /// into 和实例原来的父级不同就是拖进 / 拖出框（`move` 带 `parent`）。
     Shift { ids: Vec<Id>, delta: [f64; 2], here: Option<Id>, into: Option<Id> },
     /// 把白板上的实例拖进收集盒：只删实例、保留笔记，一次撤销可还原。
     Unplace(Vec<Id>),
+    Deliver { nodes: Vec<Id>, to: super::Destination },
     /// 在当前空间 here（None = 根空间）的位置 pos 建一张卡，放进空间 into（落点下最深的展开的框，没有就是 here）；
-    /// kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。style：新实例的样式覆盖文本（新建便签：卡面和颜色一步写好）。
-    Create { pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&'static str>, style: Option<String> },
-    /// 建一张不摆上白板的草稿（就在收集盒里）：沉浸空白纸（＋、Ctrl+Alt+N）。回 Drafted。
-    Draft,
-    /// 新建的卡（白板上建的、"＋"建的空白纸；笔记 id）结束了编辑：这时还是空的（标题、正文都空、上面没有笔迹）就删掉
+    /// kind 是功能名（None = 命令层的默认，普通卡；"text" = 自由文字）。style：新实例的样式覆盖文本。
+    /// title/body/from 可选：带上则一步写好内容或从起点节点连线；enter_edit 控制建完是否进入卡内编辑。
+    Create {
+        pos: [f64; 2],
+        here: Option<Id>,
+        into: Option<Id>,
+        kind: Option<&'static str>,
+        style: Option<String>,
+        title: Option<String>,
+        body: Option<String>,
+        from: Option<Id>,
+        enter_edit: bool,
+    },
+    /// 新建的卡（白板上建的；笔记 id）结束了编辑：这时还是空的（标题、正文都空、上面没有笔迹）就删掉
     /// （命令层 delete，删除规则只有 notes::remove），并进建它的那次动作——建了又删等于没发生，撤销栈里不留一项（`History::fold`）。
     /// 空不空在这条线程上按此刻的快照看：排在它前面的写回（正文、标题）都已经写进去了。
     Discard(Id),
-    /// 改标题并（可选）改尺寸：resize 把这个实例改成这么大（自由文字按新正文重算的高），和改字一个 batch、一次撤销。正文走 Rewrite。
-    Patch { node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])> },
+    /// 自由文字的标题同步成正文第一行，并进前面那次正文写回（Rewrite）的撤销。高不写，跟着字现量。
+    FreeTitle { node: Id, title: String },
     /// 编辑页写回改过的块：正文里 range 这段（应当还是 old）换成 new，走 patch。别处在这期间改了正文时的落点见 kb_domain::rewrite（改动不丢）。回 Rewrote。
     /// join：接着上一次写回算同一次撤销（同一块里连续打字）。
     Rewrite { node: Id, range: std::ops::Range<usize>, old: String, new: String, join: bool },
@@ -41,7 +54,16 @@ pub enum Request {
     /// 每张一步 `attach`（带 into），一个 batch，一次撤销；复制进 files/ 的文件撤销时留着。
     Insert { node: Id, files: Vec<PathBuf>, after: Option<usize> },
     /// Ctrl+V：在这条线程上读剪贴板（paste.rs），能放的文件回 Pasted，界面再发 Attach。
-    Paste,
+    Paste(Option<[f64; 2]>),
+    CopyPhoto(String, crate::paste::ImageStamp, crate::paste::ImageIntent),
+    CopyCrop(Vec<u8>, crate::paste::ImageIntent),
+    PastePhoto(crate::paste::ImageStamp, Vec<Id>, f64, Option<[f64; 2]>),
+    /// 全局速记小窗的 Ctrl+V：在命令线程读剪贴板图片或文件列表，回 `QuickPasted`（不落到主窗口白板上）。
+    QuickPaste,
+    /// 全局速记小窗写完提交：把文字（首行标题、余下正文）与附上的文件存成一张卡，target 为 None 落进收集盒，否则自动排进目标白板（一次撤销）。
+    QuickSave { text: String, files: Vec<PathBuf>, target: Option<String> },
+    /// 聊天与闪卡页共用的待收卡操作，确认写入以后才通知。
+    DecideCards { nodes: Vec<Id>, accept: bool },
     Undo,
     Redo,
     /// AI 一轮改白板的操作 id：记成一次动作，Ctrl+Z 一下撤掉整轮。碰了演示板外面的卡就回 `AiChanged`（板上那条「AI 改了 N 张」）。
@@ -52,7 +74,8 @@ pub enum Request {
     /// 读会话和它的消息（None = 最近一个；打开程序时发这个，同时准备好 AI）。
     Open(Option<Id>),
     /// 发一句话；session 为 None（新对话）时先建会话，标题取这句话的开头。
-    Say { session: Option<Id>, canvas: Option<Id>, text: String, picks: kb_ai::Picks },
+    /// 往哪块白板写、概要写哪块都在 picks.target 里（星芒片，chat/target.rs），只有这一处。
+    Say { session: Option<Id>, text: String, picks: kb_ai::Picks },
     /// 存 API 密钥（Windows 凭据管理器），换模型（写进知识库的 settings.toml）；之后 AI 按新设置重建。
     SetKey(String),
     SetModel(kb_ai::Task, String),
@@ -60,8 +83,8 @@ pub enum Request {
     SetEffort(String),
     /// 换 AI 走哪条连接（Claude 密钥 / 本机 Claude Code / 本机 Codex），聊天和整理共用。
     SetBackend(kb_ai::ChatBackend),
-    /// 内部：后台查完两个本机 CLI 登没登录（Claude Code、Codex），命令线程按它重挑连接（ai.rs `set_logins`）。
-    Logins([kb_ai::State; 2]),
+    /// 内部：后台查完本机 CLI 登没登录（Claude Code、Codex、Gemini CLI），命令线程按它重挑连接（ai.rs `set_logins`）。
+    Logins([kb_ai::State; kb_ai::Local::COUNT]),
     /// 内部：本机管道没开成（`Ops::spawn`），命令线程把本机 CLI 连接标成有问题。
     NoPipe,
     /// 每日整理的时刻（"HH:MM"，空 = 关），写进知识库的 settings.toml。
@@ -77,7 +100,7 @@ pub enum Request {
     /// 标签（0 = 没有）原样带回：页面靠它认出并丢掉旧会话 / 旧版本异步回来的包。不带标签的用 `Request::read`。
     Read(&'static str, Value, u64),
     /// 把截图 PNG 字节存入 `files/` 后执行 `excerpt`（阅读页框选摘录真正截图）。
-    ExcerptImage { name: String, png: Vec<u8>, args: Value },
+    ExcerptImage { name: String, png: Vec<u8>, args: Value, tag: u64 },
     /// 页面要的一个写命令（闪卡复习的 review、改评前的 undo，收集盒的 place、undo、batch）：记成一次动作（可撤销），回答原样回 Read（失败是 Null）。
     /// 标签同 Read（0 = 没有）。不带标签的用 `Request::act`。
     Act(&'static str, Value, u64),
@@ -93,6 +116,8 @@ pub enum Request {
     Canvas { region: Id, rev: u64 },
     /// 取聊天里进度卡在那个版本时的组件（只读，走回放缓存）：结果回 Component。
     Component { id: Id, rev: u64 },
+    /// 聊天回话里 `[[#n]]` 的短编号换成长 id（chat/links.rs）：结果回 LongIds。
+    LongIds(Vec<u32>),
     /// 抬笔后的一条笔迹（draw）、橡皮擦这一笔擦掉的（erase）：各一次动作，可撤销。
     /// draw 命令的参数（sketch.rs 抬笔时拼好）。
     Draw(Value),
@@ -146,7 +171,7 @@ pub enum Request {
     /// 「AI 改了 N 张」那一轮被撤出了撤销栈（`forget_turn` 发给自己），回 `AiChanged(None)`。
     TurnGone,
     /// kb-cli、kb-mcp 经管道转发来的一次命令调用（管道线程发的，界面不发）：执行后把回答交回管道线程，写入记成一次动作。
-    /// 不回 Reply（不是界面的请求，不占 pending）；快照经 feed 照常通知界面。
+    /// 不回 Reply（不是界面的请求，没有票号）；快照经 feed 照常通知界面。
     Remote(kb_bridge::Call, mpsc::Sender<Result<Value, String>>),
     /// 用户正在看什么变了（chat/looking.rs）：记着，回答转发来的 `board_summary`、`here` 用。没有回复。
     Viewing(kb_bridge::View),
@@ -154,7 +179,7 @@ pub enum Request {
     Busy(std::collections::HashSet<Id>),
     /// 读取全部地图的镜头与排序状态（`map_state` 表），回 `Reply::MapViews`。
     MapViews,
-    /// 写入一张地图的镜头与排序状态（不占 pending，无回复，不进撤销）。
+    /// 写入一张地图的镜头与排序状态（`Outbox::tell` 发，无回复，不进撤销）。
     SetMapView(kb_domain::MapView),
     /// 导入之前先清点来源里有什么（kb-import `scan`，在自己的线程上；新的清点顶掉旧的，已经在导就不理）。
     /// 回 Done；先推一个"清点中"，数完推"等确认"（都是 `Reply::Transfer`）。
@@ -168,7 +193,7 @@ pub enum Request {
     Backup(PathBuf),
     /// 从这个备份恢复成它旁边的新文件夹，做完换到那个库（`Reply::Restored`）。回 Done。
     Restore(PathBuf),
-    /// 后台线程排回自己队列的一个现成的推送回复（备份、恢复的进展）：原样回，不占 pending。
+    /// 后台线程排回自己队列的一个现成的推送回复（备份、恢复的进展）：原样回（没有票号）。
     Push(Reply),
     /// 停下导入（连同清点）或导出（停在当前批 / 当前单元之后）。回 Done。
     Stop(Kind),
@@ -194,16 +219,20 @@ impl Request {
 }
 
 pub enum Reply {
-    /// 新卡片的实例 id（失败为 None）。
-    Created(Option<Id>),
+    Saved(crate::notice::Receipt),
+    /// 新卡片的实例 id（失败为 None）及是否自动进入编辑。
+    Created { inst: Option<Id>, enter_edit: bool },
     /// 新子白板的实例 id（失败为 None）；界面让它直接进改名。
     Framed(Option<Id>),
     /// 文件放上白板的结果：found = 一张也没新摆、因为拖来的那篇本来就在这块白板上（它的实例）；unread = 读不了、放不进的个数。
     Dropped { found: Option<Id>, unread: usize },
-    /// 收集盒新纸的笔记 id（失败为 None）。
-    Drafted(Option<Id>),
     /// 剪贴板里能放上白板的文件（图片数据已经存进 files/，这里是那一份的路径）。
     Pasted(Vec<PathBuf>),
+    /// 剪贴板里的纯文本 / URL 经解析后回传给白板落成一张即时卡片。
+    PastedText { title: String, body: String, pos: Option<[f64; 2]> },
+    /// 全局速记小窗粘贴来的图片或文件列表（归副窗收，不给主白板）。
+    QuickPasted(Vec<PathBuf>),
+    QuickRetry { message: String, text: String, files: Vec<PathBuf>, target: Option<String> },
     /// 一轮 AI 在演示板外面改了 n 张卡（turn_changes.rs）：被改的那几张地图（boards：`map_of`，None = 主地图；空 = 只有收集盒草稿，哪张都出）上出「AI 改了 N 张」，
     /// 撤回时把 ops 原样交回 `Revert`。聊天栏收着它（chat/mod.rs `reply`），开着别的页也不丢。
     /// None = 那一轮已不在撤销栈里（用户自己撤了），收起那条。
@@ -214,17 +243,21 @@ pub enum Reply {
     /// 浮条改完：skipped 张卡的覆盖是手写的、解析不了，没有改。
     Restyled { skipped: usize },
     Opened { session: Option<Session>, messages: Vec<Message>, sessions: Vec<Session>, ai: Arc<AiInfo>, proposals: Vec<Proposed>, settings: Arc<Settings>, undone: Vec<Id> },
-    /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个请求的回复，所以不占 pending）。
+    /// 会话列表和待确认的提议变了（后台整理跑完时主动推来的，不是哪个界面请求的回复，没有票号）。
     Sessions(Vec<Session>, Vec<Proposed>),
     /// 确认、拒绝、撤销、重做之后从库里重读的待确认提议（整理会话里还没点的）。
     Proposals(Vec<Proposed>),
     /// 一轮开始了：界面每帧从 turn.events 取事件（不阻塞）。
-    Turn { session: Session, turn: TurnHandle, canvas: Option<Id> },
+    Turn { session: Session, turn: TurnHandle },
+    /// 短编号对应的长 id（库里没有这个号是 None）。
+    LongIds(Vec<(u32, Option<Id>)>),
     Ai(Arc<AiInfo>),
-    /// 导入或导出的进度和结果（后台线程主动推来的，不是哪个请求的回复，所以不占 pending）。
+    /// 导入或导出的进度和结果（后台线程主动推来的，不是哪个界面请求的回复，没有票号）。
     Transfer(Kind, Phase),
     /// 状态条说一句话（备份、恢复的进展和失败原因；后台线程推来的）。
     Said(String),
+    /// 成功写入的一组操作，可以从通知直接撤销。
+    Undoable(String),
     /// 备份已恢复成这个新文件夹：外壳换过去（window.rs `reply`）。
     Restored(PathBuf),
     /// SetLook 写完重读的设置：外壳按它换主题层（window.rs），设置页、白板的笔按它显示。
@@ -233,7 +266,7 @@ pub enum Reply {
     Found(String, Vec<crate::search::Hit>, Vec<crate::search::ChatHit>),
     /// 只读命令 Read 的回答：命令名、回答（失败是 Null）。
     Read(&'static str, Value, u64),
-    /// 个人页的数：`note_stats`、`usage_days` 的原样回答（读不到是 Null），由 me_data.rs 读成页面要的样子。
+    /// 设置页统计：`note_stats`、`usage_days` 的原样回答（读不到是 Null），由 me_data.rs 读成摘要。
     Stats { notes: Value, usage: Value },
     /// 历史版本的白板（只含这一块）。
     Canvas { region: Id, rev: u64, snap: Snapshot },
@@ -245,15 +278,18 @@ pub enum Reply {
     Failed(String),
     /// 点了「现在整理」但一条能用的连接都没有：外壳在状态条说选的那条缺了什么，带"去设置"（window.rs `reply`）。
     NoModel(String),
-    /// 整理线程推来的进度和结果（后台推的，不占 pending）：聊天栏状态行的整理钮显示。
+    /// 整理线程推来的进度和结果（后台推的，没有票号）：聊天栏状态行的整理钮显示。
     Organize(crate::organize_event::Event),
 }
 
-impl Reply {
-    /// 不是哪个界面请求的回复（后台线程、命令线程自己发给自己的请求带回来的）：不占 pending，也不换快照。
-    /// 每个界面请求恰好回一个、占一格 pending；自发的请求（整理、导入导出进度、撤出撤销栈）的回复靠这里放过，不然 pending 下溢。
-    pub fn is_push(&self) -> bool {
-        matches!(self, Reply::Sessions(..) | Reply::Organize(_) | Reply::Transfer(..) | Reply::Said(_) | Reply::Restored(_) | Reply::AiChanged(None))
-    }
+/// 界面发出的一个请求的票号（page.rs `Outbox::send` 按发出顺序编）：回复原样带回，界面凭它认出是自己哪一次发的。
+pub type Ticket = u64;
+
+/// 一个请求做完的回复。ticket：界面发的才有；命令线程自己、后台线程排回队列的（登录检查、整理、导入导出进度、推送）没有——
+/// 是不是"界面的那一次"由来路定，不靠认回复的种类。rev：这个请求发布的快照版本，失败或什么也没改是 None。
+pub struct Applied {
+    pub ticket: Option<Ticket>,
+    pub rev: Option<u64>,
+    pub reply: Reply,
 }
 

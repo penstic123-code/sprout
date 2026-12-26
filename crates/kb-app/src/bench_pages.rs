@@ -13,8 +13,7 @@ use crate::bench::{MAX_MS, P99_MS, stats};
 type Pan = fn(&Theme, (u32, u32, f64), &mut dyn FnMut(DrawList));
 
 /// 页名 → 它的 `pan`。
-const PAGES: [(&str, Pan); 4] = [
-    ("主页", crate::user_page_shots::pan),
+const PAGES: [(&str, Pan); 3] = [
     ("日程", crate::plan_shots::pan),
     ("收集盒一千张", crate::inbox_shots::pan),
     ("闪卡包两千张", crate::recall_shots::pan),

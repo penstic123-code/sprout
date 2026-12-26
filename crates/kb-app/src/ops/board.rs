@@ -14,9 +14,30 @@ impl Worker {
         self.history.fold(op, |c| creates(store, c, node));
     }
 
-    /// 建卡 + 放到白板是一次操作（命令 new_card，规则在命令层）。返回新实例。
-    pub(super) fn create(&mut self, pos: [f64; 2], here: Option<Id>, into: Option<Id>, kind: Option<&str>, style: Option<String>) -> Option<Id> {
-        let out = self.act("new_card", json!({ "pos": pos, "here": here, "into": into, "kind": kind, "style": style }))?;
+    /// 建卡 + 放到白板（可选标题、正文、起点连线）是一次操作（命令 new_card，规则在命令层）。返回新实例。
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn create(
+        &mut self,
+        pos: [f64; 2],
+        here: Option<Id>,
+        into: Option<Id>,
+        kind: Option<&str>,
+        style: Option<String>,
+        title: Option<String>,
+        body: Option<String>,
+        from: Option<Id>,
+    ) -> Option<Id> {
+        let mut args = json!({ "pos": pos, "here": here, "into": into, "kind": kind, "style": style });
+        if let Some(t) = title {
+            args["title"] = json!(t);
+        }
+        if let Some(b) = body {
+            args["body"] = json!(b);
+        }
+        if let Some(f) = from {
+            args["from"] = json!(f);
+        }
+        let out = self.act("new_card", args)?;
         out["results"][1]["instance"].as_str()?.parse().ok()
     }
 
@@ -25,14 +46,10 @@ impl Worker {
         self.act("arrange", json!({ "space": space, "region": region, "pinned": pinned, "spacing": spacing }));
     }
 
-    /// 自由文字保存的第二步：同步标题、按文字重算高度（move 到原位、带 size），合成一个 batch。
-    /// 紧跟在正文写回（`Rewrite`）之后，并进它那一组：一次保存一次撤销，不留"只撤了高度"的半步。
-    pub(super) fn patch(&mut self, snap: &Snapshot, node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])>) {
-        let steps = steps::patch(snap, node, title, resize);
-        if steps.is_empty() {
-            return;
-        }
-        if let Some(op) = self.run("batch", json!({ "commands": steps })).and_then(|o| o["op"].as_str().map(String::from)) {
+    /// 自由文字保存的第二步：标题同步成正文第一行（高跟着字现量，不写尺寸，kb-scene fit.rs）。
+    /// 紧跟在正文写回（`Rewrite`）之后，并进它那一组：一次保存一次撤销。
+    pub(super) fn retitle_free(&mut self, node: Id, title: String) {
+        if let Some(op) = self.run("patch", json!({ "node": node, "title": title })).and_then(|o| o["op"].as_str().map(String::from)) {
             self.history.typed(op, true);
         }
     }
@@ -96,5 +113,61 @@ impl Worker {
             }
             Err(e) => self.fail(format!("导入卡包封面图片失败：{e}")),
         }
+    }
+
+    /// 全局速记小窗保存一张卡（`Request::QuickSave`）：空白且无附件不建卡；有附件先导入 `files/` 并拼进正文，整张卡与可选摆板合并成一次撤销。
+    pub(super) fn quick_save(&mut self, text: &str, files: &[std::path::PathBuf], target: Option<&str>) {
+        let trimmed = text.trim();
+        let (raw_title, raw_body) = trimmed.split_once('\n').unwrap_or((trimmed, ""));
+        let (mut title, mut body) = (raw_title.trim().to_string(), raw_body.trim().to_string());
+        if title.is_empty() && files.is_empty() {
+            return;
+        }
+        let mut lines = Vec::new();
+        let mut first_media = None;
+        let mut first_stem = None;
+        for f in files {
+            let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            if name.is_empty() {
+                continue;
+            }
+            match self.engine.store().import_file(Import::Path(f)) {
+                Ok(imported) => {
+                    if first_stem.is_none() {
+                        first_stem = Some(imported.rsplit_once('.').map_or(imported.as_str(), |(s, _)| s).to_string());
+                    }
+                    if let Some(m) = media::Media::of(&imported) {
+                        first_media.get_or_insert(m);
+                        lines.push(media::line(&imported, ""));
+                    } else {
+                        let label = name.replace(['[', ']', '\n'], " ");
+                        lines.push(format!("[{}](<../{}/{imported}>)", label.trim(), media::FILES_DIR));
+                    }
+                }
+                Err(e) => {
+                    self.fail(format!("导入速记附件 {name} 失败：{e}"));
+                    return;
+                }
+            }
+        }
+        if title.is_empty() {
+            if let Some(stem) = first_stem {
+                title = stem;
+            } else {
+                return;
+            }
+        }
+        let only_single_media = raw_title.trim().is_empty() && files.len() == 1 && lines.len() == 1 && first_media.is_some();
+        let kind = only_single_media.then(|| first_media.map(media::Media::kind)).flatten();
+        if !lines.is_empty() {
+            let tail = lines.join("\n\n");
+            if body.is_empty() {
+                body = tail;
+            } else {
+                body = format!("{body}\n\n{tail}");
+            }
+        }
+        let list = steps::quick_save(&title, &body, kind, target);
+        self.batch(list);
     }
 }

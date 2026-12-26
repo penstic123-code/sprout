@@ -89,16 +89,18 @@ pub enum Icon {
     Heading,
     /// 左边一条窄栏、右边几张叠着的卡（目录 + 卡片流页的入口）。
     Rows,
-    /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）。
+    /// 两角往外的箭头：聚焦看的"展开"（进沉浸编辑页）、浮窗"放大"。
     Expand,
+    /// 两角往里的箭头：浮窗全屏后的"还原 / 缩小"。
+    Shrink,
+    /// 一道居中横杠：浮窗"最小化"。
+    Minimize,
     /// 两块往两边分开：白板上的"让开"钮。
     Apart,
     /// 四角星芒：演示板名字签前的记号，聊天目标白板钮。
     Spark,
-    /// 浮条一级的三颗组钮。装饰：两头燕尾的横饰带；卡面：右下折角、带两道纹样的一张纸；边框：大小两层圆角方，像画框。
-    Ribbon,
+    /// 浮条一级的卡面钮：右下折角、带两道纹样的一张纸。
     FaceSheet,
-    PicFrame,
     /// 拱门传送门（白板工具条与浮条样式钮）。
     Portal,
     /// 往回退一步的弯箭头（复习"忘了"、收集盒撤销）；转圈的 Reset 只留给"重画 / 刷新"。
@@ -175,11 +177,11 @@ impl Icon {
             Icon::Heading => "heading",
             Icon::Rows => "rows",
             Icon::Expand => "expand",
+            Icon::Shrink => "shrink",
+            Icon::Minimize => "minimize",
             Icon::Apart => "apart",
             Icon::Spark => "spark",
-            Icon::Ribbon => "ribbon",
             Icon::FaceSheet => "face_sheet",
-            Icon::PicFrame => "picframe",
             Icon::Portal => "portal",
             Icon::Back => "back",
             Icon::Swap => "swap",

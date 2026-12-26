@@ -10,7 +10,6 @@ use crate::{
     board_page::BoardPage,
     chat::Intent,
     edge_bar, float_bar, toolbar,
-    nav::region_here,
     ops::Request,
     page::{Cx, Outbox},
     search_overlay,
@@ -160,14 +159,22 @@ impl BoardPage {
         if out.events.iter().any(|e| matches!(e, kb_ui::Event::Clicked(i) if *i == crate::board_status::zoom_id())) {
             self.reset_zoom(cx);
         }
+        if let Some((map, title)) = self.crumbs.take_renamed() {
+            cx.out.send(Request::act("map_set", serde_json::json!({ "frame": map, "title": title })));
+        }
         if let Some(act) = self.crumbs.handle(&out.events, cx.theme, cx.snap, here, &self.map_ord) {
             match act {
-                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Main) => self.switch_map(cx, None),
-                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::Map(id)) => self.switch_map(cx, Some(id)),
-                crate::crumbs::Action::SwitchMap(crate::crumbs::MapPick::NewMap) => {
+                crate::crumbs::Action::Main => self.switch_map(cx, None),
+                crate::crumbs::Action::Map(id) => self.switch_map(cx, Some(id)),
+                crate::crumbs::Action::NewMap => {
                     let tag = crate::ops::next_tag();
                     self.new_map_tag = Some(tag);
                     cx.out.send(Request::Act("map", serde_json::json!({ "new": true }), tag));
+                }
+                crate::crumbs::Action::Rename => self.crumbs.rename(here, crate::crumbs::map_title(cx.theme, cx.snap, here)),
+                crate::crumbs::Action::Backdrop(k) => {
+                    let look = &cx.theme.float_bar.map_backdrops[k];
+                    cx.out.send(Request::act("map_set", serde_json::json!({ "frame": here, "look": look })));
                 }
                 crate::crumbs::Action::Region(r) => self.fit_region_crumb(cx, r),
                 crate::crumbs::Action::Frame(f) => self.fit(cx, f),
@@ -180,13 +187,13 @@ impl BoardPage {
         for (act, targets, single) in std::mem::take(&mut self.todo) {
             self.act(cx, act, &targets, single);
         }
-        // ＋ / Ctrl+Alt+N：建一张不摆上白板的草稿（就在收集盒里），回来时（Reply::Drafted）沉浸打开。
-        if std::mem::take(&mut self.new_paper) {
-            cx.out.send(Request::Draft);
-        }
         search_overlay::handle(&out.events, &mut self.search);
         if let Some(node) = self.search.picked_area.take() {
-            self.jump(cx, node);
+            if self.covers() || self.play_view.active() {
+                cx.open = Some(crate::page::Opens::Jump(node));
+            } else {
+                self.jump(cx, node);
+            }
             self.search.close();
         }
         if let Some(node) = self.search.picked.take() {
@@ -196,8 +203,13 @@ impl BoardPage {
                 if kb_domain::deck::Decks::read(cx.snap).get(node).is_some() {
                     self.overlays.recall.enter(Some(node));
                 } else {
-                    self.page.open(node, crate::page_view::Origin::Inbox);
+                    let origin = kb_domain::board::placed(cx.snap, node).next().map_or(crate::page_doc::Origin::Note, |i| crate::page_doc::Origin::Card(i.id));
+                    self.float_windows.open_note(node, origin);
                 }
+            } else if cx.snap.nodes.get(&node).is_some_and(crate::search::is_book) {
+                cx.open = Some(crate::page::Opens::Book(node));
+            } else if self.covers() || self.play_view.active() {
+                cx.open = Some(crate::page::Opens::Jump(node));
             } else {
                 self.jump(cx, node);
             }
@@ -219,41 +231,46 @@ impl BoardPage {
                     let h = Self::here(cx);
                     self.spot.refresh(cx.snap, cx.theme, h);
                 }
-                board_bar::Intent::Filter(n) => {
-                    self.spot.filter = n;
-                    let h = Self::here(cx);
-                    self.spot.refresh(cx.snap, cx.theme, h);
-                }
             }
         }
+        let mut search_sync = false;
         if let Some(q) = self.search.due() {
             if self.search.flashcards_only {
                 self.search.search_flashcards(q, cx.snap, cx.theme);
+                search_sync = true;
             } else {
                 cx.out.send(Request::Search(q));
             }
         }
-        // 新对话的活跃区域只在真发消息时算（扫全部根实例）；聊天栏宽度按点之前的算。
-        let (side, snap) = (self.board_area(cx)[0], cx.snap);
-        let stage = cx.live.as_deref().map(|l| &l.stage);
-        let intents = cx.chat.finish(cx.out, out, send_key, self.ui.link_at(), || stage.and_then(|s| region_here(snap, s, side)));
-        let any = !intents.is_empty() || !out.events.is_empty();
+        if self.search.sync_local(cx.snap, cx.theme, here) {
+            search_sync = true;
+        }
+        let intents = cx.chat.finish(cx.out, out, send_key, self.ui.link_at());
+        // 星芒片点了（这一页或别的页上，`ChatPane::want_picker`）：选白板的弹层在这里开。
+        let pick = std::mem::take(&mut cx.chat.want_picker);
+        if pick {
+            self.target_picker.toggle();
+        }
+        let any = pick || search_sync || !intents.is_empty() || !out.events.is_empty();
         for it in intents {
             match it {
                 Intent::Focus(region) => self.focus_region(cx, region),
                 Intent::Jump(node) => self.jump(cx, node),
-                Intent::Demo(board) => {
-                    if kb_domain::demo::is_board(cx.snap, board) {
-                        self.float_windows.open_frame(cx.snap, board);
-                    } else {
-                        self.float_windows.close_demo();
-                        _ = self.open_board(cx, board);
-                    }
-                }
-                Intent::OpenTarget(target) => self.open_target(cx, target),
+                Intent::Preview(node) => self.float_windows.peek(cx.snap, crate::float_window::Peek::Card(node)),
+                // 演示板和别的板一样开在白板上（design/ai-demo.md「目标白板」）。
+                Intent::Demo(board) => _ = self.open_board(cx, board),
                 Intent::Step { board, cards } => self.show_step(cx, board, &cards),
-                Intent::Said(text) => cx.nav.notice.show(text, true),
                 Intent::Send(_) | Intent::Keep(..) => unreachable!("finish 已经发走"),
+            }
+        }
+        let ctrl = cx.live.as_deref().is_some_and(|l| l.ctrl);
+        self.tray.set_ctrl(ctrl);
+        self.overlays.inbox.set_ctrl(ctrl);
+        if let Some(cid) = self.tray.take_pending_open() {
+            if ctrl {
+                self.tray.toggle_selected(cid);
+            } else {
+                self.apply(cx, crate::overlays::Effect::Open(cid, crate::page_doc::Origin::Inbox));
             }
         }
         if let (true, Some(l)) = (any, cx.live.as_deref()) {
@@ -266,7 +283,7 @@ impl BoardPage {
         use crate::board_picker::{Choice, key_of, space_of};
         let (snap, main) = (cx.snap, &cx.cmd.space.default_board);
         let target = match choice {
-            Choice::Main => snap.region_named(main).map(|r| r.id),
+            Choice::Main => kb_command::main_board(snap, cx.cmd).map(|s| s.region()),
             Choice::Board { id, .. } => Some(*id),
             _ => None,
         };
@@ -277,14 +294,12 @@ impl BoardPage {
             self.sketch.tool = kb_scene::ui::InkTool::Portal;
         } else if let Some(space) = space_of(snap, main, key_of(snap, main, choice)) {
             self.gesture.sel.clear();
-            if cx.out.send(Request::act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<kb_domain::Id>::new(), "region": space.region(), "parent": space.parent() }))) {
-                cx.nav.notice.show("已移走", true);
-            }
+            cx.out.send(Request::act("gather", serde_json::json!({ "ids": moving, "bring": Vec::<kb_domain::Id>::new(), "region": space.region(), "parent": space.parent() })));
         }
     }
 
     /// 收集盒托盘松手的落点：落在哪个框（没有就是当前空间）、换算成那个空间的局部坐标。卡和整块白板共用这一份。
-    fn tray_spot(cx: &Cx, at: [f32; 2]) -> Option<(Option<kb_domain::Id>, [f64; 2])> {
+    pub(crate) fn tray_spot(cx: &Cx, at: [f32; 2]) -> Option<(Option<kb_domain::Id>, [f64; 2])> {
         let l = cx.live.as_deref()?;
         let here = l.stage.camera.here();
         let into = Self::landing(&l.stage.board, at, &std::collections::HashSet::new(), here);
@@ -299,16 +314,43 @@ impl BoardPage {
         Some((into, pos))
     }
 
-    /// 托盘里拖出来松手的卡和整块白板落到白板上。
+    /// 托盘里拖出来松手的卡（单张或整叠）和整块白板落到白板上，或拖入左侧对话栏 / 顶部导航胶囊。
     pub(crate) fn tray_drops(&mut self, cx: &mut Cx) {
         let snap = cx.snap;
-        // 单张卡：收集盒里的散卡 `place`；收集盒白板里的卡已经有实例，`move` 它本身（不多出一个实例，一步、一次撤销）。
-        if let Some((node, from, at)) = self.tray.take_drop()
+        use crate::cross_drop::Source;
+        if let Some((nodes, at, from_external)) = self.tray.take_dropped_nav() {
+            if from_external && cx.nav.rect_of(crate::page::Opens::Inbox).is_some_and(|r| kb_ui::geom::contains(r, at)) {
+                cx.open = Some(crate::page::Opens::Inbox);
+            } else if let Some(target) = crate::cross_drop::target(cx.nav, Source::Tray, at) {
+                self.drop_cards(cx, nodes, target);
+            }
+        }
+        // 单张或整叠卡：收集盒里的散卡 `place`；收集盒白板里的卡已经有实例，`move` 它本身（不多出一个实例，一步、一次撤销）。
+        if let Some((stack, at)) = self.tray.take_drop_stack()
             && let Some((into, pos)) = Self::tray_spot(cx, at)
         {
-            match from {
-                Some(inst) => _ = cx.out.send(Request::act("move", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("instance", serde_json::json!(inst))]))),
-                None => _ = cx.out.send(Request::act("place", kb_command::at_args(snap, &cx.cmd.space, pos, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))]))),
+            let step_cmd = |(node, from): (kb_domain::Id, Option<kb_domain::Id>), p: [f64; 2]| match from {
+                Some(inst) => ("move", kb_command::at_args(snap, &cx.cmd.space, p, into, &[("instance", serde_json::json!(inst))])),
+                None => ("place", kb_command::at_args(snap, &cx.cmd.space, p, into, &[("node", serde_json::json!(node)), ("style", serde_json::json!(null))])),
+            };
+            if !stack.is_empty() {
+                let nodes: Vec<_> = stack.iter().map(|v| v.0).collect();
+                let [card_w, card_h] = cx.space.geometry.slot;
+                let step_x = card_w + cx.space.geometry.pad * 2.0;
+                let step_y = card_h + cx.space.geometry.pad * 2.0;
+                let steps: Vec<serde_json::Value> = stack
+                    .into_iter()
+                    .enumerate()
+                    .map(|(idx, item)| {
+                        let p = [pos[0] + (idx % 3) as f64 * step_x, pos[1] + (idx / 3) as f64 * step_y];
+                        let (name, args) = step_cmd(item, p);
+                        serde_json::json!({ "name": name, "args": args })
+                    })
+                    .collect();
+                let to = crate::ops::Destination::At { commands: steps, message: "已放到白板" };
+                if let Some(ticket) = cx.out.send(Request::Deliver { nodes: nodes.clone(), to }) {
+                    self.tray.placing(ticket, nodes, self.overlays.inbox.serial());
+                }
             }
         }
         // 收集盒托盘拖出整块白板：摆的是那块白板本身（连同里面的卡、子白板、排版），不另建、不复制；一次操作、一次撤销。

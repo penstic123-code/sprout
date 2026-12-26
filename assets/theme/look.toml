@@ -1,8 +1,16 @@
 # 外观设置的默认值；知识库的 settings.toml 的 [look] 逐项覆盖（设置页"外观"一节写）。
 [look]
-style = "warm"   # 桌面：warm 暖白 / cool 冷灰 / dark 深色，一份一个文件在 assets/theme/styles/
-# 设置页三张小桌面：[风格名, 块上的名字]，从左到右。
-choices = [["warm", "暖白"], ["cool", "冷灰"], ["dark", "深色"]]
+style = "warm"   # 桌面：warm 暖白 / cool 冷灰 / dark 深色 / night 夜读，一份一个文件在 assets/theme/styles/
+# 设置页四张小桌面：[风格名, 块上的名字]，从左到右。
+choices = [["warm", "暖白"], ["cool", "冷灰"], ["dark", "深色"], ["night", "夜读"]]
+# 空白处左键拖动：false = 平移画布（默认），true = 框选卡片（右键拖动始终平移）
+drag_marquee = false
+
+# 全局速记小窗的系统热键：不挡住正在看的软件，随时呼出置顶小纸条记一笔。空串 = 关闭系统热键。
+[quick]
+hotkey = "Ctrl+Alt+N"
+choices = [["Ctrl+Alt+N", "Ctrl + Alt + N"], ["Ctrl+Alt+S", "Ctrl + Alt + S"], ["Ctrl+Shift+N", "Ctrl + Shift + N"], ["Alt+Space", "Alt + 空格"], ["", "关闭"]]
+close_tray = true
 
 # 闪卡复习怎么揭开答案（ui-redesign.md「闪卡规矩」揭开）："flip" 翻面（默认，安静、快），"tear" 撕封纸。
 # 阅读页「选中即摘」：松开选区就摘成卡（默认关；顶栏图标钮开关，记在这里）。

@@ -25,7 +25,7 @@ pub struct Entry {
 }
 
 const fn e(key: &'static str, item: Item, icon: Icon, default_on: bool) -> Entry {
-    Entry { key, item, icon, default_on, glyph: matches!(item, Item::Undo) }
+    Entry { key, item, icon, default_on, glyph: matches!(item, Item::Inbox | Item::Undo) }
 }
 
 /// 全部能自定义的工具（顺序 = 默认条上的顺序，也是"⋯"菜单和备选架里的顺序）。
@@ -131,6 +131,8 @@ mod tests {
         let junk = ["gone".to_string(), "brush".into(), "brush".into(), "select".into()];
         assert_eq!(Layout::read(Some(&junk)).bar(), ["brush"]);
         assert_eq!(Layout::read(None), Layout::default());
+        assert!(Layout::default().has("inbox"));
+        assert!(entry("inbox").is_some_and(|e| e.glyph));
         std::fs::remove_dir_all(&dir).ok();
     }
 }

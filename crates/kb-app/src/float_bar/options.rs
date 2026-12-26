@@ -1,7 +1,8 @@
 //! 浮条每颗钮对应的一组选项（数据）：一级钮有哪几颗、点开后列哪些选项、每个选项写什么（`PatchEdit`）和胶囊长什么样（一张样卡的样式）。
 //! 名单在主题 `[float_bar]`，样子在 `[face.*]` 等表里：加一种卡面 = 主题里加一段、名单里加一个名字，不改这里。
+//! 样子只有一条规矩：每个选项的样卡只显示它自己这一项，别的都是中性的（默认卡面、无标题装饰、普通类型、中档字号、默认色），不跟选区别的设置走。
 
-use kb_theme::{Decor, Lod, NodePatch, NodeStyle, PatchEdit, Rgba, Theme};
+use kb_theme::{Lod, NodePatch, NodeStyle, PatchEdit, Rgba, Skin, Theme};
 
 use super::select::{Mode, Sel, Value};
 
@@ -11,9 +12,10 @@ pub enum Group {
     Color,
     Face,
     Heading,
-    /// 标题荧光笔 / 装饰的二级调色板（再点一次荧光笔进入，不在一级 `groups`）。
+    /// 标题荧光笔 / 下划线 / 页签的二级调色板（再点一次进入，不在一级 `groups`）。
     HeadingColor,
-    Decor,
+    /// 类型：卡片皮肤（普通 / 引用 / 代码 / 完成），不碰标题装饰。
+    Type,
     Size,
     Style,
     Cover,
@@ -28,7 +30,7 @@ impl Group {
             Group::Face => "face",
             Group::Heading => "heading",
             Group::HeadingColor => "heading_color",
-            Group::Decor => "decor",
+            Group::Type => "type",
             Group::Size => "size",
             Group::Style => "style",
             Group::Cover => "cover",
@@ -42,20 +44,20 @@ impl Group {
 /// 子白板（Frames）一级是 风格 · 标题（无 / 荧光笔 / 下划线，写 `cover`）· 封面（图片 / 无）· ⋯，去掉一级「颜色」，颜色收进「风格」面板下方（仅可改色样式出现，和卡片「卡面」一致）。
 pub fn groups(mode: Mode) -> &'static [Group] {
     match mode {
-        Mode::Cards => &[Group::Face, Group::Heading, Group::Decor, Group::Size, Group::More],
+        Mode::Cards => &[Group::Face, Group::Heading, Group::Type, Group::Size, Group::More],
         Mode::Frames => &[Group::Style, Group::Heading, Group::Cover, Group::More],
         Mode::Mixed => &[Group::Color, Group::More],
         Mode::Portal => &[Group::PortalLook, Group::Cover, Group::More],
     }
 }
 
-/// 一个选项：写什么、是不是当前值、胶囊（或装饰样卡）怎么画。
+/// 一个选项：写什么、是不是当前值、胶囊怎么画。
 pub struct Opt {
     pub edit: PatchEdit,
     pub on: bool,
     pub look: NodeStyle,
-    /// 装饰组对应的皮肤装饰（None = 无装饰）。
-    pub decor: Option<Decor>,
+    /// 标题、类型画缩样卡：样卡穿的皮肤（标题装饰带的装饰已合进去）；别的组 None。
+    pub skin: Option<Skin>,
     /// 字号相对中档的倍数（只有"字号"这组不是 1）。
     pub scale: f32,
     /// 选项底下的短名字（卡面取 [toolbar] faces，其余取 [float_bar] names）。
@@ -77,7 +79,7 @@ fn name_of(theme: &Theme, edit: &PatchEdit) -> String {
         PatchEdit::Face(n) => n.as_ref().and_then(|n| theme.toolbar.faces.get(n)).cloned().unwrap_or_default(),
         PatchEdit::Heading(n) => pick("heading", &b.headings, n, 0),
         PatchEdit::Cover(n) => pick("heading", &b.frame_headings, n, 0),
-        PatchEdit::Skin(n) => pick("decor", &b.decors, n, 0),
+        PatchEdit::Skin(n) => pick("type", &b.types, n, 0),
         PatchEdit::Text(n) => pick("size", &b.sizes, n, 0),
         PatchEdit::Frame(n) => pick("style", &b.region_styles, n, 1),
         _ => String::new(),
@@ -93,24 +95,30 @@ fn spec<'a>(g: Group, theme: &'a Theme, sel: &'a Sel) -> Option<(&'a Value, Make
         Group::Face => (&sel.face, PatchEdit::Face, &b.faces),
         Group::Heading if sel.mode == Mode::Frames => (&sel.cover, PatchEdit::Cover, &b.frame_headings),
         Group::Heading => (&sel.heading, PatchEdit::Heading, &b.headings),
-        Group::Decor => (&sel.skin, PatchEdit::Skin, &b.decors),
+        Group::Type => (&sel.skin, PatchEdit::Skin, &b.types),
         Group::Size => (&sel.text, PatchEdit::Text, &b.sizes),
         Group::Style => (&sel.frame, PatchEdit::Frame, &b.region_styles),
         Group::Color | Group::HeadingColor | Group::Cover | Group::PortalLook | Group::More => return None,
     })
 }
 
-/// 一张样卡按这一份覆盖合出来的样式（颜色用选区现在的色，胶囊才读作"这个卡面"）。
-/// skin 是选区此刻的装饰（色带、引号……）：样卡带着它，标题装饰、字号的小样才和真卡一样压在同一条装饰上。同时返回这张样卡的装饰（真装饰在 kb-scene skins）。
-fn card_look(theme: &Theme, tint: Option<&str>, hl_tint: Option<&str>, skin: Option<&str>, edit: Option<&PatchEdit>) -> (NodeStyle, Option<Decor>) {
-    let text = PatchEdit::Tint(tint.map(String::from)).apply(None).ok().flatten();
-    let text = if let Some(h) = hl_tint { PatchEdit::HlTint(Some(h.into())).apply(text.as_deref()).ok().flatten().or(text) } else { text };
-    let text = if let Some(k) = skin { PatchEdit::Skin(Some(k.into())).apply(text.as_deref()).ok().flatten().or(text) } else { text };
-    let text = edit.and_then(|e| e.apply(text.as_deref()).ok().flatten()).or(text);
+/// 一张中性样卡只改这一项（edit）合出来的样子和它穿的皮肤：中性 = 笔记卡的默认，标题不装饰（标题组自己的 edit 盖掉这一句）。
+/// mini = 标题、类型的缩样卡：像摆在一块 `[float_bar] tint` 色的区域里（纸不染色，荧光笔、色带、页签取这一家的色，小样上才看得清）；
+/// 卡面、字号不垫这一层：卡面的颜色就是它自己这一项（便签是便签黄）。
+fn card_look(theme: &Theme, edit: &PatchEdit, mini: bool) -> (NodeStyle, Skin) {
+    let plain = PatchEdit::Heading(Some("none".into())).apply(None).ok().flatten();
+    let text = edit.apply(plain.as_deref()).ok().flatten();
     let patch = text.and_then(|t| theme.parse_patch(&t).ok()).unwrap_or_default();
-    let look = theme.look(Lod::Card, "note", &[], Some(&patch), None, &[]);
-    let decor = look.skin.decor.first().copied().or_else(|| look.skin.mark.as_ref().map(|_| Decor::Numeral));
-    (look.style, decor)
+    let region = NodePatch { tint: Some(theme.float_bar.tint.clone()), ..NodePatch::default() };
+    let base: &[&NodePatch] = if mini { &[&region] } else { &[] };
+    let look = theme.look(Lod::Card, "note", base, Some(&patch), None, &[]);
+    (look.style, look.skin.clone())
+}
+
+/// 这种标题装饰有没有自己的颜色可挑（荧光笔、下划线、页签有；无、色带、大标题没有）：当前那枚再点一次才开标题笔色。
+pub fn heading_tintable(theme: &Theme, name: &str) -> bool {
+    let hl = card_look(theme, &PatchEdit::Heading(Some(name.into())), true).0.hl;
+    hl.mark.0[3] > 0.0 || hl.line > 0.0 || hl.tab[0] > 0.0
 }
 
 /// 区域样式的样子：底和边线（取这一档的 [frame.look.*]，颜色走 Frame::resolve_fill / resolve_stroke，与白板实画一致）。
@@ -136,52 +144,47 @@ pub fn frame_look(theme: &Theme, tint: Option<&str>, name: Option<&str>) -> Node
 pub fn current(g: Group, theme: &Theme, sel: &Sel) -> Option<Opt> {
     let (value, make, _) = spec(g, theme, sel)?;
     let name = value.clone().flatten();
-    Some(option(g, theme, sel, make(name), true))
+    Some(option(g, theme, make(name), true))
 }
 
 /// 这一组的全部选项。
 pub fn options(g: Group, theme: &Theme, sel: &Sel) -> Vec<Opt> {
     let Some((value, make, names)) = spec(g, theme, sel) else { return Vec::new() };
-    let first = (g != Group::Face && g != Group::Heading && g != Group::Decor && g != Group::Size).then_some(None);
-    // 卡面 / 边框 / 标题装饰 / 装饰 / 字号：名单本身就是全部；区域样式第一格是"默认"。
+    let first = (g == Group::Style).then_some(None);
+    // 卡面 / 标题 / 类型 / 字号：名单本身就是全部；区域样式第一格是"默认"。
     let all = first.into_iter().chain(names.iter().map(|n| Some(n.clone())));
     all.map(|n| {
-        let on = value.as_ref().is_some_and(|v| *v == n || (g == Group::Decor && v.is_none() && n.as_deref() == Some("card")));
-        option(g, theme, sel, make(n), on)
+        let on = value.as_ref().is_some_and(|v| *v == n || (g == Group::Type && v.is_none() && n.as_deref() == Some("card")));
+        option(g, theme, make(n), on)
     })
     .collect()
 }
 
-fn option(g: Group, theme: &Theme, sel: &Sel, edit: PatchEdit, on: bool) -> Opt {
-    let tint = sel.tint.clone().flatten();
-    let tint = tint.as_deref();
-    let hl_tint = sel.hl_tint.clone().flatten();
-    let hl_tint = hl_tint.as_deref();
-    let skin = sel.skin.clone().flatten();
-    // 标题、字号这些小样画在选区此刻的装饰上；装饰组的小样是它自己（edit 里的皮肤盖过选区的）。
-    let card = |edit: &PatchEdit| card_look(theme, tint, hl_tint, skin.as_deref(), Some(edit));
-    let (look, decor, scale) = match (&edit, g) {
-        (PatchEdit::Frame(n), _) => (frame_look(theme, tint, n.as_deref()), None, 1.0),
+fn option(g: Group, theme: &Theme, edit: PatchEdit, on: bool) -> Opt {
+    let (look, skin, scale) = match (&edit, g) {
+        (PatchEdit::Frame(n), _) => (frame_look(theme, None, n.as_deref()), None, 1.0),
         (PatchEdit::Text(_), _) => {
-            let (look, decor) = card(&edit);
-            let mid = card(&PatchEdit::Text(Some("m".into()))).0.title.size;
+            let look = card_look(theme, &edit, false).0;
+            let mid = card_look(theme, &PatchEdit::Text(Some("m".into())), false).0.title.size;
             let scale = look.title.size / mid;
-            (look, decor, scale)
+            (look, None, scale)
         }
-        // 区域的"标题"钮写的是 cover，样子按对应的标题装饰画（text = 无装饰）；区域没有卡的装饰。
+        // 区域的"标题"钮写的是 cover，样子按对应的标题装饰画缩样卡（text = 无装饰）。
         (PatchEdit::Cover(c), Group::Heading) => {
             let heading = match c.as_deref() {
                 Some(h @ ("mark" | "line")) => h,
                 _ => "none",
             };
-            (card_look(theme, tint, hl_tint, None, Some(&PatchEdit::Heading(Some(heading.into())))).0, None, 1.0)
+            let (look, skin) = card_look(theme, &PatchEdit::Heading(Some(heading.into())), true);
+            (look, Some(skin), 1.0)
         }
         (PatchEdit::Cover(_), _) => (NodeStyle::default(), None, 1.0),
-        _ => {
-            let (look, decor) = card(&edit);
-            (look, decor, 1.0)
+        (_, Group::Heading | Group::Type) => {
+            let (look, skin) = card_look(theme, &edit, true);
+            (look, Some(skin), 1.0)
         }
+        _ => (card_look(theme, &edit, false).0, None, 1.0),
     };
     let name = name_of(theme, &edit);
-    Opt { edit, on, look, decor, scale, name }
+    Opt { edit, on, look, skin, scale, name }
 }

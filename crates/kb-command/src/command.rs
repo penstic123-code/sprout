@@ -17,11 +17,25 @@ pub struct Cx<'a> {
     pub ctx: &'a crate::Ctx,
     /// 界面正拖着、正编辑的实例（`Engine::set_busy`）：`room` 不挪它们。
     pub busy: &'a std::sync::Mutex<std::collections::HashSet<Id>>,
+    /// 用户眼前这块白板的地址（`Engine::set_here`，规划时读一次）：写板的命令没给白板时的落点（target.rs）。
+    pub here: Option<Id>,
+    /// 用户正看着的地图和视野中心（`Engine::set_here`）：没给坐标的卡放这附近（target.rs `near`）。
+    pub centre: Option<Centre>,
     /// 软件挂在 Engine 上的"现在整理"入口（`organize` 命令用）；没有软件在跑就是空的。
     pub organizer: &'a std::sync::OnceLock<crate::Organizer>,
+    /// 软件装的量卡法（`Engine::set_measure`）；命令要东西多大经 `geo()` 拿，不直接读设置。
+    pub measure: &'a std::sync::OnceLock<crate::Measure>,
 }
 
+/// 用户正看着的地图（单独打开的那张地图的框实例，None = 主地图根空间）和视野中心（那张地图自己的坐标，同 `map_state`）。
+pub type Centre = (Option<Id>, [f64; 2]);
+
 impl Cx<'_> {
+    /// 设置里的 `[space]` 加量卡法（measure.rs）。
+    pub fn geo(&self) -> crate::Geo<'_> {
+        crate::Geo { cfg: &self.settings.space, measure: self.measure.get() }
+    }
+
     /// 此刻的"正在动"的集合（规划时读一次）。
     pub fn busy(&self) -> std::collections::HashSet<Id> {
         self.busy.lock().expect("busy 锁坏了").clone()

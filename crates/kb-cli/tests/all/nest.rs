@@ -92,7 +92,7 @@ fn growing_frame_pushes_nobody_and_inner_topic_collects() {
     let (f, fi) = card(&e, "框", [0.0, 0.0]);
     let (_, bi) = card(&e, "邻居", [295.0, 0.0]);
     let n = id(&e.exec("create", json!({ "title": "别处", "body": "别处", "status": "confirmed" }), &u).unwrap(), "id");
-    let zi = id(&e.exec("place", json!({ "node": n.to_string(), "region": "别的白板", "pos": [295.0, 0.0] }), &u).unwrap(), "instance");
+    let zi = id(&e.exec("place", json!({ "node": n.to_string(), "region": "别的白板", "new": true, "pos": [295.0, 0.0] }), &u).unwrap(), "instance");
     let kids: Vec<(Id, Id)> = (0..3).map(|k| card(&e, &format!("子{k}"), [0.0, 2000.0 + k as f64 * 400.0])).collect();
     for (c, _) in &kids {
         e.exec("connect", json!({ "from": f.to_string(), "to": c.to_string(), "type": "child" }), &u).unwrap();

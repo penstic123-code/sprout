@@ -1,5 +1,5 @@
 //! 页上那份东西（kb-scene `page::Doc`：解析好的正文、照片比例、路径）在后台取，界面线程不读盘。
-//! 编辑页和聚焦看各拿一份（page_view.rs、focus_view.rs），取法只有这一处：快照、主题、笔记变了就交后台重取，取回之前照旧画上一份。
+//! 卡片浮窗（float_window/body_card.rs）和播放视图的文档后台加载：取法只有这一处，快照、主题、笔记变了就交后台重取，取回之前照旧画上一份。
 
 use std::{path::Path, sync::Arc};
 
@@ -7,7 +7,18 @@ use kb_domain::{Id, Mentions, Snapshot};
 use kb_scene::page::Doc;
 use kb_theme::Theme;
 
-use crate::{background::Keyed, crumbs, page_view::Origin};
+use crate::{background::Keyed, crumbs};
+
+/// 这张纸是从哪儿打开的：路径怎么写（白板卡是所在各层框，收集盒卡写"收集盒"）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// 白板上的这张卡（实例）：路径是它所在的各层框。
+    Card(Id),
+    /// 不在白板上的笔记（关系、目录、日程、闪卡里点开的）：没有路径。
+    Note,
+    /// 在收集盒里的纸：路径是"收集盒"。
+    Inbox,
+}
 
 /// 页上那份东西是给谁算的：笔记、快照版本、主题版本、自动链接那份的地址（白板缓存重建后反链变了要重取）。
 type Key = (Id, u64, u64, usize);
@@ -27,11 +38,6 @@ pub struct DocFetch {
 impl DocFetch {
     pub fn doc(&self) -> Option<&Arc<Doc>> {
         self.doc.as_ref()
-    }
-
-    /// 换了一篇笔记：上一篇的页不再画（还在路上的旧活回来时按 key 丢掉）。
-    pub fn clear(&mut self) {
-        (self.doc, self.key) = (None, None);
     }
 
     /// 交了还没取回，且得自己轮询（窗口里结果会叫醒重画，不用每帧问）。

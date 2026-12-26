@@ -2,7 +2,7 @@
 //! 构造时只读：读笔记、解析链接、判重（twin.rs）、先定好每张卡的 id 和它在 notes/ 里的文件名；
 //! 真正往 files/ 复制附件推迟到这个单元被拼进一批时（`steps`），取消了的就不复制（例外：库里有一张可能是同一篇时，
 //! 要先复制才比得出附件是不是同一份）；复制只有这一条路（导入线程上的 `Store::import_file`），
-//! 图片、音频、视频、PDF 都是放好之后交 `create`，命令线程上不复制大文件。
+//! 图片、音频、视频、PDF、EPUB 都是放好之后交 `create`，命令线程上不复制大文件。
 //! 对话导出（`Kind::Json`，chat.rs 按内容认）一个文件出好几张卡：每段对话一个单元（`Unit::Chat`），一律是草稿（是要每日整理摘成卡的原始材料），
 //! 原文件也放进 files/、正文末尾一行链到它（原始材料保留）。认不出的 `.json` 不出单元。
 //! 文件夹的主题卡不是单独的单元：成员的单元里带着"必要时先建主题卡、再连成员"，所以一批里的成员总连着它们的主题卡，中途取消文件夹结构也是全的。
@@ -148,8 +148,8 @@ pub struct Pipeline<'a> {
     unrecognized: bool,
 }
 
-/// PDF 卡的正文是一行指向 files/ 的链接，文字是书名（这里是文件名；元数据里的书名要 PDFium，归 kb-reader）。
-fn pdf_body(title: &str, file: &str) -> String {
+/// PDF / EPUB 卡的正文是一行指向 files/ 的链接，文字是书名（这里是文件名；元数据里的书名归 kb-reader）。
+fn book_body(title: &str, file: &str) -> String {
     format!("[{}](<../{}/{file}>)\n", title.replace(['[', ']'], " ").trim(), media::FILES_DIR)
 }
 
@@ -346,8 +346,8 @@ impl<'a> Pipeline<'a> {
                 }
                 None => return Vec::new(),
             },
-            Kind::Pdf => match files.copy(tree, i) {
-                Some(f) => json!({ "name": "create", "args": { "id": id, "title": title, "body": pdf_body(&title, &f), "status": status, "props": record } }),
+            Kind::Pdf | Kind::Epub => match files.copy(tree, i) {
+                Some(f) => json!({ "name": "create", "args": { "id": id, "title": title, "body": book_body(&title, &f), "kind": "source", "status": status, "props": record } }),
                 None => return Vec::new(),
             },
         };
@@ -377,13 +377,13 @@ fn find_twin(tree: &Tree, i: usize, src: Option<&note::Source>, found: &[Link], 
             let props: Props = frontmatter::fields(&src.props).into_iter().map(|(k, v)| (k.to_string(), v)).collect();
             pick(have, &body, &props, &src.aliases)
         }
-        Kind::Media(_) | Kind::Pdf => {
+        Kind::Media(_) | Kind::Pdf | Kind::Epub => {
             if !shared.existing.titled(e.stem()) {
                 return None;
             }
             // 同名附件内容不同是两样东西：放进 files/ 拿到名字（同内容才会同名）再比。
             let file = files.copy(tree, i)?;
-            let (title, body) = if e.kind == Kind::Pdf { (e.stem().to_string(), pdf_body(e.stem(), &file)) } else { media_card(&file) };
+            let (title, body) = if matches!(e.kind, Kind::Pdf | Kind::Epub) { (e.stem().to_string(), book_body(e.stem(), &file)) } else { media_card(&file) };
             pick(shared.existing.candidates(snap, &title, &body), &body, &Props::new(), &[])
         }
         Kind::Json => None,

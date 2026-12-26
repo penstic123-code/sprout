@@ -22,21 +22,22 @@ pub fn open_or_new<T: DeserializeOwned>(cx: &Cx, kind: &str, noun: &str, id: Opt
         return Ok((Some(before.clone()), before, data));
     }
     // 放进框要写清放在框里哪里；框的白板就是组件的白板，给了 parent 时可省略 region。
-    let frame = at.parent.map(|p| super::frame(cx.snap, p, None)).transpose()?.flatten();
     if at.parent.is_some() && at.pos.is_none() {
         return Err("放进框要同时给 pos".into());
     }
-    let region_id = match frame {
-        Some(f) => f.region,
-        None => {
-            let want = at.region.ok_or_else(|| format!("新建{noun}要给 region"))?;
-            cx.snap.region_named(want).ok_or_else(|| format!("找不到白板：{want}"))?.id
-        }
-    };
+    if at.parent.is_none() && at.region.is_none() {
+        return Err(format!("新建{noun}要给 region"));
+    }
+    // 白板按 target.rs 认（区域、子白板、地图）；组件命令只出一条改动，所以不随它建区域：主地图还没有就报错。
+    let (space, made) = crate::target::space(cx, at.region, at.parent)?;
+    if !made.is_empty() {
+        return Err("还没有白板".into());
+    }
+    let (region_id, frame) = (space.region(), space.parent());
     let data = make()?;
-    // 没给位置就放在区域的左上角：用户之后自己拖。
-    let pos = at.pos.unwrap_or_else(|| cx.snap.regions.get(&region_id).map_or([0.0, 0.0], |r| [r.bounds[0], r.bounds[1]]));
-    let comp = Component { id: new_id(), kind: kind.into(), region: region_id, parent: frame.map(|f| f.id), pos, size: None, z: 0.0, data: String::new() };
+    // 没给位置就放在区域的左上角（进框是框的局部原点）：用户之后自己拖。
+    let pos = at.pos.unwrap_or_else(|| cx.snap.regions.get(&region_id).filter(|_| frame.is_none()).map_or([0.0, 0.0], |r| [r.bounds[0], r.bounds[1]]));
+    let comp = Component { id: new_id(), kind: kind.into(), region: region_id, parent: frame, pos, size: None, z: 0.0, data: String::new() };
     Ok((None, comp, data))
 }
 

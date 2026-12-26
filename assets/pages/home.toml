@@ -1,26 +1,19 @@
 # 主页（design/views.md「页面」，restyle-v3.md 第 5 节主人定：主页就是第一张自建页面）：第一次点导航的"主页"时照这里建出来，
 # 之后它就是用户的普通页面，随便改、删；删了再点"主页"就再建一次（= 恢复默认）。
 # at、size 是格子数（格子多大见 assets/commands/defaults.toml 的 [page]），data 是那种组件自己的数据（视图见 views.md「存什么」）。
-# 默认只摆三张纸：左列今天、待确认，右列最近（学习进度等放在“加一块”里，blocks.toml）；每块的 `show` / `source` 点开可以换。
+# 默认只摆两块：本月日历 + 热力图（日历在上、热力图在下）；今天、待确认、最近等放在“加一块”里（blocks.toml）。每块的 `show` / `source` 点开可以换。
 name = "主页"
 
-# 今天：约好今天的待办（带时刻的也算），时间 + 区域色签。
+# 本月日历：有 due 的卡落在那一天。
 [[component]]
 kind = "view"
 at = [0, 0]
-size = [15, 9]
-data = { title = "今天", show = "todo", plain = true, query = { filter = [{ key = "due", op = "eq", value = "today" }], sort = [{ key = "due" }] } }
+size = [20, 12]
+data = { title = "本月日历", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
 
-# 待确认：整理留下还没点的提议，点右边的钮确认或不要。
+# 热力图：一列一周，最后一列排到今天。
 [[component]]
 kind = "view"
-at = [0, 9]
-size = [15, 8]
-data = { title = "待确认", source = "waiting", show = "proposals" }
-
-# 最近：最近改过的两张卡（一行放不下三张，多了也看不见，所以只取两张）。
-[[component]]
-kind = "view"
-at = [15, 0]
-size = [15, 6]
-data = { title = "最近", show = "gallery", limit = 2, query = { sort = [{ key = "updated", desc = true }] } }
+at = [0, 12]
+size = [20, 6]
+data = { title = "热力图", show = "heatmap" }

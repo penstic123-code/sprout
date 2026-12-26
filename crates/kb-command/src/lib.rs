@@ -7,7 +7,9 @@ mod commands;
 mod flashcards;
 mod goals;
 mod grant;
+mod grow;
 mod ids;
+mod measure;
 mod model_text;
 mod nest;
 mod notes;
@@ -20,6 +22,7 @@ mod schema;
 mod settings;
 mod spot;
 mod summary;
+mod target;
 mod tool_schema;
 mod view_rows;
 mod view_window;
@@ -29,14 +32,16 @@ use std::sync::Arc;
 use kb_domain::{Actor, Operation, Store, StoreError};
 use serde_json::{json, Value};
 
-pub use command::{Command, Cx, Plan, Traits};
+pub use command::{Centre, Command, Cx, Plan, Traits};
 pub use commands::{card_face, TOPIC_KIND};
-pub use grant::{Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
+pub use grant::{new_token, Done, TurnGrant, ENV_TURN, ENV_TURN_DENY, OVER_LIMIT};
 pub use ids::fix_for_shots;
+pub use measure::{Card, Geo, Measure};
 pub use schema::id as id_param;
 pub use settings::{PageSettings, Settings, SpaceSettings, UsageSettings};
 pub use spot::{at_args, crowded, room_in};
 pub use model_text::{clip, compact, decode, render, shorten, shorten_lines, tool_call, OutputSettings, ShortIds, ToolOut};
+pub use target::main as main_board;
 pub use summary::{board_summary, canvas_summary, selected_lines, summary_delta};
 pub use tool_schema::{describe, slim, tool_specs, ToolSpec};
 pub use view_rows::{calendar_of, feed as view_feed, rows as view_rows};
@@ -103,8 +108,14 @@ pub struct Engine {
     grants: grant::Grants,
     /// 界面此刻正拖着、正编辑的实例：`room` 不挪它们（界面经 `set_busy` 写，规划时读一次）。
     busy: std::sync::Mutex<std::collections::HashSet<kb_domain::Id>>,
+    /// 用户眼前这块白板的地址（界面经 `set_here` 写）：写板的命令没给白板时落在这里（target.rs）。没开软件是 None，落主地图。
+    here: std::sync::Mutex<Option<kb_domain::Id>>,
+    /// 用户正看着的那张地图和视野中心（界面经 `set_here` 写）：没给坐标的卡放在这附近（target.rs `near`）。
+    centre: std::sync::Mutex<Option<Centre>>,
     /// 软件起的"现在整理"入口（`set_organizer`）：返回给模型的一句话（started / already running）或选的连接的问题。
     organizer: std::sync::OnceLock<Organizer>,
+    /// 软件装的量卡法（`set_measure`，measure.rs）：放卡、让位、长高顶边不动都按量好的尺寸；没装按槽估。
+    measure: std::sync::OnceLock<Measure>,
 }
 
 /// 起一轮后台整理；立刻返回，不等整理跑完。
@@ -113,7 +124,7 @@ pub type Organizer = Arc<dyn Fn() -> Result<String, String> + Send + Sync>;
 impl Engine {
     /// settings：`Settings::load(Some(知识库文件夹))`；测试用 `Settings::load(None)`。
     pub fn new(store: Arc<dyn Store>, settings: Settings) -> Engine {
-        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings, grants: Default::default(), busy: Default::default(), organizer: Default::default() }
+        Engine { store, replay: replay_cache::Replay::new(settings.replay.cache_size), settings, grants: Default::default(), busy: Default::default(), here: Default::default(), centre: Default::default(), organizer: Default::default(), measure: Default::default() }
     }
 
     /// 命令层设置（打开知识库时读的那一份；白板的 `[space]` 也从这里取，不另读文件）。
@@ -126,9 +137,25 @@ impl Engine {
         let _ = self.organizer.set(organizer);
     }
 
+    /// 软件打开知识库时装上量卡法（kb-scene ruler.rs 包一层）；只能装一次。
+    pub fn set_measure(&self, measure: Measure) {
+        let _ = self.measure.set(measure);
+    }
+
+    /// 设置里的 `[space]` 加量卡法：命令层以外要"东西多大"（AI 演示找落点、界面问挤不挤）也经它。
+    pub fn geo(&self) -> Geo<'_> {
+        Geo { cfg: &self.settings.space, measure: self.measure.get() }
+    }
+
     /// 界面报来的"正在动"的实例（拖开始写、松手清）；会话线程上的 AI 放东西时 `room` 绕开它们。
     pub fn set_busy(&self, ids: std::collections::HashSet<kb_domain::Id>) {
         *self.busy.lock().expect("busy 锁坏了") = ids;
+    }
+
+    /// 界面报来的"用户眼前这块白板"（kb-app nav.rs `board_here` 的结果，经命令线程转来）和正看着的地图、视野中心。
+    pub fn set_here(&self, here: Option<kb_domain::Id>, centre: Option<Centre>) {
+        *self.here.lock().expect("here 锁坏了") = here;
+        *self.centre.lock().expect("centre 锁坏了") = centre;
     }
 
     pub fn store(&self) -> &dyn Store {
@@ -203,10 +230,14 @@ impl Engine {
         let cmd = commands::find(name).ok_or_else(|| Error::Unknown(name.into()))?;
         admit(cmd, ctx).map_err(Error::Plan)?;
         crate::schema::validate(&cmd.schema(), &args).map_err(Error::Plan)?;
-        let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx, busy: &self.busy, organizer: &self.organizer }, args).map_err(Error::Plan)?;
+        let mut plan = cmd.plan(&Cx { snap, store: &*self.store, replay: &self.replay, settings: &self.settings, ctx, busy: &self.busy, here: *self.here.lock().expect("here 锁坏了"), centre: *self.centre.lock().expect("centre 锁坏了"), organizer: &self.organizer, measure: &self.measure }, args).map_err(Error::Plan)?;
         // raw 的命令（撤销 / 重做原样倒回别的操作，settle 本身就是收拾的结果）不再按规则修；其余每次规划完保持空间父级和包含关系一致。
         if !cmd.traits().raw && !plan.changes.is_empty() {
-            nest::follow(snap, &mut plan.changes, &self.settings.space).map_err(Error::Plan)?;
+            let geo = self.geo();
+            // 先定卡长高后的位置（顶边不动），再按新尺寸收拾框（nest 里框长大、让位都要量好的尺寸）。
+            let sizes = geo.sizes(snap, &plan.changes);
+            grow::follow(snap, &mut plan.changes, &sizes);
+            nest::follow(snap, &mut plan.changes, geo, &sizes).map_err(Error::Plan)?;
             // 新嵌进框里的框没有自己的色就取一个，不和外面、兄弟撞（board_tint.rs）。
             board_tint::follow(snap, &mut plan.changes, &self.settings.space);
         }

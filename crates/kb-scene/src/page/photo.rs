@@ -7,8 +7,15 @@ use kb_domain::media::Media;
 use super::{Col, doc::Photo, fill, frame, line, text};
 use crate::{draw::{Prim, Rect, contains}, painter::Painter, sheet};
 
+/// 可移植的 Markdown 图片标题。其余标题一律保持原样。
+pub fn width_scale(s: &str) -> f32 {
+    s.trim_end().strip_suffix("\")").and_then(|x| x.rsplit_once(" \"sprout-width="))
+        .and_then(|(_, n)| n.parse::<u16>().ok()).filter(|v| (1..=1000).contains(v))
+        .map_or(1., |n| f32::from(n) / 1000.)
+}
+
 /// 悬停在图片/音视频块上时右上角画圆形删除钮（×），并把热区记进 c.photo_del。
-fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
+fn media_buttons(p: &mut Painter, c: &Col, rect: Rect, image: Option<&std::sync::Arc<str>>) {
     if p.dry {
         return;
     }
@@ -18,6 +25,11 @@ fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
     let gap = (c.r.todo_gap * d).min((h - sz) / 2.0).max(0.0);
     let btn = [rect[2] - gap - sz, rect[1] + gap, rect[2] - gap, rect[1] + gap + sz];
     c.photo_del.set(Some(btn));
+    let copy = [btn[0] - gap - sz, btn[1], btn[0] - gap, btn[3]];
+    let image = image.filter(|_| copy[0] >= rect[0] + gap);
+    if let Some(src) = image {
+        c.media_open.set(Some((copy, src.clone(), Media::Image)));
+    }
     let hovered = c.pointer.is_some_and(|pt| contains(rect, pt));
     if !hovered {
         return;
@@ -26,6 +38,15 @@ fn del_button(p: &mut Painter, c: &Col, rect: Rect) {
     let q = sz / 2.0 / 2.0;
     let [x0, y0, x1, y1] = [btn[0] + q, btn[1] + q, btn[2] - q, btn[3] - q];
     let w = c.r.check_width * d;
+    if image.is_some() {
+        fill(p, copy, sz / 2.0, c.paper.rule.color);
+        let x = copy[0] + q;
+        let y = copy[1] + q;
+        let step = q / 2.0;
+        let edge = q * 2.0;
+        line(p, vec![[x, y + edge - step], [x, y], [x + edge - step, y]], c.paper.fill, w);
+        frame(p, [x + step, y + step, x + edge, y + edge], c.paper.fill, w);
+    }
     line(p, vec![[x0, y0], [x1, y1]], c.paper.fill, w);
     line(p, vec![[x1, y0], [x0, y1]], c.paper.fill, w);
 }
@@ -109,7 +130,7 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
             c.media_open.set(Some((top_hit, src.clone(), Media::Audio)));
             c.audio_seek.set(Some((track_r, src.clone())));
         }
-        del_button(p, c, rect);
+        media_buttons(p, c, rect, None);
         return total_h;
     }
     if let Some(Media::Video) = ph.media {
@@ -131,7 +152,7 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
         {
             c.media_open.set(Some((rect, src.clone(), Media::Video)));
         }
-        del_button(p, c, rect);
+        media_buttons(p, c, rect, None);
         return th + py * 2.0;
     }
     let (pr, d) = (c.print, c.d);
@@ -142,6 +163,9 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
     if h > cap {
         (h, w) = (cap, cap * ph.aspect);
     }
+    let full = w;
+    w *= ph.scale;
+    h *= ph.scale;
     let x = c.x + c.w / 2.0 - w / 2.0;
     let rect = [x, y, x + w, y + h];
     let r = (pr.radius * d).min(w / 2.0).min(h / 2.0);
@@ -154,9 +178,10 @@ pub fn paint(p: &mut Painter, c: &Col, ph: &Photo, alt: &str, y: f32) -> f32 {
     } else if ph.missing {
         crate::slots::placeholder(p, rect);
     } else if let Some(src) = ph.src.as_ref() {
+        c.picture.set(Some((rect, full)));
         sheet::photo(p.out, rect, shape, src, p.opacity);
     }
-    del_button(p, c, rect);
+    media_buttons(p, c, rect, ph.src.as_ref().filter(|_| !ph.missing));
     let mut total = h;
     if !alt.is_empty() {
         total += pr.caption_gap * d + text(p, alt, &c.t.small, c.x + pr.caption_x * d, rect[3] + pr.caption_gap * d, c.w);

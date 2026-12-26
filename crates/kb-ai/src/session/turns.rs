@@ -51,6 +51,11 @@ impl TurnHandle {
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::Relaxed);
     }
+
+    #[doc(hidden)]
+    pub fn for_test(events: Receiver<SessionEvent>) -> TurnHandle {
+        TurnHandle { events, cancel: Arc::new(AtomicBool::new(false)) }
+    }
 }
 
 impl Drop for TurnHandle {

@@ -23,21 +23,19 @@ pub struct In<'a> {
     pub win: [f32; 2],
     pub dpr: f32,
     pub pointer: Option<[f32; 2]>,
-    /// 读书小窗开着（右侧就不是主白板，不放这个钮）。
-    pub in_window: bool,
 }
 
 impl ReadPage {
-    /// 分屏读书且右侧显示主白板（未开读书小窗）时，在右侧白板左上角放「切换工作白板」按钮，避免和左栏顶条混在一起。返回弹层是否还在动。
+    /// 分屏读书时，在右侧白板左上角放「切换工作白板」按钮，避免和左栏顶条混在一起。返回弹层是否还在动。
     pub fn side_switch(&self, ui: &mut Ui, picker: &mut BoardPicker, rect: &mut Rect, c: &In) -> bool {
         let (theme, dpr, win) = (c.theme, c.dpr, c.win);
-        if !self.half() || c.in_window {
+        if !self.half() {
             return false;
         }
         let Some((_, book_title, cur_target)) = self.reading_book() else { return false };
         let split_x = win[0] * self.split_ratio(theme.ui.read.split);
         let pad = theme.ui.page.bar_gap * dpr;
-        let label = cur_target.label().to_string();
+        let label = cur_target.label(c.snap).to_string();
         let bs = theme.ui_style("button", &[]);
         let bh = ui.size("button")[1];
         let bw = (kb_scene::measure::width(&label, bs.title.size, bs.title.tracking) * dpr + ui.size("icon")[0] + pad * 2.5).min((win[0] - split_x - pad * 2.0).max(140.0 * dpr));

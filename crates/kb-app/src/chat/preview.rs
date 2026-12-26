@@ -264,7 +264,7 @@ pub fn fit(snap: &Snapshot, theme: &Theme, geometry: Geometry, region: Id, size:
     let spaces = Spaces::of(snap, geometry);
     for i in snap.instances.iter().filter(|i| i.region == region) {
         let p = spaces.convert(i.parent, None, i.pos);
-        let [hw, hh] = i.size.unwrap_or(geometry.slot).map(|v| v / 2.0);
+        let [hw, hh] = kb_layout::space::footprint(i.size, geometry.slot).map(|v| v / 2.0);
         b = [b[0].min(p[0] - hw), b[1].min(p[1] - hh), b[2].max(p[0] + hw), b[3].max(p[1] + hh)];
     }
     let empty = b[0] > b[2];

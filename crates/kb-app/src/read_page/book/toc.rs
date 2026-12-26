@@ -49,7 +49,7 @@ impl Reading {
                 }
             });
         } else {
-            ui.label([list_r[0] + pad / 2.0, list_r[1] + pad, list_r[2] - pad / 2.0, list_r[1] + pad + row_h], "该 PDF 未内嵌目录", "input_hint");
+            ui.label([list_r[0] + pad / 2.0, list_r[1] + pad, list_r[2] - pad / 2.0, list_r[1] + pad + row_h], "暂无目录", "input_hint");
         }
     }
 }

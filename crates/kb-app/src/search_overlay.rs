@@ -101,7 +101,8 @@ fn kind_icon(kind: &str) -> Icon {
     match kind {
         "note" => Icon::Doc,
         "text" => Icon::Text,
-        "source" | kb_domain::deck::KIND => Icon::Book,
+        "book" | "source" | kb_domain::deck::KIND => Icon::Book,
+        "excerpt" => Icon::Quote,
         "group" | "map" => Icon::Frame,
         _ => Icon::Cards,
     }
@@ -131,6 +132,8 @@ pub fn frame(ui: &mut Ui, p: &Pass, s: &Search) {
                 format!("连接到卡片  {}", s.hits.len())
             } else if s.flashcards_only {
                 format!("闪卡  {}", s.hits.len())
+            } else if s.query.trim().is_empty() {
+                format!("最近  {}", s.hits.len())
             } else {
                 format!("卡片  {}", s.hits.len())
             };

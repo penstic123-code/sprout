@@ -5,7 +5,7 @@
 //!   * 点击在托盘内展开查看该白板里的全部子卡（顶栏显示「← 白板名」返回），可只把其中单张卡拖到主白板；
 //!   * 直接按住白板项往托盘上方拖，可把整块白板作为子白板放到主白板落点处。
 
-use std::{cmp::Reverse, collections::HashSet};
+use std::{cmp::Reverse, collections::{HashMap, HashSet}};
 
 use kb_domain::{Id, Snapshot};
 use kb_motion::Motion;
@@ -14,9 +14,10 @@ use kb_ui::{Cursor, Event, Flags, Icon, Ui, geom::contains};
 
 use crate::{
     card_face::{self as card, What},
-    inbox_page::{Entry, Group, Inbox, InboxPage, Item, pick, what},
+    inbox_page::{Entry, Group, Inbox, InboxPage, Item, what},
     layers::{self, COVER},
     measure::Measure,
+    ops::Ticket,
     overlays::PageIn,
     paint,
 };
@@ -42,6 +43,12 @@ enum PressKind {
     Board(BoardRef),
 }
 
+/// 从收集盒页跨层拖出来的卡片栈（松手前一直跟着鼠标）。
+struct ExternalCarry {
+    nodes: Vec<Id>,
+    at: [f32; 2],
+}
+
 /// 按下的那张卡或白板：按下时指针的位置、抓取偏移、是否已起算拖动。
 struct Press {
     kind: PressKind,
@@ -65,12 +72,22 @@ pub struct Tray {
     /// 一行卡往左滚了多少（物理像素）。
     scroll: f32,
     press: Option<Press>,
-    /// 松手落在白板上的单张卡：（卡 id，从收集盒白板里拖出时它在那块白板上的实例，松手处屏幕中心）。
-    dropped: Option<(Id, Option<Id>, [f32; 2])>,
+    /// Ctrl+点击多选的卡片集合。
+    selected_cards: HashSet<Id>,
+    /// 当前主修饰键（由 intents.rs 同步）。
+    ctrl: bool,
+    /// 托盘内点击卡片待 intents.rs 结算（支持同帧 Ctrl+Click 切换选中而非打开）。
+    pending_open: Option<Id>,
+    /// 从收集盒页直接拖拽出柜后接力的卡片栈。
+    external: Option<ExternalCarry>,
+    /// 松手落在白板上的一张或一叠卡：（[(卡 id, 在收集盒白板里的原实例)], 松手处屏幕中心）。
+    dropped_stack: Option<(Vec<(Id, Option<Id>)>, [f32; 2])>,
+    /// 松手落在顶部导航或聊天区的卡片：（节点列表, 屏幕坐标, 是否来自收集盒页外拖）。
+    dropped_nav: Option<(Vec<Id>, [f32; 2], bool)>,
     /// 松手落在白板上的整块白板：（白板信息，松手处屏幕中心）。
     dropped_board: Option<(BoardRef, [f32; 2])>,
-    /// 已放上白板、数据还没回来的卡（收集盒下一次数据回来就清空，避免 place 失败后卡片永久消失）。
-    placed: HashSet<Id>,
+    /// 放下时暂时隐藏对应的卡，回执失败按票号恢复。收集盒重取数据后以新列表为准。
+    placed: HashMap<Id, Ticket>,
     placed_serial: u64,
     motion: Motion<f32>,
     /// 这一帧升起了几成（`rise` 推好，`frame` 和工具条都读这一份）。
@@ -150,11 +167,11 @@ fn in_board(snap: &Snapshot, region: Id, frame: Option<Id>) -> impl Iterator<Ite
 }
 
 /// 从快照里取出某块收集盒白板里的所有子卡，转成托盘可展示、可单张拖出的 `Item` 列表。
-fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashSet<Id>, chars: usize) -> Vec<Item> {
+fn items_in_board(snap: &Snapshot, region: Id, frame: Option<Id>, placed: &HashMap<Id, Ticket>, chars: usize) -> Vec<Item> {
     let mut seen = HashSet::new();
     let mut out = Vec::new();
     for inst in in_board(snap, region, frame) {
-        if placed.contains(&inst.node) || !seen.insert(inst.node) {
+        if placed.contains_key(&inst.node) || !seen.insert(inst.node) {
             continue;
         }
         let Some(node) = snap.nodes.get(&inst.node) else { continue };
@@ -200,11 +217,23 @@ impl Tray {
     pub fn toggle(&mut self) {
         self.open = !self.open;
         self.press = None;
+        if !self.open {
+            self.selected_cards.clear();
+        }
+    }
+
+    pub(crate) fn cancel_drag(&mut self) -> bool {
+        let active = self.external.take().is_some();
+        self.press.take().is_some_and(|p| p.dragging) || active
     }
 
     /// Esc：若在托盘内展开了某块白板先返回托盘顶层，否则收起托盘。
     pub fn close(&mut self) -> bool {
-        self.press = None;
+        if self.cancel_drag() {
+            return true;
+        }
+        self.selected_cards.clear();
+        self.pending_open = None;
         if self.open && self.expanded.is_some() {
             self.expanded = None;
             self.scroll = 0.0;
@@ -219,9 +248,86 @@ impl Tray {
         self.tab = Tab::Boards;
     }
 
-    /// 松手落在白板上的单张卡：（卡 id，它在收集盒白板上的实例（有就挪它、不另建），屏幕像素中心）。
-    pub fn take_drop(&mut self) -> Option<(Id, Option<Id>, [f32; 2])> {
-        self.dropped.take()
+    /// 同步主修饰键（Ctrl/Command）状态。
+    pub fn set_ctrl(&mut self, ctrl: bool) {
+        self.ctrl = ctrl;
+    }
+
+    /// 切换托盘内某张卡的选中状态。
+    pub fn toggle_selected(&mut self, cid: Id) {
+        if !self.selected_cards.remove(&cid) {
+            self.selected_cards.insert(cid);
+        }
+    }
+
+    /// 取走待由 intents.rs 结合本帧修饰键判定的卡片点击。
+    pub fn take_pending_open(&mut self) -> Option<Id> {
+        self.pending_open.take()
+    }
+
+    /// 从收集盒页跨层掀帘子接力拖出一张或一叠卡：紧跟指针直到松手落到活白板或对话栏。
+    pub fn carry_external(&mut self, nodes: Vec<Id>, pt: [f32; 2]) {
+        self.press = None;
+        self.external = (!nodes.is_empty()).then_some(ExternalCarry { nodes, at: pt });
+    }
+
+    /// 松手落在白板上的一张或一叠卡：（[(卡 id, 在收集盒白板上的原实例)], 屏幕像素中心）。
+    pub fn take_drop_stack(&mut self) -> Option<(Vec<(Id, Option<Id>)>, [f32; 2])> {
+        self.dropped_stack.take()
+    }
+
+    pub(crate) fn placing(&mut self, ticket: Ticket, nodes: Vec<Id>, serial: u64) {
+        self.placed_serial = serial;
+        self.placed.extend(nodes.into_iter().map(|id| (id, ticket)));
+    }
+
+    pub(crate) fn applied(&mut self, ticket: Ticket, rev: Option<u64>) {
+        if rev.is_none() && !self.placed.is_empty() {
+            let old = self.placed.len();
+            self.placed.retain(|_, t| *t != ticket);
+            if self.placed.len() != old {
+                self.row = None;
+                self.board_cards = None;
+            }
+        }
+    }
+
+    /// 聊天和顶部导航都交给同一份落点表。
+    pub fn take_dropped_nav(&mut self) -> Option<(Vec<Id>, [f32; 2], bool)> {
+        self.dropped_nav.take()
+    }
+
+    pub(crate) fn from_inbox(&self) -> bool {
+        self.external.is_some()
+    }
+
+    /// 托盘此刻是否正拖着卡片（自身拖起或收集盒跨层接力）。
+    pub fn dragging_cards(&self) -> bool {
+        self.external.is_some() || self.press.as_ref().is_some_and(|p| p.dragging && matches!(p.kind, PressKind::Card(_)))
+    }
+
+    fn stack_for_card(&self, inbox: &InboxPage, cid: Id) -> Vec<Id> {
+        match (&self.expanded, &self.board_cards, &self.row) {
+            (Some(_), Some((_, items, _)), _) => self.stack_ids(&Src::Items(items), cid),
+            (None, _, Some((_, order, _))) => self.stack_ids(&Src::Row(&inbox.data, order), cid),
+            _ => vec![cid],
+        }
+    }
+
+    /// 移交给日程页等外部接收方时取走正在拖的卡片节点 id 列表，并收起当前托盘拖起态。
+    pub fn take_drag_cards(&mut self, inbox: &InboxPage) -> Vec<Id> {
+        if let Some(ext) = self.external.take() {
+            return ext.nodes;
+        }
+        let Some(pr) = self.press.take() else { return Vec::new() };
+        match (pr.dragging, pr.kind) {
+            (true, PressKind::Card(cid)) => {
+                let nodes = self.stack_for_card(inbox, cid);
+                self.selected_cards.clear();
+                nodes
+            }
+            _ => Vec::new(),
+        }
     }
 
     /// 松手落在白板上的整块白板：（白板信息，屏幕像素中心）。
@@ -234,21 +340,25 @@ impl Tray {
         for e in events {
             if inbox.pick_group(e, id("group")) {
                 self.scroll = 0.0;
+                self.selected_cards.clear();
             }
             match *e {
                 Event::Clicked(i) if i == id("handle") => {
                     self.expanded = None;
                     self.open = false;
                     self.press = None;
+                    self.selected_cards.clear();
                 }
                 Event::Clicked(i) if i == id("inbox") => self.to_page = true,
                 Event::Picked(i, k) if i == id("kind") => {
                     self.tab = [Tab::All, Tab::Cards, Tab::Boards][k.min(2)];
                     self.scroll = 0.0;
+                    self.selected_cards.clear();
                 }
                 Event::Clicked(i) if i == id("board_back") => {
                     self.expanded = None;
                     self.scroll = 0.0;
+                    self.selected_cards.clear();
                 }
                 _ => {}
             }
@@ -267,13 +377,66 @@ impl Tray {
         (self.open && self.up > 0.0).then(|| layers::tray(theme, area, self.up, d).panel)
     }
 
+    fn stack_ids(&self, src: &Src, cid: Id) -> Vec<Id> {
+        if !self.selected_cards.contains(&cid) || self.selected_cards.len() <= 1 {
+            return vec![cid];
+        }
+        let mut out = vec![cid];
+        for i in 0..src.len() {
+            if let Some(What::Card(it)) = src.what(i)
+                && it.id != cid
+                && self.selected_cards.contains(&it.id)
+                && !out.contains(&it.id)
+            {
+                out.push(it.id);
+            }
+        }
+        for &id in &self.selected_cards {
+            if !out.contains(&id) {
+                out.push(id);
+            }
+        }
+        out
+    }
+
     /// 画一帧（调用方包在 `layers::COVER` 层里，这一帧先调过 `rise`）；drop_hover = 正拖着白板卡片悬在托盘上方。
     pub fn frame(&mut self, ui: &mut Ui, inbox: &mut InboxPage, f: &PageIn, drop_hover: bool) -> bool {
         let (theme, d, pointer) = (f.theme, f.dpr, f.input.pointer);
         self.looks.sync(f.snap, theme);
+        let outside = |p: [f32; 2]| !contains(f.area, p) || (f.area[0] <= 0.0 && contains(layers::chat_fab(theme, f.win, d), p));
+        if let Some(ext) = &mut self.external {
+            let pt = pointer.unwrap_or(ext.at);
+            ext.at = pt;
+            let count = ext.nodes.len();
+            let head = ext.nodes[0];
+            ui.cursor_hold(Cursor::Grabbing);
+            if let Some(node) = f.snap.nodes.get(&head) {
+                let item = Item::from_node(node, f.settings.inbox.text_chars);
+                let cw = paint::style(theme, &["inbox_card_tray"], None).size[0] * d;
+                let w = What::Card(&item);
+                let l = card::layout(theme, &mut self.measure, &w, cw, d, true, true);
+                let at = [0.0, 0.0, cw, l.height()];
+                let grab = [cw * 0.5, l.height() * 0.5];
+                crate::inbox_page::draw_ghost_stack(ui, f, &self.looks, &w, &l, at, grab, pt, count, true, true);
+            }
+            if f.input.released {
+                if let Some(ext) = self.external.take()
+                    && let Some(p) = pointer
+                {
+                    if outside(p) {
+                        self.dropped_nav = Some((ext.nodes, p, true));
+                    } else {
+                        let stack = ext.nodes.iter().copied().map(|id| (id, None)).collect();
+                        self.dropped_stack = Some((stack, p));
+                    }
+                }
+            } else if !f.input.down {
+                self.external = None;
+            }
+        }
         let rise = self.up;
         if rise <= 0.0 {
-            return self.motion.sweep();
+            return self.motion.sweep() || self.external.is_some();
         }
         let r = layers::tray(theme, f.area, rise, d);
         let t = paint::style(theme, &["tray"], None);
@@ -284,7 +447,6 @@ impl Tray {
             kb_scene::pencil::ring(&mut ring, r.panel, t.radius * d, t.corner, m.color.0, m.width * d);
             ui.prims(ring);
         }
-        ui.claim(r.panel);
 
         // 把手：顶部居中短横线；右上角展开整页收集盒钮。
         let handle = ui.hit(id("handle"), r.handle, "tray_handle", Flags::default(), Cursor::Hand);
@@ -343,7 +505,7 @@ impl Tray {
                 // 页那一份平铺条目（时间 = 日期签，主题 = 主题名签）只按标签页和已放走的卡筛一遍。
                 let keep = |e: &Entry| match (self.tab, e) {
                     (Tab::Cards, Entry::Board(_)) | (Tab::Boards, Entry::Card(_)) => false,
-                    _ => what(&inbox.data, *e).is_some_and(|w| !self.placed.contains(&w.id())),
+                    _ => what(&inbox.data, *e).is_some_and(|w| !self.placed.contains_key(&w.id())),
                 };
                 let (order, labels): (Vec<Entry>, Vec<&str>) = inbox.flat().iter().filter(|(e, _)| keep(e)).map(|(e, l)| (*e, l.as_str())).unzip();
                 self.layouts.fit(lay);
@@ -374,27 +536,29 @@ impl Tray {
             [x, row_area[1], x + cw, row_area[1] + strip.layouts[i].height()]
         };
 
-        // 按下 / 拖 / 松手：卡片和白板均支持拖出到主白板；点击白板在托盘内展开查看子卡。
+        // 按下 / 拖 / 松手：卡片和白板均支持拖出到主白板或左侧对话栏；Ctrl+点多选卡片；点击白板在托盘内展开查看子卡。
         let hit = pointer.filter(|p| contains(row_area, *p) && ui.top(*p) == COVER).and_then(|p| (0..n).find(|&i| contains(rect(i), p)));
-        if f.input.pressed
-            && let (Some(i), Some(p), Some(w)) = (hit, pointer, hit.and_then(|i| src.what(i)))
-        {
-            let at = rect(i);
-            let kind = match &w {
-                What::Card(it) => PressKind::Card(it.id),
-                What::Board(b) => PressKind::Board(BoardRef { name: b.name.clone(), region: b.region, frame: b.frame }),
-            };
-            self.press = Some(Press {
-                kind,
-                id: w.id(),
-                from: p,
-                grab: [p[0] - at[0], p[1] - at[1]],
-                size: [at[2] - at[0], at[3] - at[1]],
-                dragging: false,
-            });
+        if f.input.pressed {
+            if let (Some(i), Some(p), Some(w)) = (hit, pointer, hit.and_then(|i| src.what(i))) {
+                let at = rect(i);
+                let kind = match &w {
+                    What::Card(it) => PressKind::Card(it.id),
+                    What::Board(b) => PressKind::Board(BoardRef { name: b.name.clone(), region: b.region, frame: b.frame }),
+                };
+                self.press = Some(Press {
+                    kind,
+                    id: w.id(),
+                    from: p,
+                    grab: [p[0] - at[0], p[1] - at[1]],
+                    size: [at[2] - at[0], at[3] - at[1]],
+                    dragging: false,
+                });
+            } else if !self.ctrl && pointer.is_some_and(|p| contains(row_area, p) && ui.top(p) == COVER) {
+                self.selected_cards.clear();
+            }
         }
         if let (Some(pr), Some(p)) = (&mut self.press, pointer)
-            && f.input.down
+            && (f.input.down || f.input.released)
             && !pr.dragging
             && crate::press::beyond(pr.from, p, theme, d)
         {
@@ -403,14 +567,28 @@ impl Tray {
         if f.input.released
             && let Some(pr) = self.press.take()
         {
+            let stack_ids = match &pr.kind {
+                PressKind::Card(cid) if pr.dragging => self.stack_ids(&src, *cid),
+                _ => Vec::new(),
+            };
             match (pr.dragging, pointer, pr.kind) {
-                (true, Some(p), PressKind::Card(cid)) if p[1] < r.panel[1] && contains(f.area, p) => {
+                (true, Some(p), PressKind::Card(_)) if outside(p) => {
+                    self.dropped_nav = Some((stack_ids, p, false));
+                    self.selected_cards.clear();
+                }
+                (true, Some(p), PressKind::Card(_)) if p[1] < r.panel[1] && contains(f.area, p) => {
                     let center = [p[0] - pr.grab[0] + pr.size[0] / 2.0, p[1] - pr.grab[1] + pr.size[1] / 2.0];
                     // 从展开的收集盒白板里拖出的卡已经有一个实例：交出它，让白板页挪它而不是再摆一个。
-                    let from = self.expanded.as_ref().and_then(|e| in_board(f.snap, e.region, e.frame).find(|i| i.node == cid)).map(|i| i.id);
-                    self.dropped = Some((cid, from, center));
-                    self.placed.insert(cid);
-                    self.placed_serial = inbox.serial();
+                    let stack = stack_ids
+                        .iter()
+                        .copied()
+                        .map(|cid| {
+                            let from = self.expanded.as_ref().and_then(|e| in_board(f.snap, e.region, e.frame).find(|i| i.node == cid)).map(|i| i.id);
+                            (cid, from)
+                        })
+                        .collect();
+                    self.dropped_stack = Some((stack, center));
+                    self.selected_cards.clear();
                 }
                 (true, Some(p), PressKind::Board(b)) if p[1] < r.panel[1] && contains(f.area, p) => {
                     let center = [p[0] - pr.grab[0] + pr.size[0] / 2.0, p[1] - pr.grab[1] + pr.size[1] / 2.0];
@@ -420,17 +598,25 @@ impl Tray {
                     // 点击收集盒里的白板：在托盘内原地展开查看里面的卡片，方便挑单张卡拖上白板。
                     self.expanded = Some(BoardRef { name: b.name, region: b.region, frame: b.frame });
                     self.scroll = 0.0;
+                    self.selected_cards.clear();
                 }
                 (false, _, PressKind::Card(cid)) => {
-                    if let Some(w) = (0..n).find_map(|i| src.what(i).filter(|w| w.id() == cid)) {
-                        inbox.out.push(pick(&w));
+                    if self.ctrl {
+                        if !self.selected_cards.remove(&cid) {
+                            self.selected_cards.insert(cid);
+                        }
+                    } else {
+                        self.selected_cards.clear();
+                        self.pending_open = Some(cid);
                     }
                 }
                 _ => {}
             }
         }
 
-        // 画：分组签（日期 / 主题名）+ 卡片 / 白板；拖着的那张原处留淡影，幽灵单独画在最上面。
+        if !f.input.down { self.press = None; }
+
+        // 画：分组签（日期 / 主题名）+ 卡片 / 白板；拖着的那叠原处留淡影，幽灵单独画在最上面。
         for (dx, tw, label) in &strip.tags {
             let x = x0 + *dx;
             if x + tw >= row_area[0] && x <= row_area[2] {
@@ -438,8 +624,15 @@ impl Tray {
             }
         }
         let ghost = paint::style(theme, &["tray_ghost"], None);
+        let accent = paint::style(theme, &["inbox_dot"], None).fill.0;
+        let card_st = paint::style(theme, &["inbox_card"], None);
         let mut out = vec![Prim::Clip { rect: r.panel, radius: t.radius * d, corner: t.corner }];
-        let lifted = self.press.as_ref().filter(|p| p.dragging).map(|p| p.id);
+        let held = self.press.as_ref().filter(|p| p.dragging);
+        let lifted = held.map(|p| p.id);
+        let dragged_stack = match held.map(|p| &p.kind) {
+            Some(PressKind::Card(cid)) => self.stack_ids(&src, *cid),
+            _ => Vec::new(),
+        };
         for i in 0..n {
             let at = rect(i);
             if at[2] < row_area[0] - gap || at[0] > row_area[2] + gap {
@@ -450,7 +643,7 @@ impl Tray {
             let region = region(&w);
             let hover = lifted.is_none() && pointer.is_some_and(|p| contains(at, p) && ui.top(p) == COVER);
             let paint = card::Paint { snap: f.snap, looks: &self.looks, l, hover, tint: region, tray: true, dated: true, chip: None };
-            let faint = lifted == Some(w.id());
+            let faint = lifted == Some(w.id()) || dragged_stack.contains(&w.id());
             if faint {
                 out.push(Prim::Layer { clip: at, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
             }
@@ -458,10 +651,12 @@ impl Tray {
             if faint {
                 out.push(Prim::Unlayer);
             }
+            if !faint && self.selected_cards.contains(&w.id()) {
+                kb_scene::pencil::ring(&mut out, at, card_st.radius * d, card_st.corner, accent, 2.0 * d);
+            }
         }
         out.push(Prim::Unclip);
         ui.prims(out);
-        let held = self.press.as_ref().filter(|p| p.dragging);
         if held.is_some() {
             ui.cursor_hold(Cursor::Grabbing);
         }
@@ -471,15 +666,43 @@ impl Tray {
         {
             let at = &rect(i);
             let l = &strip.layouts[i].at(*at);
-            let (s, c) = ghost.lift.to_radians().sin_cos();
-            let g = [at[0] + pr.grab[0], at[1] + pr.grab[1]];
-            let (e, y) = (p[0] - (c * g[0] - s * g[1]), p[1] - (s * g[0] + c * g[1]));
-            let m = ghost.band * d;
-            let mut out = vec![Prim::Layer { clip: [at[0] - m, at[1] - m, at[2] + m, at[3] + m], alpha: 1.0, transform: [c, s, -s, c, e, y] }];
-            card::draw(&mut out, theme, &w, &card::Paint { snap: f.snap, looks: &self.looks, l, hover: true, tint: region(&w), tray: true, dated: true, chip: None }, d);
-            out.push(Prim::Unlayer);
-            ui.prims(out);
+            let stack_count = match pr.kind {
+                PressKind::Card(_) => dragged_stack.len(),
+                PressKind::Board(_) => 1,
+            };
+            crate::inbox_page::draw_ghost_stack(ui, f, &self.looks, &w, l, *at, pr.grab, p, stack_count, true, true);
         }
-        self.motion.sweep() | held.is_some()
+        self.motion.sweep() || held.is_some() || self.external.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_delivery_restores_only_its_own_cards() {
+        let mut tray = Tray::default();
+        tray.placing(1, vec![Id(10), Id(11)], 0);
+        tray.placing(2, vec![Id(12)], 0);
+        tray.applied(2, Some(50));
+        tray.applied(1, None);
+        assert_eq!(tray.placed, HashMap::from([(Id(12), 2)]));
+    }
+
+    #[test]
+    fn tray_selection_and_external_carry_round_trip() {
+        let mut tray = Tray::default();
+        tray.toggle_selected(Id(10));
+        tray.toggle_selected(Id(20));
+        assert!(tray.selected_cards.contains(&Id(10)));
+        assert!(tray.selected_cards.contains(&Id(20)));
+        tray.toggle_selected(Id(10));
+        assert!(!tray.selected_cards.contains(&Id(10)));
+
+        tray.carry_external(vec![Id(20), Id(30)], [100.0, 200.0]);
+        assert!(tray.external.is_some());
+        tray.carry_external(Vec::new(), [0.0, 0.0]);
+        assert!(tray.external.is_none());
     }
 }

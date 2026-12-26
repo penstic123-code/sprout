@@ -39,16 +39,19 @@ impl Window {
 }
 
 impl Chat {
-    /// 本轮请求带的消息：开头定一次，整轮工具循环不变。先看要不要压缩，再在用户那句话前面附上白板概要（有变化才附），写进会话。
+    /// 本轮请求带的消息：开头定一次，整轮工具循环不变。先看要不要压缩，再在用户那句话前面附上目标白板的概要（有变化才附），写进会话。
     /// `since` = Some：模型那边只记得 seq 大于它的消息（本机 CLI 的续聊），概要按它算要发完整还是变化。
-    pub(super) fn open(&self, session: Id, canvas: Option<Id>, text: &str, picks: &Picks, since: Option<u64>, cancel: &AtomicBool) -> Result<Window, String> {
+    pub(super) fn open(&self, session: Id, text: &str, picks: &Picks, since: Option<u64>, cancel: &AtomicBool) -> Result<Window, String> {
         let mut all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
         if self.compact(session, &all, cancel)? {
             all = self.engine.store().messages(session).map_err(|e| e.to_string())?;
         }
         let w = since.map_or_else(|| Window::of(&all, self.since), |from| Window { from, summary: None });
         let sent: Vec<&str> = w.raw(&all).flat_map(|m| &m.blocks).filter_map(|b| if let Block::Context { text } = b { Some(text.as_str()) } else { None }).collect();
-        let lines = shorten_lines(&canvas_summary(&self.engine.store().snapshot(), self.engine.settings(), canvas, self.engine.settings().summary.max_items), self.engine.store())?;
+        // 概要写的"当前白板"就是目标白板（星芒片）：只有一块，AI 不会拿到两块打架的白板。
+        let (snap, settings) = (self.engine.store().snapshot(), self.engine.settings());
+        let canvas = picks.target.and_then(|t| t.board(&snap, settings));
+        let lines = shorten_lines(&canvas_summary(&snap, settings, canvas, settings.summary.max_items), self.engine.store())?;
         // Picks 每条都带：目标白板那一句每条都要交给模型（选中的小片可以空）。
         let picked = picks.block(self.engine.store(), self.engine.settings())?;
         let blocks: Vec<Block> = board_context::context(&sent, &lines).map(|text| Block::Context { text }).into_iter().chain([Block::Text { text: text.into() }, picked]).collect();

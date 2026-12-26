@@ -168,7 +168,6 @@ impl InkPop {
             if t == InkTool::Eraser {
                 let [lo, hi] = st.eraser_range;
                 ui.slider(id("eraser"), [lx, top + y_color, rx, top + y_color + slider_h], (sk.pen.eraser(theme) - lo) / (hi - lo), false);
-                ui.claim(r);
                 return r;
             }
             let ix = r[0] + (w - span(cols, pick)) / 2.0;
@@ -217,7 +216,6 @@ impl InkPop {
                 let c = [x, top + y, x + fav[1], top + y + fav[1]];
                 ui.icon_button(id("fav_add"), c, Icon::Plus, Flags { selected: false, disabled: favs >= st.favorites as usize });
             }
-            ui.claim(r);
             r
         })
     }

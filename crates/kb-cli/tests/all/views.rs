@@ -22,9 +22,11 @@ fn view_round_trip_move_size_and_undo() {
     let ctx = Ctx::new(Actor::Ai);
     let run = |e: &Engine, name: &str, args: Value| e.exec(name, args, &ctx).unwrap();
     run(&e, "create", json!({ "title": "甲" }));
-    run(&e, "place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] }));
+    run(&e, "place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] }));
     let made = run(&e, "update_view", json!({ "title": "本周", "show": "calendar", "span": "week", "region": "板", "query": { "view": "today" }, "fields": { "due": "deadline" } }));
     let id: Id = made["component"].as_str().unwrap().parse().unwrap();
+    // 没给位置的组件放在区域左上角；新区域摆在根空间的空处，所以先记下它落在哪。
+    let start = e.store().snapshot().components[&id].pos;
     assert!(e.exec("update_view", json!({ "component": id, "fields": { "nope": "x" } }), &ctx).is_err());
     let moved = run(&e, "move", json!({ "instance": id, "pos": [10.0, 20.0], "size": [300.0, 200.0] }));
     let edit = run(&e, "update_view", json!({ "component": id, "show": "board", "query": { "group": "tags" } }));
@@ -43,7 +45,7 @@ fn view_round_trip_move_size_and_undo() {
         e.exec("undo", json!({ "ops": [op["op"]] }), &Ctx::new(Actor::User)).unwrap();
     }
     let c = e.store().snapshot().components[&id].clone();
-    assert_eq!((c.pos, c.size), ([0.0, 0.0], None));
+    assert_eq!((c.pos, c.size), (start, None));
     assert_eq!(serde_json::from_str::<View>(&c.data).unwrap().show.key(), "calendar");
     drop(e);
     remove(dir);
@@ -63,10 +65,10 @@ fn plan_page_syncs_to_template_once() {
         v.sort_by_key(|c| c.id);
         v
     };
-    assert_eq!(blocks(&e).len(), 5);
-    // 退回旧库的样子：拿掉后加的两块，再把四象限挪走。
+    assert_eq!(blocks(&e).len(), 7);
+    // 退回旧库的样子：拿掉后加的四块，再把四象限挪走。
     let old = blocks(&e);
-    let gone: Vec<_> = old.iter().filter(|c| c.data.contains("\"calendar\"") || c.data.contains("\"todo\"")).map(|c| c.id).collect();
+    let gone: Vec<_> = old.iter().filter(|c| c.data.contains("\"calendar\"") || c.data.contains("\"todo\"") || c.data.contains("\"heatmap\"")).map(|c| c.id).collect();
     e.exec("update_page", json!({ "page": page, "drop": gone }), &ctx).unwrap();
     let matrix = old.iter().find(|c| c.data.contains("\"matrix\"")).unwrap();
     e.exec("move", json!({ "moves": [{ "node": matrix.id, "pos": [5.0, 5.0] }] }), &ctx).ok();
@@ -74,7 +76,7 @@ fn plan_page_syncs_to_template_once() {
     let sync = |e: &Engine| e.exec("update_page", json!({ "sync": "plan" }), &ctx).unwrap();
     sync(&e);
     let after = blocks(&e);
-    assert_eq!(after.len(), 5);
+    assert_eq!(after.len(), 7);
     assert!(after.iter().any(|c| c.id == matrix.id), "已有块的 id 不变");
     assert_eq!(after.iter().find(|c| c.id == matrix.id).unwrap().pos, matrix.pos, "位置回到模板的");
     let rev = e.store().snapshot().rev;

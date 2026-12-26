@@ -21,12 +21,11 @@ use crate::{
     layers::COVER,
     ops::Request,
     page::Opens,
-    page_view::Origin,
+    page_doc::Origin,
     plan_page::PlanPage,
     read_page::ReadPage,
     recall_page::Recall,
     settings_page::SettingsPage,
-    user_page::UserPages,
 };
 
 /// 每帧借给盖层页的东西（各页只取自己要的几样）。
@@ -79,8 +78,6 @@ pub enum Effect {
     Go(Opens),
     /// 阅读页分屏下原地切换右侧白板（不关闭当前阅读页盖层，自动适配右半区视口）。
     PanBoard(kb_domain::board::Space),
-    /// 阅读页点击「本书白板」：唤起 / 切换可缩放的独立书籍白板弹窗（不在主白板上时）。
-    OpenBookBoard { title: String, region: Option<Id> },
     /// 视图标题行的翻页（`Views::step`）。
     Page(Id, Nav),
     /// 视图的点亮一串（`Views::set_focus`）：（视图组件，点亮的目标）。
@@ -95,8 +92,15 @@ pub enum Effect {
     Gather(HashSet<Id>, Vec<Id>, kb_domain::board::Space),
     /// 全局状态条说一句"已…"加撤销图标（notice.rs；点撤销等于 Ctrl+Z，所以只跟在刚发出去的那一个动作后面）。
     Notice(String),
+    Saved(crate::notice::Receipt),
     /// 状态条说一句，尾巴自选（失败 `Plain`、"已加入　跳过去" `Jump`；notice.rs）。
     Say(String, crate::notice::Tail),
+    /// 阅读页「按摘录出卡」：展开聊天并带上这本书的全部摘录卡向 AI 提炼待收闪卡。
+    BookCards { title: String, excerpts: Vec<Id> },
+    /// 把松手的屏幕坐标交给外壳，用刚画好的导航和聊天栏划分目标。
+    DropCards(crate::cross_drop::Source, Vec<Id>, [f32; 2]),
+    /// 从收集盒往边栏 / 顶栏外拖出：掀开盖层收起收集盒，把这一叠卡交给白板托盘继续跟着手落到活白板上。
+    HandOffDrag(Vec<Id>),
 }
 
 impl Effect {
@@ -154,7 +158,6 @@ pub trait Overlay {
 pub struct Overlays {
     pub recall: Recall,
     pub settings: SettingsPage,
-    pub home: UserPages,
     pub plan: PlanPage,
     pub inbox: InboxPage,
     pub read: ReadPage,
@@ -164,12 +167,20 @@ pub struct Overlays {
 
 impl Overlays {
     pub fn new(read: ReadPage) -> Self {
-        Overlays { recall: Recall::default(), settings: SettingsPage::default(), home: UserPages::default(), plan: PlanPage::default(), inbox: InboxPage::default(), read, list: BoardList::default() }
+        Overlays { recall: Recall::default(), settings: SettingsPage::default(), plan: PlanPage::default(), inbox: InboxPage::default(), read, list: BoardList::default() }
+    }
+
+    /// 读书页的返回钮与 Esc 都先退出书，再在下一帧画回同一个复习会话。
+    pub(crate) fn resume_study(&mut self) {
+        if self.read.from_study && !self.read.zen() {
+            self.read.close();
+            self.recall.open = true;
+        }
     }
 
     /// 表里的每一页（登记在这里）。
-    pub fn all(&mut self) -> [&mut dyn Overlay; 7] {
-        [&mut self.recall, &mut self.settings, &mut self.home, &mut self.plan, &mut self.inbox, &mut self.read, &mut self.list]
+    pub fn all(&mut self) -> [&mut dyn Overlay; 6] {
+        [&mut self.recall, &mut self.settings, &mut self.plan, &mut self.inbox, &mut self.read, &mut self.list]
     }
 
     /// 开着的那一页（同时只开一个）。

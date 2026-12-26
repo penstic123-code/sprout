@@ -149,3 +149,79 @@ fn keep_and_excerpt_go_to_shelf_group_frames() {
     let kids: Vec<_> = s.instances.iter().filter(|i| i.parent == Some(book_frame)).collect();
     assert_eq!(kids.len(), 2);
 }
+
+/// `map_set`：独立地图和主地图同一个入口改名 / 换底纹，一次撤销；主地图第一次改才建名片，撤销后名片也没了。
+#[test]
+fn map_set_renames_and_restyles_every_map_with_one_undo() {
+    let dir = temp("map_set");
+    let (vault, e) = engine(&dir);
+    let cli = Ctx::new(Actor::Cli);
+    let snap = || vault.snapshot();
+
+    let made = e.exec("map", json!({ "new": true }), &cli).unwrap();
+    let frame = id(&made, "frame");
+    let title_of = |i: Id| snap().nodes[&snap().instance(i).unwrap().node].title.clone();
+
+    let out = e.exec("map_set", json!({ "frame": frame, "title": "工作", "look": "grid" }), &cli).unwrap();
+    assert_eq!(title_of(frame), "工作");
+    assert_eq!(snap().instance(frame).unwrap().style.as_deref(), Some("frame = \"grid\""));
+    e.exec("undo", json!({ "ops": [out["op"]] }), &cli).unwrap();
+    assert_eq!((title_of(frame).as_str(), snap().instance(frame).unwrap().style.clone()), ("新地图", None));
+
+    assert!(board::main_hub(&snap()).is_none());
+    let out = e.exec("map_set", json!({ "title": "家", "look": "cork" }), &cli).unwrap();
+    let now = snap();
+    let hub = board::main_hub(&now).expect("第一次改才建名片");
+    assert_eq!((title_of(hub.id).as_str(), hub.style.as_deref()), ("家", Some("frame = \"cork\"")));
+    e.exec("undo", json!({ "ops": [out["op"]] }), &cli).unwrap();
+    assert!(board::main_hub(&snap()).is_none(), "撤销后名片也回到没有");
+}
+
+#[test]
+fn reading_boards_survive_same_titles_undo_reopen_and_moving_to_the_map() {
+    let dir = temp("reading_boards");
+    let cli = Ctx::new(Actor::Cli);
+    let excerpt = |e: &Engine, source: Id, target: &str| {
+        e.exec("excerpt", json!({ "book": source, "page": 1, "text": "一段原文", "board": target }), &cli).unwrap()
+    };
+    let (a, b, first, second, hub) = {
+        let (vault, e) = engine(&dir);
+        let create = || id(&e.exec("create", json!({ "title": "同名", "kind": "source" }), &cli).unwrap(), "id");
+        let (a, b) = (create(), create());
+        let first = id(&excerpt(&e, a, ""), "frame");
+        let other = excerpt(&e, b, "本书白板");
+        assert_ne!(id(&other, "frame"), first);
+        e.exec("undo", json!({ "ops": [other["op"]] }), &cli).unwrap();
+        assert_eq!(board::book_frame(&vault.snapshot(), b), None);
+        assert_eq!(board::book_frame(&vault.snapshot(), a), Some(first));
+        let second = id(&excerpt(&e, b, ""), "frame");
+        let hub = vault.snapshot().instance(first).unwrap().node;
+        e.exec("patch", json!({ "node": hub, "title": "改过的白板名" }), &cli).unwrap();
+        // 明确选另一块板时仍照办。它不改变两本书各自的默认白板。
+        assert_eq!(id(&excerpt(&e, b, &first.to_string()), "frame"), first);
+        let mut old = (*vault.snapshot()).clone();
+        old.props.remove(&hub);
+        assert_eq!(board::book_frame(&old, a), None, "混有多本书的旧白板不按第一条摘录认领");
+        assert_eq!(board::book_frame(&old, b), Some(second));
+        (a, b, first, second, hub)
+    };
+    let (vault, e) = engine(&dir);
+    let snap = vault.snapshot();
+    assert!(kb_domain::prop::internal(board::READING_BOOK));
+    assert_eq!(board::book_frame(&snap, a), Some(first));
+    assert_eq!(board::book_frame(&snap, b), Some(second));
+    let inbox = e.exec("inbox", json!({}), &cli).unwrap();
+    for (frame, book) in [(first, a), (second, b)] {
+        let entry = inbox["boards"].as_array().unwrap().iter().find(|item| item["frame"] == json!(frame)).unwrap();
+        assert_eq!(id(entry, "book"), book);
+    }
+    let mut empty = (*snap).clone();
+    empty.instances.retain(|i| i.node == hub);
+    assert_eq!(board::book_frame(&empty, a), Some(first), "清空摘录后仍能找到改过名的白板");
+    let card = e.exec("new_card", json!({ "title": "主图笔记", "pos": [900.0, 0.0] }), &cli).unwrap();
+    let main = vault.snapshot().instance(id(&card["results"][1], "instance")).unwrap().region;
+    e.exec("move", json!({ "instance": first, "region": main, "pos": [0.0, 0.0] }), &cli).unwrap();
+    let next = excerpt(&e, a, "");
+    assert_eq!((id(&next, "frame"), id(&next, "region")), (first, main));
+    assert_eq!(id(&excerpt(&e, b, "同名"), "frame"), second);
+}

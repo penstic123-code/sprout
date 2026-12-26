@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use kb_domain::{view::Feeds, Id, Node, Relation, RelationKind, Snapshot, Status};
+use kb_domain::{view::Feeds, Id, Node, Region, Relation, RelationKind, Snapshot, Status};
 use kb_theme::Theme;
 use kb_ui::Input;
 
@@ -89,7 +89,7 @@ fn world() -> World {
         snap.props.insert(id, vec![("due".into(), format!("{date} {from}")), ("end".into(), format!("{date} {to}"))]);
         snap.instances.push(kb_domain::Instance { id: Id(0x9a9e_3000 + i as u128), node: id, region: regions[r % regions.len()], parent: None, pos: [0.0, 0.0], size: None, style: None, pad: None, z: None });
     }
-    crate::user_page_shots::add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan", None);
+    add_page(&mut snap, &settings.page, 0x9a9e_0003, "日程", "plan");
     snap.rev = 1;
     let snap = Arc::new(snap);
     let mut feeds = crate::views::run(&snap, &settings, DAY, &Default::default(), &Default::default());
@@ -125,6 +125,10 @@ pub fn run(c: &Env) {
         // 拖四象限的"换灯泡"到"每周跑 3 次"上：卡跟手浮起（松手才挂，截图没有命令线程）。
         let (from, to) = (sh.center(ids[12]), sh.center(ids[4]));
         sh.drag(&mut s, &format!("{tag}-drag"), from, to);
+        let board = kb_ui::geom::centre(sh.cover.nav.rect_of(Opens::Page(crate::page::BOARD)).unwrap());
+        let from = sh.center(ids[12]);
+        sh.drag(&mut s, &format!("{tag}-drop-board"), from, board);
+        assert_eq!(sh.dropped, Some((vec![ids[12]], crate::cross_drop::Target::Board)));
         // 本周档：静止、拖一个事件到别的天（吸 15 分钟、跟手浮起）、拖底边拉长、把待安排的卡拖进格子。
         let mut sh = new();
         sh.click_week();
@@ -141,6 +145,10 @@ pub fn run(c: &Env) {
         // 滚到底：下午重叠的三个事件和现在线。
         sh.step(Input { pointer: Some(to), wheel: 5000.0, ..Input::default() });
         sh.shoot(&mut s, &format!("{tag}-week-end"), Input::default());
+        // 本月档：本月日历 + 记录热力。
+        let mut sh = new();
+        sh.click_month();
+        sh.shoot(&mut s, &format!("{tag}-month"), Input::default());
         write(&theme, &snap, &feeds, &settings, size, &mut s, &tag);
     }
 }
@@ -207,6 +215,17 @@ fn hover(p: [f32; 2]) -> Input {
     Input { pointer: Some(p), ..Input::default() }
 }
 
+/// 照模板在快照里建一张页面：和 update_page 同一个换算函数。
+fn add_page(snap: &mut Snapshot, cfg: &kb_command::PageSettings, n: u128, name: &str, template: &str) {
+    let region = Id(n);
+    snap.regions.insert(region, Region { id: region, name: name.into(), bounds: [0.0, 0.0, cfg.width, cfg.width], style: None, page: Some(template.into()) });
+    for (i, b) in kb_command::page_template::template(template).expect("模板").blocks.iter().enumerate() {
+        let mut c = kb_command::page_template::component(b, b.at.unwrap_or([0.0, 0.0]), region, cfg).expect("模板里的块");
+        c.id = Id(n * 16 + i as u128);
+        snap.components.insert(c.id, c);
+    }
+}
+
 struct Shot<'a> {
     theme: &'a Theme,
     /// 写请求当场改在这份上（离屏没有命令线程）。
@@ -219,6 +238,7 @@ struct Shot<'a> {
     cover: Rig,
     page: PlanPage,
     now: f64,
+    dropped: Option<(Vec<Id>, crate::cross_drop::Target)>,
 }
 
 impl<'a> Shot<'a> {
@@ -227,7 +247,7 @@ impl<'a> Shot<'a> {
         nav.mark(Opens::Plan);
         let mut page = PlanPage::default();
         page.show();
-        let mut sh = Shot { theme, snap: snap.clone(), settings, feeds: feeds.clone(), comps: crate::comps::parse(snap), size, cover: Rig::new(nav, ChatPane::default()), page, now: 0.0 };
+        let mut sh = Shot { theme, snap: snap.clone(), settings, feeds: feeds.clone(), comps: crate::comps::parse(snap), size, cover: Rig::new(nav, ChatPane::default()), page, now: 0.0, dropped: None };
         // 先画一帧：块的矩形、命中表有了，后面才指得准。
         sh.step(Input::default());
         sh
@@ -241,6 +261,7 @@ impl<'a> Shot<'a> {
 
     fn step(&mut self, input: Input) -> kb_scene::DrawList {
         let f = PageIn { feeds: &self.feeds, comps: &self.comps, cfg: &self.settings.page, today: DAY, now: self.now, ..crate::shots::page_in(self.theme, &self.snap, &input, self.size) };
+        self.cover.nav.zones.source = self.page.source();
         let page = &mut self.page;
         let (out, _) = self.cover.frame(&f, false, |ui| page.frame(ui, &f));
         self.page.handle(&out.events, &f);
@@ -250,6 +271,10 @@ impl<'a> Shot<'a> {
                     if let Some(feed) = self.feeds.get_mut(&view) {
                         Arc::make_mut(feed).focus = goal;
                     }
+                }
+                Effect::DropCards(source, ids, q) => {
+                    let target = crate::cross_drop::target(&self.cover.nav, source, q).expect("拖进了导航栏");
+                    self.dropped = Some((ids, target));
                 }
                 Effect::Send(req) => self.apply(req),
                 _ => {}
@@ -323,6 +348,9 @@ impl<'a> Shot<'a> {
         self.step(Input { pointer: Some(from), down: true, pressed: true, ..Input::default() });
         let mid = [from[0] + (to[0] - from[0]) * 0.5, from[1] + (to[1] - from[1]) * 0.5];
         self.step(Input { pointer: Some(mid), down: true, ..Input::default() });
+        if to[1] < crate::layers::nav_strip(self.theme, [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32)[3] {
+            for _ in 0..18 { self.step(Input { pointer: Some(to), down: true, ..Input::default() }); }
+        }
         let list = self.step(Input { pointer: Some(to), down: true, ..Input::default() });
         s.save(name, &list, [self.size.0, self.size.1]);
         self.step(Input { pointer: Some(to), released: true, ..Input::default() });
@@ -358,10 +386,16 @@ impl<'a> Shot<'a> {
         self.click(p);
     }
 
-    /// 点顶行开关的"本周"（右半）。
+    /// 点顶行开关的"本周"（中档）。
     fn click_week(&mut self) {
         let r = self.page.mode_rect().expect("顶行有开关");
-        self.click([r[0] + (r[2] - r[0]) * 0.75, (r[1] + r[3]) / 2.0]);
+        self.click([r[0] + (r[2] - r[0]) * 0.5, (r[1] + r[3]) / 2.0]);
+    }
+
+    /// 点顶行开关的"本月"（右档）。
+    fn click_month(&mut self) {
+        let r = self.page.mode_rect().expect("顶行有开关");
+        self.click([r[0] + (r[2] - r[0]) * (5.0 / 6.0), (r[1] + r[3]) / 2.0]);
     }
 
     fn click(&mut self, p: [f32; 2]) {

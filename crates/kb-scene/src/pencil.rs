@@ -249,12 +249,14 @@ const SAMPLE_MAX_FILL: f32 = 0.5;
 /// 工具条里一种画笔的样子：用它自己的配方在 r 里画一条固定的、平缓的 S 形线（压力满），走的是和手画同一个 `brush`。
 /// 线宽按 1 世界单位 = 1 逻辑像素（dpr 倍），宽笔按 `SAMPLE_MAX_FILL` 缩细；S 形的振幅是盒子高度减去线宽，所以整条线都在盒子里。
 pub fn sample(out: &mut Vec<Prim>, r: Rect, b: &kb_theme::Brush, color: Color, dpr: f32, seed: u64) {
-    let (cy, h) = ((r[1] + r[3]) / 2.0, r[3] - r[1]);
+    let (cy, h, w) = ((r[1] + r[3]) / 2.0, r[3] - r[1], r[2] - r[0]);
+    let pad = w * 0.5 * 0.5 * 0.5;
+    let (x0, span) = (r[0] + pad, (w - 2.0 * pad).max(1.0));
     let scale = dpr.min(h * SAMPLE_MAX_FILL / b.width.max(1e-6));
-    let amp = (h - b.width * scale) / 2.0;
+    let amp = (h - b.width * scale) * 0.5 * 0.5;
     let line: Vec<[f64; 3]> = (0..=SAMPLE_POINTS)
         .map(|k| k as f32 / SAMPLE_POINTS as f32)
-        .map(|t| [(r[0] + (r[2] - r[0]) * t) as f64, (cy - amp * (t * std::f32::consts::TAU).sin()) as f64, 1.0])
+        .map(|t| [(x0 + span * t) as f64, (cy - amp * (t * std::f32::consts::TAU).sin()) as f64, 1.0])
         .collect();
     brush(out, &line, b, color, scale, dpr, seed);
 }

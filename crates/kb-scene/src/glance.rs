@@ -90,10 +90,11 @@ impl Titles {
     }
 }
 
-/// 封面的纸单位：收起的框是一张放大的卡（卡片级的纸 paper 按框放大），一个纸单位几个框的单位。
+/// 封面的纸单位：取宽 / 高里较大的那一比，让扁矮白板的标题不再被短边死压成极小字，
+/// 而是按字数与白板真实宽高在 `title_room` 内自然自适应。
 /// 画封面（frame.rs `index_card`）和判框收不收（space.rs `titles`）同一个数。
 pub fn cover_unit(frame: [f32; 2], paper: [f32; 2]) -> f32 {
-    (frame[0] / paper[0]).min(frame[1] / paper[1])
+    (frame[0] / paper[0]).max(frame[1] / paper[1])
 }
 
 fn style_fp(t: &TextStyle) -> u64 {
@@ -124,6 +125,17 @@ pub struct Face<'a> {
 /// card：纸在屏上的矩形和 [圆角, 角形]；area：装饰让过以后的内容区（node.rs `paint_far` 给的，物理像素）。
 /// s 是没过 `quiet` 的样式：标题的字色、字体、标题装饰、清单方框的线都从它取。p.k 是纸的尺寸单位，p.dpr 是系统缩放。
 pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &NodeStyle, face: &Face, lod: &LodRule, titles: &mut Titles) {
+    paint_inner(p, (rect, shape), area, s, face, lod, titles, lod.read, 1.0);
+}
+
+/// 收起白板封面的图与标题：标题按同层统一透明度 `title_alpha` 同步淡出，矮框在能写下 `title_min` 的距离内仍保持清晰可读。
+#[allow(clippy::too_many_arguments)]
+pub fn paint_cover(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &NodeStyle, face: &Face, lod: &LodRule, titles: &mut Titles, title_alpha: f32) {
+    paint_inner(p, (rect, shape), area, s, face, lod, titles, lod.title_min, title_alpha);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn paint_inner(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &NodeStyle, face: &Face, lod: &LodRule, titles: &mut Titles, min_read: f32, title_alpha: f32) {
     let mut area = area;
     // 有封面 / 照片：上部铺满图片（比例同 [frame.cover] top），下部居中放大写标题（卡片与白板略缩图共用）。
     if let Some(src) = face.image {
@@ -139,45 +151,73 @@ pub fn paint(p: &mut Painter, (rect, shape): (Rect, [f32; 2]), area: Rect, s: &N
     if let Some(done) = face.todo {
         todo_badge(p, s, rect, lod, done);
     }
+    if title_alpha <= 0.0 {
+        return;
+    }
     let Some((id, title)) = face.title else { return };
     let t = &s.title;
     let k = p.k;
     // z：纸的一个单位在屏上几个逻辑像素。可写的那块按纸的单位量（缩放时不变），标题按它排一次。
     let z = k / p.dpr;
     let room = crate::lod::title_room([(area[2] - area[0]) / k, (area[3] - area[1]) / k], lod);
-    // 那块高不够写一行 read 的字：卡太小，不写标题（只剩纸）。
-    if room[1] * z < lod.read * t.line_height {
+    // 那块高不够写一行最低可读字号：卡太小，不写标题（只剩纸）。
+    if room[1] * z < min_read * t.line_height {
         return;
     }
     let cap = crate::lod::title_cap(s.body.size, lod);
     let Some((size, px, rows)) = titles.on_paper(id, title, t, room, cap, z, lod.title_min) else { return };
     let unit = px * p.dpr;
-    draw_rows(p, area, s, size, unit, rows, lod.mark, lod.title_weight);
+    let base = p.opacity;
+    p.opacity = base * title_alpha;
+    draw_rows(p, centred(area, &s.title, size, unit, rows), s, size, unit, rows, lod.mark, lod.title_weight);
+    p.opacity = base;
 }
 
 /// 近看卡片的“标题占满”（T7，无正文卡默认 / 装饰主动选大标题）：复用 `Titles::layout` 的同一套居中放大排版。
-pub(crate) fn paint_big_title(p: &mut Painter, area: Rect, s: &NodeStyle, title: &str, lod: &LodRule) {
+/// 进出编辑时（slots.rs layout）它和普通标题之间缓：rest 是平时样子占多少（kb-motion 缓好的，1 就是大标题），
+/// at、w 是编辑样子里普通标题的左上角和字栏宽（屏幕像素）。字号、位置、字重按 rest 插；
+/// 两种排法折出的行一样时就是同一个标题在缩放，不一样时两份按 rest 交叉淡（两头各自正好是它那一种）。
+pub(crate) fn paint_big_title(p: &mut Painter, area: Rect, s: &NodeStyle, title: &str, lod: &LodRule, rest: f32, at: [f32; 2], w: f32) {
     let k = p.k;
     let room = crate::lod::title_room([(area[2] - area[0]) / k, (area[3] - area[1]) / k], lod);
     let cap = crate::lod::title_cap(s.body.size, lod);
     let mut one = Titles::default();
     let Some((size, rows)) = one.layout(Id(0), title, &s.title, room, 0.0, cap) else { return };
-    draw_rows(p, area, s, size, k, rows, 1.0, lod.title_weight);
+    let big = centred(area, &s.title, size, k, rows);
+    if rest >= 1.0 {
+        draw_rows(p, big, s, size, k, rows, 1.0, lod.title_weight);
+    } else {
+        let t = &s.title;
+        let mix = |a: f32, b: f32| kb_motion::ease::lerp(&a, &b, rest);
+        let (now, weight, o) = (mix(t.size, size), mix(t.weight, lod.title_weight), [mix(at[0], big[0]), mix(at[1], big[1])]);
+        let small = measure::wrap(p.shown(title), t.size, t.tracking, w / k, usize::MAX);
+        let base = p.opacity;
+        let fades: [(&[String], f32); 2] = if *small == *rows { [(rows, 1.0), (&[], 0.0)] } else { [(&small, 1.0 - rest), (rows, rest)] };
+        for (r, a) in fades {
+            p.opacity = base * a;
+            draw_rows(p, o, s, now, k, r, 1.0, weight);
+        }
+        p.opacity = base;
+    }
     p.k = k;
 }
 
-/// 把排好的多行居中大标题（含底下的荧光笔 / 下划线）画进 area。
+/// 多行大标题整组在 area 里横竖居中时的左上角（各行左齐）。
+fn centred(area: Rect, t: &TextStyle, size: f32, unit: f32, rows: &[String]) -> [f32; 2] {
+    let block = rows.iter().map(|r| measure::width(r, size, t.tracking) * unit).fold(0.0, f32::max);
+    let lh = size * t.line_height * unit;
+    [(area[0] + area[2]) / 2.0 - block / 2.0, (area[1] + area[3]) / 2.0 - lh * rows.len() as f32 / 2.0]
+}
+
+/// 把排好的多行大标题（含底下的荧光笔 / 下划线）从左上角 [left, top] 起画。
 #[allow(clippy::too_many_arguments)]
-fn draw_rows(p: &mut Painter, area: Rect, s: &NodeStyle, size: f32, unit: f32, rows: &[String], mark_alpha: f32, weight: f32) {
+fn draw_rows(p: &mut Painter, [left, top]: [f32; 2], s: &NodeStyle, size: f32, unit: f32, rows: &[String], mark_alpha: f32, weight: f32) {
     let t = &s.title;
     let ts = kb_theme::TextStyle { size, weight, ..t.clone() };
-    // 整组在内容区里横竖居中、各行左齐（近看标题是左齐的）；每行底下压同样的标题装饰（荧光笔 / 下划线，decor.rs，同近看），
+    // 各行左齐（近看标题是左齐的）；每行底下压同样的标题装饰（荧光笔 / 下划线，decor.rs，同近看），
     // 装饰的尺寸单位跟着字号放大，荧光笔伸出的量和字的比例同近看。每行一段字、不给宽度上限。
     let lh = size * t.line_height * unit;
     let widths: Vec<f32> = rows.iter().map(|r| measure::width(r, size, t.tracking) * unit).collect();
-    let block = widths.iter().copied().fold(0.0, f32::max);
-    let left = (area[0] + area[2]) / 2.0 - block / 2.0;
-    let top = (area[1] + area[3]) / 2.0 - lh * rows.len() as f32 / 2.0;
     let hk = size / t.size * unit;
     for (i, w) in widths.iter().enumerate() {
         decor::line_marks(p.out, &s.hl, [left, *w], [top + lh * i as f32, lh], hk, p.opacity * mark_alpha);

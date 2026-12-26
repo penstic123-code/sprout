@@ -42,24 +42,36 @@ pub(crate) fn pan(theme: &Theme, size: (u32, u32, f64), sink: &mut dyn FnMut(kb_
 pub fn run(c: &Env) {
     let theme: Theme = c.files.load().expect("主题有错");
     let mut s = Shooter::new(&c.snap, c.dir);
-    for size in SIZES {
+    for size in SIZES.into_iter().chain([(800, 560, 1.0)]) {
         let tag = crate::shots::tag(size);
         let mut sh = Shot::new(&theme, size);
         sh.shoot(&mut s, &format!("{tag}-home"), None);
+        if let Some(card) = sh.recall.first_preview {
+            let from = kb_ui::geom::centre(card);
+            let to = kb_ui::geom::centre(sh.cover.nav.rect_of(Opens::Page(crate::page::BOARD)).expect("白板入口"));
+            sh.settle(Some(from));
+            sh.frame(&Input { pointer: Some(from), pressed: true, down: true, ..Input::default() });
+            let held = Input { pointer: Some(to), down: true, ..Input::default() };
+            sh.shoot_after(&mut s, &format!("{tag}-drop-board"), &held, 30);
+            assert!(sh.recall.carrying(), "拖到顶部时仍拿着闪卡");
+            sh.frame(&Input { pointer: Some(to), released: true, ..Input::default() });
+            assert!(!sh.recall.carrying());
+            sh.settle(None);
+        }
         // 首页右上 ＋ 的菜单（盖在右栏顶部的按钮上面，点菜单项不能点穿）。
         sh.click_header(0);
         sh.shoot(&mut s, &format!("{tag}-home-plus"), None);
         sh.recall.back();
         sh.settle(None);
-        // 顶行待收卡的小钮点开：一列带收下 / 不要图标的纸条。
+        // 右栏的 AI 草稿：在同一栏里看问题、答案，返回后继续按卡包预览。
         let chip = sh.recall.suggest_chip_center();
         sh.settle(chip);
         sh.frame(&Input { pointer: chip, pressed: true, down: true, ..Input::default() });
         sh.frame(&Input { pointer: chip, released: true, ..Input::default() });
-        sh.shoot(&mut s, &format!("{tag}-pending"), chip);
-        sh.frame(&Input { pointer: chip, pressed: true, down: true, ..Input::default() });
-        sh.frame(&Input { pointer: chip, released: true, ..Input::default() });
+        sh.shoot(&mut s, &format!("{tag}-drafts"), None);
+        sh.recall.back();
         sh.settle(None);
+        if size.0 == 800 { continue; }
         // 悬停第二个文件夹（日语）：它抬起、右栏换成它的卡。
         let p = sh.folder_center(1);
         sh.settle(p);
@@ -164,7 +176,7 @@ impl<'a> Shot<'a> {
         let snap = std::sync::Arc::new(snapshot(&decks));
         recall.fill(decks, cards, 0);
         recall.show();
-        Shot { theme, size, cover: Rig::new(nav, ChatPane::default()), recall, now: 0.0, snap, floats: Default::default() }
+        Shot { theme, size, cover: Rig::new(nav, ChatPane::startup()), recall, now: 0.0, snap, floats: Default::default() }
     }
 
     /// 改假快照（复习页要卡、关系和白板上的实例）。
@@ -175,7 +187,7 @@ impl<'a> Shot<'a> {
     /// 首页第 i 个文件夹的中心（指针放这里就是悬停它）。
     fn folder_center(&self, i: usize) -> Option<[f32; 2]> {
         let (w, h, dpr) = self.size;
-        let area = layers::board_area(self.theme, Some(layers::chat_open(self.theme)), [w as f32, h as f32], dpr as f32);
+        let area = layers::board_area(self.theme, None, [w as f32, h as f32], dpr as f32);
         let decks = self.recall.decks.top().count();
         let r = crate::recall_page::folder_rects(self.theme, area, dpr as f32, decks).get(i).copied()?;
         Some([(r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0])
@@ -192,9 +204,11 @@ impl<'a> Shot<'a> {
     /// 画一帧（窗口里同一条路）；复习页开着时同窗口一样沉浸：导航、聊天退下。
     pub(crate) fn frame(&mut self, input: &Input) -> (kb_scene::DrawList, bool) {
         let zen = self.recall.studying();
-        let f = PageIn { now: self.now, unix: NOW, floats: self.floats.has_any(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
+        let area = layers::board_area(self.theme, None, [self.size.0 as f32, self.size.1 as f32], self.size.2 as f32);
+        let f = PageIn { area, now: self.now, unix: NOW, floats: self.floats.has_any(), ..crate::shots::page_in(self.theme, &self.snap, input, self.size) };
         let (recall, floats) = (&mut self.recall, &mut self.floats);
         let win = [self.size.0 as f32, self.size.1 as f32];
+        let sk = crate::sketch::Sketcher::default();
         let float_in = crate::float_window::In {
             theme: self.theme,
             snap: &self.snap,
@@ -209,9 +223,13 @@ impl<'a> Shot<'a> {
             space_cfg: crate::vault::default_space(),
             main_board: "main",
             sounds: kb_scene::skins::Sounds::default(),
+            layer: crate::layers::FLOAT,
+            sk: &sk,
+            mentions: None,
             window: None,
         };
         let mut float_busy = false;
+        self.cover.nav.zones.source = recall.carrying().then_some(crate::cross_drop::Source::Flash);
         let (out, busy) = self.cover.frame(&f, zen, |ui| {
             let busy = recall.frame(ui, &f);
             float_busy = floats.frame(ui, &float_in);
@@ -269,8 +287,12 @@ fn snapshot(decks: &DeckList) -> Snapshot {
         add(id(n), "note", question, answer, props);
     }
     // AI 出的待收卡：和假数据里未分类的 suggested 数一致。
-    for (n, question) in [(210, "N3：〜ずに 和 〜ないで 的区别"), (211, "置身事内：地方政府的债务从哪来"), (212, "下面哪些是意符？")] {
-        add(id(n), "note", question, "答案", vec![(deck::MARK, deck::Mark::Suggested.raw())]);
+    for (n, question, answer) in [
+        (210, "〜ずに 和 〜ないで 有何区别？", "前者偏书面，后者在口语中更常见。"),
+        (211, "地方政府的债务从哪来？", "包括地方政府债券等融资渠道。"),
+        (212, "什么是意符？", "提示人们如何操作的可感知线索。"),
+    ] {
+        add(id(n), "note", question, answer, vec![(deck::MARK, deck::Mark::Suggested.raw())]);
     }
     snap
 }

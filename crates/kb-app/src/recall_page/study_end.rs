@@ -9,6 +9,19 @@ use kb_ui::Ui;
 use super::{study::{GRADES, Item}, study_place::Places};
 use crate::{measure::Measure, paint};
 
+/// 仅在读取失败时替代题面，返回和换题照常可用。
+pub fn retry(ui: &mut Ui, theme: &Theme, p: &Places, msg: &str, id: kb_ui::Id, d: f32) {
+    let s = theme.ui_style("study_pile", &[]);
+    let gap = theme.recall.study.grade_gap * d;
+    let h = p.ok[3] - p.ok[1];
+    let top = (p.card[1] + p.card[3] - h - gap - s.body.line(d)) / 2.0;
+    let mut out = Vec::new();
+    paint::text(&mut out, theme, [p.card[0], top], p.card[2] - p.card[0], msg, &s.body, d, Align::Center);
+    ui.prims(out);
+    let y = top + s.body.line(d) + gap;
+    ui.button_as(id, [p.ok[0], y, p.ok[2], y + h], None, "重试", "recall_start", kb_ui::Flags::default());
+}
+
 /// 右上进度字“3 / 6”：现在做第几张（评过几张 + 1，不超过总数）/ 一共几张；贴着右边。跳过的卡留在队里，所以数的是评过的，不是翻到第几页。
 pub fn progress(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, p: &Places, items: &[Item], d: f32) {
     let s = theme.ui_style("study_progress", &[]);

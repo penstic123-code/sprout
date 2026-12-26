@@ -1,5 +1,5 @@
 //! 两级浮条（kb-ui 画，ui-redesign.md「白板编辑规矩」浮条、预览）：选中物上方的一排图标钮，钮上画着当前值。
-//! 一级钮只有图标（或当前值的小样），没有字，名字悬停出（`[toolbar] tags` 的 `float_<钮>`）。卡：卡面（样式在前、颜色在后，末尾自选色）· 标题 · 装饰 · 字号 · ⋯；区域：风格（可改色样式下方动态带颜色行，黑板带三档深色，固定材质不带颜色行）· 标题（无 / 荧光笔 / 下划线，写区域的 `cover`）· 封面（图片 / 无）· ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头；每个选项是一枚真缩样加底下的短名字，标题装饰是压在"标题"二字上的真装饰；卡面与风格面板摆法在 panel.rs），选了不收；
+//! 一级钮只有图标（或当前值的小样），没有字，名字悬停出（`[toolbar] tags` 的 `float_<钮>`）。卡：卡面（样式在前、颜色在后，末尾自选色）· 标题（无 / 荧光笔 / 下划线 / 页签 / 色带 / 大标题，互斥，标题怎么装饰只此一处）· 类型（普通 / 引用 / 代码 / 完成，不碰标题）· 字号 · ⋯；区域：风格（可改色样式下方动态带颜色行，黑板带三档深色，固定材质不带颜色行）· 标题（无 / 荧光笔 / 下划线，写区域的 `cover`）· 封面（图片 / 无）· ⋯；混选：颜色 · ⋯。点一颗原地换成这一类的选项（左边返回箭头；每个选项是一枚真缩样加底下的短名字，只显示它自己这一项（中性卡，规矩在 options.rs）；标题、类型是缩样卡（kb-scene mini.rs）；卡面与风格面板摆法在 panel.rs），选了不收；
 //! 指着选项先预览（`preview()` 交给白板画，不写库），移开还原；点了才发 `Out::Edit`（一次命令、一次撤销）。顶上放不下放下面。
 //! 钮和选项是哪些、写什么：options.rs；选区读什么：select.rs；角上圆钮（聚焦看"展开"）：enter.rs；"⋯"的操作清单和执行：board_act.rs；框的留白不在浮条里：拖区域的边就是留白。
 //! 只摆控件、把点了什么变成改法（`Out`）；写库是 ops.rs 的 Restyle。占的地方登记进命中表（`layers::LINES`），白板不会同时收到这一下。
@@ -29,15 +29,13 @@ fn id(part: &str) -> UiId {
     UiId::new("float_bar").part(part)
 }
 
-/// 每组选项的胶囊画什么：卡面、边框、装饰画一张缩小的卡，标题装饰用 H（装饰压在上面），字号用 Aa，区域样式只画材质底样不叠加文字。
-fn sample_of<'a>(g: Group, o: &Opt, theme: &'a Theme) -> Sample<'a> {
-    let s = &theme.float_bar.sample;
-    match g {
-        Group::Face => Sample::Face,
-        Group::Decor => Sample::Decor(o.decor, &s.heading),
-        Group::Heading => Sample::Text(&s.heading, o.decor),
-        Group::Style => Sample::Text("", None),
-        _ => Sample::Text(&s.text, None),
+/// 每组选项的胶囊画什么：卡面画一张缩小的纸，标题、类型画缩样卡（带皮肤的那些），字号写 Aa，区域样式只画材质底样不叠加文字。
+fn sample_of<'a>(g: Group, o: &'a Opt, theme: &'a Theme) -> Sample<'a> {
+    match (g, &o.skin) {
+        (Group::Face, _) => Sample::Face,
+        (_, Some(skin)) => Sample::Card(skin),
+        (Group::Style, _) => Sample::Text(""),
+        _ => Sample::Text(&theme.float_bar.sample),
     }
 }
 
@@ -216,8 +214,8 @@ impl FloatBar {
         let (pad, reserve, gap) = (st.padding * d, st.size[0] * d, st.size[1] * d);
         let (btn, cap, item) = (ui.size("float_btn"), ui.size("float_cap"), ui.size("float_item"));
         let groups = options::groups(self.sel.mode);
-        // 选项格：胶囊在上、短名字在下，大小取主题 [float_bar] cell。
-        let cell = theme.float_bar.cell.map(|v| v * d);
+        // 选项格：胶囊在上、短名字在下，大小取主题 [float_bar] cell；标题、类型画缩样卡，格子大一号（mini.cell）。
+        let cell = if matches!(self.level, Some(Group::Heading | Group::Type)) { theme.float_bar.mini.cell } else { theme.float_bar.cell }.map(|v| v * d);
         // 展开后的内容：选项（或操作、调色板）每个多大、几个、整块多高；按（主题版本、选区代次、当前组）缓存。
         let opt_key = (theme.version, self.sel.serial, self.level);
         if self.cached_opts.as_ref().is_none_or(|(k, _)| *k != opt_key) {
@@ -413,12 +411,10 @@ impl FloatBar {
                         }
                     }
                     _ => {
-                        // 标题装饰的"标题"二字在选项格里放大一点，装饰才看得清（一级钮窄，不放大）。
-                        let zoom = if g == Group::Heading { theme.float_bar.heading_scale } else { 1.0 };
                         if let Some((_, opts)) = self.cached_opts.as_ref() {
                             for (k, o) in opts.iter().enumerate() {
                                 let r = at(x + k as f32 * (cell[0] + pad), cell);
-                                ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, o, theme), &o.look, o.scale * zoom, on(o.on));
+                                ui.captioned_capsule(id("opt").part(&k.to_string()), r, &o.name, sample_of(g, o, theme), &o.look, o.scale, on(o.on));
                                 if over(r) {
                                     hovered = Some(o.edit.clone());
                                 }
@@ -435,7 +431,6 @@ impl FloatBar {
         if fading {
             ui.prims([Prim::Unlayer]);
         }
-        ui.claim(anim_bar);
         self.shown = true;
         hovered
     }
@@ -463,8 +458,8 @@ impl FloatBar {
         }
     }
 
-    /// 一级的一颗钮，没有字：卡面 / 装饰 / 封面 / 样式画图标（当前值的小样太淡认不出是什么钮），
-    /// 其余组画当前值的小图（每组画法不同）；"⋯"只画图标。名字是悬停签（`layout` 里摆）。
+    /// 一级的一颗钮，没有字：卡面 / 标题（H）/ 类型（四宫格）/ 封面 / 样式画统一单色图标，
+    /// 其余组（字号、区域风格）画当前值的小图；"⋯"只画图标。名字是悬停签（`layout` 里摆）。
     fn group_button(&mut self, ui: &mut Ui, theme: &Theme, g: Group, r: Rect, d: f32) {
         let fid = id(g.name());
         let flags = Flags::default();
@@ -484,10 +479,11 @@ impl FloatBar {
                 ui.stroke_button(fid, r, "float_btn", prims, flags);
             }
             Group::More => ui.icon_button_as(fid, r, Icon::More, "float_btn", flags),
-            Group::Face | Group::Decor | Group::Cover | Group::PortalLook => {
+            Group::Face | Group::Heading | Group::Type | Group::Cover | Group::PortalLook => {
                 let icon = match g {
                     Group::Face => Icon::FaceSheet,
-                    Group::Decor => Icon::Ribbon,
+                    Group::Heading => Icon::Heading,
+                    Group::Type => Icon::Board,
                     Group::PortalLook => Icon::Portal,
                     _ => Icon::Image,
                 };
@@ -500,7 +496,7 @@ impl FloatBar {
                         .iter()
                         .copied()
                         // 只算画小样的那几组。
-                        .filter(|x| matches!(x, Group::Heading | Group::Size | Group::Style))
+                        .filter(|x| matches!(x, Group::Size | Group::Style))
                         .map(|x| (x, options::current(x, theme, &self.sel)))
                         .collect();
                     self.cached_current = Some((key, built));
@@ -562,12 +558,12 @@ impl FloatBar {
                     } else if let Some(&look) = kb_domain::portal::LOOKS.iter().find(|&&l| i == id("portal_look").part(l)) {
                         out.push(Out::PortalLook(look.into()));
                     } else if let Some(k) = (0..self.edits.len()).find(|k| i == id("opt").part(&k.to_string())) {
-                        // 在标题装饰栏再次点击当前全部选中项共享的"荧光笔"（或下划线 / 页签）：展开二级调色板选颜色；混合选区（self.sel.heading == None）首次点击应先统一套用该标题装饰。
+                        // 在标题栏再次点击当前全部选中项共享的荧光笔（或下划线 / 页签，有自己颜色的那几种）：展开二级调色板选颜色；混合选区（self.sel.heading == None）首次点击应先统一套用该标题装饰。
                         let picked = self.edits[k].clone();
                         if self.level == Some(Group::Heading)
                             && let PatchEdit::Heading(Some(ref name)) = picked
-                            && name != "none"
-                            && self.sel.heading.as_ref().is_some_and(|h| h.as_deref().unwrap_or("mark") == name.as_str())
+                            && self.sel.heading.as_ref().is_some_and(|h| h.as_deref() == Some(name.as_str()))
+                            && options::heading_tintable(theme, name)
                         {
                             self.level = Some(Group::HeadingColor);
                             let color_name = self.sel.hl_tint.clone().flatten().or_else(|| self.sel.tint.clone().flatten()).unwrap_or_else(|| theme.global.sticky.clone());

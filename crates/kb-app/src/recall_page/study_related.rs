@@ -16,6 +16,8 @@ pub fn of(snap: &Snapshot, node: Id) -> Vec<Id> {
         .relations
         .iter()
         .filter(|r| r.live() && !r.kind.is_structure())
+        // 书已由「原文」打开，不重复放在关联笔记里。
+        .filter(|r| !(r.from == node && matches!(&r.kind, kb_domain::RelationKind::Semantic(t) if t == kb_domain::excerpt::RELATION)))
         .filter_map(|r| match (r.from == node, r.to == node) {
             (true, false) => Some(r.to),
             (false, true) => Some(r.from),
@@ -28,9 +30,23 @@ pub fn of(snap: &Snapshot, node: Id) -> Vec<Id> {
     ids
 }
 
-/// 小片的数据（标题取快照，没有缩影色线）。
-pub fn chips<'a>(snap: &'a Snapshot, ids: &[Id]) -> Vec<Chip<'a>> {
-    ids.iter().map(|id| Chip { title: snap.nodes.get(id).map_or("", |n| n.title.as_str()), frame: false, color: None }).collect()
+/// 取相关卡的显示文字（有标题用标题，无标题取正文首行短摘录，保证不画出空白无字胶囊）。
+pub fn items(snap: &Snapshot, ids: &[Id]) -> Vec<(Id, String)> {
+    ids.iter()
+        .map(|&id| {
+            let label = snap
+                .nodes
+                .get(&id)
+                .map(crate::card_face::chip_title)
+                .unwrap_or_else(|| "摘录".to_string());
+            (id, label)
+        })
+        .collect()
+}
+
+/// 小片的数据（没有缩影色线）。
+pub fn chips<'a>(items: &'a [(Id, String)]) -> Vec<Chip<'a>> {
+    items.iter().map(|(_, title)| Chip { title: title.as_str(), frame: false, color: None }).collect()
 }
 
 /// 排成最多 `rows` 行，宽 width 物理像素（d 是像素比）；返回排版（逻辑像素；`rows` 实际行数、`h` 高）。
@@ -62,5 +78,23 @@ mod tests {
         snap.relations.push(Relation::new(Id(1), Id(4), RelationKind::Contains));
         snap.relations.push(Relation::new(Id(1), Id(5), RelationKind::Reference));
         assert_eq!(of(&snap, Id(1)), vec![Id(2), Id(3)]);
+    }
+
+    #[test]
+    fn untitled_related_node_uses_cleaned_first_line_snippet() {
+        let mut snap = Snapshot::default();
+        snap.nodes.insert(
+            Id(1),
+            Node { id: Id(1), kind: "note".into(), status: Status::Confirmed, title: "".into(), body: "\n> 第一行摘录内容在这里\n第二行".into(), aliases: vec![] },
+        );
+        snap.nodes.insert(
+            Id(2),
+            Node { id: Id(2), kind: "note".into(), status: Status::Confirmed, title: "   ".into(), body: "![](../files/pic.png)\n".into(), aliases: vec![] },
+        );
+        let list = items(&snap, &[Id(1), Id(2)]);
+        assert_eq!(list[0].1, "第一行摘录内容在这里");
+        assert!(!list[1].1.is_empty());
+        let built = chips(&list);
+        assert_eq!(built[0].title, "第一行摘录内容在这里");
     }
 }

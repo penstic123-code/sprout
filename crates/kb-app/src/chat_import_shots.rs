@@ -11,11 +11,12 @@ use serde_json::json;
 
 use crate::{
     chat::ChatPane,
+    float_window::{self, FloatWindows},
     inbox_page::{Group, InboxPage, Inbox, Last},
     layers::{self, Pass},
     overlays::{Overlay, PageIn},
     page::{Nav, Opens},
-    page_view::{In, Origin, PageView},
+    page_doc::Origin,
     shots::{Env, Rig, SIZES, Shooter},
 };
 
@@ -52,19 +53,38 @@ pub fn run(c: &Env) {
 
         let Some((book, turn)) = cited else { continue };
         let (w, h, dpr) = (size.0 as f32, size.1 as f32, size.2 as f32);
-        let (mut ui, mut nav, mut view) = (UiState::default(), Nav::new(), PageView::default());
+        let (mut ui, mut nav, mut view) = (UiState::default(), Nav::new(), FloatWindows::default());
         view.open_turn(book, Origin::Note, turn);
         let sk = crate::sketch::Sketcher::default();
+        let area = layers::board_area(&theme, Some(layers::chat_open(&theme)), [w, h], dpr);
         // 画到页取回来、滑到那一轮、过渡走完。
         let mut now = 0.0;
         let list = loop {
             let input = Input::default();
-            let pass = Pass { theme: &theme, input: &input, dpr, now, reduced: false, win: [w, h], search: None, zen: true, peek: false };
-            let f = In { theme: &theme, snap: &snap, win: [w, h], input: &input, root: Some(&root), now, reduced: false, dpr, sk: &sk, sounds: Default::default(), mentions: None };
+            let pass = Pass { theme: &theme, input: &input, dpr, now, reduced: false, win: [w, h], search: None, zen: false, peek: false };
+            let f = float_window::In {
+                theme: &theme,
+                snap: &snap,
+                area,
+                win: [w, h],
+                input: &input,
+                root: Some(&root),
+                dpr,
+                now,
+                reduced: false,
+                target: kb_ai::Target::Main,
+                space_cfg: crate::vault::default_space(),
+                main_board: "main",
+                sounds: Default::default(),
+                layer: layers::FLOAT,
+                sk: &sk,
+                mentions: None,
+                window: None,
+            };
             let mut busy = false;
             let (_, out) = layers::run(&pass, &mut ui, &mut nav, |ui| busy = view.frame(ui, &f));
             now += 1.0 / 60.0;
-            if !busy && now > 1.0 {
+            if !busy && now > 1.5 {
                 break out.list;
             }
             std::thread::sleep(Duration::from_millis(2));

@@ -32,11 +32,13 @@ pub fn has_target(snap: &Snapshot, moving: Id) -> bool {
 }
 
 /// 在搬什么。
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub enum Moving {
     Deck(Id),
     /// 闪卡（笔记 id）和它现在在哪一包。
     Card(Id, DeckKey),
+    /// 混排网格多选搬卡：(每张卡的 id, 各自当前所在包) 与右键锚点卡所在包。
+    Cards(Vec<(Id, DeckKey)>, DeckKey),
 }
 
 /// `parent` 直接的下层里能放进去的（`moving` = 在搬的卡包；搬闪卡是 None，哪包都能放）。
@@ -103,15 +105,15 @@ impl Mover {
             }
         };
         // moving：在搬的卡包；home：现在待着的地方。
-        let (moving, home) = match self.what {
+        let (moving, home) = match &self.what {
             Moving::Deck(id) => {
-                let Some(deck) = rules.get(id) else {
+                let Some(deck) = rules.get(*id) else {
                     self.pop.close();
                     return;
                 };
-                (Some(id), deck.parent)
+                (Some(*id), deck.parent)
             }
-            Moving::Card(_, from) => (None, from),
+            Moving::Card(_, from) | Moving::Cards(_, from) => (None, *from),
         };
         let card = moving.is_none();
         let all = forest(&rules, None, moving);
@@ -139,13 +141,18 @@ impl Mover {
         let reveal = std::mem::take(&mut self.fresh);
         let tiles = &mut self.tiles;
         tiles.clear();
+        let what = &self.what;
+        let is_current = |level: DeckKey| match what {
+            Moving::Cards(items, _) => !items.is_empty() && items.iter().all(|(_, d)| *d == level),
+            _ => home == level,
+        };
         let mut right = |ui: &mut Ui, view: Rect, level: &DeckKey| {
             let name = if card && level.is_none() { "未分类" } else { "放在这里" };
-            let mut made = vec![Tile { name, face: Face::Here(Icon::Inbox), current: home == *level }];
+            let mut made = vec![Tile { name, face: Face::Here(Icon::Inbox), current: is_current(*level) }];
             tiles.push(*level);
             for k in open_to(&rules, *level, moving) {
                 let color = shown.get(Some(k.id)).map_or("", |d| d.color.as_str());
-                made.push(Tile { name: &k.title, face: Face::Deck(color), current: home == Some(k.id) });
+                made.push(Tile { name: &k.title, face: Face::Deck(color), current: is_current(Some(k.id)) });
                 tiles.push(Some(k.id));
             }
             // 每一层各记各的滚动位置。
@@ -165,16 +172,28 @@ impl Mover {
             }
             _ => self.pop.handle(events)?,
         };
-        match self.what {
-            Moving::Deck(moving) => movable(&deck::Decks::read(snap), moving, to).then(|| json!({ "move_deck": moving, "deck": to })),
-            Moving::Card(node, from) => (to != from).then(|| match to {
+        match &self.what {
+            Moving::Deck(moving) => movable(&deck::Decks::read(snap), *moving, to).then(|| json!({ "move_deck": moving, "deck": to })),
+            Moving::Card(node, from) => (to != *from).then(|| match to {
                 Some(id) => json!({ "cards": [node], "deck": id }),
                 None => json!({ "cards": [node] }),
             }),
+            Moving::Cards(items, _) => {
+                let move_ids: Vec<Id> = items.iter().filter(|(_, from)| *from != to).map(|(id, _)| *id).collect();
+                (!move_ids.is_empty()).then(|| match to {
+                    Some(id) => json!({ "cards": move_ids, "deck": id }),
+                    None => json!({ "cards": move_ids }),
+                })
+            }
         }
     }
 
     pub fn field(&mut self, ctx: &egui::Context, theme: &Theme, dpr: f32) {
         self.pop.field(ctx, theme, dpr);
+    }
+
+    #[cfg(test)]
+    pub(super) fn tiles_for_test(&mut self, tiles: Vec<DeckKey>) {
+        self.tiles = tiles;
     }
 }

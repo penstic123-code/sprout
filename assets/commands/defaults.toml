@@ -30,7 +30,7 @@ step = [360.0, 260.0]
 write_rate = 1.25
 read_rate = 0.1
 read_rates = { "claude-opus-5-5" = 0.05, "claude-sonnet-5-5" = 0.05, "claude-fable-5-2" = 0.025 }
-prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "claude-haiku-5-5" = [0.10, 0.50] }
+prices = { "claude-opus-5-5" = [4.0, 20.0], "claude-sonnet-5-5" = [2.0, 10.0], "claude-haiku-5-5" = [0.10, 0.50], "gemini-2.5-flash" = [0.30, 2.50], "gemini-2.5-pro" = [1.25, 10.0], "deepseek-chat" = [0.28, 0.42], "deepseek-reasoner" = [0.28, 0.42] }
 
 # note_stats（个人页的记录卡）：不写 days 时按天给最近多少天（一年格子 53 列 × 7 天放得下）。
 # 白板概要（AI 的当前白板、MCP 的 board_summary 共用）最多列多少张卡；超出的按主题成组。
@@ -88,7 +88,7 @@ inbox_color = "sun"
 # pads：留白的另外两档 [紧, 松]，pad 的倍数；框的实例写哪一档（style 命令的 pad 参数，调色盘的留白三格），不写是标准。
 # lines：白板上每个子项默认只画最粗的几条合并线（跨框关系合成的粗线），鼠标移上去显示全部。
 [space]
-# default_board：命令没写白板名时放哪块；board_size：新建白板的范围 [宽, 高]。
+# default_board：主地图那块区域的名字（主地图总在，kb-command target.rs）；board_size：新建区域的范围 [宽, 高]，摆在根空间的空处。
 default_board = "main"
 board_size = [4000.0, 3000.0]
 slot = [260.0, 240.0]

@@ -12,8 +12,8 @@ use crate::pop_menu::{column, PopMenu, Row};
 pub enum Touch {
     /// 点了某块里的一张卡（行）。
     Card { block: Id, node: Id },
-    /// 点在某块里没有卡的地方（屏幕像素）：在这里新写一项。
-    Blank { block: Id, at: [f32; 2] },
+    /// 点在某块里没有卡的地方（屏幕像素）：双击在这里新写一项（含落点属性）。
+    Blank { block: Id, at: [f32; 2], drop_props: Vec<(String, String)> },
     /// 条目菜单：改名（就地编辑）、删除。
     Rename { node: Id },
     Delete { node: Id },

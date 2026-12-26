@@ -21,13 +21,15 @@ use kb_layout::{
 use crate::{
     commands::relocate,
     notes::{makes_cycle, note_of, tidy},
-    settings::SpaceSettings,
+    measure::{Geo, Sizes},
 };
 
 struct Work<'a> {
     snap: &'a Snapshot,
     changes: Vec<Change>,
-    cfg: &'a SpaceSettings,
+    cfg: Geo<'a>,
+    /// 这次写入前后每张卡量出来多大（measure.rs）：框长多大、放卡量兄弟都按它，不按槽估。
+    sizes: &'a Sizes,
     /// 实例 id / 节点 id → 它在 `changes` 里的下标：查"现在的样子"不用每次从头扫一遍改动。
     inst_at: HashMap<Id, usize>,
     note_at: HashMap<Id, usize>,
@@ -47,16 +49,19 @@ struct Work<'a> {
     rehomed: HashSet<Id>,
 }
 
-pub fn follow(snap: &Snapshot, changes: &mut Vec<Change>, cfg: &SpaceSettings) -> Result<(), String> {
-    let mut w = Work::new(snap, std::mem::take(changes), cfg);
+pub fn follow(snap: &Snapshot, changes: &mut Vec<Change>, cfg: Geo, sizes: &Sizes) -> Result<(), String> {
+    let mut w = Work::new(snap, std::mem::take(changes), cfg, sizes);
     let r = w.follow();
     *changes = w.changes;
     r
 }
 
 /// 全库收拾一遍：包含关系和空间父级对不上的卡挪到该在的框里。只挪位置，不改笔记；数据再乱（包含关系成环）也不报错。
-pub fn settle(snap: &Snapshot, cfg: &SpaceSettings) -> Vec<Change> {
-    let mut w = Work::new(snap, Vec::new(), cfg);
+pub fn settle(snap: &Snapshot, cfg: Geo) -> Vec<Change> {
+    // 只挪位置、不改字：前后量出来一样大。
+    let now = cfg.ruler(snap).all();
+    let sizes = Sizes { before: now.clone(), after: now };
+    let mut w = Work::new(snap, Vec::new(), cfg, &sizes);
     let mut nodes: Vec<Id> = snap.nodes.keys().copied().collect();
     nodes.sort();
     for n in nodes {
@@ -67,7 +72,7 @@ pub fn settle(snap: &Snapshot, cfg: &SpaceSettings) -> Vec<Change> {
 }
 
 impl<'a> Work<'a> {
-    fn new(snap: &'a Snapshot, changes: Vec<Change>, cfg: &'a SpaceSettings) -> Self {
+    fn new(snap: &'a Snapshot, changes: Vec<Change>, cfg: Geo<'a>, sizes: &'a Sizes) -> Self {
         let (mut inst_at, mut note_at) = (HashMap::new(), HashMap::new());
         for (k, c) in changes.iter().enumerate() {
             match c {
@@ -83,7 +88,7 @@ impl<'a> Work<'a> {
             _ => None,
         });
         let rehomed = rehomed.collect();
-        Work { snap, changes, cfg, inst_at, note_at, base: None, kids: None, old_kids: None, firsts: None, holders: None, adj: None, rehomed }
+        Work { snap, changes, cfg, sizes, inst_at, note_at, base: None, kids: None, old_kids: None, firsts: None, holders: None, adj: None, rehomed }
     }
 
     fn follow(&mut self) -> Result<(), String> {
@@ -313,7 +318,7 @@ impl<'a> Work<'a> {
             let mut here = Vec::new();
             for k in self.kids_of(space).into_iter().filter(|&k| k != inst.id) {
                 let Some(k) = self.instance(k).filter(|k| space.is_some() || kb_domain::board::on_map(self.snap, k)) else { continue };
-                here.push((k.id, Rect { c: k.pos, s: self.base().size_or(k.id, k.size) }));
+                here.push((k.id, Rect { c: k.pos, s: self.size_of(&k) }));
             }
             rects.insert(space, here);
         }
@@ -321,7 +326,7 @@ impl<'a> Work<'a> {
         let mine = &levels[0].sibs;
         let centre = if mine.is_empty() { [0.0; 2] } else { [0, 1].map(|a| mine.iter().map(|r| r.1.c[a]).sum::<f64>() / mine.len() as f64) };
         let near = mine.iter().find(|(k, _)| self.instance(*k).is_some_and(|k| near_nodes.contains(&k.node))).map_or(centre, |r| r.1.c);
-        let size = self.base().size_or(inst.id, inst.size);
+        let size = self.size_of(&inst);
         // 只取位置：关系变了把卡收进框不是"AI 加东西"，邻居压着就压着，不自动推（design/space-build.md 第 5 条；要推按"让开"）。
         let got = room(&levels, size, near, self.cfg.pad, &HashSet::new());
         self.relocate(Instance { parent: Some(f.id), region: f.region, pos: got.pos, ..inst });
@@ -351,7 +356,7 @@ impl<'a> Work<'a> {
     /// 卡片移入/移出/在框内移动时，取"改动前框的矩形"与"当前子项外接框（含留白）"的并集作为新尺寸并写回 `size`：
     /// 卡片留在框内或移出框时，并集就是旧矩形（大小和位置完全不变）；卡片超出某条边时，只向那一侧扩大，
     /// 同步调整框中心并把框内直接子项（实例、笔迹、组件）平移 `-new_origin`，让框的局部 `[0, 0]` 始终对准新中心、
-    /// 所有留在框里的内容在世界坐标里纹丝不动。
+    /// 所有留在框里的内容在世界坐标里纹丝不动。整块的板（`board::whole`）除外：它里面的局部坐标就是镜头的坐标。
     fn hold_still(&mut self) {
         let mut seeds: Vec<Id> = Vec::new();
         for c in &self.changes {
@@ -380,6 +385,12 @@ impl<'a> Work<'a> {
         let scale = g.scale;
         for (_, id) in order {
             let Some(it) = self.instance(id) else { continue };
+            // 整块的板（独立地图、收集盒单张、读书白板：board::whole）没有外层白板，打开时镜头直接用它里面的局部坐标看；
+            // 照普通框平移回中心，"世界里不动"保的是一个没人看的外层，镜头下整张板却跳走了（新卡跳出画面就被当空卡删掉）。
+            // 它的大小、中心也没处画，所以不长、不平移；收回到白板上成了普通框，下一次改动再照常长。
+            if kb_domain::board::whole(&it) {
+                continue;
+            }
             let Some(was) = self.frame_of(id, false) else { continue };
             let resized = self.snap_instance(id).is_some_and(|b| b.size != it.size);
             if resized {
@@ -483,7 +494,8 @@ impl<'a> Work<'a> {
             } else {
                 self.snap.nodes.get(&i.node).is_some_and(kb_domain::board::is_board)
             };
-            items.push(Item { id: i.id, parent: i.parent, pos: i.pos, size: i.size, pad: i.pad, frame });
+            let measured = if now { &self.sizes.after } else { &self.sizes.before };
+            items.push(Item { id: i.id, parent: i.parent, pos: i.pos, size: measured.get(&i.id).copied().or(i.size), pad: i.pad, frame });
             stack.extend(if now { self.kids_of(Some(x)) } else { self.old_kids_of(x) });
         }
         Spaces::new(&items, self.cfg.geometry())
@@ -630,7 +642,14 @@ impl<'a> Work<'a> {
 
     fn base(&mut self) -> &Spaces {
         let (snap, g) = (self.snap, self.cfg.geometry());
-        self.base.get_or_insert_with(|| Spaces::of(snap, g))
+        let before = &self.sizes.before;
+        self.base.get_or_insert_with(|| Spaces::of_measured(snap, g, before))
+    }
+
+    /// 放卡时一样东西占多大：规划前就在的按整个库的几何（框是框、卡是量好的），这次新来的按写入后量的，量不了按槽估。
+    fn size_of(&mut self, i: &Instance) -> [f64; 2] {
+        let own = self.sizes.after.get(&i.id).copied().unwrap_or_else(|| kb_layout::space::footprint(i.size, self.cfg.slot));
+        self.base().size_or(i.id, Some(own))
     }
 
     fn adj(&mut self) -> &HashMap<Id, Vec<Id>> {

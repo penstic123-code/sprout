@@ -48,6 +48,10 @@ struct Open<A, T> {
     swatches: Vec<Swatch<A>>,
     /// 色点：直径、点距、选中小点占直径的比例（theme 给，调用方原样递进来）。
     swatch_size: [f32; 3],
+    /// 打开它的那个钮（`opener`）：菜单开着时盖满平面，按在这钮上它自己收不到，由菜单记下（`take_opener_press`）。
+    opener: Option<Rect>,
+    /// 点了行不收起（`keep_open`）：只有点外面、Esc、底项收起。
+    keep: bool,
 }
 
 /// 色点一格：点了发 act，color 是它的色。
@@ -62,11 +66,15 @@ pub struct PopMenu<A, T> {
     open: Option<Open<A, T>>,
     /// 这一帧画出来的纸（点它外面就收起；没画 = 这一帧点不到）。
     rect: Option<Rect>,
+    /// 收起它的那一下按在打开它的钮上（双击那个钮的第二下）。
+    opener_press: bool,
+    /// 这一帧画出来的各行（[列][行]，物理像素）：调用方把输入框摆到某一行上用（`row_rect`）。
+    rows: Vec<Vec<Rect>>,
 }
 
 impl<A, T> PopMenu<A, T> {
     pub fn new(name: &'static str) -> Self {
-        Self { name, open: None, rect: None }
+        Self { name, open: None, rect: None, opener_press: false, rows: Vec::new() }
     }
 
     fn id(&self, part: &str) -> UiId {
@@ -78,7 +86,32 @@ impl<A, T> PopMenu<A, T> {
     }
 
     pub fn open(&mut self, at: Rect, cols: Vec<Col<A>>, foot: Option<Row<A>>, tag: T) {
-        self.open = Some(Open { at, cols, foot, tag, faces: Vec::new(), swatches: Vec::new(), swatch_size: [0.0; 3] });
+        self.open = Some(Open { at, cols, foot, tag, faces: Vec::new(), swatches: Vec::new(), swatch_size: [0.0; 3], opener: None, keep: false });
+    }
+
+    /// 刚 `open` 完接着设：点了行照样报（`pick`），菜单不收起。
+    pub fn keep_open(&mut self) {
+        if let Some(o) = &mut self.open {
+            o.keep = true;
+        }
+    }
+
+    /// 第 c 列第 k 行这一帧画在哪（物理像素）；没画出来是 None。
+    pub fn row_rect(&self, c: usize, k: usize) -> Option<Rect> {
+        self.rect?;
+        self.rows.get(c)?.get(k).copied()
+    }
+
+    /// 刚 `open` 完接着记下打开它的钮（物理像素）：之后按在这钮上收起菜单时 `take_opener_press` 为真。
+    pub fn opener(&mut self, r: Rect) {
+        if let Some(o) = &mut self.open {
+            o.opener = Some(r);
+        }
+    }
+
+    /// 上一次收起是不是按在打开它的钮上（取一次就清）。
+    pub fn take_opener_press(&mut self) -> bool {
+        std::mem::take(&mut self.opener_press)
     }
 
     /// 刚 `open` 完接着给菜单底下加一行色点（size = 直径、点距、选中小点占比，逻辑像素）。
@@ -127,11 +160,12 @@ impl<A, T> PopMenu<A, T> {
     /// 收起的这一帧照样占满平面，这一下不点穿到底下。
     pub fn frame(&mut self, ui: &mut Ui, theme: &Theme, d: f32, area: Rect) {
         if self.open.is_some() && self.rect.take().is_some_and(|r| ui.pressed_outside(r)) {
-            self.open = None;
+            self.opener_press = self.open.take().and_then(|o| o.opener).is_some_and(|b| !ui.pressed_outside(b));
             ui.popup(self.id("pop"), None, |_| [0.0; 4]);
             return;
         }
         self.rect = None;
+        self.rows.clear();
         let Some(m) = &self.open else { return };
         if !m.faces.is_empty() {
             self.faces_frame(ui, theme, d, area);
@@ -141,9 +175,13 @@ impl<A, T> PopMenu<A, T> {
         let head = m.cols.iter().any(|c| !c.head.is_empty()) as usize;
         let body = m.cols.iter().map(|c| c.rows.len()).max().unwrap_or(0) + head;
         let rows = body + !m.swatches.is_empty() as usize + m.foot.is_some() as usize;
-        let size = [w * m.cols.len().max(1) as f32, rows as f32 * ih + pad * 2.0];
+        let height = rows as f32 * ih + pad * 2.0;
+        let limit = (area[3] - area[1]).max(ih + pad * 2.0);
+        let scroll = height > limit && m.cols.len() == 1 && head == 0 && m.foot.is_none() && m.swatches.is_empty();
+        let size = [w * m.cols.len().max(1) as f32, if scroll { limit } else { height }];
         let rect = place(m.at, size, area);
         // 菜单是弹出层（kb-ui `popup`）：点菜单项不会同时点到底下的东西，点菜单外面也只是收起、不点穿。
+        let mut drawn = Vec::new();
         ui.popup(self.id("pop"), None, |ui| {
             ui.surface(self.id("bg"), rect, "board_menu");
             for (c, col) in m.cols.iter().enumerate() {
@@ -151,11 +189,24 @@ impl<A, T> PopMenu<A, T> {
                 if head == 1 {
                     ui.label([l, rect[1] + pad, r, rect[1] + pad + ih], col.head, "user_page_menu_head");
                 }
-                for (k, row) in col.rows.iter().enumerate() {
-                    let top = rect[1] + pad + (k + head) as f32 * ih;
-                    let (rid, rect, flags) = (self.row_id(c, k), [l, top, r, top + ih], Flags { selected: row.selected, disabled: false });
-                    ui.button_as(rid, rect, row.icon, &row.label, "board_item", flags);
+                let mut here = Vec::new();
+                let view = [l, rect[1] + pad, r, rect[3] - pad];
+                let mut draw = |ui: &mut Ui, dy: f32| {
+                    for (k, row) in col.rows.iter().enumerate() {
+                        let top = view[1] + (k + head) as f32 * ih - dy;
+                        let rr = [l, top, r, top + ih];
+                        if !scroll || (rr[3] > view[1] && rr[1] < view[3]) {
+                            ui.button_as(self.row_id(c, k), rr, row.icon, &row.label, "board_item", Flags { selected: row.selected, disabled: false });
+                        }
+                        here.push(rr);
+                    }
+                };
+                if scroll {
+                    ui.scroll(self.id("list"), view, rows as f32 * ih, draw);
+                } else {
+                    draw(ui, 0.0);
                 }
+                drawn.push(here);
             }
             if !m.swatches.is_empty() {
                 let [dia, gap, mark] = m.swatch_size.map(|v| v * d);
@@ -178,10 +229,10 @@ impl<A, T> PopMenu<A, T> {
                 let top = rect[3] - pad - ih;
                 ui.button_as(self.id("foot"), [rect[0] + pad, top, rect[0] + w - pad, top + ih], f.icon, &f.label, "board_item", Flags::default());
             }
-            ui.claim(rect);
             rect
         });
         self.rect = Some(rect);
+        self.rows = drawn;
     }
 
     /// 卡面缩略图格：同浮条卡面面板一份摆法（panel.rs）、一种画法（`captioned_capsule`），底是浮条的纸。
@@ -199,7 +250,6 @@ impl<A, T> PopMenu<A, T> {
                 let r = [r[0] + rect[0] + pad, r[1] + rect[1] + pad, r[2] + rect[0] + pad, r[3] + rect[1] + pad];
                 ui.captioned_capsule(self.row_id(0, k), r, &row.label, Sample::Face, look, 1.0, Flags { selected: row.selected, disabled: false });
             }
-            ui.claim(rect);
             rect
         });
         self.rect = Some(rect);
@@ -207,16 +257,26 @@ impl<A, T> PopMenu<A, T> {
 
     /// 点了哪一行：（它的 act，开菜单时给的 tag）。点了就收起；这一帧没画出来的菜单点不到。
     pub fn handle(&mut self, events: &[Event]) -> Option<(A, T)> {
+        let hit = self.hit(events)?;
+        self.take(hit)
+    }
+
+    /// 这一帧点中了哪一处（没画出来的菜单点不到）。
+    fn hit(&self, events: &[Event]) -> Option<Hit> {
         self.rect?;
         let m = self.open.as_ref()?;
-        let hit = events.iter().find_map(|e| match *e {
+        events.iter().find_map(|e| match *e {
             Event::Clicked(i) if i == self.id("foot") => m.foot.as_ref().map(|_| Hit::Foot),
             Event::Clicked(i) => (0..m.swatches.len())
                 .find(|&k| i == self.id("swatch").child(k))
                 .map(Hit::Swatch)
                 .or_else(|| m.cols.iter().enumerate().find_map(|(c, col)| (0..col.rows.len()).find(|&k| i == self.row_id(c, k)).map(|k| Hit::Row(c, k)))),
             _ => None,
-        })?;
+        })
+    }
+
+    /// 点中了：收起，交出那一处的 act 和 tag。
+    fn take(&mut self, hit: Hit) -> Option<(A, T)> {
         let m = self.open.take()?;
         self.rect = None;
         let act = match hit {
@@ -225,5 +285,18 @@ impl<A, T> PopMenu<A, T> {
             Hit::Foot => m.foot?.act,
         };
         Some((act, m.tag))
+    }
+}
+
+impl<A: Clone, T: Clone> PopMenu<A, T> {
+    /// 同 `handle`，但 `keep_open` 的菜单点了行不收起：交出 act、tag 和第几列第几行（调用方要把输入框摆到这一行上）。
+    pub fn pick(&mut self, events: &[Event]) -> Option<(A, T, Option<(usize, usize)>)> {
+        let hit = self.hit(events)?;
+        if let (Hit::Row(c, k), Some(m)) = (&hit, &self.open)
+            && m.keep
+        {
+            return Some((m.cols[*c].rows[*k].act.clone(), m.tag.clone(), Some((*c, *k))));
+        }
+        self.take(hit).map(|(a, t)| (a, t, None))
     }
 }

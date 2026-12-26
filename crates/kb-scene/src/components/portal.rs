@@ -2,7 +2,11 @@
 //! 每帧按 `to` 现查 `cx.snap` 得到目的地名称、区域色板（跟随目的地颜色）、路径以及是否已删/失效；
 //! 贴纸复用 `ink::paint::sticker_limited`，下方垫 `sheet::under` 柔影，有封面图时在主题 `window` 裁剪窗里贴图。
 
-use std::sync::Arc;
+use std::{
+    cell::RefCell,
+    collections::HashMap,
+    sync::Arc,
+};
 
 use kb_domain::{
     Id, Instance, Snapshot, Status,
@@ -30,9 +34,36 @@ struct Dest {
     broken: bool,
 }
 
-/// 从样式覆盖文本里取出颜色名（`tint`）。
+#[derive(Default)]
+struct TintCache {
+    key: (usize, u64, usize, [u32; 4]),
+    entries: HashMap<String, Option<String>>,
+}
+
+thread_local! {
+    static TINT_CACHE: RefCell<TintCache> = RefCell::new(TintCache::default());
+}
+
+/// 从样式覆盖文本里取出颜色名（`tint`），按主题与样式文本缓存在线程局部表里避免每帧重解析 TOML。
 fn tint_of(theme: &Theme, style: Option<&str>) -> Option<String> {
-    style.and_then(|s| theme.parse_patch(s).ok()).and_then(|p| p.tint)
+    let raw = style?;
+    let key = (theme as *const Theme as usize, theme.version, theme.tokens.len(), theme.global.background.0.map(f32::to_bits));
+    TINT_CACHE.with(|cell| {
+        let mut cache = cell.borrow_mut();
+        if cache.key != key {
+            cache.entries.clear();
+            cache.key = key;
+        }
+        if let Some(hit) = cache.entries.get(raw) {
+            return hit.clone();
+        }
+        let parsed = theme.parse_patch(raw).ok().and_then(|p| p.tint);
+        if cache.entries.len() >= 1024 {
+            cache.entries.clear();
+        }
+        cache.entries.insert(raw.to_string(), parsed.clone());
+        parsed
+    })
 }
 
 /// 沿父框链拼出路径（"写作 › 大纲"），跳过空名与 "main"。
@@ -266,5 +297,24 @@ mod tests {
         let mut out2 = Vec::new();
         comp.paint(&cx2, &mut out2, &mut hits);
         assert!(out2.iter().any(|p| matches!(p, Prim::Text(t) if t.text == "已在废纸篓")));
+
+        // tint_of 缓存：同一主题重复读取与跨主题切换都能得到正确色板名。
+        assert_eq!(tint_of(&theme, Some("tint = \"sage\"")).as_deref(), Some("sage"));
+        assert_eq!(tint_of(&theme, Some("tint = \"sage\"")).as_deref(), Some("sage"));
+        let dark = kb_theme::load::from_layers(&[kb_theme::EMBEDDED, kb_theme::style_layer("dark")]).unwrap();
+        assert_eq!(tint_of(&dark, Some("tint = \"sky\"")).as_deref(), Some("sky"));
+        assert!(!dark.frame.label.color.is_light(), "深色下象牙纸签字色应为深墨");
+        assert!(dark.frame.tab.back.is_light(), "深色下区域名字签底色应为亮象牙纸");
+        assert!(dark.component_style("portal", "").title.color.is_light(), "深色下传送门标题应为亮色");
+        assert_ne!(dark.edit.pill.fill, dark.edit.pill.ink, "深色下尺寸胶囊底与字应有对比");
+        assert_ne!(dark.edit.fill, dark.edit.ring, "深色下手柄底与边框应有对比");
+
+        let night = kb_theme::load::from_layers(&[kb_theme::EMBEDDED, kb_theme::style_layer("night")]).unwrap();
+        let sticky = night.look(kb_theme::Lod::Card, "sticky", &[], None, None, &[]);
+        assert!(!sticky.style.fill.is_light(), "夜读下便签底应为深暖琥珀暗纸");
+        assert!(sticky.style.body.color.is_light(), "夜读下便签字应为暖米白");
+        assert!(!night.ui_style("read_cover_dark", &[]).title.color.is_light(), "浅色布面封皮字应保持深墨");
+        assert!(night.ui_style("read_cover_light", &[]).title.color.is_light(), "深色布面封皮字应保持浅米白");
+        assert!(!night.ui_style("toolbar_badge", &[]).title.color.is_light(), "夜读下亮黄徽标字应为深墨");
     }
 }

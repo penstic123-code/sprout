@@ -23,15 +23,13 @@ pub fn demo_step_schema() -> Value {
     }, "required": ["title", "cards"] })
 }
 
-/// 命令注册表里除去只归用户的和不交给模型的命令，加上 `embed`、`demo_step`。
+/// 命令注册表里除去只归用户的和不交给模型的命令，加上 `embed`、`demo_step`（去掉内部标记再给模型）。
 pub fn defs(ai: &AiSettings) -> Result<Vec<ToolDef>, String> {
     let mut out = tool_specs(&ai.tools_exclude);
-    out.push(ToolDef {
-        name: EMBED.into(),
-        description: describe(EMBED)?,
-        schema: embed_schema(),
-    });
-    out.push(ToolDef { name: DEMO_STEP.into(), description: describe(DEMO_STEP)?, schema: demo_step_schema() });
+    for (name, mut schema) in [(EMBED, embed_schema()), (DEMO_STEP, demo_step_schema())] {
+        kb_command::slim(&mut schema);
+        out.push(ToolDef { name: name.into(), description: describe(name)?, schema });
+    }
     Ok(out)
 }
 
@@ -53,5 +51,16 @@ mod tests {
         let organize = names(&AiSettings { tools_exclude: s.organize.tools_exclude.clone(), ..s.ai.clone() });
         assert!(organize.contains(&"similar".to_string()) && organize.contains(&"suggest".to_string()));
         assert!(!organize.contains(&"organize".to_string()));
+    }
+
+    /// 发给模型的工具定义里不能残留内部 schema 标记（Gemini OpenAI 兼容接口会拒掉未知键）。
+    #[test]
+    fn defs_strip_internal_schema_markers() {
+        let s = crate::Settings::load(None).unwrap();
+        let tools = defs(&s.ai).unwrap();
+        let json = serde_json::to_string(&tools.iter().map(|d| &d.schema).collect::<Vec<_>>()).unwrap();
+        assert!(!json.contains("x-kb-"), "found x-kb- marker in tool schemas");
+        assert!(!json.contains("x-id"), "found x-id marker in tool schemas");
+        assert!(!json.contains("x-command-args"), "found x-command-args marker in tool schemas");
     }
 }

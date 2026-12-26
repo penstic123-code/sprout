@@ -33,6 +33,8 @@ pub struct Painter<'a> {
     /// 线描图标（主题 [doodle.*]）。
     pub doodles: &'a Doodles,
     pub dry: bool,
+    /// 就地编辑时文字交给 egui 画，这里跳过 `Prim::Text` 但照常画标题荧光笔 / 下划线等装饰，做到边打字就是成品样式。
+    pub hide_text: bool,
     /// 标题显示的唯一规则（空标题 → 灰的"无标题"）要看主题。
     pub theme: &'a Theme,
 }
@@ -59,6 +61,7 @@ impl<'a> Painter<'a> {
             doodles: &theme.doodle,
             corner_min: theme.lod.corner * dpr,
             dry: false,
+            hide_text: false,
             theme,
         }
     }
@@ -180,7 +183,7 @@ impl<'a> Painter<'a> {
         let lines = measure::wrap(s, ts.size, ts.tracking, width, n as usize);
         let lh = ts.line(self.k);
         let color = self.fade(text_color(ts));
-        if !self.dry && color[3] > 0.0 {
+        if !self.dry && !self.hide_text && color[3] > 0.0 {
             let font = if ts.font.0.is_empty() { self.font } else { ts.font.0 };
             let left = if align == Align::Center { x - max_w / 2.0 } else { x };
             let at = if spans.is_empty() && links.is_empty() { Vec::new() } else { line_map(s, &lines) };

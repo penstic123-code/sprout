@@ -19,7 +19,7 @@ use crate::{
     glance,
     lod::Far,
     looks::Looks,
-    node::NodeView,
+    node::{self, NodeView},
     painter::Painter,
     slots::{self, FootHits},
     space::Shown,
@@ -122,7 +122,13 @@ impl Cards {
             self.looks.invalidate_preview(dirty);
             self.preview = preview;
         }
-        let mut laid = Laid { rects: Vec::new(), start: Vec::new(), names: Vec::new(), edit: None };
+        let n = picks.len();
+        let mut laid = Laid { rects: Vec::with_capacity(n), start: Vec::with_capacity(n), names: Vec::new(), edit: None };
+        if cx.ui.focus.is_none() {
+            // 全景通常一张卡一个填充。给稍后插入的线和箭头预留空间，避免挪动整个图元数组。
+            let lines = (cx.theme.edge.budget as usize).min(n);
+            layers.items.reserve(n + lines * 2);
+        }
         self.opened(cx, shown, body, drawn, layers, &mut laid);
         foots.clear();
         let far_t = self.far_mix.drive(0, if cx.far == Far::Near { 0.0 } else { 1.0 }, cx.theme.transition("lod"), cx.now);
@@ -161,16 +167,21 @@ impl Cards {
             return;
         }
         let (sp, snap, theme) = (cx.sp, cx.snap, cx.theme);
-        // 当前就在子白板空间内部时，把当前子白板的底色和材质纹样铺到视口底层，避免粉笔白墨画在默认浅色桌面上隐身。
-        if let Some(owner) = sp.spaces[cx.cur].owner {
-            let inst = &snap.instances[sp.items[owner].inst];
+        // 底纹（视口底层）：当前空间的框铺它的底色和材质纹样，避免粉笔白墨画在默认浅色桌面上隐身；主地图没有框，用它的名片（board::main_hub）。
+        // 地图（含主地图）自己没选底纹时就是桌面：每张地图同一条规矩，不借框默认的平纸。
+        let backdrop = match sp.spaces[cx.cur].owner {
+            Some(owner) => Some(&snap.instances[sp.items[owner].inst]),
+            None => kb_domain::board::main_hub(snap),
+        };
+        if let Some(inst) = backdrop {
             let (look, preview_tint, _) = self.looks.frame_info(theme, cx.basis, inst);
             let tint = match preview_tint {
                 Some(t) => t,
                 None => sp.spaces[cx.cur].tint.as_deref(),
             };
+            let chosen = cx.basis.patches.get(&inst.id).and_then(Option::as_ref).is_some_and(|p| p.frame.is_some());
             let bg = frame::fill_of(look, tint, theme);
-            if bg.0[3] > 0.0 {
+            if bg.0[3] > 0.0 && (chosen || !kb_domain::board::is_map_or_main(snap, inst)) {
                 layers.bodies.push(Prim::Fill { rect: cx.screen, radius: 0.0, corner: 1.0, color: bg.0 });
                 let origin = cx.view.to_screen([0.0, 0.0]).map(|v| v as f32);
                 surface::paint(&mut layers.bodies, cx.screen, [0.0, 1.0], &look.surface, surface::Ruler { unit: cx.unit_of(1.0), origin }, cx.dpr, 1.0);
@@ -225,12 +236,12 @@ impl Cards {
                 None => sp.spaces[space].tint.as_deref(),
             };
             let px = (cx.zoom * k) as f32 * cx.dpr;
-            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, dpr: cx.dpr, seed: inst.id.seed() };
+            let mut pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover: None, band: band(cx, size), px, unit: cx.unit_of(k), opacity: p, title_alpha: 1.0, dpr: cx.dpr, seed: inst.id.seed() };
             // 框身过渡：展开与收起共享同一份白板颜色与材质；过渡途中先用满不透明度垫好底纸（无半透明发虚），再平滑叠入展开态。
             let parent_alpha = o.parent.map_or(1.0, |i| opened[i].xf.alpha);
             if selected {
                 let locked = kb_domain::prop::flag(snap, item.node, kb_domain::prop::LOCKED);
-                marks::halo(&mut layers.bodies, theme, rect, theme.frame.radius * rect_unit(rect, item.size), locked, cx.dpr, p);
+                marks::halo(&mut layers.bodies, theme, rect, theme.frame.radius * rect_unit(rect, item.size), locked, frame::bare(&pv, theme), cx.dpr, p);
             }
             if q < 1.0 {
                 pv.opacity = parent_alpha;
@@ -288,12 +299,20 @@ impl Cards {
             Some(t) => t,
             None => sp.spaces[space].tint.as_deref(),
         };
-        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, dpr: cx.dpr, seed: inst.id.seed() };
+        // 同层收起白板的标题按同一缩放门槛一起淡出，不再让矮白板先消失、高白板独留。
+        let title_alpha = if in_focus {
+            1.0
+        } else {
+            let rep = (sp.spaces[item.space].frame_short * cx.zoom * p.k) as f32;
+            let (lo, hi) = (theme.lod.flat, theme.lod.flat * 2.0);
+            if hi > lo { ((rep - lo) / (hi - lo)).clamp(0.0, 1.0) } else { 1.0 }
+        };
+        let pv = Pivot { id: inst.id, rect, look, name: &node.title, tint, hl_tint, paper: &paper, cover, band: band(cx, size), px: (cx.zoom * p.k) as f32 * cx.dpr, unit: cx.unit_of(p.k), opacity: p.alpha * fade, title_alpha, dpr: cx.dpr, seed: inst.id.seed() };
         let dragging = cx.ui.drag.is_some_and(|(ids, _)| ids.contains(&inst.id));
         let out = layers.at(order(hover, selected, dragging));
         if selected {
             let locked = kb_domain::prop::flag(snap, item.node, kb_domain::prop::LOCKED);
-            marks::halo(out, theme, rect, paper.radius * pv.unit, locked, cx.dpr, p.alpha * fade);
+            marks::halo(out, theme, rect, paper.radius * pv.unit, locked, frame::bare(&pv, theme), cx.dpr, p.alpha * fade);
         }
         if drawn.get(p.item).is_some() {
             frame::index_card(out, &pv, theme, &mut self.titles);
@@ -331,16 +350,19 @@ impl Cards {
         // 卡片级的样子（皮肤、卡面、标题装饰、悬停选中的影和选中框，样式缓存里有）：远看还是这张卡，只换纸上的字（glance.rs）。
         let (hover, selected) = (cx.hovered == Some(inst.id), cx.ui.selected.contains(&inst.id));
         let (mut target, skin, _) = self.looks.get(theme, Lod::Card, basis, inst, node, [hover, selected, faded]);
-        if let Some(z) = inst.size {
-            target.size = z.map(|v| v as f32);
-        }
+        target.size = sp.sheet(snap, p.item).map(|v| v as f32);
         if let Some(z) = sizing {
             target.size = z.map(|v| v as f32);
         }
         if target.fill.0[3] <= 0.0 {
             return None;
         }
-        let mut style = self.motion.drive(inst.id.seed(), target, theme.transition(cx.cause(inst.id)), cx.now);
+        // 远看时也要与指针和手柄使用同一尺寸，不能让纸面落在手柄后面。
+        let mut tr = theme.transition(cx.cause(inst.id));
+        if sizing.is_some() {
+            tr.ms = 0.0;
+        }
+        let mut style = self.motion.drive(inst.id.seed(), target, tr, cx.now);
         style.opacity *= p.alpha;
         let mut quiet = style;
         glance::quiet(&mut quiet);
@@ -389,16 +411,19 @@ impl Cards {
         let flags = [hover, ui.selected.contains(&inst.id), faded];
         // 近看档始终按完整卡片级样式（含色带 / 引号 / 行号 / 角标装饰），缩小到远看门槛后直接与 glance 交叉淡化，避免跨阈值时闪烁成无装饰标题样式。
         let (mut target, skin, _) = self.looks.get(theme, Lod::Card, basis, inst, node, flags);
-        // 实例写了尺寸（放进来的照片按比例、自由文字按字、四角缩放）就按它画，否则是皮肤的大小。
-        if let Some(z) = inst.size {
-            target.size = z.map(|v| v as f32);
+        // 卡的尺寸是空间里量好的那一个（fit.rs：宽是写的或皮肤的，高跟内容或手拉的），点中、选中框也是它。
+        if item.frame.is_none() {
+            target.size = item.size.map(|v| v as f32);
         }
         // 正在改大小的那张按预览尺寸画（正文跟着重排），松手、快照回来前也是。
         let resizing = ui.size.filter(|(id, _)| *id == inst.id);
         if let Some((_, z)) = resizing {
             target.size = z.map(|v| v as f32);
         }
-        let content = &basis.contents[&node.id];
+        let editing = ui.editing == Some(inst.id);
+        let typed = ui.typed.filter(|(id, _)| *id == inst.id).map(|(_, c)| c);
+        let content = typed.unwrap_or(&basis.contents[&node.id]);
+        target.typing = if editing { 1.0 } else { 0.0 };
         let mut nv = NodeView {
             style: &target,
             skin,
@@ -410,7 +435,7 @@ impl Cards {
             sound: ui.sound.of(content),
             theme,
             seed: inst.id.seed(),
-            editing: ui.editing == Some(inst.id),
+            editing,
             missing: content.image_src.as_ref().is_some_and(|s| cx.missing.contains(s)),
         };
         // 按目标样式落在屏外的不过渡、不画（kb-motion 在 sweep 时丢掉它，回到画面直接是目标值）。
@@ -422,7 +447,21 @@ impl Cards {
         if resizing.is_some() {
             tr.ms = 0.0;
         }
+        // 只有纯标题大字卡（或大标题装饰）进出编辑才按 [edit] ease 缓动；普通有正文卡直接到位，收笔零延迟零闪烁。
+        let track = self.motion.track(inst.id.seed(), cx.now);
+        let morph_title = slots::big_title(skin) || (content.body.is_empty() && target.fill.0[3] > 0.0);
+        let easing = morph_title && track.is_some_and(|(to, now)| to.typing != target.typing || (now.typing > 0.0 && now.typing < 1.0));
+        if easing {
+            tr.ms = theme.edit.ease;
+        } else if typed.is_some() || track.is_some_and(|(to, _)| to.typing != target.typing) {
+            tr.ms = 0.0;
+        }
         let mut style = self.motion.drive(inst.id.seed(), target, tr, cx.now);
+        // 它往右、往下长，左上角不动（kb-command grow.rs 同一规矩）：尺寸还在缓时中心跟着缓到的尺寸挪。
+        if typed.is_some() {
+            let (now, to) = (node::rect(&style, nv.center, nv.zoom, nv.dpr), node::rect(&target, nv.center, nv.zoom, nv.dpr));
+            nv.center = [0, 1].map(|a| nv.center[a] + (now[a + 2] - now[a] - (to[a + 2] - to[a])) / 2.0);
+        }
         style.opacity *= p.alpha;
         let full = style;
         nv.style = &style;

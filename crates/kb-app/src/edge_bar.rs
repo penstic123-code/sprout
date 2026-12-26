@@ -109,7 +109,6 @@ impl EdgeBar {
                 let no = [ok[2] + pad, ok[1], ok[2] + pad + btn[0], ok[3]];
                 ui.icon_button_as(id("confirm"), ok, Icon::Check, "edge_button", Flags::default());
                 ui.icon_button_as(id("reject"), no, Icon::Close, "edge_button", Flags::default());
-                ui.claim(back);
             }
             Shown::Selected(_, m, _) => {
                 let m = *m;
@@ -124,7 +123,6 @@ impl EdgeBar {
                 ui.icon_button_as(id("jump"), jump, Icon::Enter, "edge_button", Flags::default());
                 ui.icon_button_as(id("note"), note, Icon::Text, "edge_button", Flags::default());
                 ui.icon_button_as(id("delete"), del, Icon::Trash, "edge_button", Flags::default());
-                ui.claim(back);
             }
         }
     }

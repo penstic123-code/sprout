@@ -1,6 +1,7 @@
 //! 软件里一轮对话借给外部进程的写入身份（本机 CLI（Claude Code / Codex）经 kb-mcp 写库，design/chat-ai.md「本机 CLI」）。
 //! 为什么由主人发放：管道那头只报得出一个令牌，身份、会话、禁用名单、次数上限全在这里，那头说自己是谁都不算；
-//! 这一轮一结束（或取消）凭据就作废，迟到的 kb-mcp 再写也进不来。做成的调用记在凭据里，会话循环拿去做一轮一撤销、组件卡、当场建议。
+//! 这一轮一结束（或取消）凭据就作废，迟到的 kb-mcp 再写也进不来。
+//! 令牌跟着 kb-mcp 进程走（起它时经环境变量给定，之后改不了）：常驻的 CLI 每轮用同一个令牌开新凭据，新的顶替旧的，两轮之间没有开着的凭据。做成的调用记在凭据里，会话循环拿去做一轮一撤销、组件卡、当场建议。
 
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
@@ -48,13 +49,17 @@ struct State {
 #[derive(Default)]
 pub(crate) struct Grants(Mutex<Vec<Weak<TurnGrant>>>);
 
+/// 给一个新起的 kb-mcp 的令牌：现生成的 ULID，带 80 位随机数；管道本来就只许当前用户连。
+pub fn new_token() -> String {
+    ulid::Ulid::generate().to_string()
+}
+
 impl Engine {
-    /// 开一张凭据。`ctx` 就是软件内对话执行工具时用的那一份（actor、会话、模型、禁用名单）。
-    pub fn grant(&self, ctx: Ctx, max_calls: usize, hold: Vec<String>) -> Arc<TurnGrant> {
-        // 令牌用现生成的 ULID：带 80 位随机数；管道本来就只许当前用户连。
-        let grant = Arc::new(TurnGrant { token: ulid::Ulid::generate().to_string(), ctx, max_calls, hold, state: Mutex::default() });
+    /// 以 `token` 开一张凭据，顶替同一令牌的旧凭据。`ctx` 就是软件内对话执行工具时用的那一份（actor、会话、模型、禁用名单）。
+    pub fn grant(&self, token: &str, ctx: Ctx, max_calls: usize, hold: Vec<String>) -> Arc<TurnGrant> {
+        let grant = Arc::new(TurnGrant { token: token.into(), ctx, max_calls, hold, state: Mutex::default() });
         let mut all = self.grants.0.lock().expect("凭据表锁坏了");
-        all.retain(|g| g.strong_count() > 0);
+        all.retain(|g| g.upgrade().is_some_and(|g| g.token != token));
         all.push(Arc::downgrade(&grant));
         grant
     }

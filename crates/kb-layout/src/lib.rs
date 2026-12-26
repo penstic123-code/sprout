@@ -5,6 +5,7 @@
 use kb_domain::Id;
 
 mod force;
+pub mod formation;
 pub mod place;
 mod radial;
 pub mod room;

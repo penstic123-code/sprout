@@ -56,16 +56,10 @@ pub fn drop_moves(snap: &Snapshot, geometry: kb_layout::space::Geometry, ids: &[
         .collect()
 }
 
-/// 改字；带 resize 时和改尺寸（move 到原位、带 size）合成一批。
-pub fn patch(snap: &Snapshot, node: Id, title: Option<String>, resize: Option<(Id, [f64; 2])>) -> Vec<Value> {
-    let mut steps = Vec::new();
-    if title.is_some() {
-        steps.push(json!({ "name": "patch", "args": { "node": node, "title": title } }));
-    }
-    if let Some((i, size)) = resize.and_then(|(id, size)| snap.instance(id).filter(|i| i.size != Some(size)).map(|i| (i, size))) {
-        steps.push(json!({ "name": "move", "args": { "instance": i.id, "pos": i.pos, "size": size } }));
-    }
-    steps
+
+/// 从其他页面直接放到白板，每张卡复用命令层的当前白板和空位规则。
+pub fn place_cards(nodes: &[Id]) -> Vec<Value> {
+    nodes.iter().map(|node| json!({ "name": "place", "args": { "node": node } })).collect()
 }
 
 /// 每张卡每个属性一步。
@@ -86,4 +80,17 @@ pub fn insert(node: Id, files: &[PathBuf], after: Option<usize>) -> Vec<Value> {
 /// 编辑页里块的位置 / 尺寸。
 pub fn blocks(moves: &[(Id, [f64; 2], [f64; 2])]) -> Vec<Value> {
     moves.iter().map(|(id, pos, size)| json!({ "name": "move", "args": { "instance": id, "pos": pos, "size": size } })).collect()
+}
+
+/// 全局速记小窗落到一块白板的复合步骤：`create`（结果 `$0`）+ `place`（`node: "$0"`，不传 `pos` 由命令层 `room` 自动找空处）。
+pub fn quick_save(title: &str, body: &str, kind: Option<&str>, target: Option<&str>) -> Vec<Value> {
+    let mut create = json!({ "title": title, "body": body });
+    if let Some(k) = kind {
+        create["kind"] = json!(k);
+    }
+    let mut steps = vec![json!({ "name": "create", "args": create })];
+    if let Some(region) = target {
+        steps.push(json!({ "name": "place", "args": { "node": "$0", "region": region } }));
+    }
+    steps
 }

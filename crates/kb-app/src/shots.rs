@@ -26,7 +26,7 @@ use crate::{
 /// （宽, 高, 系统缩放）
 pub const SIZES: [(u32, u32, f64); 2] = [(1280, 800, 1.0), (1920, 1080, 1.5)];
 
-/// 窗口能拖到的最小大小（`[ui.app_window_min]`）：设置、我、主页这几组补一张。
+/// 窗口能拖到的最小大小（`[ui.app_window_min]`）：设置这组补一张。
 pub const NARROW: (u32, u32, f64) = (800, 560, 1.0);
 
 /// 场景拿到的一切：知识库快照、主题文件、存图的目录（场景自己的子目录，已建好）；
@@ -41,8 +41,8 @@ pub struct Env<'a> {
 
 type Scene = fn(&Env);
 
-/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看（focus）；空间：树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；编辑页；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；个人页；设置页；自建页面；日程；书架和阅读页。
-const GROUPS: [(&str, &[(&str, Scene)]); 25] = [
+/// 组 → 场景。白板：卡片、风格、纸卡片、框、画布对象、提议、视图、日程；地图档的区域一叠（pile）；编辑记号（选中、框选、改大小、锁住）；浮条和右键菜单（float）；聚焦看（focus）；空间：树状图、收起的框三档；线：批注、弯线；手绘；白板底部工具条；聊天：聊天栏、整窗、标题链接；闪卡首页；收集盒页；目录 + 卡片流；白板托盘；导入导出；设置页；日程；书架和阅读页。
+const GROUPS: [(&str, &[(&str, Scene)]); 24] = [
     ("board", &[
         ("board", crate::board_shots::board),
         ("style", crate::board_shots::style),
@@ -55,6 +55,7 @@ const GROUPS: [(&str, &[(&str, Scene)]); 25] = [
         ("views", crate::views_shots::run),
         ("sheet", crate::sheet_shots::run),
     ]),
+    ("map", &[("map-look", crate::map_shots::run)]),
     ("portal", &[("portal", crate::portal_shots::run)]),
     ("pile", &[("pile", crate::board_shots::pile), ("farlook", crate::board_shots::farlook), ("tutorial", crate::tutorial_shots::run)]),
     ("edit", &[("edit", crate::edit_shots::run)]),
@@ -68,17 +69,15 @@ const GROUPS: [(&str, &[(&str, Scene)]); 25] = [
     ("ink", &[("brush", crate::brush_shots::run)]),
     ("toolbar", &[("toolbar", crate::toolbar_shots::run)]),
     ("chat", &[("chat", crate::chat_shots::run), ("link", crate::link_shots::run)]),
-    ("page", &[("page", crate::page_shots::run)]),
     ("cards", &[("cards", crate::recall_shots::run), ("study", crate::study_shots::run)]),
     ("inbox", &[("inbox", crate::inbox_shots::run)]),
     ("list", &[("list", crate::list_shots::run)]),
     ("tray", &[("tray", crate::tray_shots::run)]),
     ("import", &[("import", crate::import_shots::run), ("chats", crate::chat_import_shots::run), ("faces", crate::import_face_shots::run)]),
-    ("me", &[("me", crate::me_shots::run)]),
     ("settings", &[("settings", crate::settings_shots::run)]),
-    ("home", &[("home", crate::user_page_shots::run)]),
     ("plan", &[("plan", crate::plan_shots::run)]),
     ("read", &[("read", crate::read_shots::run)]),
+    ("quick", &[("quick", crate::quick_shots::run)]),
 ];
 
 /// 跑一组；组名不对就列出有哪些。
@@ -100,6 +99,8 @@ pub struct Shooter<'a> {
     renderer: Renderer,
     pub snap: &'a Arc<Snapshot>,
     dir: &'a Path,
+    /// 位图从哪读（`images`）：白板也按它认图的比例（卡多高，同窗口）。
+    root: Option<std::path::PathBuf>,
 }
 
 impl<'a> Shooter<'a> {
@@ -107,7 +108,7 @@ impl<'a> Shooter<'a> {
     pub fn new(snap: &'a Arc<Snapshot>, dir: &'a Path) -> Self {
         let (device, queue) = device::headless().expect("没有可用显卡");
         let renderer = Renderer::new(&device);
-        Shooter { device, queue, renderer, snap, dir }
+        Shooter { device, queue, renderer, snap, dir, root: None }
     }
 
     pub fn view(&self, size: (u32, u32, f64), zoom: f64) -> Viewport {
@@ -126,6 +127,7 @@ impl<'a> Shooter<'a> {
     pub fn images(&mut self, root: std::path::PathBuf) -> Books {
         let mut books = Books::start(crate::books::start_reader());
         self.renderer.set_images(root.clone(), crate::settings::RenderSettings::load(Some(&root)).image_cache_bytes(), || {});
+        self.root = Some(root);
         self.renderer.add_source("page:", books.source());
         books
     }
@@ -137,7 +139,8 @@ impl<'a> Shooter<'a> {
 
     /// 画一帧存盘，用给定的快照（不是 self.snap），在根空间里看。steps：依次用（视口、界面状态、时间）喂给同一个舞台，只存最后一帧。
     pub fn shoot_with(&mut self, name: &str, snap: &Arc<Snapshot>, theme: &Theme, steps: &[(Viewport, Ui, f64)]) {
-        let mut stage = Self::stage(steps[0].0);
+        let board = crate::window::with_aspect(Board::new(crate::vault::default_space()), self.root.clone());
+        let mut stage = Stage::new(board, steps[0].0);
         let mut list = None;
         for (view, ui, now) in steps {
             stage.view = *view;
@@ -173,12 +176,28 @@ impl<'a> Shooter<'a> {
     /// 把一份绘制清单画成 PNG。
     pub fn save(&mut self, name: &str, list: &DrawList, [w, h]: [u32; 2]) {
         let px = capture::render_rgba(&self.device, &self.queue, &mut self.renderer, list, [w, h], true);
+        self.save_rgba(name, [w, h], &px);
+    }
+
+    /// 把真实编辑框叠在离屏界面上，避免截图给文字另写一份样式。
+    pub fn save_input(&mut self, name: &str, list: &DrawList, [w, h]: [u32; 2], input: crate::egui_layer::EguiFrame) {
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let target = readback::target(&self.device, w, h, format);
+        let view = target.create_view(&Default::default());
+        self.renderer.render(&self.device, &self.queue, list, &view, [w, h]);
+        let mut painter = egui_wgpu::Renderer::new(&self.device, format, Default::default());
+        let enc = self.device.create_command_encoder(&Default::default());
+        input.draw(&mut painter, &self.device, &self.queue, enc, &view, [w, h]);
+        self.save_rgba(name, [w, h], &readback::read(&self.device, &self.queue, &target));
+    }
+
+    fn save_rgba(&self, name: &str, [w, h]: [u32; 2], px: &[u8]) {
         // 名字里带目录（full/…）就在截图目录下建子目录。
         let path = self.dir.join(format!("{name}.png"));
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).expect("建截图子目录");
         }
-        readback::save_png(&path, w, h, &px).expect("存截图失败");
+        readback::save_png(&path, w, h, px).expect("存截图失败");
         println!("{name}");
     }
 }
@@ -220,7 +239,7 @@ pub fn widest_chat<'a>(f: PageIn<'a>) -> (ChatPane, PageIn<'a>) {
     (pane, PageIn { area, ..f })
 }
 
-/// 盖页截图的壳（Rig：架子）：聊天面板垫底、盖页压上、导航在最上（窗口里同一条路，layers::run）。页自己的状态由各截图文件管。
+/// 盖页截图的壳（Rig：架子）：盖页、聊天面板、导航与主窗口按同一顺序绘制。页自己的状态由各截图文件管。
 pub struct Rig {
     pub ui: UiState,
     pub nav: Nav,
@@ -240,13 +259,17 @@ impl Rig {
         let pane = &mut self.pane;
         // 和窗口同一步：窗口窄到该收起，聊天面板先收（外壳每帧排版前调）。
         pane.fit(f.theme, f.win, f.dpr);
+        self.nav.zones.chat = Some(match pane.side(f.theme, f.win[0] / f.dpr) {
+            Some(width) => layers::chat_panel(f.theme, width, f.win, f.dpr),
+            None => layers::chat_fab(f.theme, f.win, f.dpr),
+        });
         let mut busy = false;
         let (_, out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
-            if !zen {
-                ui.layer(layers::CHAT, |ui| pane.frame(ui, f.snap, f.theme, f.win, f.dpr));
-            }
             layers::cover_back(ui, f.theme, f.win);
             busy = ui.layer(layers::COVER, page);
+            if !zen {
+                layers::chat(ui, pane, f.snap, f.theme, f.win, f.dpr);
+            }
         });
         (out, busy)
     }

@@ -1,10 +1,10 @@
 //! 选白板的弹层（阅读页、演示白板弹窗、目录视图的"移到…"共用，只有这一份）：这里只管"有哪些白板、怎么成树、预览哪一块"，
 //! 弹层本身是 tree_popup.rs。目录视图左边那棵树（board_list/）也从这里的 `forest` 取。树按真实层级：区域是根，框（子白板）挂在它所在的区域或父框下；
-//! 还没保留的 AI 演示板（`demo::is_demo`）不在地图上，不进这棵树。每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
+//! 还没保留的 AI 演示板不在地图上，不进这棵树（`board::frames` 已排除）。每块白板只出现一次，只有"最近用过"可以重复（带着所在位置，同名的才分得清）。
 
 use std::{collections::{HashMap, HashSet}, sync::Arc};
 
-use kb_domain::{Id, Instance, Snapshot, board, demo};
+use kb_domain::{Id, Instance, Snapshot, board};
 use kb_scene::draw::{Prim, Rect};
 use kb_theme::Theme;
 use kb_ui::{Event, Icon, Ui};
@@ -58,22 +58,8 @@ struct Frames<'a> {
 
 impl<'a> Frames<'a> {
     fn of(snap: &'a Snapshot) -> Self {
-        let in_demo = |i: &Instance| {
-            std::iter::successors(Some(i), |x| x.parent.and_then(|p| snap.instance(p)))
-                .any(|x| snap.nodes.get(&x.node).is_some_and(demo::is_demo))
-        };
-        let parents: HashSet<Id> = snap.instances.iter().filter(|i| !in_demo(i)).filter_map(|i| i.parent).collect();
-        let mut frames: Vec<&Instance> = snap
-            .instances
-            .iter()
-            .filter(|i| !in_demo(i) && (parents.contains(&i.id) || snap.nodes.get(&i.node).is_some_and(board::is_board)))
-            .collect();
-        // 同一块子白板摆了几处：只列一处，装着东西的优先。
-        frames.sort_by_key(|i| !parents.contains(&i.id));
-        let mut seen = HashSet::new();
-        frames.retain(|i| seen.insert(i.node) || parents.contains(&i.id));
         let mut kids: HashMap<(Id, Option<Id>), Vec<&Instance>> = HashMap::new();
-        for i in frames {
+        for i in board::frames(snap) {
             kids.entry((i.region, i.parent)).or_default().push(i);
         }
         Self { snap, kids }
@@ -96,7 +82,8 @@ impl<'a> Frames<'a> {
     }
 }
 
-/// 一个根"主地图"，下面是主地图上全部的白板（design/map.md R1：几块 Region 只是同一个根空间里的配色分组，树里不另起一层）。
+/// 一个根"主地图"，下面是主地图上全部的白板（design/map.md R1：几块 Region 只是同一个根空间里的配色分组，树里不另起一层）；
+/// 后面每张独立地图（`board::maps`，在架子上、不属于任何区域）各是一个根，里面的子白板挂在它下面。聊天目标、浮窗切换钮、目录页共用这一棵树。
 /// skip：另外摆了的区域（本书专属）。
 pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
     let frames = Frames::of(snap);
@@ -105,15 +92,22 @@ pub fn forest(snap: &Snapshot, skip: Option<Id>) -> Vec<TreeNode<Key>> {
     regions.sort();
     let mut kids: Vec<_> = regions.into_iter().flat_map(|r| frames.under(r, None, &mut seen)).collect();
     kids.sort_by(|a, b| a.name.cmp(&b.name));
-    vec![TreeNode { kids, ..TreeNode::leaf(Key::Main, MAIN) }]
+    let mut roots = vec![TreeNode { kids, ..TreeNode::leaf(Key::Main, board::main_name(snap)) }];
+    let mut maps: Vec<_> = board::maps(snap)
+        .filter_map(|m| {
+            let name = snap.nodes.get(&m.node)?.title.trim();
+            let kids = frames.under(m.region, Some(m.id), &mut seen);
+            Some(TreeNode { kids, ..TreeNode::leaf(Key::Board(m.id), if name.is_empty() { "未命名地图" } else { name }) })
+        })
+        .collect();
+    maps.sort_by(|a, b| a.name.cmp(&b.name));
+    roots.extend(maps);
+    roots
 }
 
-/// 主地图的名字（树、聊天目标、读书的放到哪里都用它；位置栏同名）。
-pub const MAIN: &str = "主地图";
-
-/// 区域在界面上的名字：库里根区域叫 "main"（内部名），屏上一律写 `MAIN`；别的原样。
-pub fn shown(name: &str) -> &str {
-    if name == "main" { MAIN } else { name }
+/// 区域在界面上的名字：库里根区域叫 "main"（内部名），屏上一律写主地图此刻的名字（`board::main_name`）；别的原样。
+pub fn shown<'a>(snap: &'a Snapshot, name: &'a str) -> &'a str {
+    if name == "main" { board::main_name(snap) } else { name }
 }
 
 /// 整棵树：置顶（新演示 / 本书专属）、"最近"一组、`forest`。有最近时下面另起"全部白板"一组。
@@ -296,7 +290,7 @@ impl BoardPicker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use kb_domain::{Node, Region, Status};
+    use kb_domain::{Node, Region, Status, demo};
 
     fn region(id: u128, name: &str) -> Region {
         Region { id: Id(id), name: name.into(), bounds: [0.0, 0.0, 1.0, 1.0], style: None, page: None }
@@ -340,5 +334,22 @@ mod tests {
         let rows = tree_rows::visible(&forest(&snap, None), &HashSet::new());
         let names: Vec<&str> = rows.iter().map(|r| r.name.as_str()).collect();
         assert_eq!(names, ["主地图", "已保留白板"]);
+    }
+
+    #[test]
+    fn independent_maps_are_roots_with_their_boards() {
+        let main = region(1, "main");
+        let mut snap = Snapshot::default();
+        snap.regions.insert(main.id, main.clone());
+        snap.regions.insert(kb_domain::shelf::ID, Region { id: kb_domain::shelf::ID, name: "shelf".into(), bounds: [0.0; 4], style: None, page: None });
+        let hub = |id: u128, kind: &str, title: &str| Node { id: Id(id), kind: kind.into(), status: Status::Confirmed, title: title.into(), body: String::new(), aliases: vec![] };
+        snap.nodes.insert(Id(30), hub(30, board::MAP, "新世界"));
+        snap.nodes.insert(Id(31), board_node(31, "世界里的白板"));
+        let at = |id: u128, node: u128, parent: Option<u128>| Instance { id: Id(id), node: Id(node), region: kb_domain::shelf::ID, parent: parent.map(Id), pos: [0.0, 0.0], size: None, style: None, pad: None, z: None };
+        snap.instances.push(at(300, 30, None));
+        snap.instances.push(at(310, 31, Some(300)));
+        let rows = tree_rows::visible(&forest(&snap, None), &HashSet::new());
+        let got: Vec<(Key, &str)> = rows.iter().map(|r| (r.key, r.name.as_str())).collect();
+        assert_eq!(got, [(Key::Main, "主地图"), (Key::Board(Id(300)), "新世界"), (Key::Board(Id(310)), "世界里的白板")]);
     }
 }

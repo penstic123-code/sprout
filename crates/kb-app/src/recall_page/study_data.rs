@@ -46,6 +46,84 @@ pub struct Face {
     pub blanks: Vec<String>,
 }
 
+impl Face {
+    pub fn explanation(&self) -> bool {
+        self.kind == Kind::Choice && (!self.answer.text.is_empty() || !self.answer.images.is_empty())
+    }
+}
+
+/// 一键制卡的默认题目只有书名和页码。原文能唯一定位时，用前后文提问。
+/// 只生成显示用的题面，不改用户笔记、题型、卡键和评分。手写题目和已编辑过的正文直接沿用。
+pub fn excerpt_face(snap: &kb_domain::Snapshot, node: Id, face: &Face) -> Option<Face> {
+    use kb_domain::{RelationKind, excerpt};
+    if face.kind != Kind::Qa || !face.question.images.is_empty() || !face.answer.images.is_empty() { return None; }
+    let at = excerpt::Excerpt::of(snap.props.get(&node)?)?;
+    if at.turn.is_some() || at.quote.is_empty() || (at.page.is_none() && at.cfi.is_none()) { return None; }
+    let note = snap.nodes.get(&node)?;
+    if note.status.retired() || face.question.text != note.title || face.answer.text != note.body.trim() { return None; }
+    let rel = RelationKind::Semantic(excerpt::RELATION.into());
+    let source = snap.relations.iter().find(|r| r.live() && r.from == node && r.kind == rel)?;
+    let book = snap.nodes.get(&source.to)?;
+    let generated = at.page.map_or_else(|| book.title.clone(), |p| format!("{} p.{p}", book.title));
+    if book.status.retired() || note.title != generated { return None; }
+    let selected = face.answer.text.lines().map(|l| l.strip_prefix("> ")).collect::<Option<Vec<_>>>()?.join("\n");
+    let prompt = excerpt_prompt(&at.quote, &selected)?;
+    let plain = |text| Rich { text, images: vec![] };
+    Some(Face { kind: Kind::Qa, question: plain(prompt), answer: plain(selected), options: vec![], blanks: vec![] })
+}
+
+fn excerpt_prompt(context: &str, selected: &str) -> Option<String> {
+    if !selected.chars().any(char::is_alphanumeric) { return None; }
+    let (left, right) = context.split_once(selected)?;
+    // 重复短语、上下文不足或只有标点时，保留原题。
+    if left.len() != context.rfind(selected)? || left.chars().chain(right.chars()).filter(|c| c.is_alphanumeric()).count() < 4 { return None; }
+    let prompt = format!("{left}____{right}");
+    Some(prompt.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+#[cfg(test)]
+mod excerpt_tests {
+    use super::*;
+    use kb_domain::{Node, Relation, RelationKind, Snapshot, Status, excerpt};
+
+    #[test]
+    fn only_unique_context_hides_a_selection() {
+        assert_eq!(excerpt_prompt("正因为有税收，才能维持公共服务。", "税收").as_deref(), Some("正因为有____，才能维持公共服务。"));
+        assert_eq!(excerpt_prompt("A long road\nleads home.", "long road").as_deref(), Some("A ____ leads home."));
+        assert_eq!(excerpt_prompt("一处重复，另一处重复。", "重复"), None);
+        assert_eq!(excerpt_prompt("这行文字没有被选中", "别的"), None);
+        assert_eq!(excerpt_prompt("「稳定度」", "稳定度"), None);
+        assert_eq!(excerpt_prompt("这里有几个词", ""), None);
+    }
+
+    #[test]
+    fn only_default_excerpt_questions_get_a_contextual_prompt() {
+        let (book, note) = (Id(1), Id(2));
+        for pdf in [true, false] {
+            let mut snap = Snapshot::default();
+            let title = if pdf { "读书 p.3" } else { "读书" };
+            let mut face = Face { kind: Kind::Qa, question: rich(title), answer: rich("> 主动回忆"), options: vec![], blanks: vec![] };
+            for (id, title, body) in [(book, "读书", ""), (note, title, "> 主动回忆\n")] {
+                snap.nodes.insert(id, Node { id, title: title.into(), body: body.into(), aliases: vec![], status: Status::Confirmed, kind: "note".into() });
+            }
+            let location = excerpt::Excerpt { page: pdf.then_some(3), cfi: (!pdf).then(|| "epubcfi(/1)".into()), turn: None, rects: vec![], quote: "阅读时，主动回忆有助于理解。".into(), at: String::new(), color: None };
+            snap.props.insert(note, vec![(excerpt::KEY.into(), location.raw())]);
+            snap.relations.push(Relation::new(note, book, RelationKind::Semantic(excerpt::RELATION.into())));
+            let shown = excerpt_face(&snap, note, &face).unwrap();
+            assert_eq!(shown.question.text, "阅读时，____有助于理解。");
+            assert_eq!(shown.answer.text, "主动回忆");
+            assert_eq!(snap.nodes[&note].title, title);
+            assert_eq!(face.answer.text, "> 主动回忆");
+            face.kind = Kind::Cloze;
+            assert!(excerpt_face(&snap, note, &face).is_none());
+            face.kind = Kind::Qa;
+            face.question = rich("我自己的问题");
+            snap.nodes.get_mut(&note).unwrap().title = face.question.text.clone();
+            assert!(excerpt_face(&snap, note, &face).is_none());
+        }
+    }
+}
+
 /// `review_queue` 的回答：到期的在前、新卡在后（命令已排好）。
 pub fn queue(v: &Value) -> Vec<Ask> {
     ["due", "new"].iter().flat_map(|k| v[k].as_array().into_iter().flatten()).filter_map(|c| {
@@ -75,9 +153,28 @@ pub fn ask_review(a: &Ask, grade: &str) -> Value {
     if a.card.is_empty() { json!({ "node": a.node, "grade": grade }) } else { json!({ "node": a.node, "card": a.card, "grade": grade }) }
 }
 
-/// `review` 的回答里这次复习的操作 id（改评时先撤它）。
+pub fn ask_regrade(a: &Ask, grade: &str, before_state: Option<&Value>) -> Value {
+    let mut args = ask_review(a, grade);
+    args["regrade"] = json!(true);
+    if let Some(before) = before_state {
+        args["before_state"] = before.clone();
+    }
+    args
+}
+
+/// `review` 的回答里这次复习的操作 id（改评 / Ctrl+Z 时用）。
 pub fn review_op(v: &Value) -> Option<String> {
     v["op"].as_str().map(str::to_string)
+}
+
+/// `review` 的回答里写入后的永久卡片键（把初次评分前的 `#xxxx` 临时键替换成永久 `^id`）。
+pub fn review_card(v: &Value) -> Option<String> {
+    v["card"].as_str().map(str::to_string)
+}
+
+/// `review` 的回答里本轮首次评分前的历史复习状态快照。
+pub fn review_before(v: &Value) -> Option<Value> {
+    v.get("before_state").filter(|b| !b.is_null()).cloned()
 }
 
 fn kind(v: &Value) -> Kind {

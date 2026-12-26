@@ -1,14 +1,10 @@
 //! 收集盒页的数据：只从命令的回答里读（`inbox`、`last_organize`，kb-command commands/inbox.rs、last_organize.rs），页面不碰存储。
-//! 这里管三件事：把回答读成页面用的样子（字段名只在这个文件里出现）；把卡分组（`drawers`：时间视图一个节点一组、节点里分小格，
-//! 主题视图一个主题一格抽屉，规矩见 ui-redesign.md「收集盒规矩」的时间线 / 小格 / 主题几行）；哪个节点、哪个小格开着（`Folds`）。
-//! 时间怎么归节点归小格只看 `cell`，改分法改它。
+//! 这里管三件事：把回答读成页面用的样子（字段名只在这个文件里出现）；把卡分组（`drawers`：时间视图按今天 / 本周 / 本月 / 更早四个平铺时段，
+//! 主题视图一个主题一格抽屉）；哪个时段 / 主题格开着（`Folds`）。
 
-use std::{
-    collections::{BTreeMap, HashMap},
-    ops::Range,
-};
+use std::collections::HashMap;
 
-use chrono::{Datelike, Days, Local, Months, NaiveDate, TimeZone};
+use chrono::{Datelike, Days, Local, NaiveDate, TimeZone};
 use kb_domain::Id;
 use serde_json::Value;
 
@@ -132,61 +128,32 @@ pub enum Entry {
     Board(usize),
 }
 
-/// 一组：主题视图的一格抽屉，或时间线上的一个节点（年，或年下面的月）。里面的东西新的在前；有没有今天记下的、有没有带建议的卡。
+/// 一组：主题视图的一格抽屉，或时间线上的一个时段（今天 / 本周 / 本月 / 更早）。里面的东西新的在前；有没有今天记下的、有没有带建议的卡。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Drawer {
     pub key: Fold,
     pub name: String,
-    /// 主题抽屉面第二行写的日期（时间线的节点是空串）。
+    /// 主题抽屉面第二行写的日期（时间线的时段是空串）。
     pub date: String,
     pub entries: Vec<Entry>,
-    /// 按顺序盖满 entries（新的在前）：卡在组里的下标就是它在 entries 里的下标。主题格整格一段。
-    pub sections: Vec<Section>,
     pub fresh: bool,
     pub suggest: bool,
-    /// 时间线上年下面的月节点：往里缩一档，年折着就整个不摆。年节点和主题格是 false。
-    pub nested: bool,
-    /// 没点过时开着没有：时间线只有最新的年和它最新的月（主题格都开着）。
+    /// 没点过时开着没有：时间线四个时段和主题格都默认开着。
     pub newest: bool,
-}
-
-/// 月节点里的一个小格（一周）；主题抽屉的整格。
-#[derive(Clone, Debug, PartialEq)]
-pub struct Section {
-    pub key: Fold,
-    /// 小格面上的名字（主题格是空串）。
-    pub title: String,
-    pub range: Range<usize>,
-    pub fresh: bool,
-    /// 周格里的卡再按天分，每天一个小标题；别的格是空的。
-    pub days: Vec<Day>,
-}
-
-/// 周格里的一天。
-#[derive(Clone, Debug, PartialEq)]
-pub struct Day {
-    pub title: String,
-    pub range: Range<usize>,
 }
 
 /// 开合按它记：不按下标，数据换了、时间 / 主题来回切也认得。
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Fold {
     Topic(String),
-    /// 时间线上的一年。
-    Year(i32),
-    /// 年下面的一个月（记它的 1 日）。
-    Month(NaiveDate),
-    /// 月里的一个周小格：从哪天起。
-    Week(NaiveDate),
+    /// 时间线上的四个平铺时段：0 今天、1 本周、2 本月、3 更早。
+    Bucket(u8),
 }
 
-/// 点过的开合。没点过的按默认（`Drawer::newest`）：时间线只开最新的年、它最新的月、月里最新的小格；主题格开着。
+/// 点过的开合。没点过的按默认（`Drawer::newest`）：时间线四个时段和主题格都默认开着。
 #[derive(Default)]
 pub struct Folds {
     open: HashMap<Fold, bool>,
-    /// 节点里开着哪个小格（同时最多一个；None = 都关着）。
-    picked: HashMap<Fold, Option<Fold>>,
 }
 
 impl Folds {
@@ -200,24 +167,9 @@ impl Folds {
         self.open.insert(dr.key.clone(), !open);
     }
 
-    /// 节点里开着第几个小格。点开过的那格没了（卡都放走了）就是都关着。
-    pub fn picked(&self, dr: &Drawer) -> Option<usize> {
-        match self.picked.get(&dr.key) {
-            Some(k) => dr.sections.iter().position(|s| Some(&s.key) == k.as_ref()),
-            None => (dr.newest && !dr.sections.is_empty()).then_some(0),
-        }
-    }
-
-    /// 点小格：开它（别的跟着关）；点开着的那格就关上。
-    pub fn pick(&mut self, dr: &Drawer, s: usize) {
-        let key = if self.picked(dr) == Some(s) { None } else { dr.sections.get(s).map(|sec| sec.key.clone()) };
-        self.picked.insert(dr.key.clone(), key);
-    }
-
     /// 离开收集盒页：时间线的开合忘掉，主题格的按名字记到退出（设置里没有页面状态可借）。
     pub fn leave(&mut self) {
         self.open.retain(|k, _| matches!(k, Fold::Topic(_)));
-        self.picked.clear();
     }
 }
 
@@ -227,17 +179,6 @@ fn week_start(d: NaiveDate) -> NaiveDate {
 
 fn month_start(d: NaiveDate) -> NaiveDate {
     d - Days::new(u64::from(d.day0()))
-}
-
-/// 从 from 起的那个周格叫什么：只写本月里的那几天（几月在节点名上）。
-fn week_title(from: NaiveDate) -> String {
-    let to = (week_start(from) + Days::new(6)).min(month_start(from) + Months::new(1) - Days::new(1));
-    if to == from { format!("{} 日", from.day()) } else { format!("{}–{} 日", from.day(), to.day()) }
-}
-
-/// 周格里一天的小标题。
-fn day_title(d: NaiveDate) -> String {
-    format!("{} {}", crate::dates::md(d), crate::dates::weekday(d))
 }
 
 /// 分组：按天（命令的 created）或按主题（topics）。
@@ -274,7 +215,7 @@ pub fn flat(inbox: &Inbox, group: Group, drawers: &[Drawer], now: i64) -> Vec<(E
     all.into_iter().map(|e| (e, match ts(&e) { t if t <= 0 => "更早".into(), t => crate::dates::day_label(t, now) })).collect()
 }
 
-/// 把卡和白板分组。now：现在（Unix 秒），算不算今年、新卡的黄点按它算。
+/// 把卡和白板分组。now：现在（Unix 秒），算四个时段、新卡的黄点按它算。
 pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
     let today = day(now);
     let at = |e: &Entry| match *e {
@@ -282,64 +223,39 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
         Entry::Board(i) => inbox.boards[i].ts,
     };
     let newest_first = |entries: &mut Vec<Entry>| entries.sort_by_key(|e| std::cmp::Reverse(at(e)));
-    // 命令给的组只带 id：先建一份 id → 下标，免得每张卡线性找（一千张就是一百万次比较）。
-    let index: HashMap<Id, usize> = inbox.items.iter().enumerate().map(|(n, i)| (i.id, n)).collect();
-    let card = |cid: &Id| index.get(cid).copied().map(Entry::Card);
-    let make = |key: Fold, name: String, date: String, entries: Vec<Entry>, mut sections: Vec<Section>| {
-        for s in &mut sections {
-            s.fresh = entries[s.range.clone()].iter().any(|e| day(at(e)) == today);
-        }
+    let make = |key: Fold, name: String, date: String, entries: Vec<Entry>, newest: bool| {
         let fresh = entries.iter().any(|e| day(at(e)) == today);
         let suggest = entries.iter().any(|e| matches!(*e, Entry::Card(i) if inbox.items[i].dest.is_some()));
-        Drawer { key, name, date, entries, sections, fresh, suggest, nested: false, newest: false }
+        Drawer { key, name, date, entries, fresh, suggest, newest }
     };
     match group {
         Group::Created => {
-            // 按天：命令给的日期组 + 白板按它的时间落进那一天。
-            let mut days: BTreeMap<NaiveDate, Vec<Entry>> = BTreeMap::new();
-            for (v, ids) in &inbox.groups {
-                let Some(d) = v.as_deref().and_then(|v| NaiveDate::parse_from_str(v, "%Y-%m-%d").ok()) else { continue };
-                days.entry(d).or_default().extend(ids.iter().filter_map(card));
+            // 平铺四个时段（今天 / 本周 / 本月 / 更早），空时段不出，各时段内按新到旧直接排卡列。
+            // 超过 16 条时，保留近期（今天 / 本周，或最新一段）默认展开，本月与更早自动折起防爆仓。
+            const BUCKETS: [&str; 4] = ["今天", "本周", "本月", "更早"];
+            let auto_fold = inbox.items.len() + inbox.boards.len() > 16;
+            let (week, month) = (week_start(today), month_start(today));
+            let mut buckets: [Vec<Entry>; 4] = Default::default();
+            for e in (0..inbox.items.len()).map(Entry::Card).chain((0..inbox.boards.len()).map(Entry::Board)) {
+                let d = day(at(&e));
+                let k = if d >= today { 0 } else if d >= week { 1 } else if d >= month { 2 } else { 3 };
+                buckets[k].push(e);
             }
-            for (i, b) in inbox.boards.iter().enumerate() {
-                days.entry(day(b.ts)).or_default().push(Entry::Board(i));
-            }
-            days.retain(|_, entries| !entries.is_empty());
-            // 日期新的在前走一遍：月和周格都是日期上连续的一截，换了就另起一个，没东西的自然不出现。
-            // 唯一的分法：年 → 月 → 周（周一起，裁到本月），今年和往年一样。
-            let mut months: Vec<(NaiveDate, Vec<Entry>, Vec<Section>)> = Vec::new();
-            for (d, mut entries) in days.into_iter().rev() {
-                newest_first(&mut entries);
-                let (month, from) = (month_start(d), week_start(d).max(month_start(d)));
-                if months.last().is_none_or(|o| o.0 != month) {
-                    months.push((month, Vec::new(), Vec::new()));
-                }
-                let Some((_, all, sections)) = months.last_mut() else { continue };
-                let start = all.len();
-                all.extend(entries);
-                let (key, end) = (Fold::Week(from), all.len());
-                if sections.last().is_none_or(|s| s.key != key) {
-                    sections.push(Section { key, title: week_title(from), range: start..start, fresh: false, days: Vec::new() });
-                }
-                let Some(s) = sections.last_mut() else { continue };
-                s.range.end = end;
-                s.days.push(Day { title: day_title(d), range: start..end });
-            }
-            // 一年一个年节点（只用来数张数和黄点，不排卡、没有整批放过去），后面跟它的月。
-            let mut out: Vec<Drawer> = Vec::new();
-            for year in months.chunk_by(|a, b| a.0.year() == b.0.year()) {
-                let y = year[0].0.year();
-                let all = year.iter().flat_map(|m| m.1.iter().copied()).collect();
-                let first = out.is_empty();
-                out.push(Drawer { suggest: false, newest: first, ..make(Fold::Year(y), format!("{y} 年"), String::new(), all, Vec::new()) });
-                for (k, (m, entries, sections)) in year.iter().enumerate() {
-                    let node = make(Fold::Month(*m), format!("{} 月", m.month()), String::new(), entries.clone(), sections.clone());
-                    out.push(Drawer { nested: true, newest: first && k == 0, ..node });
-                }
-            }
-            out
+            buckets
+                .into_iter()
+                .enumerate()
+                .filter(|(_, entries)| !entries.is_empty())
+                .enumerate()
+                .map(|(idx, (k, mut entries))| {
+                    newest_first(&mut entries);
+                    make(Fold::Bucket(k as u8), BUCKETS[k].into(), String::new(), entries, !auto_fold || k <= 1 || idx == 0)
+                })
+                .collect()
         }
         Group::Topics => {
+            // 命令给的组只带 id：先建一份 id → 下标，免得每张卡线性找（一千张就是一百万次比较）。
+            let index: HashMap<Id, usize> = inbox.items.iter().enumerate().map(|(n, i)| (i.id, n)).collect();
+            let card = |cid: &Id| index.get(cid).copied().map(Entry::Card);
             // 按主题：未归类排最前，白板也进未归类（还没整理过）；日期写那一格最新的一天。
             let mut out: Vec<(Option<String>, Vec<Entry>)> = inbox.groups.iter().map(|(v, ids)| (v.clone(), ids.iter().filter_map(card).collect())).collect();
             out.sort_by_key(|(v, _)| v.is_some());
@@ -354,9 +270,7 @@ pub fn drawers(inbox: &Inbox, group: Group, now: i64) -> Vec<Drawer> {
                     newest_first(&mut entries);
                     let newest = entries.first().map(|e| crate::dates::md(day(at(e)))).unwrap_or_default();
                     let name = v.unwrap_or_else(|| "未归类".into());
-                    let key = Fold::Topic(name.clone());
-                    let whole = Section { key: key.clone(), title: String::new(), range: 0..entries.len(), fresh: false, days: Vec::new() };
-                    Drawer { newest: true, ..make(key, name, newest, entries, vec![whole]) }
+                    make(Fold::Topic(name.clone()), name, newest, entries, true)
                 })
                 .collect()
         }
@@ -383,68 +297,98 @@ mod tests {
         NaiveDate::from_ymd_opt(y, m, d).unwrap()
     }
 
+    fn at_noon(d: NaiveDate) -> i64 {
+        Local.from_local_datetime(&d.and_hms_opt(12, 0, 0).unwrap()).single().unwrap().timestamp()
+    }
+
     /// 给每个日期放一张卡，按时间分组。
     fn grouped(today: NaiveDate, days: &[NaiveDate]) -> Vec<Drawer> {
-        let ts = |d: NaiveDate| Local.from_local_datetime(&d.and_hms_opt(12, 0, 0).unwrap()).single().unwrap().timestamp();
-        let items: Vec<Item> = days.iter().enumerate().map(|(n, d)| Item { id: Id(n as u128 + 1), title: String::new(), kind: "note".into(), ts: ts(*d), text: String::new(), file: None, dest: None, tint: None }).collect();
+        let items: Vec<Item> = days.iter().enumerate().map(|(n, d)| Item { id: Id(n as u128 + 1), title: String::new(), kind: "note".into(), ts: at_noon(*d), text: String::new(), file: None, dest: None, tint: None }).collect();
         let groups = items.iter().zip(days).map(|(i, d)| (Some(d.to_string()), vec![i.id])).collect();
         let inbox = Inbox { waiting: items.len(), items, groups, boards: Vec::new() };
-        drawers(&inbox, Group::Created, ts(today))
+        drawers(&inbox, Group::Created, at_noon(today))
     }
 
-    /// 月节点写成 "节点名: 小格名×张数 / ..."；年节点写成 "年名×张数"。
-    fn split(today: NaiveDate, days: &[NaiveDate]) -> Vec<String> {
-        grouped(today, days)
+    #[test]
+    fn 四个时段平铺_默认全开_只有今天带黄点() {
+        // 2026-11-25 周三：周一 11-23、月初 11-01。故意打乱输入顺序，检查各时段内按新到旧排。
+        let days = [date(2025, 3, 1), date(2026, 11, 1), date(2026, 11, 23), date(2026, 11, 25), date(2026, 11, 24), date(2026, 11, 22), date(2026, 10, 31)];
+        let items: Vec<Item> = days
             .iter()
-            .map(|dr| {
-                if !dr.nested {
-                    assert!(dr.sections.is_empty());
-                    return format!("{}×{}", dr.name, dr.entries.len());
-                }
-                // 小格按顺序盖满节点、周格里按天盖满小格：卡的下标不错位。
-                let cover = |from: usize, ranges: Vec<&Range<usize>>| ranges.into_iter().fold(from, |at, r| { assert_eq!(r.start, at); r.end });
-                assert_eq!(cover(0, dr.sections.iter().map(|s| &s.range).collect()), dr.entries.len());
-                for s in &dr.sections {
-                    assert_eq!(cover(s.range.start, s.days.iter().map(|d| &d.range).collect()), s.range.end);
-                }
-                let sections: Vec<String> = dr.sections.iter().map(|s| format!("{}×{}", s.title, s.range.len())).collect();
-                format!("{}: {}", dr.name, sections.join(" / "))
+            .enumerate()
+            .map(|(n, d)| Item {
+                id: Id(n as u128 + 1),
+                title: String::new(),
+                kind: "note".into(),
+                ts: at_noon(*d),
+                text: String::new(),
+                file: None,
+                dest: (*d == date(2026, 11, 24)).then(|| Dest { region: Id(9), name: "读书".into(), at: [0.0, 0.0] }),
+                tint: None,
             })
-            .collect()
-    }
+            .collect();
+        let inbox = Inbox { waiting: items.len(), items: items.clone(), groups: Vec::new(), boards: Vec::new() };
+        let drs = drawers(&inbox, Group::Created, at_noon(date(2026, 11, 25)));
+        let summary: Vec<(&str, usize, bool, bool)> = drs.iter().map(|d| (d.name.as_str(), d.entries.len(), d.fresh, d.suggest)).collect();
+        assert_eq!(summary, [("今天", 1, true, false), ("本周", 2, false, true), ("本月", 2, false, false), ("更早", 2, false, false)]);
+        // 每一段内部按新到旧。
+        assert_eq!(drs[1].entries, [Entry::Card(4), Entry::Card(2)]); // 11-24 在 11-23 前
+        assert_eq!(drs[2].entries, [Entry::Card(5), Entry::Card(1)]); // 11-22 在 11-01 前
+        assert_eq!(drs[3].entries, [Entry::Card(6), Entry::Card(0)]); // 10-31 在 2025-03-01 前
 
-    #[test]
-    fn 默认只开最新的年月和小格_每个月最多开一格() {
-        // 2026 年、11 月、10 月、2025 年、3 月：只有头两个默认开着，今天的黄点挂到年、月、小格上。
-        let drs = grouped(date(2026, 11, 29), &[date(2026, 11, 29), date(2026, 11, 20), date(2026, 10, 5), date(2025, 3, 1)]);
-        assert_eq!(drs[1].sections[0].days[0].title, "11 月 29 日 周日");
+        // 默认全开；点一下能折起，离开收集盒页忘掉时间线折起、保留主题折起。
         let mut f = Folds::default();
-        assert_eq!(drs.iter().map(|d| f.is_open(d)).collect::<Vec<_>>(), [true, true, false, false, false]);
-        assert_eq!((drs[0].fresh, drs[1].fresh, drs[1].sections[0].fresh, drs[3].fresh), (true, true, true, false));
-        assert_eq!((f.picked(&drs[1]), f.picked(&drs[2]), f.picked(&drs[4])), (Some(0), None, None));
-        f.pick(&drs[1], 1);
-        assert_eq!(f.picked(&drs[1]), Some(1));
-        f.pick(&drs[1], 1);
-        assert_eq!(f.picked(&drs[1]), None);
-        f.toggle(&drs[3]);
-        assert!(f.is_open(&drs[3]));
+        assert_eq!(drs.iter().map(|d| f.is_open(d)).collect::<Vec<_>>(), [true, true, true, true]);
+        f.toggle(&drs[1]);
+        assert!(!f.is_open(&drs[1]));
+        let topic = Drawer { key: Fold::Topic("读书".into()), name: "读书".into(), date: String::new(), entries: Vec::new(), fresh: false, suggest: false, newest: true };
+        f.toggle(&topic);
+        assert!(!f.is_open(&topic));
         f.leave();
-        assert_eq!((f.is_open(&drs[3]), f.picked(&drs[1])), (false, Some(0)));
+        assert!(f.is_open(&drs[1]));
+        assert!(!f.is_open(&topic));
     }
 
     #[test]
-    fn 月里按周裁到本月_没东西的不出现() {
-        // 11 月 1 日是周日，那一周在本月里只剩一天；23–29 是周一到周日。
-        let got = split(date(2026, 11, 29), &[date(2026, 11, 29), date(2026, 11, 23), date(2026, 11, 22), date(2026, 11, 1), date(2026, 9, 30), date(2026, 1, 1)]);
-        assert_eq!(got, ["2026 年×6", "11 月: 23–29 日×2 / 16–22 日×1 / 1 日×1", "9 月: 28–30 日×1", "1 月: 1–4 日×1"]);
+    fn 空时段不出现_边界按周一和月初切() {
+        // 周一当天没有「本周」早先几天：跳过「本周」；只有今天、本月、更早。
+        let drs = grouped(date(2026, 11, 23), &[date(2026, 11, 23), date(2026, 11, 22), date(2026, 10, 31)]);
+        assert_eq!(drs.iter().map(|d| (d.name.as_str(), d.entries.len())).collect::<Vec<_>>(), [("今天", 1), ("本月", 1), ("更早", 1)]);
+
+        // 12 月 1 日（周二）时，11 月 30 日（周一）属于「本周」；「今天」和「本月」为空不出现。
+        let drs = grouped(date(2026, 12, 1), &[date(2026, 11, 30), date(2026, 11, 29)]);
+        assert_eq!(drs.iter().map(|d| (d.name.as_str(), d.entries.len())).collect::<Vec<_>>(), [("本周", 1), ("更早", 1)]);
+
+        // 全空时没有时段。
+        assert!(grouped(date(2026, 11, 25), &[]).is_empty());
+
+        // 白板也按时间落进对应时段并排新到旧。
+        let inbox = Inbox {
+            waiting: 1,
+            items: vec![Item { id: Id(1), title: String::new(), kind: "note".into(), ts: at_noon(date(2026, 11, 25)) - 60, text: String::new(), file: None, dest: None, tint: None }],
+            groups: Vec::new(),
+            boards: vec![Board { region: Id(2), name: "白板".into(), count: 2, first: Id(3), ts: at_noon(date(2026, 11, 25)), book: None, frame: None }],
+        };
+        let drs = drawers(&inbox, Group::Created, at_noon(date(2026, 11, 25)));
+        assert_eq!(drs[0].entries, [Entry::Board(0), Entry::Card(0)]);
     }
 
     #[test]
-    fn 今年往年同一套结构_跨月跨年的一周各归各的() {
-        // 11 月 30 日到 12 月 6 日是同一周，分进两个月。
-        let got = split(date(2026, 12, 1), &[date(2026, 12, 1), date(2026, 11, 30)]);
-        assert_eq!(got, ["2026 年×2", "12 月: 1–6 日×1", "11 月: 30 日×1"]);
-        let got = split(date(2027, 1, 1), &[date(2027, 1, 1), date(2026, 12, 31), date(2026, 12, 1), date(2025, 12, 31)]);
-        assert_eq!(got, ["2027 年×1", "1 月: 1–3 日×1", "2026 年×2", "12 月: 28–31 日×1 / 1–6 日×1", "2025 年×1", "12 月: 29–31 日×1"]);
+    fn 超过十六条时保留近期时段展开_本月与更早默认折起且可点击展开() {
+        let today = date(2026, 11, 25);
+        // 造 17 条跨四个时段的卡（> 16 触发智能折叠：今天 + 本周展开，本月 + 更早折起）。
+        let mut days = vec![today; 5];
+        days.extend([date(2026, 11, 24); 4]);
+        days.extend([date(2026, 11, 10); 4]);
+        days.extend([date(2026, 10, 15); 4]);
+        assert_eq!(days.len(), 17);
+
+        let drs = grouped(today, &days);
+        assert_eq!(drs.len(), 4);
+        let mut f = Folds::default();
+        assert_eq!(drs.iter().map(|d| f.is_open(d)).collect::<Vec<_>>(), [true, true, false, false]);
+
+        f.toggle(&drs[2]);
+        assert!(f.is_open(&drs[2]));
     }
 }

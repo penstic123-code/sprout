@@ -20,7 +20,7 @@ use kb_ui::geom::contains;
 use std::collections::HashMap;
 
 use kb_command::page_template;
-use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, Source, View}};
+use kb_domain::{Component, Id, Region, RelationKind, Snapshot, view::{Show, Source, Span, View}};
 use kb_scene::{
     components::{self, BuildCx, Hit},
     draw::{Prim, Rect},
@@ -68,6 +68,8 @@ struct Drag {
     /// 固定页拖卡时：卡片中心减去按下处（松手按卡中心算落点，不跳）。
     grab: [f32; 2],
     start: Box4,
+    /// 按下处的页面坐标：手里那块 = 按下时的块挪过（指针此刻的页面坐标 − 它），拖动中滚了页也钉在手底下。
+    at: [f64; 2],
     /// 按下时指着的组件里的地方（列表的方框、一行卡）：没拖就当点了它。
     hit: Option<Hit>,
     /// 按在日历、时间线的画面空处（视图组件 id）：拖动是翻页（`components::pager_at`），块和卡都不跟着走。
@@ -79,15 +81,53 @@ impl Drag {
     fn carrying(&self) -> bool {
         self.press.moved && self.turn.is_none()
     }
+
+    /// 手里那块此刻的样子（还没吸格子）：预览和松手同一个。
+    fn held(&self, p: &Places, q: [f32; 2]) -> Box4 {
+        let w = p.page(q);
+        arrange::raw(self.mode, self.start, [w[0] - self.at[0], w[1] - self.at[1]])
+    }
+}
+
+/// 从外部（例如白板经顶部导航胶囊）拖入一叠卡时，落点命中目标卡还是块/槽位属性。
+pub enum ExternalDrop {
+    Parent(Id),
+    Props(Vec<(String, String)>),
+}
+
+/// 周历 / 日历新建或兜底写入属性时，若只有纯日期 `due`（无 `T` 时刻）且没有 `importance`，补上默认时刻 `"T09:00"`，避免落进周历不可见。
+pub(crate) fn ensure_week_time(props: &mut Vec<(String, String)>, feed: Option<&kb_domain::view::Feed>) {
+    let due_key = feed.map_or("due", |x| x.field("due"));
+    let imp_key = feed.map_or("importance", |x| x.field("importance"));
+    if props.iter().any(|(k, _)| k == imp_key) {
+        return;
+    }
+    if let Some((_, val)) = props.iter_mut().find(|(k, _)| k == due_key)
+        && val.len() == 10
+        && !val.contains('T')
+    {
+        val.push_str("T09:00");
+    }
+}
+
+/// 把 `extra` 合并进 `props`（同键覆盖，新键追加）。
+pub(crate) fn merge_props(props: &mut Vec<(String, String)>, extra: Vec<(String, String)>) {
+    for (k, v) in extra {
+        if let Some((_, cur)) = props.iter_mut().find(|(pk, _)| *pk == k) {
+            *cur = v;
+        } else {
+            props.push((k, v));
+        }
+    }
 }
 
 #[derive(Default)]
 pub struct UserPages {
     pub open: bool,
-    /// 版面固定的系统页（页面名，如 "plan"）；None = 主页和自建页面。
+    /// 版面固定的系统页（页面名，如 "plan"）；None = 自建页面。
     fixed: Option<&'static str>,
-    /// 固定页里这一帧不画的画法（日程的两档各藏另一档的块）。
-    pub hide: Vec<Show>,
+    /// 固定页里这一帧不画的画法（画法，可选时间跨度；日程的三档各藏另外两档的块）。
+    pub hide: Vec<(Show, Option<Span>)>,
     /// 固定页里的点按（点了卡、空处、块上的＋、条目菜单），页面自己的规则取走（`take_touch`）。
     touches: Vec<Touch>,
     /// 条目右键菜单、上一帧画出来的各块右上的＋钮（块 id，下标 = 钮的 id 序号）。
@@ -114,8 +154,8 @@ pub struct UserPages {
     asks: Vec<Request>,
     /// 交给白板页面的别的事：点开组件里的一张卡、翻页（`Views::step`，界面状态不进库）、开表格格子、进度行去它所在的白板。
     out: Vec<Effect>,
-    /// 各视图块的画法（按快照版本解析一次，每帧判藏不藏不再解析 JSON）。
-    shows: Option<(u64, HashMap<Id, (Show, String)>)>,
+    /// 各视图块的画法、跨度、标题与是否依赖外部原料（按快照版本解析一次，每帧不再重复跑 serde_json::from_str）。
+    shows: Option<(u64, HashMap<Id, (Show, Option<Span>, String, bool)>)>,
     menu: BlockMenu,
     /// 指着的那块右上 ⋯ 钮的左下角（菜单开在那里）。
     more_at: [f32; 2],
@@ -142,11 +182,6 @@ impl UserPages {
         std::mem::take(&mut self.touches)
     }
 
-    /// 上一帧组件报的落点（屏幕像素）。
-    pub fn pills(&self) -> &[(Rect, Hit)] {
-        &self.pills
-    }
-
     /// 上一帧各块的屏幕矩形（按画的顺序）：截图按它指。
     pub fn blocks(&self) -> &[(Id, Rect)] {
         &self.blocks
@@ -162,32 +197,19 @@ impl UserPages {
         self.drag.as_ref().is_some_and(|d| d.carrying() && self.fixed.is_some()) || self.card_settle.is_some()
     }
 
-    /// 上一帧页底叫 name 的钮（"add"）。
-    #[cfg(feature = "shots")] // 只有截图用
-    pub fn row_button(&self, name: &str) -> Option<Rect> {
-        self.buttons.iter().find(|(n, _)| *n == name).map(|(_, r)| *r)
+    /// 日程里只有整张卡能跨页，改时长的底边和日历翻页保持原操作。
+    pub(crate) fn lifting_note(&self) -> bool {
+        self.fixed == Some("plan") && self.drag.as_ref().is_some_and(|d| d.carrying() && matches!(d.hit, Some(Hit::Card(_))))
     }
 
-    /// 开着的块菜单那张纸（截图按它点“切换内容”）。
-    #[cfg(feature = "shots")] // 只有截图用
-    pub fn menu_paper(&self) -> Option<Rect> {
-        self.menu.rect()
-    }
-
-    /// 选面板弹窗上一帧第 i 种那一行（截图按它点）、预览是否还在出。
-    #[cfg(feature = "shots")] // 只有截图用
-    pub fn picker_item(&self, i: usize) -> Option<Rect> {
-        self.picker.item_rect(i)
-    }
-
-    #[cfg(feature = "shots")] // 只有截图用
-    pub fn picker_pending(&self) -> bool {
-        self.picker.pending()
+    pub(crate) fn cancel_drag(&mut self) -> bool {
+        self.drag.take().is_some()
     }
 
     /// 页上有靠原料的面板、或选面板弹窗开着，就向命令线程要一份新的。
     fn ask_material(&mut self, f: &PageIn) {
-        let needs = self.picker.is_open() || self.blocks.iter().any(|(id, _)| f.snap.components.get(id).is_some_and(needs_material));
+        let needs = self.picker.is_open()
+            || self.shows.as_ref().is_some_and(|(_, m)| self.blocks.iter().any(|(id, _)| m.get(id).is_some_and(|x| x.3)));
         let key = (f.snap.rev, f.today.to_string());
         if needs && self.asked_material.as_ref() != Some(&key) {
             self.asked_material = Some(key);
@@ -236,7 +258,17 @@ impl UserPages {
         };
         let home = self.fixed.is_none() && f.snap.page_from("home").map(|r| r.id) == Some(region.id);
         if self.shows.as_ref().is_none_or(|(rev, _)| *rev != f.snap.rev) {
-            let shows = f.snap.components.values().filter(|c| c.kind == kb_domain::view::KIND).filter_map(|c| serde_json::from_str::<View>(&c.data).ok().map(|v| (c.id, (v.show, v.title)))).collect();
+            let shows = f
+                .snap
+                .components
+                .values()
+                .filter(|c| c.kind == kb_domain::view::KIND)
+                .filter_map(|c| {
+                    serde_json::from_str::<View>(&c.data)
+                        .ok()
+                        .map(|v| (c.id, (v.show, v.span, v.title, matches!(v.source, Source::Decks | Source::Reading))))
+                })
+                .collect();
             self.shows = Some((f.snap.rev, shows));
         }
         let mut comps: Vec<&Component> = f.snap.components.values().filter(|c| c.region == region.id && !self.hidden(c)).collect();
@@ -250,8 +282,8 @@ impl UserPages {
         // 只按下没拖（点日历的一格）不算拖：否则一按下空块就弹回整高、松手又收回去，邻块跟着跳。
         if home && !self.drag.as_ref().is_some_and(Drag::carrying) {
             let empty = |id: Id| match (self.shows.as_ref().and_then(|(_, m)| m.get(&id)), f.feeds.get(&id)) {
-                (Some((Show::Heatmap, _)), Some(feed)) => feed.heat.as_ref().is_none_or(|h| h.days.iter().all(|n| *n == 0)),
-                (Some((Show::List | Show::Todo | Show::Proposals | Show::Bars | Show::Gallery, _)), Some(feed)) => feed.rows.is_empty(),
+                (Some(&(Show::Heatmap, ..)), Some(feed)) => feed.heat.as_ref().is_none_or(|h| h.days.iter().all(|n| *n == 0)),
+                (Some(&(Show::List | Show::Todo | Show::Proposals | Show::Bars | Show::Gallery, ..)), Some(feed)) => feed.rows.is_empty(),
                 _ => false,
             };
             arrange::squeeze(&mut rects, &empty, f64::from(theme.ui_style("user_page_empty", &[]).size[1]));
@@ -280,7 +312,7 @@ impl UserPages {
         if let Some(dr) = self.drag.as_ref().filter(|dr| dr.carrying() && self.fixed.is_none())
             && let Some(q) = f.input.pointer
         {
-            let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.press.from[0]) / p.k) as f64, ((q[1] - dr.press.from[1]) / p.k) as f64]);
+            let held = dr.held(&p, q);
             let target = arrange::snap(held, f.cfg);
             let others: Vec<(Id, Box4)> = rects.iter().filter(|(id, _)| *id != dr.block).copied().collect();
             let pushed = arrange::settle(target, &others);
@@ -367,6 +399,7 @@ impl UserPages {
     /// 这一帧的按下、拖动、松手（按上一帧画出来的块和组件里的点按处认）。
     fn pointer(&mut self, f: &PageIn, p: &Places, over: Option<[f32; 2]>, rects: &[(Id, Box4)]) {
         let input = f.input;
+        if !input.down && !input.pressed && !input.released { self.drag = None; }
         // 块菜单开着时按下归它（点纸外 = 收起，不再开始拖块）。
         if input.pressed
             && let Some(q) = over
@@ -377,7 +410,7 @@ impl UserPages {
                 // 固定页：按在哪一块、哪处（卡、方框）上；只有卡拖得动。
                 if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                     let hit = components::hits_at(&self.pills, q).next().map(|(_, h)| h.clone());
-                    self.press(b, Mode::Move, q, rects, hit);
+                    self.press(b, Mode::Move, p.page(q), q, rects, hit);
                 }
             } else {
             let close = self.hover.and_then(|h| self.blocks.iter().find(|(b, _)| *b == h)).map(|(_, r)| corner_button(f.theme, *r, f.dpr));
@@ -385,10 +418,10 @@ impl UserPages {
             if close.is_some_and(|c| contains(c, q)) {
                 // 拿掉钮自己收点击（handle）。
             } else if let Some((b, _)) = grip.filter(|(_, g)| contains(*g, q)) {
-                self.press(b, Mode::Resize, q, rects, None);
+                self.press(b, Mode::Resize, p.page(q), q, rects, None);
             } else if let Some(&(b, _)) = self.blocks.iter().rev().find(|(_, r)| contains(*r, q)) {
                 let hit = self.pills.iter().rev().find(|(r, _)| contains(*r, q)).map(|(_, h)| h.clone());
-                self.press(b, Mode::Move, q, rects, hit);
+                self.press(b, Mode::Move, p.page(q), q, rects, hit);
             }
             }
         }
@@ -413,6 +446,11 @@ impl UserPages {
                         self.out.push(Effect::Page(view, nav));
                     }
                 }
+                (true, Some(q)) if self.fixed == Some("plan") && over.is_none() => {
+                    if let Some(Hit::Card(node)) = dr.hit {
+                        self.out.push(Effect::DropCards(crate::cross_drop::Source::Scheduled, vec![node], q));
+                    }
+                }
                 (true, Some(q)) if self.fixed.is_some() => {
                     if let Some(Hit::Card(node)) = dr.hit {
                         let at = [q[0] + dr.grab[0], q[1] + dr.grab[1]];
@@ -425,8 +463,7 @@ impl UserPages {
                     }
                 }
                 (true, Some(q)) => {
-                    let held = arrange::raw(dr.mode, dr.start, [((q[0] - dr.press.from[0]) / p.k) as f64, ((q[1] - dr.press.from[1]) / p.k) as f64]);
-                    let target = arrange::snap(held, f.cfg);
+                    let target = arrange::snap(dr.held(p, q), f.cfg);
                     let others: Vec<(Id, Box4)> = rects.iter().filter(|(id, _)| *id != dr.block).copied().collect();
                     let after: Vec<(Id, Box4)> = arrange::settle(target, &others).into_iter().chain([(dr.block, target)]).collect();
                     // 只发真动了的：没挪的块不进这次撤销。
@@ -445,7 +482,10 @@ impl UserPages {
                     Some(Hit::Card(node)) if self.fixed.is_some() => self.touches.push(Touch::Card { block: dr.block, node }),
                     ref h if self.fixed.is_some() && is_blank(h.as_ref()) => {
                         if let Some(q) = input.pointer {
-                            self.touches.push(Touch::Blank { block: dr.block, at: q });
+                            let drop_props = components::drop_in(&self.pills, q)
+                                .or_else(|| h.as_ref().and_then(|hit| hit.drop_props(q)))
+                                .unwrap_or_default();
+                            self.touches.push(Touch::Blank { block: dr.block, at: q, drop_props });
                         }
                     }
                     Some(Hit::Answer(message, index, accept)) => {
@@ -485,18 +525,36 @@ impl UserPages {
         }
     }
 
-    /// 这一帧画着的各块和块名（按位置排）：日程页顶行"＋"问加到哪一块。
+    /// 这一帧画着的各块和块名（按位置排）：日程页顶行"＋"问加到哪一块（热力图不新建卡片）。
     pub fn titled_blocks(&self) -> Vec<(Id, String)> {
         let titles = self.shows.as_ref().map(|(_, m)| m);
-        self.blocks.iter().filter_map(|(b, _)| titles?.get(b).filter(|(show, _)| !self.hide.contains(show)).map(|(_, t)| (*b, t.clone()))).collect()
+        self.blocks
+            .iter()
+            .filter_map(|(b, _)| titles?.get(b).filter(|&&(show, sp, _, _)| show != Show::Heatmap && !hide_matches(&self.hide, show, sp)).map(|(_, _, t, _)| (*b, t.clone())))
+            .collect()
     }
 
-    /// 固定页里这一块这一帧不画（`hide` 里有它的画法）。
+    /// 从页面外（如白板经顶部导航胶囊）拖卡进来，在屏幕坐标 `q` 落点该写什么：先查是否落在接受子卡的目标卡上，否则查所在可见块（`fresh` 合并组件槽位 `drop_in` 属性）。
+    pub fn external_drop_at(&self, f: &PageIn, q: [f32; 2]) -> Option<ExternalDrop> {
+        if let Some(to) = components::parent_in(&self.pills, q) {
+            return Some(ExternalDrop::Parent(to));
+        }
+        let &(block_id, _) = self.blocks.iter().rev().find(|(_, r)| r[3] >= f.area[1] && r[1] <= f.area[3] && contains(*r, q))?;
+        let mut props = f.feeds.get(&block_id).map(|x| x.fresh.clone()).unwrap_or_default();
+        if let Some(drop_props) = components::drop_in(&self.pills, q) {
+            merge_props(&mut props, drop_props);
+        }
+        (!props.is_empty()).then_some(ExternalDrop::Props(props))
+    }
+
+
+    /// 固定页里这一块这一帧不画（`hide` 里有它的画法与跨度）。
     fn hidden(&self, c: &Component) -> bool {
-        self.shows.as_ref().and_then(|(_, m)| m.get(&c.id)).is_some_and(|(s, _)| self.hide.contains(s))
+        self.shows.as_ref().and_then(|(_, m)| m.get(&c.id)).is_some_and(|&(s, sp, _, _)| hide_matches(&self.hide, s, sp))
     }
 
-    fn press(&mut self, block: Id, mode: Mode, q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
+    /// at：按下处的页面坐标；q：按下处的屏幕位置。
+    fn press(&mut self, block: Id, mode: Mode, at: [f64; 2], q: [f32; 2], rects: &[(Id, Box4)], hit: Option<Hit>) {
         if let Some(&(_, start)) = rects.iter().find(|(id, _)| *id == block) {
             let grab = match &hit {
                 Some(Hit::Card(node)) => self.card(*node).map_or([0.0, 0.0], |r| [(r[0] + r[2]) / 2.0 - q[0], (r[1] + r[3]) / 2.0 - q[1]]),
@@ -505,7 +563,7 @@ impl UserPages {
             self.card_settle = None;
             // 拉改大小角照旧；别的按下落在能翻页的画面空处就是翻页（挪块靠标题行）。
             let turn = matches!(mode, Mode::Move).then(|| components::pager_at(&self.pills, q)).flatten();
-            self.drag = Some(Drag { block, mode, press: crate::press::Press::at(q), grab, start, hit, turn });
+            self.drag = Some(Drag { block, mode, press: crate::press::Press::at(q), grab, start, at, hit, turn });
         }
     }
 
@@ -635,7 +693,7 @@ impl UserPages {
         }
         match self.item_menu.handle(events) {
             Some(Ok(t)) => self.touches.push(t),
-            Some(Err(node)) => self.out.push(Effect::Open(node, crate::page_view::Origin::Note)),
+            Some(Err(node)) => self.out.push(Effect::Open(node, crate::page_doc::Origin::Note)),
             None => {}
         }
     }
@@ -690,10 +748,11 @@ impl Overlay for UserPages {
 /// 页面要 `decks` 时带的标签：闪卡页自己的代号从小往大发（它只认自己那个），这个取不到的值不会撞上。
 const DECKS_TAG: u64 = u64::MAX;
 
-fn needs_material(c: &Component) -> bool {
-    c.kind == kb_domain::view::KIND && serde_json::from_str::<View>(&c.data).is_ok_and(|v| matches!(v.source, Source::Decks | Source::Reading))
-}
 
+/// 判断 `show`/`span` 是否命中 `hide` 规则（None 匹配该画法的所有跨度）。
+fn hide_matches(hide: &[(Show, Option<Span>)], show: Show, span: Option<Span>) -> bool {
+    hide.iter().any(|&(hs, hsp)| hs == show && hsp.is_none_or(|want| span == Some(want)))
+}
 
 /// 快照里的块是无序的：按位置排（先上后下、同行先左后右），点亮一串和画的先后才确定（日程的点亮一串也按它）。
 pub(crate) fn by_place(comps: &mut [&Component]) {
@@ -718,5 +777,25 @@ pub(crate) fn grip_rect(theme: &Theme, r: Rect, d: f32) -> Rect {
     let s = theme.ui_style("user_page_grip", &[]);
     let ([w, h], m) = (s.size.map(|v| v * d), s.padding * d);
     [r[2] - m - w, r[3] - m - h, r[2] - m, r[3] - m]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ensure_week_time;
+
+    #[test]
+    fn ensure_week_time_fills_default_clock_only_for_pure_date_without_importance() {
+        let mut props = vec![("due".into(), "2026-12-15".into())];
+        ensure_week_time(&mut props, None);
+        assert_eq!(props, vec![("due".into(), "2026-12-15T09:00".into())]);
+
+        let mut timed = vec![("due".into(), "2026-12-15T14:30".into())];
+        ensure_week_time(&mut timed, None);
+        assert_eq!(timed, vec![("due".into(), "2026-12-15T14:30".into())]);
+
+        let mut todo = vec![("due".into(), "2026-12-15".into()), ("importance".into(), "0.70".into())];
+        ensure_week_time(&mut todo, None);
+        assert_eq!(todo, vec![("due".into(), "2026-12-15".into()), ("importance".into(), "0.70".into())]);
+    }
 }
 

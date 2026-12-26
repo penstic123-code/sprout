@@ -43,6 +43,6 @@ pub fn run(engine: &Engine, ctx: &Ctx, created: &[Id], s: &AiSettings) -> Vec<St
 }
 
 fn candidate(snap: &kb_domain::Snapshot, id: Id, other: Id) -> bool {
-    let live = snap.nodes.get(&other).is_some_and(|n| !n.status.gone());
+    let live = snap.nodes.get(&other).is_some_and(|n| n.findable());
     live && other != id && !snap.relations.iter().any(|r| (r.from == id && r.to == other) || (r.from == other && r.to == id))
 }

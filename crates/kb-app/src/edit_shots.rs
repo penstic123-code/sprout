@@ -1,4 +1,4 @@
-//! 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 八个手柄）、
+//! 白板编辑记号的离屏截图（`--shots edit`，ui-redesign.md「白板编辑规矩」）：选中一张（选中框 + 四个手柄）、
 //! 没写标题的新卡（灰的"无标题"）、Shift 框选（卡碰到就选、区域整块框进来，区域也出选中框）、改大小（正文跟着重排、"宽 × 高"小签、对齐细线）、锁住的卡（淡墨 + 小锁）。
 //! 用样张 j 那块白板（paper_shots.rs 的快照）；两种窗口（shots::SIZES），近看一档。手势的状态按松手前那一刻直接摆进 Ui。
 
@@ -61,6 +61,7 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&snap, c.dir);
     let root = crate::shots::demo_root("edit");
     s.images(root);
+    resized_prose(&mut s, &theme, &snap, id);
     for sz in SIZES {
         let v = view(sz, ZOOM);
         let tag = crate::shots::tag(sz);
@@ -120,13 +121,36 @@ pub fn run(c: &Env) {
             }
             let mut frame = frame.expect("两帧");
             let e = frame.edit.take().expect("编辑中的卡在视野里");
-            let b = e.body.rect;
-            for slot in if name == "card-edit" { vec![&e.title, &e.body] } else { vec![&e.body] } {
+            let b = e.body.as_ref().map(|s| s.rect);
+            for slot in [&e.title, &e.body].into_iter().flatten() {
                 let r = slot.rect;
                 frame.list.items.push(kb_scene::draw::Prim::Fill { rect: [r[0], r[1], r[0] + 2.0, r[1] + slot.size * 1.3], radius: 0.0, corner: 1.0, color: [0.0, 0.0, 0.0, 1.0] });
             }
             println!("{name}-{tag}: 卡 {:?} 正文槽 {:?}", e.card, b);
             s.save(&format!("{name}-{tag}"), &frame.list, [v.size[0] as u32, v.size[1] as u32]);
         }
+    }
+}
+
+/// 同一篇笔记的两个实例：一窄一宽，等高。重建后直接画，不用拖动中的临时尺寸。
+fn resized_prose(s: &mut Shooter, theme: &Theme, snap: &Snapshot, id: Id) {
+    let inst = snap.instance(id).unwrap();
+    let mut note = snap.nodes[&inst.node].clone();
+    note.kind = "note".into();
+    note.title = "间隔复习".into();
+    note.body = "重读时的熟悉感容易让人高估自己记住的内容。试着\n合上书，先用自己的话复述，再回到**原文**核对。\n\n\
+                 Spaced practice works best when you\ntry to recall the idea before reading it again.\n\n\
+                 隔一天，再问自己同一个问题。想不起来的地方，才是\n下次复习的重点。".into();
+    let mut sample = Snapshot::default();
+    sample.rev = snap.rev + 1;
+    sample.nodes.insert(note.id, note);
+    for (id, x, w) in [(Id(1), -280.0, 260.0), (Id(2), 150.0, 520.0)] {
+        sample.instances.push(kb_domain::Instance { id, pos: [x, 0.0], size: Some([w, 320.0]), style: None, parent: None, ..inst.clone() });
+    }
+    let sample = Arc::new(sample);
+    for (size, zoom) in [((900, 400, 1.0), 1.0), ((1620, 720, 1.5), 1.2), ((800, 360, 1.0), 0.88)] {
+        let mut v = s.view_of(&sample, size, zoom);
+        v.center_on([0.0, 0.0]);
+        s.shoot_with(&format!("prose-{}", crate::shots::tag(size)), &sample, theme, &[(v, plain(None), 0.0)]);
     }
 }

@@ -12,30 +12,27 @@ use crate::{
     edit::Editing,
     interact::{Action, Grab, Mods},
     note_edit::NoteEdit,
-    ops::Request,
+    ops::{Request, Ticket},
+    overlay::Patch,
     overlays::Effect,
     page::Cx,
     sketch::Done,
 };
 
-/// 自由文字的功能名（design/canvas-objects.md「数据」）：只有正文，标题取第一行。
-pub const TEXT: &str = "text";
+/// 自由文字的功能名（kb-scene marks.rs，手柄和卡多高都认它）。
+pub use kb_scene::marks::TEXT;
 
-/// 实例此刻的尺寸（局部坐标）和功能名：写了 size 用它，没写用皮肤卡片级的默认大小（和画的时候同一个来源）。
-pub(crate) fn size_of(theme: &Theme, snap: &Snapshot, inst: Id) -> Option<([f64; 2], String)> {
+/// 实例此刻的尺寸（局部单位）和功能名。白板画着它就是空间里量好的那一个（kb-scene fit.rs：画、点中、选中框同一个）；
+/// 没画着（别的页问）按实例写的，没写按皮肤卡片级的默认大小。
+pub(crate) fn size_of(theme: &Theme, snap: &Snapshot, inst: Id, drawn: Option<&kb_scene::space::SpaceView>) -> Option<([f64; 2], String)> {
     let i = snap.instance(inst)?;
     let kind = snap.nodes.get(&i.node)?.kind.clone();
-    let size = i.size.unwrap_or_else(|| theme.look(Lod::Card, &kind, &[], None, None, &[]).style.size.map(f64::from));
+    let skin = || theme.look(Lod::Card, &kind, &[], None, None, &[]).style.size.map(f64::from);
+    let size = match drawn.and_then(|sp| sp.at.get(&inst).map(|&k| sp.items[k].size)) {
+        Some(z) => z,
+        None => i.size.map_or_else(skin, |[w, h]| if h > kb_domain::instance::AUTO_H { [w, h] } else { [w, skin()[1]] }),
+    };
     Some((size, kind))
-}
-
-/// 这个功能的卡给哪些手柄：照片、视频只给四角（锁比例），自由文字只改宽，别的卡八个（ui-redesign.md「白板编辑规矩」手柄）。
-fn handles_of(kind: &str) -> Handles {
-    match kind {
-        TEXT => Handles::Width,
-        k if k == Media::Image.kind() || k == Media::Video.kind() => Handles::Corners,
-        _ => Handles::All,
-    }
 }
 
 /// 白板卡片上点击第 idx 条待办方框：翻转 `[ ]` <-> `[x]` 的改写规矩在 kb-domain（`markdown_write::toggle_task`），这里只包成一次独立撤销的 Rewrite 请求。
@@ -45,8 +42,19 @@ fn toggle_card_task(snap: &Snapshot, inst: Id, idx: usize) -> Option<Request> {
     Some(Request::Rewrite { node, range, old, new, join: false })
 }
 
+/// 从一组白板实例里取出非框卡片的去重有序节点 id。
+pub(crate) fn card_nodes(snap: &Snapshot, insts: &HashSet<Id>) -> Vec<Id> {
+    let mut nodes: Vec<Id> = insts
+        .iter()
+        .filter_map(|&inst| snap.instance(inst).filter(|i| !kb_domain::board::is_frame(snap, i)).map(|i| i.node))
+        .collect();
+    nodes.sort();
+    nodes.dedup();
+    nodes
+}
+
 /// 卡锁住了没有（kb_domain::prop::LOCKED）：锁住的不跟着拖、不出手柄。
-fn locked(snap: &Snapshot, inst: Id) -> bool {
+pub(crate) fn locked(snap: &Snapshot, inst: Id) -> bool {
     snap.instance(inst).is_some_and(|i| kb_domain::prop::flag(snap, i.node, kb_domain::prop::LOCKED))
 }
 
@@ -75,11 +83,11 @@ pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, sele
         let min = [content[0].max(e.min_card[0]), content[1].max(e.min_card[1])];
         return Some(Grab { id, rect, set: Handles::All, k: s[0] / w, min });
     }
-    let (s, kind) = size_of(theme, snap, id)?;
+    let (s, kind) = size_of(theme, snap, id, board.drawn().map(|c| &c.spaces))?;
     if s[0] <= 0.0 {
         return None;
     }
-    let set = handles_of(&kind);
+    let set = Handles::of(&kind);
     let min = match set {
         Handles::Corners => [e.min_photo, e.min_photo * s[1] / s[0]],
         Handles::Width => [e.min_card[0], 0.0],
@@ -89,7 +97,8 @@ pub fn grab(theme: &Theme, snap: &Snapshot, board: &Board, view: &Viewport, sele
 }
 
 impl BoardPage {
-    /// 左键按下：连线中点了第二张卡就连上；点卡页脚的"⋯"开右键菜单；否则交给手势；双击卡片（打开编辑页、自由文字原地编辑）只在卡片级别有效（点和标签太小，没法在上面写字），双击空白处是飞过去（`fit`，远看近看都一样），不建卡；建卡走 N、工具条的卡片 / 文字工具。
+    /// 左键按下（已归白板：按在正开着的就地编辑里的不到这里，edit_press.rs）：点卡页脚的"⋯"开右键菜单；否则交给手势。
+    /// 双击卡片打开它（`open_card`）；双击空白：卡片级在那里新建一张卡并进编辑（和 N、工具条的卡片工具同一条 `create_at`），远看时区域空地飞过去。
     /// 聚焦中只能点这一圈里的卡接着聚焦（不拖、不框选、不建卡：聚焦从不改动保存的位置）。
     pub fn press(&mut self, cx: &mut Cx) {
         let h = Self::here(cx);
@@ -186,6 +195,7 @@ impl BoardPage {
         }
         let grab = grab(theme, snap, &l.stage.board, &l.stage.view, self.gesture.sel.cards());
         let mods = Mods { shift: l.shift, alt: l.alt };
+        let alt = l.alt;
         // 没有知识库可写（`--fake` 的假数据）就和锁住的卡一样拖不动：不然预览跟手、松手写不进去，卡被"弹回原位"。
         let readonly = cx.out.ops.is_none();
         let action = self.gesture.press(p, mods, &l.stage.board, &l.stage.view, Instant::now(), grab, &|i| readonly || locked(snap, i), &theme.edit, placing);
@@ -206,7 +216,13 @@ impl BoardPage {
                 self.create_at(cx, pos, None, style);
             }
             Some(Action::JumpLink(node)) => self.jump(cx, node),
-            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡打开聚焦看（focus_view.rs），各 LOD 级别通用。
+            // Alt + 双击卡片：在右侧并排打开可编辑浮窗。
+            Some(Action::Edit(inst)) if alt => {
+                if let Some(i) = cx.snap.instance(inst) {
+                    self.float_windows.peek(cx.snap, crate::float_window::Peek::Card(i.node));
+                }
+            }
+            // 双击录音、视频卡是放 / 打开（design/canvas-objects.md「交互」播放），自由文字是原地编辑，别的卡在统一可编辑浮窗中打开，各 LOD 级别通用。
             Some(Action::Edit(inst)) => self.open_card(cx, inst),
             Some(Action::Bend(key, None)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at: None }),
             Some(Action::Note(line)) => {
@@ -225,20 +241,19 @@ impl BoardPage {
         }
     }
 
-    /// 打开一张卡（双击、回车、右键"打开"）：录音、视频卡是放 / 打开，自由文字原地编辑，别的卡聚焦看（focus_view.rs，"展开"再进编辑页）。
+    /// 打开一张卡（双击、回车、右键"打开"）：录音、视频卡是放 / 打开，自由文字原地编辑，别的卡打开统一可编辑浮窗。
     pub fn open_card(&mut self, cx: &mut Cx, inst: Id) {
         if self.play(cx, inst) {
             return;
         }
-        match size_of(cx.theme, cx.snap, inst) {
+        match size_of(cx.theme, cx.snap, inst, None) {
             Some((_, kind)) if kind == TEXT => self.start_edit(cx, inst),
             _ => {
-                // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的从板上它画着的地方飞出来聚焦看。
+                // 读着书时打开这本书的摘录卡 = 回跳到原文（read_page/）；别的直接打开统一可编辑卡片浮窗。
                 if let Some(i) = cx.snap.instance(inst)
                     && !self.overlays.read.goto(cx.snap, i.node)
-                    && let Some(from) = cx.live.as_ref().and_then(|l| l.stage.board.index().rect(inst))
                 {
-                    self.focus.open(inst, i.node, from);
+                    self.float_windows.open_card(i.node, Some(inst));
                 }
             }
         }
@@ -277,21 +292,21 @@ impl BoardPage {
             Some(Action::Move(ids, delta)) => {
                 // 框和它里面的卡一起选中时只拖框（里面的跟着走），预览和写入用同一份。
                 let ids = l.stage.board.drawn().map_or(ids.clone(), |c| kb_layout::space::lifted(&c.snap, &ids));
-                // 拖到收集盒托盘或底部工具条的收集盒图标上松手：把卡片收回收集盒（只删实例、保留笔记）。
-                let area = self.board_area(cx).map(|v| v as f32);
-                let Some(l) = cx.live.as_deref_mut() else { return };
-                let dpr = l.stage.view.dpr as f32;
-                let over_inbox = l.cursor.is_some_and(|p| {
-                    let pf = p.map(|v| v as f32);
-                    self.tray.panel(cx.theme, area, dpr).is_some_and(|r| kb_ui::geom::contains(r, pf))
-                        || kb_ui::geom::contains(self.toolbar.inbox_at(), pf)
-                });
-                if over_inbox {
-                    let mut list: Vec<Id> = ids.into_iter().collect();
-                    list.sort();
-                    if cx.out.send(Request::Unplace(list)) {
-                        self.gesture.sel.clear();
-                        cx.nav.notice.show("已移到收集盒", true);
+                use crate::cross_drop::{Source, Target};
+                let Some(p) = l.cursor.map(|p| p.map(|v| v as f32)) else { return };
+                let frame = ids.iter().any(|id| cx.snap.instance(*id).is_some_and(|i| kb_domain::board::is_frame(cx.snap, i)));
+                let source = if frame { Source::Frame } else { Source::Board };
+                if let Some(goal) = crate::cross_drop::target(cx.nav, source, p) {
+                    let mut instances: Vec<_> = ids.iter().copied().collect();
+                    instances.sort();
+                    match goal {
+                        Target::Inbox => {
+                            let ticket = cx.out.send(Request::Unplace(instances));
+                            if ticket.is_some() { self.gesture.sel.clear(); }
+                            self.overlay.push(ticket, Patch::Move(ids, delta));
+                        }
+                        Target::Chat if frame => self.drop_cards(cx, instances, goal),
+                        _ => self.drop_cards(cx, card_nodes(cx.snap, &ids), goal),
                     }
                     return;
                 }
@@ -307,15 +322,12 @@ impl BoardPage {
                 }
                 let here = l.stage.camera.here();
                 let into = Self::drop_target(cx, &ids).or(here);
-                if cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into }) {
-                    // 落进别的框才出条：只是在原处挪一挪，眼睛看得见，不用多一句话。
-                    if into != here {
-                        cx.nav.notice.show("已移进白板", true);
-                    }
+                let ticket = cx.out.send(Request::Shift { ids: ids.iter().copied().collect(), delta, here, into });
+                if ticket.is_some() {
                     // 拖的和落进的框外面各层的区域，松手后压着兄弟就出"让开"钮。
                     self.room.arm(cx.snap, ids.iter().copied().chain(into));
-                    self.gesture.settle(ids, delta);
                 }
+                self.overlay.push(ticket, Patch::Move(ids, delta));
             }
             Some(Action::Link(from, at)) => self.link(cx, from, at),
             Some(Action::Swipe(view, by)) => {
@@ -324,12 +336,25 @@ impl BoardPage {
                 }
             }
             Some(Action::Fit(inst)) => self.fit(cx, inst),
+            Some(Action::AutoSize(inst)) => {
+                if let Some(i) = cx.snap.instance(inst) {
+                    let auto = kb_domain::instance::AUTO_H;
+                    cx.out.send(Request::Resize { inst, pos: i.pos, size: [auto, auto] });
+                }
+            }
             Some(Action::JumpLink(node)) => self.jump(cx, node),
-            Some(Action::Resize { id, shift, size, fit }) => {
-                Self::resize(cx, id, shift, size, fit);
+            Some(Action::Resize { id, shift, drag, size }) => {
+                let ticket = Self::resize(cx, id, shift, size);
+                self.overlay.push(ticket, Patch::Move(HashSet::from([id]), drag));
+                self.overlay.push(ticket, Patch::Size(id, size));
                 self.room.arm(cx.snap, [id]);
             }
-            Some(Action::Bend(key, at)) => _ = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty, at }),
+            Some(Action::Bend(key, at)) => {
+                let ticket = cx.out.send(Request::Bend { from: key.from, to: key.to, ty: key.ty.clone(), at: at.map(|(a, _)| a) });
+                if let Some((_, through)) = at {
+                    self.overlay.push(ticket, Patch::Bend(key, through));
+                }
+            }
             // 视图的行拖到另一张目标卡上：挂到它下面；拖到收卡的地方（别的列、四象限的别处）：写上那里要的属性；落在别处什么也不做。
             Some(Action::Row(node, Some(at))) => {
                 let at = at.map(|v| v as f32);
@@ -356,19 +381,42 @@ impl BoardPage {
         }
     }
 
-    /// 从 from 卡的连接点拖线、在 at 松手：允许跨白板连卡、也允许连到另一个子白板（区域名或框身）。
+    /// 从 from 卡的连接点拖线、在 at 松手：允许跨白板连卡、也允许连到另一个子白板（区域名或框身）；
+    /// 落在空白处则原地新建一张相连的卡片并直接开始输入。
     fn link(&mut self, cx: &mut Cx, from: Id, at: [f64; 2]) {
         let Some(l) = cx.live.as_deref() else { return };
         let pf = at.map(|v| v as f32);
+        let here = l.stage.camera.here();
+        let parent_of_from = cx.snap.instance(from).and_then(|i| i.parent);
         let to = l
             .stage
             .board
             .index()
             .top(pf)
             .or_else(|| l.stage.board.index().name_at(pf))
-            .or_else(|| l.stage.board.index().region_at(pf))
+            .or_else(|| {
+                l.stage
+                    .board
+                    .index()
+                    .region_at(pf)
+                    .filter(|&r| Some(r) != here && Some(r) != parent_of_from)
+            })
             .filter(|t| *t != from);
-        let Some(to) = to else { return };
+        let Some(to) = to else {
+            let Some(from_node) = l
+                .stage
+                .board
+                .drawn()
+                .and_then(|c| c.spaces.at.get(&from).map(|&a| c.spaces.items[a].node))
+                .or_else(|| cx.snap.instance(from).map(|i| i.node))
+            else {
+                return;
+            };
+            let world_pos = l.stage.view.to_world(at);
+            let style = self.toolbar.card_style(cx.theme);
+            self.create_connected_at(cx, world_pos, from_node, style);
+            return;
+        };
         let Some(sp) = l.stage.board.drawn().map(|c| &c.spaces) else { return };
         let (Some(&a), Some(&b)) = (sp.at.get(&from), sp.at.get(&to)) else { return };
         let (from_node, to_node) = (sp.items[a].node, sp.items[b].node);
@@ -379,21 +427,23 @@ impl BoardPage {
 
     /// 改大小松手：中心挪 shift、新尺寸 size（实例所在空间的局部单位，框里的卡也一样，interact.rs 已换好）。
     /// 子白板拉的是整个框，实例存的是框身（顶上的名字版面现算）。
-    /// 自由文字（fit）只改宽：高按文字重算（fit.rs，和放进来时同一份量法），上边留在原处。
-    fn resize(cx: &mut Cx, id: Id, shift: [f64; 2], size: [f64; 2], fit: bool) {
+    /// 普通卡保留四角预览的宽高。照片、视频和自由文字跟内容量高，写 AUTO_H，上边留在原处。
+    fn resize(cx: &mut Cx, id: Id, shift: [f64; 2], size: [f64; 2]) -> Option<Ticket> {
         let (snap, theme) = (cx.snap, cx.theme);
-        let (Some((s, kind)), Some(i)) = (size_of(theme, snap, id), snap.instance(id)) else { return };
+        let i = snap.instance(id)?;
         let mut pos = [i.pos[0] + shift[0], i.pos[1] + shift[1]];
         let mut size = size;
-        if fit {
-            let h = snap.nodes.get(&i.node).map_or(s[1], |n| fit::height(theme, &kind, &n.title, &n.body, size[0], None));
-            pos[1] += (h - s[1]) / 2.0;
-            size[1] = h;
-        }
-        if cx.live.as_deref().is_some_and(|l| l.stage.board.is_frame(id)) {
+        let live = cx.live.as_deref();
+        if live.is_some_and(|l| l.stage.board.is_frame(id)) {
             size = cx.space.geometry.body(size);
+        } else if let Some(node) = snap.nodes.get(&i.node) && Handles::of(&node.kind) != Handles::All {
+            let drawn = live.and_then(|l| l.stage.board.drawn());
+            let (s, _) = size_of(theme, snap, id, drawn.map(|c| &c.spaces))?;
+            let h = drawn.and_then(|c| c.basis.contents.get(&i.node).map(|ct| fit::of(theme, &c.basis, i, node, ct, Some(size[0]))[1])).unwrap_or(s[1]);
+            pos[1] = i.pos[1] - s[1] / 2.0 + h / 2.0;
+            size[1] = kb_domain::instance::AUTO_H;
         }
-        cx.out.send(Request::Resize { inst: id, pos, size });
+        cx.out.send(Request::Resize { inst: id, pos, size })
     }
 
     /// 鼠标下面最深的那个框（拖着的卡和它们里面的不算）；没有就是 None（留在当前空间）。
@@ -456,7 +506,7 @@ impl BoardPage {
             return;
         }
         let Some(hit) = board.index().region_at(at) else {
-            self.menu.close();
+            self.menu.open(at, crate::board_act::blank_menu(), Vec::new(), None);
             return;
         };
         self.open_menu(cx, hit, at);

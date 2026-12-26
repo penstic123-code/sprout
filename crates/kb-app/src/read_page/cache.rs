@@ -5,13 +5,14 @@ use std::sync::Arc;
 
 use kb_domain::{Id, Snapshot};
 
-use super::data::{self, Book, Mark};
+use super::{data::{self, Book, Mark}, epub_lay::EpubLayout};
 
 #[derive(Default)]
 pub(super) struct Cache {
     rev: Option<u64>,
     books: Option<Arc<Vec<Book>>>,
-    marks: Option<(Id, Arc<Vec<Mark>>)>,
+    marks: Option<(Id, Option<u64>, Arc<Vec<Mark>>)>,
+    excerpt_ids: Option<(Id, Arc<Vec<Id>>)>,
 }
 
 impl Cache {
@@ -27,14 +28,27 @@ impl Cache {
         self.books.get_or_insert_with(|| Arc::new(data::books(snap, recent))).clone()
     }
 
-    pub fn marks(&mut self, snap: &Snapshot, book: Id) -> Arc<Vec<Mark>> {
+    pub fn marks(&mut self, snap: &Snapshot, book: Id, epub: Option<(u64, &EpubLayout)>) -> Arc<Vec<Mark>> {
         self.sync(snap);
+        let key = epub.map(|(k, _)| k);
         match &self.marks {
-            Some((b, m)) if *b == book => m.clone(),
+            Some((b, k, m)) if *b == book && *k == key => m.clone(),
             _ => {
-                let m = Arc::new(data::marks(snap, book));
-                self.marks = Some((book, m.clone()));
+                let m = Arc::new(data::marks_with(snap, book, epub.map(|(_, l)| l)));
+                self.marks = Some((book, key, m.clone()));
                 m
+            }
+        }
+    }
+
+    pub fn excerpt_ids(&mut self, snap: &Snapshot, book: Id) -> Arc<Vec<Id>> {
+        self.sync(snap);
+        match &self.excerpt_ids {
+            Some((b, ids)) if *b == book => ids.clone(),
+            _ => {
+                let ids = Arc::new(data::excerpt_ids(snap, book));
+                self.excerpt_ids = Some((book, ids.clone()));
+                ids
             }
         }
     }

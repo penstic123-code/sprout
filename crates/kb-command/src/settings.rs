@@ -159,9 +159,9 @@ pub struct RecallSettings {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct SpaceSettings {
-    /// 没写白板名时放哪块（place、attach、excerpt、draw 共用）。
+    /// 主地图那块区域的名字（target.rs：主地图总在，叫这个名字或主地图此刻的名字都认它）。
     pub default_board: String,
-    /// 新建白板的范围 [宽, 高]（世界坐标，从原点起）。
+    /// 新建白板的范围 [宽, 高]（世界坐标，摆在根空间的空处，target.rs `new_region`）。
     pub board_size: [f64; 2],
     pub slot: [f64; 2],
     pub scale: f64,
@@ -179,11 +179,6 @@ pub struct SpaceSettings {
 }
 
 impl SpaceSettings {
-    /// 一块新白板（place 摆到不存在的区域、keep 做成白板共用）。
-    pub fn new_board(&self, name: &str) -> kb_domain::Region {
-        kb_domain::Region { id: crate::ids::new_id(), name: name.into(), bounds: [0.0, 0.0, self.board_size[0], self.board_size[1]], style: None, page: None }
-    }
-
     pub fn geometry(&self) -> kb_layout::space::Geometry {
         kb_layout::space::Geometry { slot: self.slot, scale: self.scale, pad: self.pad, pads: self.pads, title_band: self.title_band, title_max: self.title_max }
     }

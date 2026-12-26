@@ -40,4 +40,6 @@ pub struct UiTheme {
 pub struct Look<'a> {
     pub style: NodeStyle,
     pub skin: &'a Skin,
+    /// 最后用的标题装饰名（[heading.<名>]；没写或写错是 None）：浮条"标题"钮标出当前那一枚。
+    pub heading: Option<&'a str>,
 }

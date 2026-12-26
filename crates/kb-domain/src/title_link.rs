@@ -8,9 +8,12 @@
 //! - 太短的不链（到处都是）：含中文等非 ASCII 字的短于 `min_chars` 个字，纯 ASCII 的短于 `min_latin` 个字母；
 //!   空标题自然不够长，永远不是关键词；已被合并 / 取代的卡不链；
 //! - 同一个字符串属于多张卡就不链（和双链"同名不解析"同一条规矩）；
-//! - 不给卡片自己链自己（`skip`）。
+//! - 不给卡片自己链自己（`skip`）；
+//! - 全角 / 半角的标点字母当同一个字、空白不算（`fold`）：AI 写「德语重音: 前缀决定」也认得出标题「德语重音：前缀决定」，
+//!   不至于只剩短标题「德语」被链上。标题和文字都折一遍再匹配，位置换回原文。
 
 use std::{
+    borrow::Cow,
     collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     sync::Arc,
@@ -82,8 +85,8 @@ impl TitleLinks {
         let mut by_text: HashMap<String, Option<Id>> = HashMap::new();
         for n in nodes.filter(|n| !n.status.retired()) {
             for t in std::iter::once(&n.title).chain(&n.aliases) {
-                let t = t.trim();
-                if !rule.long_enough(t) {
+                let t = fold(t).0;
+                if !rule.long_enough(&t) {
                     continue;
                 }
                 by_text.entry(t.to_ascii_lowercase()).and_modify(|o| *o = o.filter(|id| *id == n.id)).or_insert(Some(n.id));
@@ -132,15 +135,38 @@ impl TitleLinks {
             let c = if before { text[..i].chars().next_back() } else { text[i..].chars().next() };
             c.is_some_and(|c| c.is_ascii_alphanumeric())
         };
-        ac.find_iter(text)
+        let (folded, back) = fold(text);
+        ac.find_iter(folded.as_ref())
             .filter_map(|m| {
+                // 折过的位置换回原文：起点是第一个字的起点，终点是最后一个字的终点（折掉的空白不算进链接）。
+                let (start, end) = match &back {
+                    Some(b) => (b[m.start()].0, b[m.end() - 1].1),
+                    None => (m.start(), m.end()),
+                };
                 let p = m.pattern().as_usize();
                 let card = self.owner[p];
-                let ok = skip != Some(self.cards[card as usize]) && !(self.word[p] && (alnum_at(m.start(), true) || alnum_at(m.end(), false)));
-                ok.then_some(Link { start: m.start(), end: m.end(), card })
+                let ok = skip != Some(self.cards[card as usize]) && !(self.word[p] && (alnum_at(start, true) || alnum_at(end, false)));
+                ok.then_some(Link { start, end, card })
             })
             .collect()
     }
+}
+
+/// 匹配前折一遍：全角的 ASCII 字（U+FF01 到 U+FF5E：「：」「，」「（」「Ａ」……）换成半角，空白（含全角空格）去掉。
+/// 返回折过的文字，和它每个字节来自原文哪个字（起、止字节）；什么都不用折（多数正文）就不建这张表，原样用。
+fn fold(text: &str) -> (Cow<'_, str>, Option<Vec<(usize, usize)>>) {
+    let wide = |c: char| ('\u{FF01}'..='\u{FF5E}').contains(&c);
+    if !text.chars().any(|c| c.is_whitespace() || wide(c)) {
+        return (Cow::Borrowed(text), None);
+    }
+    let (mut out, mut back) = (String::with_capacity(text.len()), Vec::with_capacity(text.len()));
+    for (i, c) in text.char_indices().filter(|(_, c)| !c.is_whitespace()) {
+        let src = (i, i + c.len_utf8());
+        let c = if wide(c) { char::from_u32(c as u32 - 0xFEE0).unwrap_or(c) } else { c };
+        out.push(c);
+        back.extend(std::iter::repeat_n(src, c.len_utf8()));
+    }
+    (Cow::Owned(out), Some(back))
 }
 
 #[cfg(test)]
@@ -181,6 +207,15 @@ mod tests {
         // 纯 ASCII 另有门槛：min_latin 3 时两个字母的别名 KG 不链，中文两个字照链。
         let l = TitleLinks::build(nodes.iter(), &LinkRule { min_latin: 3, ..RULE });
         assert_eq!(found(&l, "kg 和图谱", None), [("图谱", Id(2))]);
+    }
+
+    /// 全角半角标点、空白不同也认得出长标题（修：AI 写「德语重音: 前缀决定」时只链上了短标题「德语」）。
+    #[test]
+    fn folds_width_and_spaces() {
+        let nodes = [node(1, "德语", &[]), node(2, "德语重音：前缀决定", &[])];
+        let l = TitleLinks::build(nodes.iter(), &RULE);
+        assert_eq!(found(&l, "看德语重音: 前缀决定这张", None), [("德语重音: 前缀决定", Id(2))]);
+        assert_eq!(found(&l, "德语重音：前缀决定和德语", None), [("德语重音：前缀决定", Id(2)), ("德语", Id(1))]);
     }
 
     /// 退出标准：一万个标题下匹配一段正文不超过 1 ms（这里在 debug 构建下量，发布版更快）。

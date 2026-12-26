@@ -123,7 +123,7 @@ pub fn list_raw(items: &[String]) -> String {
 
 /// 软件自己记账用的属性：照常存、照常导出和 `read`，只是不当成一列、一项摆给人看。哪些算只在这里。
 pub fn internal(key: &str) -> bool {
-    key == crate::origin::KEY || key == crate::excerpt::KEY
+    key == crate::origin::KEY || key == crate::excerpt::KEY || key == crate::board::READING_BOOK
 }
 
 /// 一个属性的原文：按键找，库里所有读属性的地方都走这一处。

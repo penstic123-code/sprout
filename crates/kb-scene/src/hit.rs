@@ -33,7 +33,7 @@ impl Index {
     pub fn new(mut rects: Vec<(Id, Rect)>, mut seq: Vec<usize>, names: Vec<(Id, Rect)>, hovered: Option<Id>, selected: &HashSet<Id>, covers: Vec<(Id, Rect, usize)>) -> Self {
         // 抬到最上的是 order() 排进 Top 层的卡：和画的是同一条规则，所以画在上面的就是点得到的。
         let lift = |id: &Id| order(Some(*id) == hovered, selected.contains(id), false) == Layer::Top && !names.iter().any(|(n, _)| n == id);
-        if rects.iter().any(|(id, _)| lift(id)) {
+        if (hovered.is_some() || !selected.is_empty()) && rects.iter().any(|(id, _)| lift(id)) {
             let (up, down): (Vec<usize>, Vec<usize>) = (0..rects.len()).partition(|&k| lift(&rects[k].0));
             let ranked: Vec<usize> = down.into_iter().chain(up.iter().copied()).collect();
             let top: HashSet<usize> = up.into_iter().collect();

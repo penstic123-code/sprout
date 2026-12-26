@@ -62,9 +62,9 @@ fn claude(url: String, timeout: u64, header_wait: u64, poll: u64) -> Claude {
     let all = Settings::load(None).unwrap();
     let (mut c, task) = (all.claude.conn.clone(), all.claude.task.chat.clone());
     c.base_url = url;
-    c.timeout_secs = timeout;
-    c.header_wait_secs = header_wait;
-    c.cancel_poll_secs = poll;
+    c.limits.timeout_secs = timeout;
+    c.limits.header_wait_secs = header_wait;
+    c.limits.cancel_poll_secs = poll;
     Claude::new(c, task, all.ai.cache.ttl)
 }
 

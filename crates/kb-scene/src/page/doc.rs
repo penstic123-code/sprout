@@ -50,7 +50,10 @@ pub struct Doc {
     pub seed: u64,
 }
 
+#[derive(Clone)]
 pub struct Photo {
+    /// 相对于默认版心的宽度。只改笔记，不改附件。
+    pub scale: f32,
     /// 库里的相对路径；网址这类不在库里的是 None，只画空图位。
     pub src: Option<Arc<str>>,
     pub aspect: f32,
@@ -143,7 +146,8 @@ impl Doc {
                     let media = src.as_deref().and_then(kb_domain::media::Media::of);
                     let name = src.as_deref().and_then(|s| s.rsplit('/').next()).unwrap_or(dest).to_string();
                     let known = src.as_deref().filter(|_| !matches!(media, Some(kb_domain::media::Media::Audio | kb_domain::media::Media::Video))).and_then(&mut *aspect);
-                    Some((i, Photo { src, aspect: known.unwrap_or(blank), missing: known.is_none(), media, name }))
+                    let scale = super::photo::width_scale(&n.body[b.src.clone()]);
+                    Some((i, Photo { scale, src, aspect: known.unwrap_or(blank), missing: known.is_none(), media, name }))
                 }
                 _ => None,
             })

@@ -161,6 +161,24 @@ impl Spaces {
         Spaces::new(&snap.instances.iter().map(|i| Item::of(snap, i)).collect::<Vec<_>>(), g)
     }
 
+    /// 同 `of`，卡（没有子项、不是子白板的实例）按 `cards` 里量好的尺寸占地方（白板量的卡多高，design/canvas-objects.md「卡多高」）；
+    /// 框的大小照旧从子项算，实例写的仍是框身。
+    pub fn of_measured(snap: &Snapshot, g: Geometry, cards: &HashMap<Id, [f64; 2]>) -> Spaces {
+        let parents: std::collections::HashSet<Id> = snap.instances.iter().filter_map(|i| i.parent).collect();
+        let items: Vec<Item> = snap
+            .instances
+            .iter()
+            .map(|i| {
+                let mut item = Item::of(snap, i);
+                if !item.frame && !parents.contains(&i.id) {
+                    item.size = cards.get(&i.id).copied().or(item.size);
+                }
+                item
+            })
+            .collect();
+        Spaces::new(&items, g)
+    }
+
     pub fn new(items: &[Item], g: Geometry) -> Spaces {
         let by_id: HashMap<Id, &Item> = items.iter().map(|i| (i.id, i)).collect();
         let mut kids: HashMap<Id, Vec<&Item>> = HashMap::new();
@@ -230,12 +248,18 @@ impl Spaces {
     }
 }
 
+/// 看不到主题的地方（命令层、导出）估一张卡占多大：实例写的尺寸；没写用槽；高跟内容（`AUTO_H`）的量不了字，高用槽高。
+/// 白板（kb-scene space.rs）把量好的尺寸先填进 `Item`，画、点中用的是量好的那个（design/canvas-objects.md「卡多高」）。
+pub fn footprint(size: Option<[f64; 2]>, slot: [f64; 2]) -> [f64; 2] {
+    size.map_or(slot, |[w, h]| [w, if h > kb_domain::instance::AUTO_H { h } else { slot[1] }])
+}
+
 fn measure(id: Id, by_id: &HashMap<Id, &Item>, kids: &HashMap<Id, Vec<&Item>>, s: &mut Spaces, stack: &mut Vec<Id>) -> [f64; 2] {
     if let Some(&z) = s.sizes.get(&id) {
         return z;
     }
     let me = by_id.get(&id);
-    let own = me.and_then(|i| i.size).unwrap_or(s.g.slot);
+    let own = footprint(me.and_then(|i| i.size), s.g.slot);
     let Some(ks) = kids.get(&id).filter(|_| !stack.contains(&id)) else {
         if me.is_some_and(|i| i.frame) {
             let min = s.g.slot;

@@ -10,11 +10,21 @@ use crate::{Event, Flags, Icon, Id, Measure, paint::font_of, ui::Ui};
 impl Ui<'_> {
     /// 胶囊触发器。返回这一下有没有点中（同时发 Clicked），由调用方（或 `menu`）决定开合。
     pub fn drop_trigger(&mut self, id: Id, rect: Rect, label: &str, open: bool, disabled: bool) -> bool {
+        self.drop_trigger_icon(id, rect, None, label, open, disabled)
+    }
+
+    /// 可选的前置图标与文字共用按钮实际位置，不靠空格占位。
+    pub fn drop_trigger_icon(&mut self, id: Id, rect: Rect, icon: Option<Icon>, label: &str, open: bool, disabled: bool) -> bool {
         let (r, drawn, s) = self.pressable(id, rect, "button", Flags { selected: open, disabled });
         let pad = s.padding * self.dpr;
         let side = self.size("icon")[0];
         let end = drawn[2] - pad;
-        self.draw_text([drawn[0] + pad, drawn[1], end - side - pad / 2.0, drawn[3]], 0.0, label, &s.title, s.opacity, Align::Start);
+        let mut left = drawn[0] + pad;
+        if let Some(icon) = icon {
+            self.draw_icon(icon, [left, drawn[1], left + side, drawn[3]], s.title.color.alpha(s.title.opacity * s.opacity));
+            left += side + pad / 2.0;
+        }
+        self.draw_text([left, drawn[1], end - side - pad / 2.0, drawn[3]], 0.0, label, &s.title, s.opacity, Align::Start);
         self.draw_icon(Icon::ChevronDown, [end - side, drawn[1], end, drawn[3]], s.title.color.alpha(s.title.opacity * s.opacity));
         if r.clicked {
             self.emit(Event::Clicked(id));

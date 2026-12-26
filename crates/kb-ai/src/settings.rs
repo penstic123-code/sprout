@@ -25,6 +25,7 @@ pub struct AiSettings {
     pub effort: EffortSettings,
     pub claude_code: CliSettings,
     pub codex: CliSettings,
+    pub gemini_cli: CliSettings,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -37,27 +38,61 @@ pub enum ChatBackend {
     ClaudeCode,
     /// 经本机装的 Codex，用它自己的登录（codex/）。
     Codex,
+    /// 经本机装的 Gemini CLI，用它自己的 Google 账号登录（gemini_cli/）。
+    #[serde(rename = "gemini_cli")]
+    GeminiCli,
+    /// Gemini：OpenAI 兼容接口，密钥；地址和模型在 `[model.compat.gemini]`。
+    #[serde(rename = "gemini")]
+    Gemini,
+    /// DeepSeek：OpenAI 兼容接口，密钥；地址和模型在 `[model.compat.deepseek]`。
+    #[serde(rename = "deepseek")]
+    DeepSeek,
 }
 
 impl ChatBackend {
     /// 设置页列的顺序。
-    pub const ALL: [ChatBackend; 3] = [ChatBackend::Api, ChatBackend::ClaudeCode, ChatBackend::Codex];
+    pub const ALL: [ChatBackend; 6] = [ChatBackend::Api, ChatBackend::ClaudeCode, ChatBackend::Codex, ChatBackend::GeminiCli, ChatBackend::Gemini, ChatBackend::DeepSeek];
+    pub const COUNT: usize = Self::ALL.len();
 
     /// settings.toml 里的写法。
-    fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
             ChatBackend::Api => "api",
             ChatBackend::ClaudeCode => "claude_code",
             ChatBackend::Codex => "codex",
+            ChatBackend::GeminiCli => "gemini_cli",
+            ChatBackend::Gemini => "gemini",
+            ChatBackend::DeepSeek => "deepseek",
         }
     }
 
-    /// 本机 CLI 那两条是哪一个；密钥那条是 None。
+    /// 本机 CLI 那三条是哪一个；走密钥的三条是 None。
     pub fn local(self) -> Option<crate::Local> {
         match self {
-            ChatBackend::Api => None,
+            ChatBackend::Api | ChatBackend::Gemini | ChatBackend::DeepSeek => None,
             ChatBackend::ClaudeCode => Some(crate::Local::ClaudeCode),
             ChatBackend::Codex => Some(crate::Local::Codex),
+            ChatBackend::GeminiCli => Some(crate::Local::Gemini),
+        }
+    }
+
+    /// 走密钥的连接在 `providers::make` 里的名字；本机 CLI 不走 provider，是 None。
+    pub fn remote(self) -> Option<&'static str> {
+        match self {
+            ChatBackend::Api => Some("claude"),
+            ChatBackend::Gemini => Some("gemini"),
+            ChatBackend::DeepSeek => Some("deepseek"),
+            ChatBackend::ClaudeCode | ChatBackend::Codex | ChatBackend::GeminiCli => None,
+        }
+    }
+
+    /// 密钥在凭据管理器里的账户名（`secret`）；每条走密钥的连接各存各的。
+    pub fn account(self) -> Option<&'static str> {
+        match self {
+            ChatBackend::Api => Some(crate::secret::CLAUDE),
+            ChatBackend::Gemini => Some(crate::secret::GEMINI),
+            ChatBackend::DeepSeek => Some(crate::secret::DEEPSEEK),
+            ChatBackend::ClaudeCode | ChatBackend::Codex | ChatBackend::GeminiCli => None,
         }
     }
 }
@@ -129,11 +164,54 @@ pub struct ClaudeConn {
     pub ids: std::collections::BTreeMap<String, String>,
     pub base_url: String,
     pub api_version: String,
+    #[serde(flatten)]
+    pub limits: Limits,
+}
+
+/// 一次流式请求的三个时限，Claude 和 OpenAI 兼容各家共用（语义见 ai-defaults.toml `[model.claude]`）。
+#[derive(Clone, Debug, Deserialize)]
+pub struct Limits {
+    /// 整个请求的总时限，秒。
     pub timeout_secs: u64,
+    /// 发出请求后等响应头，秒。
     pub header_wait_secs: u64,
     /// 建立连接（含 TLS）的时限，秒。
     pub connect_timeout_secs: u64,
+    /// 等待时每隔几秒醒来看取消。
     pub cancel_poll_secs: u64,
+}
+
+/// 一家 OpenAI 兼容接口（`/chat/completions`）的预设：见 ai-defaults.toml `[model.compat.<名>]`。加一家 = 加一段数据。
+#[derive(Clone, Debug, Deserialize)]
+pub struct CompatSettings {
+    /// 接口根地址（后面接 `/chat/completions`）；不给用户看。
+    pub base_url: String,
+    /// 设置页可选的模型和它们的名字（模型名 → 名字）。
+    pub choices: Vec<String>,
+    #[serde(default)]
+    pub labels: std::collections::BTreeMap<String, String>,
+    pub task: CompatTasks,
+    pub max_output_tokens: u32,
+    #[serde(flatten)]
+    pub limits: Limits,
+}
+
+/// 三种任务各用哪个模型。
+#[derive(Clone, Debug, Deserialize)]
+pub struct CompatTasks {
+    pub chat: String,
+    pub hard: String,
+    pub routine: String,
+}
+
+impl CompatSettings {
+    pub fn model(&self, task: Task) -> &str {
+        match task {
+            Task::Chat => &self.task.chat,
+            Task::Hard => &self.task.hard,
+            Task::Routine => &self.task.routine,
+        }
+    }
 }
 
 /// 一种任务用的模型和参数（design/tokens.md 第 5 节）。
@@ -282,6 +360,8 @@ fn parse_time(t: &str) -> Option<u32> {
 pub struct Settings {
     pub ai: AiSettings,
     pub claude: ClaudeSettings,
+    /// OpenAI 兼容各家的预设（名字 → 预设）。
+    pub compat: std::collections::BTreeMap<String, CompatSettings>,
     pub organize: OrganizeSettings,
     pub pivot: PivotSettings,
 }
@@ -293,6 +373,7 @@ impl Settings {
         #[derive(Deserialize)]
         struct Models {
             claude: ClaudeSettings,
+            compat: std::collections::BTreeMap<String, CompatSettings>,
         }
         #[derive(Deserialize)]
         struct File {
@@ -305,16 +386,18 @@ impl Settings {
         if !f.organize.time.is_empty() && f.organize.minute().is_none() {
             return Err(format!("settings.toml 的 [organize] time 要写成 HH:MM：{}", f.organize.time));
         }
-        Ok(Settings { ai: f.ai, claude: f.model.claude, organize: f.organize, pivot: f.pivot })
+        Ok(Settings { ai: f.ai, claude: f.model.claude, compat: f.model.compat, organize: f.organize, pivot: f.pivot })
     }
 
     /// 把选中的模型写进知识库的 `settings.toml`（其余原样保留；注释会丢）：Codex 三种任务共用 `[ai.codex] model`，
-    /// 另两条写 `[model.claude.task.<任务>] model`。界面只给聊天和例行活两个选择，`hard` 只在文件里改。
+    /// OpenAI 兼容各家写 `[model.compat.<名>.task] <任务>`，Claude 两条写 `[model.claude.task.<任务>] model`。界面只给聊天和例行活两个选择，`hard` 只在文件里改。
     pub fn save_model(vault: &Path, backend: ChatBackend, task: Task, model: &str) -> Result<(), String> {
         let v = toml::Value::String(model.into());
         match backend {
             ChatBackend::Codex => kb_settings::set(vault, &["ai", "codex", "model"], v),
-            _ => kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], v),
+            ChatBackend::GeminiCli => kb_settings::set(vault, &["ai", "gemini_cli", "model"], v),
+            ChatBackend::DeepSeek | ChatBackend::Gemini => kb_settings::set(vault, &["model", "compat", backend.name(), "task", task.name()], v),
+            ChatBackend::Api | ChatBackend::ClaudeCode => kb_settings::set(vault, &["model", "claude", "task", task.name(), "model"], v),
         }
     }
 
@@ -323,7 +406,8 @@ impl Settings {
         let v = toml::Value::String(effort.into());
         match backend {
             ChatBackend::Codex => kb_settings::set(vault, &["ai", "codex", "effort"], v),
-            _ => kb_settings::set(vault, &["model", "claude", "task", "chat", "effort"], v),
+            ChatBackend::DeepSeek | ChatBackend::Gemini | ChatBackend::GeminiCli => Err(format!("{} 没有强度可选", backend.name())),
+            ChatBackend::Api | ChatBackend::ClaudeCode => kb_settings::set(vault, &["model", "claude", "task", "chat", "effort"], v),
         }
     }
 
@@ -338,5 +422,31 @@ impl Settings {
             return Err(format!("整理时刻要写成 HH:MM：{time}"));
         }
         kb_settings::set(vault, &["organize", "time"], toml::Value::String(time.into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// OpenAI 兼容各家的任务模型直接写进 `[model.compat.<name>.task]`（不套 `.model`），写完能通过 `Settings::load` 读回。
+    #[test]
+    fn compat_save_model_round_trips() {
+        let dir = std::env::temp_dir().join(format!("kb-ai-settings-compat-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        Settings::save_model(&dir, ChatBackend::Gemini, Task::Chat, "gemini-2.5-pro").unwrap();
+        Settings::save_model(&dir, ChatBackend::Gemini, Task::Routine, "gemini-2.5-flash").unwrap();
+        Settings::save_model(&dir, ChatBackend::DeepSeek, Task::Chat, "deepseek-reasoner").unwrap();
+        Settings::save_model(&dir, ChatBackend::DeepSeek, Task::Routine, "deepseek-chat").unwrap();
+
+        let s = Settings::load(Some(&dir)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+
+        assert_eq!(s.compat["gemini"].model(Task::Chat), "gemini-2.5-pro");
+        assert_eq!(s.compat["gemini"].model(Task::Routine), "gemini-2.5-flash");
+        assert_eq!(s.compat["deepseek"].model(Task::Chat), "deepseek-reasoner");
+        assert_eq!(s.compat["deepseek"].model(Task::Routine), "deepseek-chat");
     }
 }

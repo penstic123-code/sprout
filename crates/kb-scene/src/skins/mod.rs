@@ -11,7 +11,6 @@ mod backs;
 mod band;
 mod gutter;
 pub mod mark;
-mod numeral;
 mod quote_mark;
 pub mod wave;
 
@@ -70,7 +69,6 @@ pub fn of(d: Decor) -> &'static dyn Decoration {
         Decor::Band => &band::Band,
         Decor::Gutter => &gutter::Gutter,
         Decor::QuoteMark => &quote_mark::QuoteMark,
-        Decor::Numeral => &numeral::Numeral,
         Decor::Wave => &wave::Wave,
         Decor::TitleFill => &Noop,
     }

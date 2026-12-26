@@ -51,7 +51,12 @@ pub fn keys(ctx: &egui::Context, s: &mut Session, ts: &mut Typesetter, slots: &[
                 copy(ctx, s);
                 s.cut(ts, now);
             }
-            // 组字时按键归输入法。
+            // 组字时按键归输入法；Ctrl+C / Ctrl+X 未经 egui-winit 转成 Copy / Cut 时同样接住。
+            Event::Key { key: Key::C, pressed: true, modifiers, .. } if !s.composing() && modifiers.command && !modifiers.alt && !modifiers.shift => copy(ctx, s),
+            Event::Key { key: Key::X, pressed: true, modifiers, .. } if !s.composing() && modifiers.command && !modifiers.alt && !modifiers.shift => {
+                copy(ctx, s);
+                s.cut(ts, now);
+            }
             Event::Key { key, pressed: true, modifiers, .. } if !s.composing() => {
                 if let Some(end) = key_down(s, ts, key, modifiers, slots, head, folded, hits, now, out) {
                     return Some(end);
@@ -112,7 +117,7 @@ fn plain(s: &mut Session, ts: &mut Typesetter, key: Key, m: Modifiers, slots: &[
         Key::Enter if s.on_title() => s.to_body(ts, slots, out),
         Key::Enter => s.enter(ts, shift, now),
         Key::Escape => return Some(End::Esc),
-        Key::A if cmd => s.select_all(),
+        Key::A if cmd => s.select_all(ts, slots, head, out),
         Key::B if cmd => s.toggle(ts, Inline::Strong, now),
         Key::I if cmd => s.toggle(ts, Inline::Emph, now),
         Key::E if cmd => s.toggle(ts, Inline::Code, now),

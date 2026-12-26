@@ -42,7 +42,7 @@ impl Command for MapCmd {
                 ("out", boolean("true = 移成单独地图，false = 收回当区域")),
                 ("new", boolean("true = 新建一张空白独立地图")),
                 ("title", string("新建地图标题（仅 new=true 有效，默认“新地图”）")),
-                ("region", id("收回到的目标区域 id 或名字（仅 out=false 有效，缺省主白板）")),
+                ("region", id("收回到哪块白板（区域、子白板或地图的 id 或名字；仅 out=false 有效，缺省主地图）")),
                 ("parent", id("收回到的父框实例 id，root 为根空间（仅 out=false 有效）")),
                 ("pos", pair("收回到的位置 [x, y]（仅 out=false 有效，省略自动找空位）")),
             ],
@@ -90,7 +90,7 @@ fn plan_out(cx: &Cx, frame_id: Id) -> Result<Plan, String> {
     if !board::is_frame(snap, before) {
         return Err("只有区域（框）才能移成单独的地图".into());
     }
-    let on_shelf_root = shelf::holds(before) && before.parent.is_none();
+    let on_shelf_root = board::whole(before);
     if on_shelf_root && hub.kind == board::MAP {
         return Err("这已经是一张单独的地图".into());
     }
@@ -135,33 +135,22 @@ fn plan_in(cx: &Cx, frame_id: Id, region: Option<&str>, parent: Option<&str>, po
     let before = snap.instance(frame_id).ok_or("找不到这张地图")?;
     let hub = snap.nodes.get(&before.node).ok_or("找不到地图的枢纽卡")?;
     let mut changes = Vec::new();
-    let parent_inst = parent.map(|p| super::move_::frame(snap, p, Some(before.id))).transpose()?.flatten();
-    let target_parent = parent_inst.map(|f| f.id);
-    let target_region = if let Some(f) = parent_inst {
-        f.region
-    } else if let Some(r) = region {
-        r.parse::<Id>()
-            .ok()
-            .and_then(|id| snap.regions.get(&id))
-            .or_else(|| snap.region_named(r))
-            .filter(|r| r.page.is_none() && r.id != shelf::ID)
-            .map(|r| r.id)
-            .ok_or("找不到目标白板")?
-    } else if let Some(r) = snap.region_named(&cx.settings.space.default_board).filter(|r| r.page.is_none() && r.id != shelf::ID) {
-        r.id
-    } else if let Some(r) = snap.regions.values().find(|r| r.page.is_none() && r.id != shelf::ID) {
-        r.id
-    } else {
-        let new_r = cx.settings.space.new_board(&cx.settings.space.default_board);
-        let id = new_r.id;
-        changes.push(Change::Region { before: None, after: Some(new_r) });
-        id
+    // 收到哪块白板按 target.rs 认（区域、子白板、别的地图都行）；没给就回主地图（收回 = 回主地图，不跟着眼前那块走：眼前多半就是这张地图自己）。
+    parent.map(|p| super::move_::frame(snap, p, Some(before.id))).transpose()?;
+    let (space, made) = match (region, parent) {
+        (None, None) => crate::target::space(cx, Some(&cx.settings.space.default_board), None)?,
+        _ => crate::target::space(cx, region, parent)?,
     };
+    if space.parent().and_then(|f| snap.instance(f)).is_some_and(|f| board::map_of(snap, f) == Some(before.id)) {
+        return Err("不能把地图收进它自己里面".into());
+    }
+    changes.extend(made);
+    let (target_region, target_parent) = (space.region(), space.parent());
     let pos = match pos {
         Some(p) => super::check_pos(p)?,
         None => {
-            let size = before.size.unwrap_or(cx.settings.space.slot);
-            crate::spot::room_in(snap, &cx.settings.space, target_region, target_parent, None, size, &cx.busy()).pos
+            let size = cx.geo().spaces(snap).size(before.id);
+            crate::spot::room_in(snap, cx.geo(), target_region, target_parent, None, size, &cx.busy()).pos
         }
     };
     changes.extend(super::move_::relocate(snap, before, Instance { region: target_region, parent: target_parent, pos, ..before.clone() }));

@@ -112,7 +112,7 @@ pub fn seed(engine: &Engine) {
     let mut parents: Vec<(usize, usize)> = Vec::new();
     for (r, region) in regions.iter().enumerate() {
         for (j, (pos, parent)) in layout(r, &region.cards, cell).into_iter().enumerate() {
-            let place = json!({ "name": "place", "args": { "node": ids[at + j], "region": region.name, "pos": pos } });
+            let place = json!({ "name": "place", "args": { "node": ids[at + j], "region": region.name, "new": true, "pos": pos } });
             if j == 0 {
                 topics.push(place)
             } else {

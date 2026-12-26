@@ -47,6 +47,18 @@ pub struct Input<'a> {
 }
 
 impl Input<'_> {
+    /// 根空间和展开的框共用同一套可见性规则，拖动项可能同时来自视口和拖动集合。
+    fn visible(&self, space: usize, lo: [f64; 2], hi: [f64; 2], pad: f64, kids: &mut Vec<usize>) {
+        kids.clear();
+        self.sp.collect_within(space, lo.map(|v| v - pad), hi.map(|v| v + pad), kids);
+        if let Some((ids, _)) = self.drag {
+            kids.extend(ids.iter().filter_map(|id| self.sp.at.get(id).copied()).filter(|&k| self.sp.items[k].space == space));
+        }
+        kids.sort_unstable();
+        if self.drag.is_some() { kids.dedup(); }
+        if !self.skip.is_empty() { kids.retain(|k| !self.skip.contains(k)); }
+    }
+
     /// 实例画在哪（它所在空间的局部坐标）：位置加上它单独的偏移（`Ui::shift`）。
     fn shifted(&self, inst: &kb_domain::Instance) -> [f64; 2] {
         let s = self.shift.and_then(|m| m.get(&inst.id)).copied().unwrap_or_default();
@@ -119,14 +131,7 @@ impl Walk {
         };
         // 当前空间按视口查；拖动中的卡按预览位置画，可能已经从查询框外拖进来。
         let mut kids = std::mem::take(&mut self.kids);
-        kids.clear();
-        kids.extend(sp.within(i.cur, [lo[0] - pad, lo[1] - pad], [hi[0] + pad, hi[1] + pad]));
-        if let Some((ids, _)) = i.drag {
-            kids.extend(ids.iter().filter_map(|id| sp.at.get(id).copied()).filter(|&k| sp.items[k].space == i.cur));
-        }
-        kids.sort_unstable();
-        kids.dedup();
-        kids.retain(|k| !i.skip.contains(k));
+        i.visible(i.cur, lo, hi, pad, &mut kids);
         // 已经算进上限的个数：展开一个框时把它里面看得见的子项一次算进来（它自己那一样换成里面的）。
         let mut used = kids.len();
         let mut full = false;
@@ -144,15 +149,7 @@ impl Walk {
             let origin = sp.spaces[space].origin;
             let down = |w: [f64; 2]| [origin[0] + (w[0] - at[0]) / size, origin[1] + (w[1] - at[1]) / size];
             let query = |kids: &mut Vec<usize>| {
-                let (a, b) = (down(lo), down(hi));
-                kids.clear();
-                kids.extend(sp.within(space, [a[0] - pad, a[1] - pad], [b[0] + pad, b[1] + pad]));
-                if let Some((ids, _)) = i.drag {
-                    kids.extend(ids.iter().filter_map(|id| sp.at.get(id).copied()).filter(|&k| sp.items[k].space == space));
-                }
-                kids.sort_unstable();
-                kids.dedup();
-                kids.retain(|k| !i.skip.contains(k));
+                i.visible(space, down(lo), down(hi), pad, kids);
             };
             // 框里多半的卡标题在屏上多大：小于 read（带回差 band）就收起。外面那层摊开着、还没超上限、读得出就摊开，
             // 把里面看得见的子项算进上限，装不下就收起、之后不再展开别的框。
@@ -208,7 +205,12 @@ impl Walk {
     /// 框表重排后，`parent` 下标和 `body` 跟着换（外层始终排在里层前面，下游按下标找父框仍成立）。
     fn order(&mut self, i: &Input, picks: &mut [Pick], opened: &mut Vec<Open>) {
         let layer = |item: usize| i.snap.instances[i.sp.items[item].inst].layer();
-        picks.sort_unstable_by(|a, b| layer_cmp(layer(a.item), layer(b.item)));
+        if i.sp.layer_ordered {
+            picks.sort_unstable_by_key(|p| p.item);
+        } else {
+            picks.sort_unstable_by(|a, b| layer_cmp(layer(a.item), layer(b.item)));
+        }
+        if opened.len() <= 1 { return; }
         let mut depth = Vec::with_capacity(opened.len());
         for o in opened.iter() {
             depth.push(o.parent.map_or(0, |p| depth[p] + 1));

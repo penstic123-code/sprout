@@ -70,10 +70,6 @@ pub fn teleport_route(snap: &Snapshot, to: Id) -> Option<TeleportRoute> {
     None
 }
 
-/// 地图在 `map_state` 表里的键：主地图为 `"main"`，独立地图为框实例 id 字符串。
-pub fn map_key(map: Option<Id>) -> String {
-    map.map_or_else(|| "main".to_string(), |id| id.to_string())
-}
 
 
 impl BoardPage {
@@ -87,7 +83,7 @@ impl BoardPage {
         {
             return;
         }
-        let key = map_key(here);
+        let key = kb_domain::board::map_key(here);
         let center = crate::camera::Camera::center_of(&l.stage.view, area);
         let ord = self.map_ord.get(&key).copied().unwrap_or_else(|| if here.is_none() { 0 } else { self.map_ord.len() as i64 + 1 });
         let mv = kb_domain::MapView {
@@ -132,7 +128,7 @@ impl BoardPage {
         }
         self.save_map_view(cx);
         let area = self.board_area(cx);
-        let key = map_key(target);
+        let key = kb_domain::board::map_key(target);
         let saved = self.map_views.get(&key).cloned();
         let Some(l) = cx.live.as_deref_mut() else { return };
         l.stage.camera.switch_map(target);
@@ -252,7 +248,7 @@ impl BoardPage {
                 .find(|i| kb_domain::board::map_of(&c.snap, i) == cur)
                 .or_else(|| kb_domain::board::placed(&c.snap, node).next());
             let Some(i) = picked else {
-                self.page.open(node, crate::page_view::Origin::Inbox);
+                self.float_windows.open_note(node, crate::page_doc::Origin::Inbox);
                 return;
             };
             (cur, (i.id, kb_domain::board::map_of(&c.snap, i)))
@@ -330,68 +326,38 @@ impl BoardPage {
         let here = cx.live.as_deref().and_then(|l| l.stage.camera.here());
         match space {
             kb_domain::board::Space::Frame { frame, .. } if here != Some(frame) => self.open_frame(cx, frame),
-            kb_domain::board::Space::Root(region) if here.is_some() || self.region_now(cx) != Some(region) => self.focus_region(cx, region),
+            kb_domain::board::Space::Root(region) if self.board_now(cx) != Some(region) => self.focus_region(cx, region),
             _ => {}
         }
         Some(space)
     }
 
-    /// 打开聊天栏星芒片当前指向的目标白板：
-    /// 收集盒里的独立演示板（Session / NewDemo / ai_demo 板）→ 弹出独立白板窗；
-    /// 主白板或主白板上的子白板 → 关闭弹窗，直接在主白板打开 / 跳转。
-    pub fn open_target(&mut self, cx: &mut Cx, target: kb_ai::Target) {
-        if crate::float_window::is_standalone(cx.snap, target) {
-            let board = match target {
-                kb_ai::Target::Board(id) => Some(id),
-                kb_ai::Target::NewDemo => None,
-                kb_ai::Target::Session => cx.chat.session_demo_board(cx.snap).or_else(|| kb_domain::demo::latest(cx.snap)),
-                kb_ai::Target::Main => None,
-            };
-            self.float_windows.open_demo(board);
-            return;
-        }
-        self.float_windows.close_demo();
-        match target {
-            kb_ai::Target::Main => _ = self.close_sheet(cx),
-            kb_ai::Target::Board(id) => _ = self.open_board(cx, id),
-            _ => {}
-        }
-    }
-
-    /// 阅读页白板切换器选定了新工作白板：
-    /// - 选「本书专属白板」或收集盒里的独立演示板 → 用浮动小窗打开；
-    /// - 选「主白板」或主白板上的任意子白板 → 关闭读书小窗，切到分屏并把右侧主白板对到目标白板。
+    /// 阅读页白板切换器选定了新工作白板：保持左右分屏，并把右侧白板直接对到目标白板。
     pub fn switch_read_board(&mut self, cx: &mut Cx, choice: crate::board_picker::Choice) {
         let Some((book_id, book_title, _)) = self.overlays.read.reading_book().map(|(id, t, b)| (id, t.to_string(), b)) else { return };
+        self.overlays.read.set_full(false);
         match choice {
             crate::board_picker::Choice::Book => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Book);
-                let target = kb_domain::board::book_frame(cx.snap, book_id)
-                    .or_else(|| cx.snap.region_named(&book_title).map(|r| r.id));
-                self.float_windows.open_book_board(book_title, target);
+                if let Some(sp) = crate::read_page::book_space(cx.snap, &cx.cmd.space.default_board, book_id, &book_title) {
+                    self.apply(cx, crate::overlays::Effect::PanBoard(sp));
+                } else {
+                    self.enter_map(cx, None);
+                }
             }
-            crate::board_picker::Choice::Main => {
+            crate::board_picker::Choice::Main | crate::board_picker::Choice::NewDemo => {
                 self.overlays.read.set_board_target(crate::read_page::BoardTarget::Main);
-                self.overlays.read.set_full(false);
-                self.float_windows.close_read();
-                if let Some(reg) = cx.snap.region_named("main") {
-                    self.apply(cx, crate::overlays::Effect::PanBoard(kb_domain::board::Space::Root(reg.id)));
+                if let Some(sp) = kb_command::main_board(cx.snap, cx.cmd) {
+                    self.apply(cx, crate::overlays::Effect::PanBoard(sp));
+                } else {
+                    self.enter_map(cx, None);
                 }
             }
             crate::board_picker::Choice::Board { id, name } => {
-                self.overlays.read.set_board_target(crate::read_page::BoardTarget::Board { id, name: name.clone() });
-                if kb_domain::demo::is_board(cx.snap, id) {
-                    self.float_windows.open_book_board(name, Some(id));
-                } else {
-                    self.overlays.read.set_full(false);
-                    self.float_windows.close_read();
-                    if let Some((sp, _)) = kb_domain::board::space(cx.snap, id) {
-                        self.apply(cx, crate::overlays::Effect::PanBoard(sp));
-                    }
+                self.overlays.read.set_board_target(crate::read_page::BoardTarget::Board { id, name });
+                if let Some((sp, _)) = kb_domain::board::space(cx.snap, id) {
+                    self.apply(cx, crate::overlays::Effect::PanBoard(sp));
                 }
-            }
-            crate::board_picker::Choice::NewDemo => {
-                self.float_windows.open_demo(None);
             }
         }
     }
@@ -420,10 +386,10 @@ impl BoardPage {
         l.window.request_redraw();
     }
 
-    /// 露出来的白板中心落在的区域（根空间）。
-    fn region_now(&self, cx: &Cx) -> Option<Id> {
+    /// 用户眼前这块白板（`board_here`）。
+    fn board_now(&self, cx: &Cx) -> Option<Id> {
         let l = cx.live.as_deref()?;
-        region_here(cx.snap, &l.stage, self.board_area(cx)[0])
+        board_here(cx.snap, &l.stage, self.board_area(cx)[0])
     }
 
     /// 点位置栏里的区域名（主地图上的顶层 Region）：平滑飞过去装下它。
@@ -461,7 +427,7 @@ impl BoardPage {
             Some(i) => Some((i.parent, i.region)),
             None => match self.place.last().and_then(|&f| cx.snap.instance(f)) {
                 Some(frame) => Some((Some(frame.id), frame.region)),
-                None => region_here(cx.snap, &l.stage, side).map(|r| (l.stage.camera.here(), r)),
+                None => board_here(cx.snap, &l.stage, side).and_then(|b| kb_domain::board::space(cx.snap, b)).map(|(s, _)| (s.parent(), s.region())),
             },
         };
         let Some((space, region)) = target else { return };
@@ -488,11 +454,12 @@ pub fn fit_region(s: &mut Stage, snap: &Snapshot, theme: &kb_theme::Theme, geome
     s.view.pan = [v.pan[0] + side, v.pan[1]];
 }
 
-/// 当前视口所在的区域：露出来的白板（聊天栏 side 右边）中心落在哪块（`Snapshot::region_at`）。
-/// 只在要用时算（发消息、整理），不每帧算。
-pub fn region_here(snap: &Snapshot, stage: &Stage, side: f64) -> Option<Id> {
+/// 用户眼前这块白板（design/ai-demo.md「目标白板」），一处算：开着的单独的板（独立地图、单张，`camera.here`）就是它，
+/// 否则是露出来的白板（聊天栏 side 右边）中心落在的区域。返回白板地址（kb-domain `board::space` 认）：聊天的当前白板、
+/// 外部工具的 here、写板命令没给白板时的落点（kb-command `Cx::here`）、整理眼前这块都用它。只在要用时算，不每帧算。
+pub fn board_here(snap: &Snapshot, stage: &Stage, side: f64) -> Option<Id> {
     let v = &stage.view;
-    snap.region_at(stage.camera.here(), v.to_world([(side + v.size[0]) / 2.0, v.size[1] / 2.0]))
+    stage.camera.here().or_else(|| snap.region_at(None, v.to_world([(side + v.size[0]) / 2.0, v.size[1] / 2.0])))
 }
 
 #[cfg(test)]
@@ -554,5 +521,46 @@ mod tests {
         page.gesture.sel.set([Id(1), Id(2)]);
         page.map_changed();
         assert!(page.gesture.sel.is_empty());
+    }
+
+    #[test]
+    fn switch_read_board_unifies_all_choices_in_split_without_float_windows() {
+        use std::sync::Arc;
+        use kb_domain::{Id, Instance, Node, Region, Snapshot, Status, board, demo, shelf};
+        use crate::{board_picker::Choice, chat::ChatPane, page::{Cx, Nav, Outbox}, read_page::BoardTarget};
+
+        let mut snap = Snapshot::default();
+        snap.regions.insert(Id(1), Region { id: Id(1), name: "main".into(), bounds: [0.0; 4], style: None, page: None });
+        snap.regions.insert(shelf::ID, shelf::region());
+        snap.nodes.insert(Id(10), Node { id: Id(10), kind: "note".into(), status: Status::Confirmed, title: "置身事内".into(), body: "[书](../files/b.pdf)\n".into(), aliases: vec![] });
+        snap.nodes.insert(Id(11), Node { id: Id(11), kind: board::KIND.into(), status: Status::Draft, title: "置身事内".into(), body: String::new(), aliases: vec![] });
+        snap.instances.push(Instance { id: Id(110), node: Id(11), region: shelf::ID, parent: None, pos: [0.0; 2], size: None, style: None, pad: None, z: None });
+        snap.nodes.insert(Id(20), Node { id: Id(20), kind: demo::KIND.into(), status: Status::Confirmed, title: "演示板".into(), body: String::new(), aliases: vec![] });
+        snap.instances.push(Instance { id: Id(200), node: Id(20), region: Id(1), parent: None, pos: [0.0; 2], size: None, style: None, pad: None, z: None });
+        let snap = Arc::new(snap);
+
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let cmd = Arc::new(crate::vault::default_settings());
+        let mut out = Outbox::new(None);
+        let mut chat = ChatPane::default();
+        let mut nav = Nav::new();
+        let mut cx = Cx { snap: &snap, theme: &theme, space: crate::vault::space(&cmd), cmd: &cmd, out: &mut out, chat: &mut chat, live: None, nav: &mut nav, open: None };
+
+        let mut page = crate::board_page::BoardPage::new(crate::read_page::ReadPage::new(crate::books::Books::start(crate::books::start_reader()).reading(|| {})));
+        page.overlays.read.open_book(&snap, Id(10));
+
+        for (choice, expected) in [
+            (Choice::Book, BoardTarget::Book),
+            (Choice::Main, BoardTarget::Main),
+            (Choice::Board { id: Id(200), name: "演示板".into() }, BoardTarget::Board { id: Id(200), name: "演示板".into() }),
+            (Choice::NewDemo, BoardTarget::Main),
+        ] {
+            page.overlays.read.set_full(true);
+            page.switch_read_board(&mut cx, choice);
+            assert!(!page.float_windows.is_open());
+            assert!(page.overlays.read.half());
+            let (_, _, target) = page.overlays.read.reading_book().expect("还在读书");
+            assert!(target == expected);
+        }
     }
 }

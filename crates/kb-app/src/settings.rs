@@ -27,9 +27,27 @@ pub struct Look {
     pub toolbar: Option<Vec<String>>,
     /// `[reader] pick`：阅读页「选中即摘」开着没有（read_page/，默认关）。
     pub pick_take: bool,
+    /// `[quick] hotkey`：系统全局速记快捷键（如 `"Ctrl+Alt+N"`，空串 = 关闭）。
+    pub quick_hotkey: String,
+    /// `[quick] choices`：设置页可选的速记快捷键，`[键串, 显示名]`。
+    pub quick_choices: Vec<[String; 2]>,
+    /// `[quick] close_tray`：点主窗关闭按钮时退到系统托盘常驻，保持全局速记可用。
+    pub close_tray: bool,
+    /// `[look] drag_marquee`：空白处左键拖动模式（false = 平移画布，true = 框选卡片）。
+    pub drag_marquee: bool,
 }
 
 impl Look {
+    /// 菜单展示和点击都使用同一份选项，避免自定义快捷键把后面的索引错开一位。
+    pub fn quick_options(&self) -> Vec<[String; 2]> {
+        let mut choices = self.quick_choices.clone();
+        if !choices.iter().any(|[k, _]| *k == self.quick_hotkey) {
+            let shown = if self.quick_hotkey.is_empty() { "关闭".into() } else { self.quick_hotkey.clone() };
+            choices.insert(0, [self.quick_hotkey.clone(), shown]);
+        }
+        choices
+    }
+
     pub fn load(vault: Option<&Path>) -> Result<Self, String> {
         let all = kb_settings::load(LOOK_DEFAULTS, vault)?;
         let style = all.get("look").and_then(|t| t.get("style")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[look] style 要写文字")?;
@@ -38,7 +56,11 @@ impl Look {
         let chat_width = all.get("chat").and_then(|t| t.get("width")).and_then(|v| v.as_float()).map(|w| w as f32);
         let toolbar = all.get("toolbar").and_then(|t| t.get("bar")).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect());
         let pick_take = all.get("reader").and_then(|t| t.get("pick")).and_then(|v| v.as_bool()).ok_or("[reader] pick 要写 true 或 false")?;
-        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width, toolbar, pick_take })
+        let quick_hotkey = all.get("quick").and_then(|t| t.get("hotkey")).and_then(|v| v.as_str()).map(str::to_string).ok_or("[quick] hotkey 要写文字")?;
+        let quick_choices = pairs(all.get("quick").and_then(|t| t.get("choices")), "[quick] choices")?;
+        let close_tray = all.get("quick").and_then(|t| t.get("close_tray")).and_then(|v| v.as_bool()).ok_or("[quick] close_tray 要写 true 或 false")?;
+        let drag_marquee = all.get("look").and_then(|t| t.get("drag_marquee")).and_then(|v| v.as_bool()).unwrap_or(false);
+        Ok(Self { style, styles, fonts: FontSettings::load(vault)?, pen: PenSettings::load(vault)?, reveal, chat_width, toolbar, pick_take, quick_hotkey, quick_choices, close_tray, drag_marquee })
     }
 
     /// 坏的用户设置退回默认并写日志：样子不能因为一个写错的名字起不来。
@@ -173,5 +195,24 @@ impl Settings {
         let rule = kb_domain::LinkRule { min_chars: get("min_chars"), min_latin: get("min_latin"), common: get("common") };
         let link = LinkSettings { rule, preview_lines: get("preview_lines") };
         Ok(Self { ai: kb_ai::Settings::load(vault)?, link, pen: crate::pen::Pen::read(&all), look: Look::load_or_default(vault) })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_look_reads_close_tray_true() {
+        let look = Look::load(None).expect("默认外观设置");
+        assert!(look.close_tray);
+        assert!(!look.drag_marquee);
+        assert_eq!(look.quick_hotkey, "Ctrl+Alt+N");
+        let choices = look.quick_options();
+        assert_eq!(choices[0][0], look.quick_hotkey);
+        assert!(choices.iter().any(|[key, _]| key == "Alt+Space"));
+        let custom = Look { quick_hotkey: "Ctrl+Alt+Q".into(), ..look };
+        assert_eq!(custom.quick_options()[0][0], "Ctrl+Alt+Q");
+        assert_eq!(custom.quick_options()[1..], choices);
     }
 }

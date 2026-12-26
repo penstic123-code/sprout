@@ -1,8 +1,8 @@
 //! 日程页（导航的"日程"，design/views.md「目标层级」、restyle-v3.md 第 5 节主人定的摆法）：上面两栏长期目标 | 中期目标，
-//! 下面四象限或周历；盖住白板露出来的那块（同主页，聊天面板留着）。页面是 `plan` 模板建的一张系统页（assets/pages/plan.toml），
-//! 画块、摆放、拖卡、落点都走 `UserPages::fixed("plan")`（user_page/，同主页那一个循环，只是版面固定、拖的是卡不是块）。
+//! 下面四象限、本周（待安排 + 周历）或本月（本月日历 + 记录热力）；盖住白板露出来的那块（聊天面板留着）。页面是 `plan` 模板建的一张系统页（assets/pages/plan.toml），
+//! 画块、摆放、拖卡、落点都走 `UserPages::fixed("plan")`（user_page/，版面固定、拖的是卡不是块）。
 //! 这里只剩日程自己的三件事：
-//! - 顶行右边两档开关（四象限 / 本周）：切到哪档就藏掉另一档的块（`UserPages::hide`，按画法认）。
+//! - 顶行右边三档开关（四象限 / 本周 / 本月）：切到哪档就藏掉另外两档的块（`UserPages::hide`，按画法与跨度认）。
 //! - 点亮一串：块按位置排成一串，前面的看板栏各是一级，其余（四象限、周历、待安排）合成最后一级；点第 i 级的一张目标卡，
 //!   下一级只亮挂在它下面的（`Views::set_focus`），再往下的选择清掉；再点一次同一张取消。最后一级的卡点一下只是选中。
 //! - 拖卡换父、落点由 `UserPages` 按组件报的落点认（kb-scene `components::parent_in` / `drop_in`）。
@@ -10,7 +10,7 @@
 //!   双击卡 = 打开它（和白板一样）；右键菜单「改名」改它的标题，还有打开 / 删除；四象限和待安排的圈点一下写 done。点空白只取消选中、收起手上的编辑。
 //!   Esc、回车、点到外面都是存（空字不存）。写都经命令线程（create / patch / delete / set_property），快照回来画面才变。
 
-use kb_domain::{view::{Show, View}, Component, Id, Snapshot};
+use kb_domain::{view::{Show, Span, View}, Component, Id, Snapshot};
 use kb_scene::draw::Rect;
 use kb_ui::{Event, Flags, Icon, Ui};
 use serde_json::json;
@@ -33,14 +33,14 @@ fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("plan_page").part(name)
 }
 
-/// 顶行右边两档。
-const MODES: [&str; 2] = ["四象限", "本周"];
+/// 顶行右边三档。
+const MODES: [&str; 3] = ["四象限", "本周", "本月"];
 
 pub struct PlanPage {
     pub open: bool,
     pages: UserPages,
-    /// 本周档。
-    week: bool,
+    /// 当前档位：0 = 四象限，1 = 本周，2 = 本月。
+    mode: usize,
     /// 每个看板栏里点中的目标（下标 i 的选择点亮第 i + 1 级）。
     picked: Vec<Option<Id>>,
     /// 顶行开关的矩形。
@@ -54,6 +54,10 @@ pub struct PlanPage {
     /// 单击选中的卡；双击同一张就打开它。
     selected: Option<Id>,
     last_click: Option<(Id, f64, [f32; 2])>,
+    /// 上一次单击某块空白处的时间和坐标（用于识别双击就地新建）。
+    last_blank: Option<(Id, f64, [f32; 2])>,
+    /// 从白板经顶部导航胶囊拖入的节点 id 列表：按住时跟手画幽灵叠卡，松手落入目标卡或视图块。
+    external_drag: Option<(Vec<Id>, crate::cross_drop::Source)>,
     measure: Measure,
     /// 交给白板页面的：点亮一串（`Views::set_focus`）、点了最后一级里的一张卡（沉浸打开）。
     out: Vec<Effect>,
@@ -61,12 +65,16 @@ pub struct PlanPage {
 
 impl Default for PlanPage {
     fn default() -> Self {
-        Self { open: false, pages: UserPages::fixed("plan"), week: false, picked: Vec::new(), mode_at: None, add_menu: PopMenu::new("plan_add"), plus_at: None, edit: None, edit_at: None, selected: None, last_click: None, measure: Measure::default(), out: Vec::new() }
+        Self { open: false, pages: UserPages::fixed("plan"), mode: 0, picked: Vec::new(), mode_at: None, add_menu: PopMenu::new("plan_add"), plus_at: None, edit: None, edit_at: None, selected: None, last_click: None, last_blank: None, external_drag: None, measure: Measure::default(), out: Vec::new() }
     }
 }
 
+fn view_of(c: &Component) -> Option<(Show, Option<Span>)> {
+    serde_json::from_str::<View>(&c.data).ok().map(|v| (v.show, v.span))
+}
+
 fn show_of(c: &Component) -> Option<Show> {
-    serde_json::from_str::<View>(&c.data).ok().map(|v| v.show)
+    view_of(c).map(|(s, _)| s)
 }
 
 impl PlanPage {
@@ -75,6 +83,28 @@ impl PlanPage {
         self.open = true;
         self.pages.show_home();
     }
+
+    /// 从白板拖动经过顶部「日程」胶囊时接管正在拖的一叠卡。
+    pub fn carry_external(&mut self, nodes: Vec<Id>, from: crate::cross_drop::Source) {
+        if !nodes.is_empty() {
+            self.external_drag = Some((nodes, from));
+        }
+    }
+
+    pub(crate) fn source(&self) -> Option<crate::cross_drop::Source> {
+        use crate::cross_drop::Source;
+        if self.external_drag.is_some() { Some(Source::Calendar) }
+        else { self.pages.lifting_note().then_some(Source::Scheduled) }
+    }
+
+    pub(crate) fn cancel_transfer(&mut self) -> Option<crate::cross_drop::Source> {
+        self.external_drag.take().map(|(_, from)| from)
+    }
+
+    pub(crate) fn cancel_drag(&mut self) -> bool {
+        self.pages.cancel_drag()
+    }
+
 
     /// 上一帧画出来的卡 node 的屏幕矩形（截图按它指）。
     #[cfg(feature = "shots")] // 只有截图用
@@ -136,9 +166,10 @@ impl PlanPage {
             id == node && f.now - t <= crate::interact::DOUBLE_CLICK.as_secs_f64() && (pos[0] - p[0]).hypot(pos[1] - p[1]) <= slop
         });
         self.selected = Some(node);
+        self.last_blank = None;
         if is_double {
             self.last_click = None;
-            self.out.push(Effect::Open(node, crate::page_view::Origin::Note));
+            self.out.push(Effect::Open(node, crate::page_doc::Origin::Note));
             return;
         }
         self.last_click = Some((node, f.now, pos));
@@ -170,28 +201,57 @@ impl PlanPage {
         self.edit = Some(next);
     }
 
-    /// 在 block 里新写一项，写在块标题下面。属性 = 这块的 `fresh`。新建只走顶行＋，点空白不新建（`touched`）。
-    fn add(&mut self, f: &PageIn, block: Id) {
+    /// 在 block 里新写一项（`screen_at` 为 None 时紧贴标题下，Some 时落在双击位置）；属性 = `fresh` 合并落点属性 `drop_props`。
+    fn add_at(&mut self, f: &PageIn, block: Id, screen_at: Option<[f32; 2]>, drop_props: Vec<(String, String)>) {
         let Some(&(_, r)) = self.pages.blocks().iter().find(|(b, _)| *b == block) else { return };
-        let Some(show) = f.snap.components.get(&block).and_then(show_of) else { return };
-        let props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
+        let Some((show, span)) = f.snap.components.get(&block).and_then(view_of) else { return };
+        if show == Show::Heatmap {
+            return;
+        }
+        let mut props = f.feeds.get(&block).map(|x| x.fresh.clone()).unwrap_or_default();
+        user_page::merge_props(&mut props, drop_props);
+        if show == Show::Calendar && span != Some(Span::Month) {
+            user_page::ensure_week_time(&mut props, f.feeds.get(&block).map(|v| &**v));
+        }
         let st = f.theme.component_style(kb_domain::view::KIND, show.key());
         let comp_w = f.snap.components.get(&block).and_then(|c| c.size).map_or(f.cfg.width as f32 / 2.0, |s| s[0] as f32).max(1.0);
         let k = (r[2] - r[0]) / comp_w;
         let pad = st.padding * k;
-        let at = [pad, pad + st.title.line(k) + pad / 2.0];
+        let top_after_title = pad + st.title.line(k) + pad / 2.0;
+        let y = screen_at.map_or(top_after_title, |pos| (pos[1] - r[1]).max(top_after_title));
+        let item_w = f.theme.ui_style("plan_item", &[]).size[0] * f.dpr;
+        let max_x = (r[2] - r[0] - item_w).max(pad);
+        let x = screen_at.map_or(pad, |pos| (pos[0] - r[0]).clamp(pad, max_x));
+        let at = [x, y];
         self.begin(ItemEdit::new(Target::New { block, at, props }));
     }
 
-    /// 这一帧点按的去处。点空白只取消选中、收起编辑，不再不停冒出新卡；新建只走 ＋ 钮。
+    /// 在 block 里新写一项，写在块标题下面。属性 = 这块的 `fresh`。
+    fn add(&mut self, f: &PageIn, block: Id) {
+        self.add_at(f, block, None, Vec::new());
+    }
+
+    /// 这一帧点按的去处：单击空白取消选中、收起编辑；双击空白在落点处就地新建一项。
     fn touched(&mut self, f: &PageIn, touch: Touch) {
         match touch {
             Touch::Card { block, node } => self.click(f, block, node),
-            Touch::Blank { .. } => {
+            Touch::Blank { block, at, drop_props } => {
                 self.selected = None;
                 self.last_click = None;
                 if let Some(old) = self.edit.take() {
                     self.out.extend(old.request().map(Effect::Send));
+                }
+                let slop = (crate::interact::DOUBLE_SLOP * f.dpr as f64) as f32;
+                let is_double = self.last_blank.is_some_and(|(b, t, p)| {
+                    b == block
+                        && f.now - t <= crate::interact::DOUBLE_CLICK.as_secs_f64()
+                        && (at[0] - p[0]).hypot(at[1] - p[1]) <= slop
+                });
+                if is_double {
+                    self.last_blank = None;
+                    self.add_at(f, block, Some(at), drop_props);
+                } else {
+                    self.last_blank = Some((block, f.now, at));
                 }
             }
             Touch::Rename { node } => self.rename(f.snap, node),
@@ -244,6 +304,32 @@ impl PlanPage {
         self.edit_at = None;
         self.edit.take().and_then(|e| e.request())
     }
+
+    /// 外部拖入时在指针下画一叠浮动的卡片幽灵（顶层 POPUP）。
+    fn draw_external_ghost(ui: &mut Ui, f: &PageIn, measure: &mut Measure, nodes: &[Id], q: [f32; 2]) {
+        let Some(&first) = nodes.first() else { return };
+        let look = paint::style(f.theme, &["plan_item"], None);
+        let size = look.size.map(|v| v * f.dpr);
+        let r = [q[0] - size[0] / 2.0, q[1] - size[1] / 2.0, q[0] + size[0] / 2.0, q[1] + size[1] / 2.0];
+        let back = nodes.len().saturating_sub(1).min(2);
+        let off = paint::style(f.theme, &["inbox_dot"], None).size[0] * f.dpr;
+        let mut out = Vec::new();
+        for step in (1..=back).rev() {
+            let shift = off * step as f32;
+            let sr = [r[0] + shift, r[1] + shift, r[2] + shift, r[3] + shift];
+            paint::sheet(&mut out, sr, &look, f.dpr);
+            paint::outline(&mut out, f.theme, sr, &look, f.dpr);
+        }
+        paint::sheet(&mut out, r, &look, f.dpr);
+        paint::outline(&mut out, f.theme, r, &look, f.dpr);
+        let title = f.snap.nodes.get(&first).map(|n| n.title.as_str()).filter(|s| !s.is_empty()).unwrap_or("无标题");
+        let pad = look.padding * f.dpr;
+        let tx = r[0] + pad;
+        let tw = (r[2] - r[0] - 2.0 * pad).max(0.0);
+        let ty = (r[1] + r[3] - look.title.line(f.dpr)) / 2.0;
+        paint::text_line(&mut out, f.theme, measure, [tx, ty], tw, title, &look.title, f.dpr);
+        ui.layer(kb_ui::Layer::POPUP, |ui| crate::cross_drop::ghost(ui, f, q, out));
+    }
 }
 
 impl Overlay for PlanPage {
@@ -256,6 +342,8 @@ impl Overlay for PlanPage {
             self.out.push(Effect::Send(req));
         }
         self.open = false;
+        self.last_blank = None;
+        self.external_drag = None;
         self.add_menu.close();
         self.pages.close();
     }
@@ -270,14 +358,18 @@ impl Overlay for PlanPage {
 
     /// 画一帧；返回还要不要接着画（拖着时每帧都画）。
     fn frame(&mut self, ui: &mut Ui, f: &PageIn) -> bool {
-        self.pages.hide = if self.week { vec![Show::Matrix] } else { vec![Show::Calendar, Show::Todo] };
-        let (week, mode_at, plus_at) = (self.week, &mut self.mode_at, &mut self.plus_at);
+        self.pages.hide = match self.mode {
+            0 => vec![(Show::Todo, None), (Show::Calendar, None), (Show::Heatmap, None)],
+            1 => vec![(Show::Matrix, None), (Show::Calendar, Some(Span::Month)), (Show::Heatmap, None)],
+            _ => vec![(Show::Matrix, None), (Show::Todo, None), (Show::Calendar, Some(Span::Week))],
+        };
+        let (mode, mode_at, plus_at) = (self.mode, &mut self.mode_at, &mut self.plus_at);
         let busy = self.pages.frame_with(ui, f, |ui, head| {
-            // 顶行右边两档（页名由 UserPages 画在左边）。
+            // 顶行右边三档（页名由 UserPages 画在左边）。
             let mid = (head[1] + head[3]) / 2.0;
             let s = f.theme.ui_style("plan_switch", &[]).size.map(|v| v * f.dpr);
             let at = [head[2] - s[0], mid - s[1] / 2.0, head[2], mid + s[1] / 2.0];
-            ui.segmented(id("mode"), at, &MODES, usize::from(week));
+            ui.segmented(id("mode"), at, &MODES, mode);
             *mode_at = Some(at);
             // ＋在开关左边：点了问加到哪一块。
             let p = f.theme.ui_style("user_page_plus", &[]);
@@ -319,7 +411,41 @@ impl Overlay for PlanPage {
                 ui.prims(out);
             }
         }
-        busy
+        if self.external_drag.is_some() {
+            let ptr = f.pointer.or(f.input.pointer);
+            if f.input.released {
+                if let Some((nodes, _)) = self.external_drag.take()
+                    && let Some(q) = ptr
+                {
+                    match self.pages.external_drop_at(f, q) {
+                        Some(user_page::ExternalDrop::Parent(to)) => {
+                            let nodes: Vec<Id> = nodes.into_iter().filter(|&n| n != to).collect();
+                            if !nodes.is_empty() {
+                                let commands = crate::board_steps::reparent(&nodes, to);
+                                let to = crate::ops::Destination::At { commands, message: "已挂入目标" };
+                                self.out.push(Effect::Send(Request::Deliver { nodes, to }));
+                            }
+                        }
+                        Some(user_page::ExternalDrop::Props(props)) => {
+                            let commands = crate::board_steps::set_props(&nodes, &props);
+                            let to = crate::ops::Destination::At { commands, message: "已排入日程" };
+                            self.out.push(Effect::Send(Request::Deliver { nodes, to }));
+                        }
+                        None => {
+                            self.out.push(Effect::DropCards(crate::cross_drop::Source::Calendar, nodes, q));
+                        }
+                    }
+                }
+            } else if !f.input.down {
+                self.external_drag = None;
+            } else {
+                ui.cursor_hold(kb_ui::Cursor::Grabbing);
+                if let (Some((nodes, _)), Some(q)) = (self.external_drag.as_ref(), ptr) {
+                    Self::draw_external_ghost(ui, f, &mut self.measure, nodes, q);
+                }
+            }
+        }
+        busy || self.external_drag.is_some()
     }
 
     /// 顶行的两档（块里的点按、拖卡在里面页面的 `frame_with` 里认；＋和菜单的点击转给它）。
@@ -328,7 +454,7 @@ impl Overlay for PlanPage {
         self.pages.handle(events, f);
         for e in events {
             match *e {
-                Event::Picked(i, n) if i == id("mode") => self.week = n == 1,
+                Event::Picked(i, n) if i == id("mode") => self.mode = n.min(MODES.len() - 1),
                 Event::Clicked(i) if i == id("plus") => {
                     let rows = self.pages.titled_blocks().into_iter().map(|(b, title)| Row { act: b, icon: None, label: title, selected: false }).collect();
                     let at = self.plus_at.unwrap_or_default();
@@ -349,9 +475,11 @@ impl Overlay for PlanPage {
         self.ended(how, r[3] - r[1]);
     }
 
-    /// Esc：优先收口手上行内编辑（存，空字不存，同点到外面），否则收起卡片右键菜单。
+    /// Esc：优先取消外部拖拽 / 收起加项菜单 / 收口手上行内编辑，否则收起卡片右键菜单。
     fn back(&mut self) -> bool {
-        if self.add_menu.close() {
+        if self.external_drag.take().is_some() {
+            true
+        } else if self.add_menu.close() {
             true
         } else if self.edit.is_some() {
             let req = self.flush_edit();
@@ -370,5 +498,311 @@ impl Overlay for PlanPage {
 
     fn undo(&self) -> bool {
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use kb_domain::{
+        Component, Id, Region, Snapshot,
+        view::{Feed, Feeds, Show, Source, View},
+    };
+    use kb_ui::{Input, UiState};
+
+    use super::*;
+    use crate::{
+        ai::AiInfo,
+        comps::Parsed,
+        layers::{self, Pass},
+        page::Nav,
+        transfer::Phase,
+    };
+
+    #[test]
+    fn single_blank_click_deselects_while_double_blank_click_starts_edit_with_merged_drop_props() {
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let settings = Arc::new(crate::vault::default_settings());
+        let mut snap = Snapshot::default();
+        let region_id = Id(1);
+        let block_id = Id(2);
+        snap.regions.insert(region_id, Region { id: region_id, name: "日程".into(), bounds: [0.0; 4], style: None, page: Some("plan".into()) });
+        let view_json = serde_json::to_string(&View {
+            title: "四象限".into(),
+            source: Source::Cards,
+            query: Default::default(),
+            show: Show::Matrix,
+            span: None,
+            fields: Default::default(),
+            columns: Vec::new(),
+            limit: None,
+            plain: false,
+        })
+        .unwrap();
+        snap.components.insert(block_id, Component { id: block_id, region: region_id, parent: None, kind: kb_domain::view::KIND.into(), pos: [300.0, 220.0], size: Some([600.0, 400.0]), z: 0.0, data: view_json });
+        let snap = Arc::new(snap);
+        let mut feeds = Feeds::default();
+        feeds.insert(block_id, Arc::new(Feed {
+            fresh: vec![("horizon".into(), "short".into()), ("urgency".into(), "0.50".into())],
+            ..Feed::default()
+        }));
+        let comps: Parsed = snap.components.values().filter_map(|c| Some((c.id, kb_scene::components::parse(&c.kind, &c.data)?))).collect();
+        let ai = AiInfo::default();
+        let import = Phase::Idle;
+        let space = crate::vault::space(&settings);
+
+        let mut page = PlanPage::default();
+        page.show();
+        let input = Input::default();
+        let (mut ui_state, mut nav) = (UiState::default(), Nav::new());
+        let make_in = |now: f64| PageIn {
+            theme: &theme,
+            snap: &snap,
+            area: [0.0, 0.0, 1280.0, 800.0],
+            win: [1280.0, 800.0],
+            input: &input,
+            pointer: None,
+            dpr: 1.0,
+            now,
+            unix: 0,
+            reduced: true,
+            root: None,
+            feeds: &feeds,
+            feeds_rev: 0,
+            comps: &comps,
+            cfg: &settings.page,
+            settings: &settings,
+            space,
+            today: "2026-12-15",
+            ai: &ai,
+            import: &import,
+            floats: false,
+        };
+        let f0 = make_in(1.0);
+        let pass = Pass { theme: &theme, input: &input, dpr: 1.0, now: 1.0, reduced: true, win: f0.win, search: None, zen: false, peek: false };
+        let _ = layers::run(&pass, &mut ui_state, &mut nav, |ui| page.frame(ui, &f0));
+        let block_rect = page.pages.blocks().iter().find(|(id, _)| *id == block_id).expect("块已渲染").1;
+        let click_at = [block_rect[0] + 80.0, block_rect[1] + 180.0];
+
+        // 单击空白：只清选中，不建新项。
+        page.selected = Some(Id(99));
+        page.touched(&f0, Touch::Blank {
+            block: block_id,
+            at: click_at,
+            drop_props: vec![("urgency".into(), "0.85".into()), ("importance".into(), "0.90".into())],
+        });
+        assert_eq!(page.selected, None);
+        assert!(page.edit.is_none());
+
+        // 500ms 内同位置再点：进入就地新建，并合并覆盖 fresh 里的 urgency，同时保留 horizon 并新增 importance。
+        let f1 = make_in(1.2);
+        page.touched(&f1, Touch::Blank {
+            block: block_id,
+            at: click_at,
+            drop_props: vec![("urgency".into(), "0.85".into()), ("importance".into(), "0.90".into())],
+        });
+        let edit = page.edit.as_ref().expect("双击空白应打开行内编辑");
+        match &edit.target {
+            Target::New { block, at, props } => {
+                assert_eq!(*block, block_id);
+                assert!(at[0] > 40.0, "横坐标应跟随点击位置而不是跳回最左：{at:?}");
+                assert!(at[1] >= (click_at[1] - block_rect[1]));
+                assert_eq!(props, &vec![
+                    ("horizon".to_string(), "short".to_string()),
+                    ("urgency".to_string(), "0.85".to_string()),
+                    ("importance".to_string(), "0.90".to_string()),
+                ]);
+            }
+            Target::Old { .. } => panic!("expected Target::New"),
+        }
+    }
+
+    #[test]
+    fn carry_external_drop_dispatches_set_props_reparent_and_navbar_fallback() {
+        use kb_domain::{
+            Node,
+            node::Status,
+            view::{Horizon, Level, Row},
+        };
+
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let settings = Arc::new(crate::vault::default_settings());
+        let mut snap = Snapshot::default();
+        let region_id = Id(1);
+        let board_block = Id(2);
+        let matrix_block = Id(3);
+        let goal_node = Id(10);
+        let dragged_node = Id(11);
+        snap.regions.insert(region_id, Region { id: region_id, name: "日程".into(), bounds: [0.0; 4], style: None, page: Some("plan".into()) });
+        snap.nodes.insert(dragged_node, Node { id: dragged_node, kind: "note".into(), status: Status::Draft, title: "新卡片".into(), body: String::new(), aliases: Vec::new() });
+        snap.nodes.insert(goal_node, Node { id: goal_node, kind: "note".into(), status: Status::Draft, title: "长期目标卡".into(), body: String::new(), aliases: Vec::new() });
+
+        let board_json = serde_json::to_string(&View {
+            title: "长期目标".into(),
+            source: Source::Cards,
+            query: Default::default(),
+            show: Show::Board,
+            span: None,
+            fields: Default::default(),
+            columns: Vec::new(),
+            limit: None,
+            plain: false,
+        })
+        .unwrap();
+        let matrix_json = serde_json::to_string(&View {
+            title: "四象限".into(),
+            source: Source::Cards,
+            query: Default::default(),
+            show: Show::Matrix,
+            span: None,
+            fields: Default::default(),
+            columns: Vec::new(),
+            limit: None,
+            plain: false,
+        })
+        .unwrap();
+        snap.components.insert(board_block, Component { id: board_block, region: region_id, parent: None, kind: kb_domain::view::KIND.into(), pos: [300.0, 140.0], size: Some([600.0, 240.0]), z: 0.0, data: board_json });
+        snap.components.insert(matrix_block, Component { id: matrix_block, region: region_id, parent: None, kind: kb_domain::view::KIND.into(), pos: [300.0, 480.0], size: Some([600.0, 400.0]), z: 0.0, data: matrix_json });
+        let snap = Arc::new(snap);
+
+        let mut feeds = Feeds::default();
+        feeds.insert(board_block, Arc::new(Feed {
+            rows: vec![Row {
+                id: goal_node,
+                title: "长期目标卡".into(),
+                level: Some(Level { horizon: Horizon::Long, tint: None, done: 0, total: 0 }),
+                ..Row::default()
+            }],
+            ..Feed::default()
+        }));
+        feeds.insert(matrix_block, Arc::new(Feed {
+            fresh: vec![("importance".into(), "0.50".into()), ("urgency".into(), "0.50".into())],
+            ..Feed::default()
+        }));
+        let comps: Parsed = snap.components.values().filter_map(|c| Some((c.id, kb_scene::components::parse(&c.kind, &c.data)?))).collect();
+        let ai = AiInfo::default();
+        let import = Phase::Idle;
+        let space = crate::vault::space(&settings);
+
+        let mut page = PlanPage::default();
+        page.show();
+        let (mut ui_state, mut nav) = (UiState::default(), Nav::new());
+        let area = [0.0, 60.0, 1280.0, 800.0];
+        let win = [1280.0, 800.0];
+        let run_frame = |page: &mut PlanPage, ui_state: &mut UiState, nav: &mut Nav, input: &Input| {
+            let f = PageIn {
+                theme: &theme,
+                snap: &snap,
+                area,
+                win,
+                input,
+                pointer: input.pointer,
+                dpr: 1.0,
+                now: 1.0,
+                unix: 0,
+                reduced: true,
+                root: None,
+                feeds: &feeds,
+                feeds_rev: 0,
+                comps: &comps,
+                cfg: &settings.page,
+                settings: &settings,
+                space,
+                today: "2026-12-15",
+                ai: &ai,
+                import: &import,
+                floats: false,
+            };
+            let pass = Pass { theme: &theme, input, dpr: 1.0, now: 1.0, reduced: true, win, search: None, zen: false, peek: false };
+            let _ = layers::run(&pass, ui_state, nav, |ui| page.frame(ui, &f));
+        };
+
+        // 先画一帧，算出各块与目标卡位置。
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input::default());
+        let matrix_rect = page.pages.blocks().iter().find(|(id, _)| *id == matrix_block).expect("四象限已渲染").1;
+        let goal_rect = page.pages.card(goal_node).expect("目标卡已渲染");
+
+        // 1. 拖入并松在四象限里 -> 发 SetProps。
+        let drop_matrix = [(matrix_rect[0] + matrix_rect[2]) / 2.0, (matrix_rect[1] + matrix_rect[3]) / 2.0];
+        page.carry_external(vec![dragged_node], crate::cross_drop::Source::Board);
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input { down: true, pointer: Some(drop_matrix), ..Input::default() });
+        assert!(page.external_drag.is_some());
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input { down: false, released: true, pointer: Some(drop_matrix), ..Input::default() });
+        assert!(page.external_drag.is_none());
+        let fx = page.take();
+        assert!(fx.iter().any(|e| matches!(e, Effect::Send(Request::Deliver { nodes, to: crate::ops::Destination::At { commands, message: "已排入日程" } }) if nodes == &vec![dragged_node] && commands.iter().any(|c| c["args"]["key"] == "importance"))));
+        assert!(!fx.iter().any(|e| matches!(e, Effect::Notice(_))), "写入前不能宣告成功");
+
+        // 2. 拖入并松在长期目标卡上 -> 发 Reparent。
+        let drop_goal = [(goal_rect[0] + goal_rect[2]) / 2.0, (goal_rect[1] + goal_rect[3]) / 2.0];
+        page.carry_external(vec![dragged_node], crate::cross_drop::Source::Board);
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input { down: false, released: true, pointer: Some(drop_goal), ..Input::default() });
+        let fx = page.take();
+        assert!(fx.iter().any(|e| matches!(e, Effect::Send(Request::Deliver { nodes, to: crate::ops::Destination::At { commands, message: "已挂入目标" } }) if nodes == &vec![dragged_node] && commands[0]["args"]["to"] == goal_node.to_string())));
+
+        // 3. 仍在顶部导航栏松手 -> 交给外层按导航胶囊分流，空白处取消；窗口失焦（!down && !released）仅取消拖拽。
+        let drop_nav = [640.0, 20.0];
+        page.carry_external(vec![dragged_node], crate::cross_drop::Source::Board);
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input { down: false, released: false, pointer: Some(drop_nav), ..Input::default() });
+        assert!(page.external_drag.is_none());
+        assert!(!page.take().iter().any(|e| matches!(e, Effect::DropCards(..))), "失焦未松手不得误落库");
+
+        page.carry_external(vec![dragged_node], crate::cross_drop::Source::Board);
+        run_frame(&mut page, &mut ui_state, &mut nav, &Input { down: false, released: true, pointer: Some(drop_nav), ..Input::default() });
+        assert!(page.take().iter().any(|e| matches!(e, Effect::DropCards(crate::cross_drop::Source::Calendar, nodes, at) if nodes == &vec![dragged_node] && *at == drop_nav)));
+
+        // 4. 周历新建（无时刻纯日期）自动补上默认时刻 T09:00，且 Esc 优先取消外部拖拽。
+        let week_block = Id(4);
+        let mut snap2 = (*snap).clone();
+        let week_json = serde_json::to_string(&View {
+            title: "本周".into(),
+            source: Source::Cards,
+            query: Default::default(),
+            show: Show::Calendar,
+            span: Some(Span::Week),
+            fields: Default::default(),
+            columns: Vec::new(),
+            limit: None,
+            plain: false,
+        })
+        .unwrap();
+        snap2.components.insert(week_block, Component { id: week_block, region: region_id, parent: None, kind: kb_domain::view::KIND.into(), pos: [300.0, 500.0], size: Some([600.0, 400.0]), z: 0.0, data: week_json });
+        let snap2 = Arc::new(snap2);
+        let mut feeds2 = feeds.clone();
+        feeds2.insert(week_block, Arc::new(Feed { fresh: vec![("due".into(), "2026-12-15".into())], ..Feed::default() }));
+        let comps2: Parsed = snap2.components.values().filter_map(|c| Some((c.id, kb_scene::components::parse(&c.kind, &c.data)?))).collect();
+        page.mode = 1;
+        let f_week = PageIn {
+            theme: &theme,
+            snap: &snap2,
+            area,
+            win,
+            input: &Input::default(),
+            pointer: None,
+            dpr: 1.0,
+            now: 2.0,
+            unix: 0,
+            reduced: true,
+            root: None,
+            feeds: &feeds2,
+            feeds_rev: 0,
+            comps: &comps2,
+            cfg: &settings.page,
+            settings: &settings,
+            space,
+            today: "2026-12-15",
+            ai: &ai,
+            import: &import,
+            floats: false,
+        };
+        let pass = Pass { theme: &theme, input: &Input::default(), dpr: 1.0, now: 2.0, reduced: true, win, search: None, zen: false, peek: false };
+        let _ = layers::run(&pass, &mut ui_state, &mut nav, |ui| page.frame(ui, &f_week));
+        page.add(&f_week, week_block);
+        let Some(ItemEdit { target: Target::New { props, .. }, .. }) = &page.edit else { panic!("应打开本周新建") };
+        assert!(props.iter().any(|(k, v)| k == "due" && v == "2026-12-15T09:00"), "本周纯日期应补上默认时刻：{props:?}");
+        page.carry_external(vec![dragged_node], crate::cross_drop::Source::Board);
+        assert!(page.back(), "Esc 应先取消外部拖拽");
+        assert!(page.external_drag.is_none());
     }
 }

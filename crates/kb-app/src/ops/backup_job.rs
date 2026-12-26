@@ -20,6 +20,16 @@ static RUNNING: Mutex<Vec<JoinHandle<()>>> = Mutex::new(Vec::new());
 
 /// 备份只许一个在跑：两个同一分钟开始会重名，也没有必要同时打两份包。
 static BACKING_UP: AtomicBool = AtomicBool::new(false);
+/// 恢复同时只许一个在跑：避免同时解压同一份备份或踩坏 `.partial` 目录。
+static RESTORING: AtomicBool = AtomicBool::new(false);
+
+struct Reset(&'static AtomicBool);
+
+impl Drop for Reset {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
 
 fn track(job: JoinHandle<()>) {
     let mut jobs = RUNNING.lock().unwrap_or_else(|e| e.into_inner());
@@ -42,17 +52,21 @@ impl Worker {
         let (store, vault, back) = (self.engine.shared_store(), self.vault.clone(), self.back.clone());
         self.say("正在备份…");
         track(thread::spawn(move || {
+            let _guard = Reset(&BACKING_UP);
             let r = backup::backup(&*store, &vault, &dir.join(backup::backup_name(crate::brand::NAME)));
-            BACKING_UP.store(false, Ordering::SeqCst);
             let _ = back.send(Request::Push(Reply::Said(r.map_or_else(|e| e, |_| "已备份".into()))));
         }));
     }
 
     /// 从备份恢复成它旁边的新文件夹，做完请外壳换过去。
     pub(super) fn restore(&self, zip: PathBuf) {
+        if RESTORING.swap(true, Ordering::SeqCst) {
+            return self.say("正在恢复");
+        }
         let back = self.back.clone();
         self.say("正在恢复…");
         track(thread::spawn(move || {
+            let _guard = Reset(&RESTORING);
             let r = backup::restore(&zip, &backup::restore_dir_for(&zip));
             let _ = back.send(Request::Push(match r {
                 Ok(dir) => Reply::Restored(dir),

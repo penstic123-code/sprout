@@ -54,7 +54,7 @@ fn turn_token_writes_as_the_chat_ai() {
     })
     .unwrap();
     let ctx = kb_command::Ctx { session: Some("s1".into()), deny: vec!["suggest".into()], ..kb_command::Ctx::new(Actor::Ai) };
-    let grant = e.grant(ctx, 2, Vec::new());
+    let grant = e.grant(&kb_command::new_token(), ctx, 2, Vec::new());
     let link = Link::new(&dir, false, |_| {}).unwrap();
     let say = |name: &str, args: Value| link.call(&Call { turn: Some(grant.token.clone()), ..call(name, args, Actor::Mcp, true) });
 
@@ -108,8 +108,8 @@ fn forwarded_matches_direct() {
     let steps = [
         call("create", json!({ "title": "甲", "body": "第一张" }), Actor::Cli, false),
         call("create", json!({ "title": "乙", "body": "第二张" }), Actor::Mcp, true),
-        call("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] }), Actor::Mcp, true),
-        call("place", json!({ "node": "乙", "region": "板", "pos": [200.0, 0.0] }), Actor::Mcp, true),
+        call("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] }), Actor::Mcp, true),
+        call("place", json!({ "node": "乙", "region": "板", "new": true, "pos": [200.0, 0.0] }), Actor::Mcp, true),
         call("connect", json!({ "from": "乙", "to": "甲", "type": "supports" }), Actor::Mcp, true),
         call("board_summary", json!({ "region": "板" }), Actor::Mcp, true),
         // 禁用名单两条路都挡
@@ -161,18 +161,20 @@ fn cli_short_ids_and_view() {
     let text = |c: Call, view: Option<&View>| ask(c, view).as_str().unwrap().to_string();
     ask(call("create", json!({ "title": "盒子", "body": "框" }), Actor::Cli, false), None);
     ask(call("create", json!({ "title": "里面的", "body": "选中的正文" }), Actor::Cli, false), None);
-    let frame = ask(call("place", json!({ "node": "盒子", "region": "旧板", "pos": [0.0, 0.0] }), Actor::Cli, false), None)["instance"].clone();
-    let inner = ask(call("place", json!({ "node": "里面的", "region": "旧板", "pos": [0.0, 0.0], "parent": frame }), Actor::Cli, false), None)["instance"].clone();
-    ask(call("place", json!({ "node": "盒子", "region": "新板", "pos": [0.0, 0.0] }), Actor::Cli, false), None);
+    let frame = ask(call("place", json!({ "node": "盒子", "region": "旧板", "new": true, "pos": [0.0, 0.0] }), Actor::Cli, false), None)["instance"].clone();
+    let inner = ask(call("place", json!({ "node": "里面的", "region": "旧板", "new": true, "pos": [0.0, 0.0], "parent": frame }), Actor::Cli, false), None)["instance"].clone();
+    ask(call("place", json!({ "node": "盒子", "region": "新板", "new": true, "pos": [0.0, 0.0] }), Actor::Cli, false), None);
 
-    // 软件没开：给最新建的那块并写明；here 什么都没有
+    // 软件没开：给主地图那块并写明；here 什么都没有
     assert!(text(call("board_summary", json!({}), Actor::Mcp, true), None).contains("软件没开着"));
     assert_eq!(text(call(kb_bridge::HERE, json!({}), Actor::Cli, true), None), "");
     // 软件开着、人在子白板里选中一张
     let id = |v: &Value| v.as_str().unwrap().parse().unwrap();
-    let view = View { here: Some(id(&frame)), selected: vec![id(&inner)], on_board: true };
+    let view = View { here: Some(id(&frame)), selected: vec![id(&inner)], on_board: true, centre: None };
     let here = text(call(kb_bridge::HERE, json!({}), Actor::Cli, true), Some(&view));
-    assert!(here.contains("当前子白板：盒子") && here.contains("选中的正文") && !here.contains("新板"), "{here}");
+    // 「盒子」在旧板、新板各摆一处：「当前子白板」那行认的是人此刻在的那处（全部白板那行本来就列着两块板，不算）。
+    let head = here.lines().find(|l| l.starts_with("当前子白板：盒子")).unwrap_or_default();
+    assert!(head.contains("「旧板」") && here.contains("选中的正文"), "{here}");
     assert_eq!(text(call("board_summary", json!({}), Actor::Mcp, true), Some(&view)), here);
 
     // 命令行传 `#n`：和 MCP 同一张号码表

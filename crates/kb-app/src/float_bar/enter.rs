@@ -11,5 +11,4 @@ pub fn button(ui: &mut Ui, theme: &Theme, id: UiId, sel: Rect, icon: Icon, d: f3
     let size = ui.size("enter_btn");
     let rect = [sel[2] - off - size[0], sel[1] + off, sel[2] - off, sel[1] + off + size[1]];
     ui.icon_button_as(id, rect, icon, "enter_btn", Flags::default());
-    ui.claim(rect);
 }

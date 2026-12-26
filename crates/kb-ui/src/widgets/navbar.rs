@@ -18,9 +18,10 @@ pub struct NavItem<'a> {
 }
 
 impl Ui<'_> {
-    /// strip 是整条（窗口顶上一条，高 = nav_strip 的 size[1]）；m 量胶囊里名字的宽。
+    /// strip 是整条（窗口顶上一条，高 = nav_strip 的 size[1]）；m 量胶囊里名字的宽；返回每项画出来的屏幕矩形（下标与 `items` 一一对应）。
     /// icons_only：窄窗口只留图标，名字只在当前项上写（窗口宽阈值归 layers.rs `nav_icons_only`）。
-    pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], icons_only: bool, m: &mut dyn Measure) {
+    pub fn navbar(&mut self, id: Id, strip: Rect, items: &[NavItem], icons_only: bool, m: &mut dyn Measure) -> Vec<Rect> {
+        let mut rects = vec![[0.0; 4]; items.len()];
         let d = self.dpr;
         let (bar, item, corner, row) = (self.look("nav", 0), self.look("nav_item", 0), self.look("nav_corner", 0), self.look("nav_strip", 0));
         let tint = self.look("nav_tint", 0);
@@ -43,11 +44,11 @@ impl Ui<'_> {
         let x0 = (strip[0] + strip[2] - total) / 2.0;
         let frame = [x0, mid - h / 2.0, x0 + total, mid + h / 2.0];
         self.draw_box(id, frame, &bar);
-        self.claim(frame);
         let mut x = frame[0] + pad;
         for (i, w) in pill {
             let it = &items[i];
             let cell = [x, mid - ih / 2.0, x + w, mid + ih / 2.0];
+            rects[i] = cell;
             let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_item", Flags { selected: it.current, disabled: false });
             let color = s.title.color.alpha(s.title.opacity * s.opacity);
             let left = drawn[0] + s.padding * d;
@@ -72,12 +73,12 @@ impl Ui<'_> {
         let mut right = strip[2] - row.size[0] * d;
         for (i, it) in items.iter().enumerate().rev().filter(|(_, it)| it.corner) {
             let cell = [right - cw, mid - chh / 2.0, right, mid + chh / 2.0];
+            rects[i] = cell;
             let (r, drawn, s) = self.pressable(id.child(i), cell, "nav_corner", Flags { selected: it.current && it.raised, disabled: false });
             match it.icon {
                 Some(ic) => self.draw_icon(ic, drawn, s.title.color.alpha(s.title.opacity * s.opacity)),
                 None => self.draw_text(drawn, 0.0, it.name, &s.title, s.opacity, Align::Center),
             }
-            self.claim(cell);
             if it.icon.is_some() {
                 self.nav_tag(id.child(i), cell, it.name, m);
             }
@@ -86,10 +87,12 @@ impl Ui<'_> {
             }
             right -= step;
         }
+        rects
     }
 
     /// 只有图标的导航钮：指针停一会儿，钮下面出名字（同白板工具条的悬停签）。
     fn nav_tag(&mut self, id: Id, cell: Rect, name: &str, m: &mut dyn Measure) {
+        if self.input().down { return; }
         let tag = self.size("toolbar_tag")[1];
         self.hover_tag(id.part("tag"), cell, [(cell[0] + cell[2]) / 2.0, cell[3] + tag], name, "toolbar_tag", m);
     }

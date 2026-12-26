@@ -25,8 +25,8 @@ impl NameEdit {
     }
 }
 
-/// rect 是名字块（物理像素，hit.rs `name_rect`）；字号按块高除以行高反推，跟着缩放走。块不在这一帧画出来的区域里就不显示，缓冲区留着。
-pub fn show(ctx: &egui::Context, e: &mut NameEdit, rect: Option<[f32; 4]>, theme: &Theme, dpr: f32) -> Ending {
+/// rect 是名字块（物理像素，hit.rs `name_rect`）；字号按块高除以行高反推，跟着缩放走。块不在这一帧画出来的区域里就不显示，缓冲区留着。at 同 note_edit.rs。
+pub fn show(ctx: &egui::Context, e: &mut NameEdit, rect: Option<[f32; 4]>, theme: &Theme, dpr: f32, at: &mut Option<egui::Rect>) -> Ending {
     let Some(rect) = rect else { return Ending::Keep };
     let (l, t) = (&theme.frame.label, &theme.frame.tab);
     let r = rect.map(|v| v / dpr);
@@ -36,5 +36,6 @@ pub fn show(ctx: &egui::Context, e: &mut NameEdit, rect: Option<[f32; 4]>, theme
         let w = (r[2] - r[0]).max(size * 6.0);
         e.line.edit(ui, [w, r[3] - r[1]], "frame-name", |t| t.background_color(back))
     });
+    *at = Some(resp.rect);
     e.line.end(ctx, &resp)
 }

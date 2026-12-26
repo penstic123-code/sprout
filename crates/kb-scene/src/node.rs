@@ -2,7 +2,7 @@
 //! 区别全在样式数值里（尺寸、圆角、band 从 0 长出来……），所以级别之间的过渡就是原地的数值变化（design/visual.md）。
 //! 主体永远是标准圆角矩形（圆角超过短边一半就是胶囊或圆），装饰在上面加东西。和实验室 lab/archive/old-canvas/node.js 一一对应。
 
-use kb_theme::{Align as SkinAlign, NodeStyle, Part, Skin, TextStyle, Theme};
+use kb_theme::{NodeStyle, Part, Skin, TextStyle, Theme};
 
 use crate::{
     card_ink,
@@ -67,47 +67,29 @@ impl NodeView<'_> {
         rect(self.style, self.center, self.zoom, self.dpr)
     }
 
-    /// 编辑框要盖住的两块：标题行和正文区（屏幕像素）。扣减装饰（色带、行号槽、引号）占用的区域，避免输入框与装饰重叠。
+    /// 编辑框要盖住的两块：标题和正文（屏幕像素）。和画（`paint_near`）是同一次排版（slots::layout 记下的两槽），
+    /// 只是字不出（不透明度 0）：输入框正好盖在画字的地方，收掉编辑卡面不变。色带拿走标题的卡，标题框在色带里（色带自己画标题的那一行）。
     pub fn edit_box(&self) -> EditBox {
-        let s = self.style;
-        let k = self.unit() * s.scale;
-        let r = self.rect();
-        let (b, decors) = self.geometry(s, k);
+        let k = self.k();
+        // 输入框总按编辑样子排；卡面还在缓过来时框里的字先不出（透明），缓到了正好接上画的字。
+        let s = &NodeStyle { typing: 1.0, ..self.narrowed() };
+        let shown = if self.style.typing >= 1.0 { s.opacity } else { 0.0 };
+        let mut scratch = Vec::new();
+        let mut p = Painter::new(&mut scratch, self.theme, k, self.dpr, self.seed, 0.0, self.center);
         let info = self.info(0.0);
-        // 和画字（paint_near）同一个内容区：先让出圆角吃掉的角上空间，再让出装饰；少了这一步光标就比画出来的字高一截。
-        let inset = slots::inset(b.r);
-        let mut area = [b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset];
-        for d in &decors {
-            area = d.area(area, &b, s, &info);
-        }
-        let claimed_title = decors.iter().any(|d| d.claims(&b, s, &info).contains(&Part::Title));
-        let titled = self.skin.slots.contains(&Part::Title);
-        let line_h = if titled { s.title.size * s.title.line_height * k } else { 0.0 };
-        let pad = s.padding * k;
-        let (title_rect, body_rect) = if claimed_title && b.band >= 1.0 {
-            let ty = b.rect[1] + (b.band - line_h) / 2.0;
-            let tx0 = b.rect[0] + pad;
-            let tx1 = b.rect[2] - pad;
-            let bx0 = area[0] + pad;
-            let bx1 = area[2] - pad;
-            ([tx0, ty, tx1, ty + line_h], [bx0, area[1] + pad, bx1, area[3] - pad])
-        } else {
-            let ah = area[3] - area[1];
-            let free = (ah - line_h) / 2.0;
-            let ty = if self.skin.align == SkinAlign::Center && titled { area[1] + free } else { area[1] + pad.min(free.max(0.0)) };
-            let by = if titled { ty + line_h + pad } else { ty };
-            let (x0, x1) = (area[0] + pad, area[2] - pad);
-            ([x0, ty, x1, ty + line_h], [x0, by, x1, area[3] - pad])
+        let (b, decors) = self.geometry(s, k);
+        let hits = self.lay(&mut p, s, &b, &decors, &info);
+        let banded = decors.iter().any(|d| d.claims(&b, s, &info).contains(&Part::Title)) && b.band >= 1.0;
+        let title = hits.title.or_else(|| {
+            let lh = s.title.line(k);
+            let ty = b.rect[1] + (b.band - lh) / 2.0;
+            banded.then(|| [b.rect[0] + b.pad, ty, b.rect[2] - b.pad, ty + lh])
+        });
+        let slot = |rect: Rect, t: &TextStyle| {
+            let [r, g, bl, a] = text_color(t).0;
+            Slot { rect, size: t.size * k, line: t.line(k), tracking: t.tracking, weight: t.weight, color: [r, g, bl, a * shown] }
         };
-        let color = |t: &TextStyle| {
-            let [r, g, b, a] = text_color(t).0;
-            [r, g, b, a * s.opacity]
-        };
-        EditBox {
-            card: r,
-            title: Slot { rect: title_rect, size: s.title.size * k, weight: s.title.weight, color: color(&s.title) },
-            body: Slot { rect: body_rect, size: s.body.size * k, weight: s.body.weight, color: color(&s.body) },
-        }
+        EditBox { card: self.rect(), title: title.map(|r| slot(r, &s.title)), body: hits.body.map(|r| slot(r, &s.body)) }
     }
 
     /// 主体的几何和装饰。
@@ -136,26 +118,37 @@ impl NodeView<'_> {
         let k = self.k();
         let s = &self.narrowed();
         let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
-        let info = self.info(if self.editing { 0.0 } else { content_alpha });
+        // 刚进编辑、卡面还在从平时样子缓向编辑样子（s.typing < 1）时字照画，缓到了才交给输入框；
+        // 输入框接管文字期间仍照常跑 `lay`（跳过 `Prim::Text`），让标题荧光笔、下划线等装饰随打字实时呈现，收笔零闪烁。
+        let typed = self.editing && s.typing >= 1.0;
+        let info = self.info(if typed { 0.0 } else { content_alpha });
         let (b, decors) = self.geometry(s, k);
         self.draw_paper(&mut p, s, k, &info, &b, &decors, true);
-        if self.editing || content_alpha <= 0.0 {
+        if content_alpha <= 0.0 {
             return slots::FootHits::default();
         }
         p.opacity = s.opacity * content_alpha;
+        p.hide_text = typed;
+        let hits = self.lay(&mut p, s, &b, &decors, &info);
+        if typed { slots::FootHits::default() } else { hits }
+    }
+
+    /// 纸上的内容（slots::layout）、录音卡的播放钮和波形条、卡上笔迹：画和编辑框（`edit_box`）共用这一次排版。
+    fn lay(&self, p: &mut Painter, s: &NodeStyle, b: &Geo, decors: &[&'static dyn skins::Decoration], info: &Info) -> slots::FootHits {
+        let k = b.k;
         let [x0, y0, x1, y1] = b.rect;
         let inset = slots::inset(b.r);
         let mut area = [x0 + inset, y0 + inset, x1 - inset, y1 - inset];
         let paper = area;
-        for d in &decors {
-            area = d.area(area, &b, s, &info);
+        for d in decors {
+            area = d.area(area, b, s, info);
         }
-        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(&b, s, &info).iter().copied()).collect();
+        let claimed: Vec<Part> = decors.iter().flat_map(|d| d.claims(b, s, info).iter().copied()).collect();
         let card = slots::Card { rect: b.rect, shape: [b.r, sheet::corner(s.corner, b.r, b.rect, self.theme.lod.corner * self.dpr)], missing: self.missing };
-        let mut hits = slots::layout(&mut p, s, self.skin, self.content, paper, area, &claimed, &card);
+        let mut hits = slots::layout(p, s, self.skin, self.content, paper, area, &claimed, &card);
         if self.skin.decor.contains(&kb_theme::Decor::Wave) {
-            hits.play = hits.play.or_else(|| skins::wave::play_rect(&b, s));
-            hits.wave = skins::wave::bar_rect(&b, s);
+            hits.play = hits.play.or_else(|| skins::wave::play_rect(b, s));
+            hits.wave = skins::wave::bar_rect(b, s);
         }
         // 编辑页上画的笔迹压在字上面；正文不显示的级别（远看）不画。
         if slots::shown(&s.body) {
@@ -214,6 +207,21 @@ impl NodeView<'_> {
         decors.iter().fold(b.rect, |a, d| d.area(a, &b, s, &info))
     }
 
+    /// 缩样卡（浮条选项，mini.rs）：纸和纸上的装饰同 paint_shell（装饰的字照写：行号栏的行号），另回纸的矩形、
+    /// 内容区（同近看：先让圆角，再让装饰）和标题是不是让装饰占去了（色带：标题写在带里）。
+    pub(crate) fn paint_mini(&self, out: &mut Vec<Prim>) -> (Rect, Rect, bool) {
+        let k = self.k();
+        let s = self.style;
+        let mut p = Painter::new(out, self.theme, k, self.dpr, self.seed, s.opacity, self.center);
+        let info = self.info(1.0);
+        let (b, decors) = self.geometry(s, k);
+        self.draw_paper(&mut p, s, k, &info, &b, &decors, true);
+        let inset = slots::inset(b.r);
+        let area = decors.iter().fold([b.rect[0] + inset, b.rect[1] + inset, b.rect[2] - inset, b.rect[3] - inset], |a, d| d.area(a, &b, s, &info));
+        let claimed = decors.iter().any(|d| d.claims(&b, s, &info).contains(&Part::Title));
+        (b.rect, area, claimed)
+    }
+
     /// 窄卡标题降一档（ui-redesign.md「白板编辑规矩」改大小）：卡宽按样式单位比，换的只是这一回画的字号。
     fn narrowed(&self) -> NodeStyle {
         let mut narrow = *self.style;
@@ -246,6 +254,8 @@ impl NodeView<'_> {
         // 正在打字时不画：输入框里的光标就是"在这儿"。
         if s.fill.0[3] > 0.0 {
             crate::marks::glow(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
+        } else if s.stroke.width > 0.0 {
+            crate::marks::glow_ring(&mut *p.out, b.rect, b.r, &s.glow, self.content.locked, &self.theme.doodle, self.dpr, s.opacity);
         } else if !self.editing
             && let g = (kb_theme::GlowStyle { blur: s.glow.bare_blur, spread: s.glow.bare_pad, color: s.glow.faint, ..s.glow })
             && crate::marks::lit(&g, false, s.opacity)

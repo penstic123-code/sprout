@@ -1,6 +1,8 @@
 //! 首页右栏：当前那一包（默认「未分类」，悬停左侧卡包时切过去）的标题，下面它的卡散开浮着、各歪一点。
 //! 格子两列三行，每格一张：位置在格子里错开、歪的角度都按卡键算（同一张卡每次画在同一处，不随帧跳）。
 
+use std::collections::HashSet;
+
 use kb_domain::{Id, recall::State};
 use kb_scene::draw::{Align, Prim, Rect};
 use kb_theme::Theme;
@@ -62,7 +64,7 @@ pub fn draw_head(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, side: Rect, d:
 
 /// 画右栏的浮卡（仅输出卡片与空提示图元，供切换卡包时做"旧卡原地淡出 + 新卡右侧滑入"过渡动画）。
 #[allow(clippy::too_many_arguments)]
-pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_node: Option<Id>, hot: &[kb_theme::NodeStyle], now: i64, d: f32) {
+pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card], side: Rect, extra_top: f32, dragging_nodes: &[Id], selected: &HashSet<Id>, hot: &[kb_theme::NodeStyle], now: i64, d: f32) {
     let f = paint::style(theme, &["recall_float"], Some(&deck.color));
     let (_, rects) = layout(theme, deck, cards, side, extra_top, d);
     for (i, (c, (r, center, angle))) in cards.iter().take(COLS * ROWS).zip(rects).enumerate() {
@@ -70,17 +72,32 @@ pub fn draw_cards(out: &mut Vec<Prim>, theme: &Theme, deck: &Deck, cards: &[Card
         let f = hot.get(i).map_or_else(|| f.clone(), |h| paint::lifted(f.clone(), h));
         let up = hot.get(i).map_or(0.0, |h| h.lift * d);
         let (r, center) = ([r[0], r[1] - up, r[2], r[3] - up], [center[0], center[1] - up]);
-        if dragging_node == Some(c.node) {
+        if dragging_nodes.contains(&c.node) {
             let ghost = theme.ui_style("recall_drag", &[]);
             let m = ghost.band * d;
             let clip = [r[0] - m, r[1] - m, r[2] + m, r[3] + m];
             out.push(Prim::Layer { clip, alpha: ghost.opacity, transform: [1.0, 0.0, 0.0, 1.0, 0.0, 0.0] });
             draw_one(out, theme, &f, c, r, center, angle, now, d);
+            if selected.contains(&c.node) {
+                draw_selected(out, theme, &f, r, center, angle, &deck.color, d);
+            }
             out.push(Prim::Unlayer);
         } else {
             draw_one(out, theme, &f, c, r, center, angle, now, d);
+            if selected.contains(&c.node) {
+                draw_selected(out, theme, &f, r, center, angle, &deck.color, d);
+            }
         }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_selected(out: &mut Vec<Prim>, theme: &Theme, f: &kb_theme::NodeStyle, r: Rect, center: [f32; 2], angle: f32, color: &str, d: f32) {
+    let accent = paint::style(theme, &["recall_key"], Some(color)).fill.0;
+    let pen = kb_scene::pencil::Pen { pencil: &theme.pencil, color: accent, width: 2.0 * d, dpr: d, seed: 0 };
+    out.push(Prim::Turn { center, angle });
+    pen.border(out, r, f.radius * d, d, false, [0.0, 0.0]);
+    out.push(Prim::Unturn);
 }
 
 /// 画单张浮卡（右栏普通态与拖拽幽灵卡共用）。

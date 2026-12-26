@@ -117,7 +117,7 @@ pub fn plan(store: &dyn Store, snap: &Snapshot, space: &kb_command::SpaceSetting
         } else {
             match store.import_file(Import::Path(&f)) {
                 Ok(imported) => {
-                    let kind = (ext == "pdf").then_some("source");
+                    let kind = (ext == "pdf" || ext == "epub").then_some("source");
                     let label = name.replace(['[', ']'], " ");
                     let body = format!("[{}](<../{}/{imported}>)\n", label.trim(), media::FILES_DIR);
                     Some(AttachItem::Note { title: stem, body, kind, width: card_w })

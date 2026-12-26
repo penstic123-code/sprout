@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use kb_domain::{Id, Snapshot};
 use kb_theme::Theme;
 
-use super::model::{self, Entry};
+use super::{links::Links, model::{self, Entry, Suggestion}};
 
 /// 一张卡的小条：（卡名，区域名，区域色）。
 pub type Row = (String, String, Option<[f32; 4]>);
@@ -35,25 +35,25 @@ pub struct Derived {
 
 impl Derived {
     /// 取当前的表：key 没变就是上次算的。
-    pub fn get<'a>(slot: &'a mut Option<Self>, entries: &[Entry], epoch: u64, open: &HashSet<Id>, snap: &Snapshot, theme: &Theme) -> &'a Self {
-        let asks = entries.iter().map(|e| if let Entry::Suggest(t) = e { t.len() } else { 0 }).sum();
+    pub fn get<'a>(slot: &'a mut Option<Self>, entries: &[Entry], epoch: u64, open: &HashSet<Id>, snap: &Snapshot, theme: &Theme, links: &mut Links) -> &'a Self {
+        let asks = entries.iter().map(|e| if let Entry::Suggest(t) = e { t.iter().filter(|s| matches!(s, Suggestion::Short(_) | Suggestion::Card(_))).count() } else { 0 }).sum();
         let key = Key { rev: snap.rev, epoch, entries: entries.len(), asks, theme: theme.version, open: (open.len(), open.iter().fold(0, |a, i| a ^ i.0)) };
         if slot.as_ref().is_none_or(|d| d.key != key) {
-            *slot = Some(Self::build(key, entries, open, snap, theme));
+            *slot = Some(Self::build(key, entries, open, snap, theme, links));
         }
         slot.as_ref().expect("刚算过")
     }
 
-    fn build(key: Key, entries: &[Entry], open: &HashSet<Id>, snap: &Snapshot, theme: &Theme) -> Self {
+    fn build(key: Key, entries: &[Entry], open: &HashSet<Id>, snap: &Snapshot, theme: &Theme, links: &mut Links) -> Self {
         let cards = entries
             .iter()
             .map(|e| match e {
                 // 板名：认得出的白板按 kb-domain board.rs 取；演示板保留后不再是演示板，退回枢纽卡的标题。
                 Entry::Demo { board, .. } => {
-                    let name = kb_domain::board::space(snap, *board).map(|(_, n)| crate::board_picker::shown(&n).to_string()).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
+                    let name = kb_domain::board::space(snap, *board).map(|(_, n)| crate::board_picker::shown(snap, &n).to_string()).or_else(|| snap.nodes.get(board).map(|n| n.title.clone())).unwrap_or_default();
                     (name, String::new(), None)
                 }
-                Entry::Tool { name, brief } if name == "create" => card_row(brief.as_deref(), snap, theme),
+                Entry::Tool { name, brief } if model::is_card_tool(name, brief.as_deref()) => card_row(brief.as_deref(), snap, theme),
                 _ => Default::default(),
             })
             .collect();
@@ -65,9 +65,8 @@ impl Derived {
                 _ => Vec::new(),
             })
             .collect();
-        // 待收卡的全库标记只算一遍，每条问题在里面按标题找。
-        let marks = kb_domain::deck::cards(snap);
-        let suggested: Vec<Vec<(Id, bool)>> = entries.iter().map(|e| if let Entry::Suggest(t) = e { model::suggest_rows(t, &marks, snap) } else { Vec::new() }).collect();
+        // 直接读创建的笔记，不扫描全库。
+        let suggested: Vec<Vec<(Id, bool)>> = entries.iter().map(|e| if let Entry::Suggest(t) = e { model::suggest_rows(t, links, snap) } else { Vec::new() }).collect();
         let suggest_titles = entries.iter().zip(&suggested).map(|(e, v)| if let Entry::Suggest(_) = e { v.iter().map(|(n, _)| snap.nodes.get(n).map(|n| n.title.clone()).unwrap_or_default()).collect() } else { Vec::new() }).collect();
         Self { key, cards, result_rows, suggested, suggest_titles }
     }
@@ -76,6 +75,6 @@ impl Derived {
 /// 一张卡在聊天里的小条要显示的：（卡名，所在区域名，区域色）。brief 是卡片 id 或标题（`model::card_ref`）。
 fn card_row(brief: Option<&str>, snap: &Snapshot, theme: &Theme) -> Row {
     let (title, region) = model::card_ref(brief, snap);
-    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| crate::board_picker::shown(&r.name).to_string()).unwrap_or_default();
+    let name = region.and_then(|r| snap.regions.get(&r)).map(|r| crate::board_picker::shown(snap, &r.name).to_string()).unwrap_or_default();
     (title, name, region.and_then(|r| crate::region_color::solid(theme, snap, r)).map(|c| c.0))
 }

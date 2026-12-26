@@ -22,17 +22,19 @@ pub const TOOLBAR: Layer = Layer(4);
 /// 只盖白板露出来的那块的一格（白板上的各层都在它下面，不和聊天面板、导航重叠）：盖层页（overlays.rs 的表，同时只开一个）、
 /// 白板托盘、聚焦看（这两样只在白板上开，盖层页开着时收起）都在这里。
 pub const COVER: Layer = Layer(5);
-/// 沉浸编辑页（page_view.rs）：桌面盖住整窗，白板、闪卡页和它们的控件都在下面；开着时不画导航，聊天叫出来时在它上面一层。
+/// 盖在阅读 / 其它沉浸页之上的整窗内容层。
 pub const PAGE: Layer = Layer(6);
-pub const CHAT: Layer = Layer(7);
+/// 浮动小窗（float_window/）：可压在白板、盖层页与全屏阅读页之上（统一可编辑卡片窗、「记一笔」、区域对照、演示窗）。
+pub const FLOAT: Layer = Layer(8);
+pub const CHAT: Layer = Layer(9);
 /// 顶部导航。
-pub const NAV: Layer = Layer(8);
+pub const NAV: Layer = Layer(10);
 /// 播放（play_view.rs）：整窗压一层深墨，导航、聊天栏都在下面，只看卡；从播放里打开的聚焦看也画在这一格（在播放之后画，压在上面）。
-pub const PLAY: Layer = Layer(9);
+pub const PLAY: Layer = Layer(11);
 /// 搜索浮层：蒙层盖住包括导航在内的整窗。
-pub const SEARCH: Layer = Layer(10);
+pub const SEARCH: Layer = Layer(12);
 /// 拖文件进窗的蒙层（drop_overlay.rs）：整窗，比搜索还高（拖着文件时搜索不会开着）。
-pub const DROP: Layer = Layer(11);
+pub const DROP: Layer = Layer(13);
 
 /// 这一帧 kb-ui 要的那几样。
 pub struct Pass<'a> {
@@ -51,33 +53,74 @@ pub struct Pass<'a> {
     pub peek: bool,
 }
 
+fn build_ui<R>(theme: &Theme, st: &mut UiState, input: &Input, dpr: f32, now: f64, reduced: bool, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
+    st.set_reduced(reduced);
+    let mut ui = Ui::new(theme, st, input, dpr, now);
+    let r = draw(&mut ui);
+    (r, ui.finish())
+}
+
+/// 独立副窗口（如全局置顶速记小窗）画一帧 kb-ui：共用唯一的 `Ui::new` 入口，不带主窗口导航条与搜索蒙层。
+pub fn run_bare<R>(theme: &Theme, st: &mut UiState, input: &Input, dpr: f32, now: f64, reduced: bool, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
+    build_ui(theme, st, input, dpr, now, reduced, draw)
+}
+
+/// 从窗口顶边叫出导航，指针随后可移入按钮。普通阅读工具位于下方，不再一碰就被导航盖住。
+pub fn zen_nav(p: &Pass, nav: &Nav) -> bool {
+    if !p.zen { return false; }
+    if nav.zones.source.is_some() { return true; }
+    if !p.peek { return false; }
+    let mut strip = nav_strip(p.theme, p.win, p.dpr);
+    if !nav.peeking {
+        strip[3] = p.theme.ui_style("nav_strip", &[]).band * p.dpr;
+    }
+    p.input.pointer.is_some_and(|pt| kb_scene::draw::contains(strip, pt))
+}
+
 /// 画这一帧的 kb-ui：draw 里按层从下往上摆（`Ui::layer`），最后外壳的导航压在最上面（沉浸时不画），收尾拿到合成好的绘制清单和全部事件。
 pub fn run<R>(p: &Pass, st: &mut UiState, nav: &mut Nav, draw: impl FnOnce(&mut Ui) -> R) -> (R, Output) {
-    st.set_reduced(p.reduced);
-    let mut ui = Ui::new(p.theme, st, p.input, p.dpr, p.now);
-    let r = draw(&mut ui);
-    nav.items.clear();
-    let memo = nav.memo_here();
-    nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: if memo && r.opens == crate::page::Opens::New { crate::page::MEMO } else { r.name }, icon: r.icon, current: i == nav.current, corner: r.corner, raised: r.corner && matches!(r.opens, crate::page::Opens::Page(_)) }));
-    // 沉浸里指针落进导航那一条（整条的高，同窗口宽）才浮出来；浮出后条盖着指针，所以不会闪。
-    let near = p.peek && p.input.pointer.is_some_and(|pt| kb_scene::draw::contains(nav_strip(p.theme, p.win, p.dpr), pt));
-    if !p.zen || near {
+    build_ui(p.theme, st, p.input, p.dpr, p.now, p.reduced, |ui| {
+        let r = draw(ui);
+        nav.items.clear();
+        nav.items.extend(nav.rows.iter().enumerate().map(|(i, r)| NavItem { name: r.name, icon: r.icon, current: i == nav.current, corner: r.corner, raised: false }));
+        let show = zen_nav(p, nav);
+        nav.peeking = show && nav.zones.source.is_none();
+        if !p.zen || show {
+            ui.layer(NAV, |ui| {
+                let strip = nav_strip(p.theme, p.win, p.dpr);
+                let mut draw_bar = |ui: &mut Ui| {
+                    nav.rects = ui.navbar(nav_id(), strip, &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
+                    strip
+                };
+                if p.zen {
+                    ui.pop(nav_id().part("peek"), None, draw_bar);
+                } else {
+                    draw_bar(ui);
+                }
+                // 沉浸页浮出导航时左上角是页自己的返回钮，品牌字不画（免得压在返回钮上）。
+                if !p.zen {
+                    let (icon, text) = logo(p.theme, p.win, p.dpr);
+                    ui.icon_as(icon, Icon::Sprout, "logo_icon");
+                    ui.label(text, crate::brand::WORDMARK, "logo");
+                }
+            });
+        } else {
+            nav.rects.clear();
+        }
+        // 全局状态条：每页同一处、同一条路（notice.rs），沉浸时也留着（失败的话不该被页面吞掉）。
         ui.layer(NAV, |ui| {
-            ui.navbar(nav_id(), nav_strip(p.theme, p.win, p.dpr), &nav.items, nav_icons_only(p.theme, p.win, p.dpr), &mut nav.measure);
-            // 沉浸页浮出导航时左上角是页自己的返回钮，品牌字不画（免得压在返回钮上）。
-            if !p.zen {
-                let (icon, text) = logo(p.theme, p.win, p.dpr);
-                ui.icon_as(icon, Icon::Sprout, "logo_icon");
-                ui.label(text, crate::brand::WORDMARK, "logo");
+            let hinted = ui.layer(kb_ui::Layer::POPUP, |ui| crate::cross_drop::hint(ui, nav, p));
+            if !hinted {
+                let mut strip = nav_strip(p.theme, p.win, p.dpr);
+                if let Some(r) = nav.zones.chat.filter(|r| r[1] <= strip[3]) { strip[0] = r[2]; }
+                nav.notice.frame(ui, p.theme, strip, p.win, p.dpr, &mut nav.measure);
             }
         });
-    }
-    // 全局状态条：每页同一处、同一条路（notice.rs），沉浸时也留着（失败的话不该被页面吞掉）。
-    ui.layer(NAV, |ui| nav.notice.frame(ui, p.theme, nav_strip(p.theme, p.win, p.dpr), p.win, p.dpr, &mut nav.measure));
-    if let Some(s) = p.search {
-        ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
-    }
-    (r, ui.finish())
+        if let Some(s) = p.search {
+            ui.layer(SEARCH, |ui| search_overlay::frame(ui, p, s));
+        }
+        r
+    })
 }
 
 /// 顶部导航那一条（物理像素）：窗口顶上整宽，高取 `[ui.nav_strip]`；胶囊、圆钮在条里怎么排归 kb-ui navbar。
@@ -219,12 +262,4 @@ pub fn bars(ui: &mut Ui, theme: &Theme, pane: &ChatPane, bar: &mut Bar, tools: &
     // 缩放百分比让开右上的"白板 | 目录"。
     let beside = [area[0], area[1], crate::board_list::switch_rect(theme, area, dpr)[0], area[3]];
     ui.layer(CRUMBS, |ui| bar.status.frame(ui, theme, snap, path, view.zoom, beside, left, dpr));
-}
-
-/// （page）沉浸编辑页、聊天栏，按 z 序摆进同一个 Ui（导航在 `run` 里压最上）；聊天照样画在编辑页上面（收起时是左下角叫出它的圆钮）。
-pub fn panels(ui: &mut Ui, theme: &Theme, pane: &mut ChatPane, snap: &Arc<Snapshot>, view: &Viewport, page: impl FnOnce(&mut Ui)) -> Fields {
-    let dpr = view.dpr as f32;
-    let win = [view.size[0] as f32, view.size[1] as f32];
-    page(ui);
-    chat(ui, pane, snap, theme, win, dpr)
 }

@@ -164,3 +164,35 @@ fn reserved_name_survives_concurrent_create() {
     assert!(on_disk("丙.md").contains("导入的丙"));
     assert!(on_disk("丙 2.md").contains("半路新建"));
 }
+
+#[test]
+fn epub_import_creates_book_card_and_copies_file() {
+    let (src, dir) = (temp("epub-src"), temp("epub-vault"));
+    let epub_bytes = b"PK\x03\x04fake-epub-archive";
+    let epub_file = src.join("三体.epub");
+    fs::create_dir_all(&src).unwrap();
+    fs::write(&epub_file, epub_bytes).unwrap();
+
+    let counts = kb_import::scan(std::slice::from_ref(&epub_file), &|| false);
+    assert_eq!(counts.attachments, 1);
+    assert_eq!(counts.unknown, 0);
+
+    let lib = open(&dir);
+    let r = import(&lib, &dir, &epub_file, 20, None);
+    assert_eq!((r.created, r.failed.as_deref()), (1, None));
+
+    let snap = lib.store.snapshot();
+    let card = titled(&snap, "三体", "source");
+    assert_eq!(card.body, "[三体](<../files/三体.epub>)\n");
+    assert_eq!(kb_domain::media::attached(&card.body), ["files/三体.epub"]);
+    assert_eq!(kb_domain::extract::format("三体.EPUB"), Some(kb_domain::extract::Format::Epub));
+
+    let copied = dir.join("files").join("三体.epub");
+    assert!(copied.is_file());
+    assert_eq!(fs::read(&copied).unwrap(), epub_bytes);
+    assert!(dir.join("notes").join("三体.md").is_file());
+
+    // 同一本 EPUB 再导一次：判重跳过，不重复建卡。
+    let again = import(&lib, &dir, &epub_file, 20, None);
+    assert_eq!((again.created, again.skipped), (0, 1));
+}

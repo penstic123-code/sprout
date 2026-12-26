@@ -43,11 +43,6 @@ pub struct PagePen {
 }
 
 impl PagePen {
-    /// 指针在条或小纸上（页上的笔、点字都不接）。
-    pub fn covers(&self, p: [f32; 2]) -> bool {
-        self.bar.iter().chain(&self.pop_rect).any(|&r| contains(r, p))
-    }
-
     /// 捕获当前条与小纸矩形的命中闭包（供聚焦看在不借用 `self.pen` 时判点外）。
     pub fn covers_fn(&self) -> impl Fn([f32; 2]) -> bool + Copy {
         let (bar, pop) = (self.bar, self.pop_rect);
@@ -115,7 +110,6 @@ impl PagePen {
             ui.cursor_hold(Cursor::Grabbing);
         }
         ui.cursor_over(r, Cursor::Grab);
-        ui.claim(r);
         self.bar = Some(r);
         self.pop_rect = (self.open && tool != InkTool::Select).then(|| self.pop.frame(ui, theme, r, d, tool, sk));
     }

@@ -1,7 +1,6 @@
 //! 命令 new_portal（工具条"传送门"）：在落点放下指向 `to` 的传送门组件，落在展开的框里就进那个框，一次撤销。落点规则同 new_card。
 
 use kb_domain::Id;
-use kb_layout::space::Spaces;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -33,7 +32,7 @@ impl Command for NewPortal {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let pos = Spaces::of(cx.snap, cx.settings.space.geometry()).convert(a.here, a.into, a.pos);
+        let pos = cx.geo().spaces(cx.snap).convert(a.here, a.into, a.pos);
         run_steps(cx, vec![step("update_portal", spot::at_args(cx.snap, &cx.settings.space, pos, a.into, &[("to", json!(a.to))]))])
     }
 }

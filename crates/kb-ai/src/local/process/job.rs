@@ -22,7 +22,13 @@ use windows_sys::Win32::System::{
 pub(super) fn cli_candidates(cli: &str) -> Vec<PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let under = |k: &str, sub: &[&str]| std::env::var_os(k).map(|h| sub.iter().fold(PathBuf::from(h), |p, s| p.join(s)));
-    let extra = [under("USERPROFILE", &[".local", "bin"]), under("APPDATA", &["npm"])].into_iter().flatten();
+    let extra = [
+        under("USERPROFILE", &[".local", "bin"]),
+        under("APPDATA", &["npm"]),
+        under("LOCALAPPDATA", &["agy", "bin"]),
+    ]
+    .into_iter()
+    .flatten();
     std::env::split_paths(&path).chain(extra).flat_map(|dir| [format!("{cli}.exe"), format!("{cli}.cmd")].map(|name| dir.join(name))).collect()
 }
 

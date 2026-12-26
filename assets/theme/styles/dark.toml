@@ -26,6 +26,9 @@ paper      = "#EDE8DF"
 paper_ink  = "#24211D"
 paper_ink2 = "#4B463F"
 paper_ink3 = "#6F6963"
+seal       = "#322F2A"
+spine_ink_dark  = "#24211D"
+spine_ink_light = "#F4EFE6"
 # ── 外壳的影：暗处只要一点
 sh_e1l_near = { blur = 2,  dy = 1,  spread = 0,   color = "#00000080" }
 sh_e1l_far  = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
@@ -52,6 +55,36 @@ shadow  = "$sh_paper_near"
 shadow2 = "$sh_paper_far"
 
 [node.card]
+elev = "paper"
+
+# ── 跨层极性修正：落在深色桌面上的元素用亮墨（$ink / $ink2），落在亮象牙纸上的元素用深墨（$paper_ink）
+[frame]
+label = { color = "$paper_ink" }
+
+[skin.bare]
+card  = { title = { color = "$ink" }, body = { color = "$ink" }, tag = { color = "$ink2" }, minor = { color = "$ink2" }, sep = { color = "$hair" }, strike = { color = "$ink2" }, rule = { color = "$ink" } }
+label = { title = { color = "$ink" }, body = { color = "$ink" }, tag = { color = "$ink2" }, minor = { color = "$ink2" } }
+
+[skin.code]
+card = { fill2 = "mix($paper_ink, $paper, 0.92)" }
+
+[edit]
+ring = "$paper_ink"
+pill = { fill = "$inset", ink = "$ink" }
+
+[component.portal]
+accent = "$ink"
+title  = { color = "$ink" }
+tag    = { color = "$ink2" }
+
+[component.portal_broken]
+title = { color = "$ink2" }
+
+[component.progress]
+fill2  = "mix($paper_ink, $paper, 0.88)"
+accent = "$paper_ink"
+
+[ui.page_paper]
 elev = "paper"
 
 # 区域色：淡底浓一点（18%，暗处要压得住），深一档 0.58，区域平纸比桌面亮一档、只带一丝色相

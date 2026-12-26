@@ -1,16 +1,7 @@
-//! 个人页的数（design/ui-redesign.md「个人页规矩」）：把 `note_stats`、`usage_days` 两个命令的回答读成页面要的样子。
-//! 只在这里认命令回答的字段；规矩（格子几档、柱怎么分两种）也在这里，画法在 me_page.rs，摆放在 me_layout.rs。
-//! 读不到的字段当 0 / 空：命令失败时页面照样画出空的卡，不报错（失败已在命令线程打日志）。
+//! 设置页里的统计摘要（`note_stats`、`usage_days`）：把命令层返回的统计和按日用量读成设置页要的数。
+//! 读不到的字段当 0：命令失败时页面照样画出 `0`，不报错（失败已在命令线程打日志）。
 
-use kb_domain::view::Heat;
 use serde_json::Value;
-
-/// 一个区域：id、名字和张数照命令；色画的时候才按当前主题查（region_color.rs），换主题不用重读。
-pub struct RegionCount {
-    pub id: Option<kb_domain::Id>,
-    pub name: String,
-    pub count: u64,
-}
 
 /// AI 一种活本月的合计。
 #[derive(Default)]
@@ -21,21 +12,14 @@ pub struct TaskSum {
 
 #[derive(Default)]
 pub struct MeData {
-    /// 今天（本机日期 YYYY-MM-DD，命令给的）。
-    pub today: String,
     pub total: u64,
     pub month: u64,
     pub streak: u64,
-    /// 记录卡的格子（排法同热力图块）。
-    pub heat: Heat,
-    pub regions: Vec<RegionCount>,
-    /// 本月每天的花费 [对话, 整理]（美元），一月几天就几项；今天以后是 None。
-    pub spend: Vec<Option<[f64; 2]>>,
     /// 本月 [对话, 整理] 的合计。
     pub tasks: [TaskSum; 2],
 }
 
-/// 用量表里的活归到两种柱：每日整理是 routine，其余（chat、hard）都是对话。
+/// 用量表里的活归到两种：每日整理是 routine，其余（chat、hard）都是对话。
 fn kind(task: &str) -> usize {
     usize::from(task == "routine")
 }
@@ -43,29 +27,14 @@ fn kind(task: &str) -> usize {
 impl MeData {
     pub fn read(notes: &Value, usage: &Value) -> MeData {
         let n = |v: &Value| v.as_u64().unwrap_or(0);
-        let today = notes["today"].as_str().unwrap_or_default().to_string();
-        let regions = notes["regions"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|r| RegionCount { id: r["id"].as_str().and_then(|s| s.parse().ok()), name: r["name"].as_str().unwrap_or_default().to_string(), count: n(&r["count"]) })
-            .collect();
-        let (spend, tasks) = month_usage(&today, usage);
+        let today = notes["today"].as_str().unwrap_or_default();
+        let tasks = month_usage(today, usage);
         MeData {
             total: n(&notes["total"]),
             month: n(&notes["month"]),
             streak: n(&notes["streak"]),
-            heat: heat(&today, notes["days"].as_array().into_iter().flatten().map(n).collect()),
-            regions,
-            spend,
             tasks,
-            today,
         }
-    }
-
-    /// 本月是几月（顶上 "11 月"）。
-    pub fn month_no(&self) -> u32 {
-        self.today.get(5..7).and_then(|m| m.parse().ok()).unwrap_or(0)
     }
 
     /// 本月总花费。
@@ -74,21 +43,10 @@ impl MeData {
     }
 }
 
-/// 命令给的按天数（从旧到今天）补上星期几和各月 1 号的位置；日期读不懂就是空格子。
-fn heat(today: &str, days: Vec<u64>) -> Heat {
-    let mut out = kb_command::calendar_of(today, days.len() as u32, |_| 0).unwrap_or_default();
-    out.days = days;
-    out
-}
-
-/// 本月每天的花费和两种活的合计。一月几天按今天所在的月算（chrono 只在这里用来数天数和星期）。
-fn month_usage(today: &str, usage: &Value) -> (Vec<Option<[f64; 2]>>, [TaskSum; 2]) {
-    let Ok(date) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") else { return (Vec::new(), Default::default()) };
+/// 本月两种活的合计（chrono 只在这里核对是不是本月）。
+fn month_usage(today: &str, usage: &Value) -> [TaskSum; 2] {
+    let Ok(date) = chrono::NaiveDate::parse_from_str(today, "%Y-%m-%d") else { return Default::default() };
     use chrono::Datelike;
-    let first = date.with_day(1).expect("1 号");
-    let next = first.checked_add_months(chrono::Months::new(1)).expect("下个月");
-    let len = (next - first).num_days() as usize;
-    let mut spend: Vec<Option<[f64; 2]>> = (0..len).map(|i| (i < date.day() as usize).then_some([0.0; 2])).collect();
     let mut tasks: [TaskSum; 2] = Default::default();
     for u in usage["days"].as_array().into_iter().flatten() {
         let Some(day) = u["day"].as_str().and_then(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) else { continue };
@@ -96,15 +54,11 @@ fn month_usage(today: &str, usage: &Value) -> (Vec<Option<[f64; 2]>>, [TaskSum; 
             continue;
         }
         let k = kind(u["task"].as_str().unwrap_or_default());
-        let cost = u["cost"].as_f64().unwrap_or(0.0);
-        if let Some(Some(s)) = spend.get_mut(day.day0() as usize) {
-            s[k] += cost;
-        }
         let t = &mut tasks[k];
         t.requests += u["requests"].as_u64().unwrap_or(0);
-        t.cost += cost;
+        t.cost += u["cost"].as_f64().unwrap_or(0.0);
     }
-    (spend, tasks)
+    tasks
 }
 
 /// 千位分隔：1,284。

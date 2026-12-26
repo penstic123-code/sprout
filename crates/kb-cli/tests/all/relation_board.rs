@@ -21,7 +21,7 @@ fn relation_board_update_undoes() {
     let ctx = Ctx::new(Actor::Ai);
     let run = |name: &str, args: Value| e.exec(name, args, &ctx);
     let card = run("create", json!({ "title": "甲" })).unwrap();
-    run("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).unwrap();
+    run("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).unwrap();
     let card: Id = card["id"].as_str().unwrap().parse().unwrap();
     let made = run("update_relation_board", json!({ "title": "甲和乙", "region": "板", "add_nodes": [{ "card": card }, { "label": "乙" }], "add_links": [{ "from": "甲", "to": "乙", "kind": "supports" }] })).unwrap();
     let id: Id = made["component"].as_str().unwrap().parse().unwrap();

@@ -140,7 +140,7 @@ pub fn organize_with(engine: Arc<Engine>, models: Models, settings: &Settings, v
     let pending = Pending::from_blocks(history.iter().flat_map(|m| &m.blocks));
 
     let step = |chat: &Chat, text: &str, ops: &mut Vec<String>, progress: &mut dyn FnMut(Progress)| {
-        chat.run(session, None, text, cancel, &mut |e| match e {
+        chat.run(session, text, cancel, &mut |e| match e {
             SessionEvent::Action(done) => ops.extend(done),
             SessionEvent::ToolCall { name, input, .. } => Act::of_call(&name, &input).into_iter().for_each(|a| progress(Progress::Did(a))),
             _ => {}

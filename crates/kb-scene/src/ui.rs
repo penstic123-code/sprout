@@ -22,6 +22,8 @@ pub struct Ui<'a> {
     /// 改大小的预览：这张卡按这个尺寸（它自己的局部单位）画；位置的挪动走 drag。
     pub size: Option<(Id, [f64; 2])>,
     pub editing: Option<Id>,
+    /// 正在编辑、或刚收起编辑还没画上保存的那张卡的卡面（输入框里的字，kb-scene `Content::typing`）：这张卡按它画、按它排编辑框。
+    pub typed: Option<(Id, &'a crate::content::Content)>,
     /// 聚焦（roadmap P6 包 ⑤）：这一圈实例临时摆到给定的世界坐标，其余淡出，连线只画这一圈。
     pub focus: Option<&'a Focus>,
     /// 手绘：正在画的那一笔（抬笔前只在这里）。
@@ -54,7 +56,7 @@ pub struct Ui<'a> {
 impl Default for Ui<'_> {
     fn default() -> Self {
         static NONE: std::sync::LazyLock<HashSet<Id>> = std::sync::LazyLock::new(HashSet::new);
-        Ui { cursor: None, selected: &NONE, selected_strokes: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, selected_edge: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
+        Ui { cursor: None, selected: &NONE, selected_strokes: &NONE, drag: None, shift: None, marks: Default::default(), size: None, editing: None, typed: None, focus: None, sketch: None, proposals: &[], link: None, note_edit: None, selected_edge: None, bend: None, ink: false, sound: Default::default(), views: None, lift: None, preview: None, hidden: None }
     }
 }
 
@@ -140,13 +142,16 @@ pub struct Sketch {
 pub struct Slot {
     pub rect: Rect,
     pub size: f32,
+    /// 行高（像素）、字距（em）：输入框排字和画的同一份，折行、行距才对得上。
+    pub line: f32,
+    pub tracking: f32,
     pub weight: f32,
     pub color: Color,
 }
 
-/// 编辑中的卡片：输入框盖在 title、body 两块上。
+/// 编辑中的卡片：输入框盖在 title、body 两块上（卡面没排那一槽就是 None，例如自由文字没有标题）。
 pub struct EditBox {
     pub card: Rect,
-    pub title: Slot,
-    pub body: Slot,
+    pub title: Option<Slot>,
+    pub body: Option<Slot>,
 }

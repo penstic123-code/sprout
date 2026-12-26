@@ -18,20 +18,20 @@ impl Worker {
     }
 
     /// 阅读页框选截图摘录（`Request::ExcerptImage`）：图存进库，再走 excerpt 命令。
-    pub(super) fn excerpt_image(&mut self, name: &str, png: &[u8], mut args: Value) -> Reply {
+    pub(super) fn excerpt_image(&mut self, name: &str, png: &[u8], mut args: Value, tag: u64) -> Reply {
         match self.engine.store().import_file(Import::Bytes { name, data: png }) {
             Ok(imported) => {
                 if let Some(obj) = args.as_object_mut() {
                     obj.remove("text");
                     obj.insert("image".into(), json!(imported));
                 }
-                Reply::Read("excerpt", self.act("excerpt", args).unwrap_or_default(), 0)
+                Reply::Read("excerpt", self.act("excerpt", args).unwrap_or_default(), tag)
             }
             Err(e) => {
-                // 失败走全局状态条（Reply::Failed），不只打日志。
+                // 带回原标签，阅读页清理待打开、制卡状态并显示错误。
                 let msg = format!("保存框选截图失败：{e}");
                 eprintln!("{msg}");
-                Reply::Failed(msg)
+                Reply::Read("excerpt", serde_json::json!({ "error": msg }), tag)
             }
         }
     }

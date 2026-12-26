@@ -4,7 +4,11 @@
 
 use egui::{Color32, FontData, FontDefinitions, FontFamily, Stroke};
 use std::time::Duration;
-use winit::{event::WindowEvent, window::Window};
+use winit::{
+    event::{ElementState, WindowEvent},
+    keyboard::{Key, KeyCode, NamedKey, PhysicalKey},
+    window::Window,
+};
 
 /// egui 这一帧要画的东西（已经三角化）。
 pub struct EguiFrame {
@@ -15,6 +19,9 @@ pub struct EguiFrame {
 
 pub struct Egui {
     state: egui_winit::State,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
 }
 
 impl Egui {
@@ -22,7 +29,7 @@ impl Egui {
         let ctx = egui::Context::default();
         style(&ctx);
         let state = egui_winit::State::new(ctx, egui::ViewportId::ROOT, window, Some(window.scale_factor() as f32), None, None);
-        let me = Self { state };
+        let me = Self { state, ctrl: false, alt: false, shift: false };
         me.look(theme);
         me
     }
@@ -41,16 +48,69 @@ impl Egui {
     }
 
     /// 把窗口事件交给 egui；返回 egui 的事件结果（是否吃掉、是否需要重画）。
+    /// Windows 中文输入法激活时，部分输入法会把带 Ctrl 的组合键报成 `NamedKey::Process`，egui-winit 会直接过滤掉；
+    /// 这里对 Ctrl+C/X/V/A 按物理键补发对应的 egui 事件，保证复制 / 剪切 / 粘贴 / 全选不被输入法吞掉。
     pub fn on_event(&mut self, window: &Window, event: &WindowEvent) -> egui_winit::EventResponse {
+        match event {
+            WindowEvent::ModifiersChanged(m) => {
+                let s = m.state();
+                self.ctrl = if cfg!(target_os = "macos") { s.super_key() } else { s.control_key() };
+                self.alt = s.alt_key();
+                self.shift = s.shift_key();
+            }
+            WindowEvent::Focused(false) => {
+                (self.ctrl, self.alt, self.shift) = (false, false, false);
+            }
+            WindowEvent::KeyboardInput { event: ke, is_synthetic: false, .. }
+                if cfg!(target_os = "windows")
+                    && ke.state == ElementState::Pressed
+                    && ke.logical_key == Key::Named(NamedKey::Process)
+                    && self.ctrl
+                    && !self.alt
+                    && !self.shift =>
+            {
+                let pushed = match ke.physical_key {
+                    PhysicalKey::Code(KeyCode::KeyC) => Some(egui::Event::Copy),
+                    PhysicalKey::Code(KeyCode::KeyX) => Some(egui::Event::Cut),
+                    PhysicalKey::Code(KeyCode::KeyV) => crate::paste::read_text()
+                        .map(|t| t.replace("\r\n", "\n"))
+                        .filter(|t| !t.is_empty())
+                        .map(egui::Event::Paste),
+                    PhysicalKey::Code(KeyCode::KeyA) => Some(egui::Event::Key {
+                        key: egui::Key::A,
+                        physical_key: Some(egui::Key::A),
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::COMMAND,
+                    }),
+                    _ => None,
+                };
+                if let Some(ev) = pushed {
+                    self.state.egui_input_mut().events.push(ev);
+                    return egui_winit::EventResponse { repaint: true, consumed: self.ctx().egui_wants_keyboard_input() };
+                }
+            }
+            _ => {}
+        }
         self.state.on_window_event(window, event)
     }
 
     /// 跑一遍界面。返回要画的东西，和"多久后需要再画一帧"（光标闪烁等；None = 不用）。
     /// cursor：kb-ui 这一帧要的指针（样子、是不是正拖着），和 egui 自己要的合成一个再设（cursor.rs）。
-    pub fn run(&mut self, window: &Window, cursor: (kb_ui::Cursor, bool), ui: impl FnMut(&egui::Context)) -> (EguiFrame, Option<Duration>) {
+    /// keep：白板上正开着的就地编辑占的那块（egui 的点，上一帧画的位置；edit_press.rs）：按在里面不放焦点（`press_blur`）。
+    pub fn run(&mut self, window: &Window, cursor: (kb_ui::Cursor, bool), keep: Option<egui::Rect>, mut ui: impl FnMut(&egui::Context)) -> (EguiFrame, Option<Duration>) {
         let raw = self.state.take_egui_input(window);
         let ctx = self.ctx().clone();
-        let mut out = ctx.run_pass(raw, ui);
+        let mut out = ctx.run_pass(raw, |ctx| {
+            press_blur(ctx, keep);
+            ui(ctx)
+        });
+        // 所有 CopyText 统一走带重试的系统剪贴板写入（paste::copy_text），写入成功则移出命令队列避免同帧二次抢占；
+        // 写入失败时留给 egui-winit 兜底。
+        out.platform_output.commands.retain(|cmd| match cmd {
+            egui::OutputCommand::CopyText(text) => !crate::paste::copy_text(text),
+            _ => true,
+        });
         out.platform_output.cursor_icon = crate::cursor::resolve(cursor.0, cursor.1, out.platform_output.cursor_icon);
         self.state.handle_platform_output(window, out.platform_output);
         let again = out.viewport_output.get(&egui::ViewportId::ROOT).map(|v| v.repaint_delay).filter(|d| *d < Duration::from_secs(60));
@@ -59,9 +119,47 @@ impl Egui {
     }
 }
 
+/// 焦点规则（全程序只此一处）：egui 自己"点到外面放焦点"关掉——它在松手那帧放，双击建卡的第二下松手、按在卡的内边距上都会把正在写的卡收掉；
+/// 改成按下那一刻由 `press_blur` 放。白板上的就地编辑什么时候结束不归焦点管，归按下的归属（edit_press.rs）。
+pub(crate) fn focus_rules(ctx: &egui::Context) {
+    ctx.options_mut(|o| o.input_options.surrender_focus_on = egui::SurrenderFocusOn::Never);
+}
+
+/// 这一趟里有按下（左右键）落在持焦输入框自己和 keep 以外：放掉焦点。放在这一趟开头（不在事件到达时），持焦的框这一趟照常看得到 `lost_focus`，
+/// 聊天框、搜索框、设置、改名这些"点到外面就收"的框靠它收尾（`ending`）。
+pub(crate) fn press_blur(ctx: &egui::Context, keep: Option<egui::Rect>) {
+    let Some(id) = ctx.memory(|m| m.focused()) else { return };
+    let mine = ctx.read_response(id).map(|r| r.rect);
+    let inside = |p: egui::Pos2| mine.is_some_and(|r| r.contains(p)) || keep.is_some_and(|r| r.contains(p));
+    let away = ctx.input(|i| {
+        i.events.iter().any(|e| matches!(e, egui::Event::PointerButton { pos, button: egui::PointerButton::Primary | egui::PointerButton::Secondary, pressed: true, .. } if !inside(*pos)))
+    });
+    if away {
+        blur(ctx);
+    }
+}
+
+/// 离屏跑真实输入控件，第一帧定区域、再画稳定后的文字。保留每帧的字体纹理增量。
+#[cfg(feature = "shots")]
+pub fn offscreen(size: [u32; 2], d: f32, mut draw: impl FnMut(&egui::Context)) -> EguiFrame {
+    let ctx = egui::Context::default();
+    style(&ctx);
+    let mut raw = egui::RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32) / d)),
+        time: Some(0.0),
+        ..Default::default()
+    };
+    raw.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(d);
+    let mut out = ctx.run_pass(raw.clone(), &mut draw);
+    raw.time = Some(0.25);
+    out.append(ctx.run_pass(raw, draw));
+    EguiFrame { prims: ctx.tessellate(out.shapes, out.pixels_per_point), textures: out.textures_delta, ppp: out.pixels_per_point }
+}
+
 /// 输入框去掉默认外观：透明底、无边框；颜色在编辑时由卡片样式给。
 fn style(ctx: &egui::Context) {
     load_cjk_font(ctx);
+    focus_rules(ctx);
     ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|s| {
         let v = &mut s.visuals;
@@ -116,7 +214,7 @@ fn font(size: f32, weight: f32) -> egui::FontId {
 
 /// 在 pos（egui 的点）放一个只打字的区域：字的颜色、光标、选区都用 ink，字号 size（点）、字重 weight 同画出来的那段字。
 /// 卡片编辑框（edit.rs）和一行高的输入框（line_field）共用：框都由别处画好，egui 只把字打在上面。
-pub fn field(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, weight: f32, add: impl FnOnce(&mut egui::Ui) -> egui::Response) -> egui::Response {
+pub fn field<R>(ctx: &egui::Context, name: &str, pos: [f32; 2], ink: [f32; 4], size: f32, weight: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     let ink = color32(ink);
     egui::Area::new(egui::Id::unique(name))
         .fixed_pos(egui::pos2(pos[0], pos[1]))
@@ -167,7 +265,8 @@ pub fn esc_focused(ctx: &egui::Context, focused: bool) -> bool {
     focused && ctx.input(|i| i.key_pressed(egui::Key::Escape))
 }
 
-/// 单行框的收尾键规则（全程序只此一处）：Esc、回车、Tab、点到外面（框失了焦）都是存。
+/// 单行框的收尾键规则（全程序只此一处）：Esc、回车、Tab、点到外面（框失了焦：按下时 `press_blur` 放的）都是存。
+/// 白板上的就地编辑（批注、格子、区域名）按在自己那块里不失焦，按到外面由白板收口（edit_press.rs），走的也是这条。
 pub fn ending(ctx: &egui::Context, resp: &egui::Response) -> Ending {
     if esc_focused(ctx, resp.has_focus() || resp.lost_focus()) || resp.lost_focus() { Ending::Commit } else { Ending::Keep }
 }

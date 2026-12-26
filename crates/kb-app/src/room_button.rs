@@ -49,12 +49,14 @@ impl RoomButton {
     }
 
     /// 每帧：快照换了、写入都落地了，就重新判一遍盯着的区域；不再压着的不再盯。
-    pub fn update(&mut self, snap: &Snapshot, settings: &kb_command::Settings, pending: usize) {
-        if self.watch.is_empty() || pending > 0 || snap.rev <= self.armed || snap.rev == self.checked {
+    /// 按白板后台重建好的几何判（卡按量好的尺寸）：重建还没赶上这份快照就等下一帧。
+    pub fn update(&mut self, snap: &Snapshot, drawn: Option<&kb_scene::cull::Cull>, busy: bool) {
+        if self.watch.is_empty() || busy || snap.rev <= self.armed || snap.rev == self.checked {
             return;
         }
+        let Some(c) = drawn.filter(|c| c.snap.rev == snap.rev) else { return };
         self.checked = snap.rev;
-        self.shown = kb_command::crowded(snap, &settings.space, &self.watch);
+        self.shown = kb_command::crowded(snap, c.spaces.layout(), &self.watch);
         self.watch = self.shown.clone();
     }
 

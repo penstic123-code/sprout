@@ -19,17 +19,17 @@ struct Flight {
 }
 
 /// 打开单独的板之前的地图镜头（视口的平移和缩放）。
-type Under = Option<([f64; 2], f64)>;
+pub(crate) type Under = Option<([f64; 2], f64)>;
 
 /// 记下来的镜头：开着哪张地图 / 单独的板（None = 主地图）、它下面的地图镜头、视口的平移和缩放
 /// （AI 演示开讲前记、讲完还原，design/ai-demo.md「镜头跟随」；返回栈，design/map.md 第 5 节）。
 #[derive(Clone, Debug)]
 pub struct Shot {
     /// 所在地图 / 单独打开的板的框实例 id；None = 主地图。
-    sheet: Option<Id>,
-    under: Under,
-    pan: [f64; 2],
-    zoom: f64,
+    pub(crate) sheet: Option<Id>,
+    pub(crate) under: Under,
+    pub(crate) pan: [f64; 2],
+    pub(crate) zoom: f64,
 }
 
 impl Shot {

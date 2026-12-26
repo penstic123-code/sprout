@@ -31,6 +31,84 @@ fn click_needs_press_and_release_on_the_same_control() {
 }
 
 #[test]
+fn draft_title_preview_and_decision_buttons_are_separate() {
+    use kb_ui::SuggestRow;
+    let theme = kb_theme::load(&[]).unwrap();
+    let id = Id::new("drafts");
+    let cards = [
+        SuggestRow { title: "同名问题，题目很长时要换到第二行", accepted: false },
+        SuggestRow { title: "同名问题，题目很长时要换到第二行", accepted: false },
+    ];
+    for d in [1.0, 1.25, 1.5] {
+        let mut state = UiState::default();
+        let mut m = kb_text::Measurer::default();
+        let paper = theme.ui_style("chat_ref", &[]);
+        let total = kb_ui::suggest_height(&paper, &cards);
+        let header = paper.size[1] + paper.band;
+        let row = (total - header) / cards.len() as f32;
+        let width = 224.0;
+        let side = theme.ui_style("chat_tool_button", &[]).size[0];
+        let yes = width - paper.padding / 2.0 - side / 2.0;
+        let mut frame = |input: Input| {
+            let mut ui = Ui::new(&theme, &mut state, &input, d, 0.0);
+            let h = ui.suggest_strip(id, [0.0, 0.0], width * d, &cards, 1.0, &mut m);
+            assert_eq!(h, total * d);
+            ui.finish().events
+        };
+        frame(Input::default());
+        for (x, y, event, i) in [
+            (yes, header / 2.0, "all", 0),
+            (side, header + row / 2.0, "open", 0),
+            (yes, header + row * 1.5, "yes", 1),
+            (yes - side, header + row / 2.0, "no", 0),
+        ] {
+            frame(Input { down: true, pressed: true, ..at(x * d, y * d) });
+            assert_eq!(frame(Input { released: true, ..at(x * d, y * d) }), vec![Event::Picked(id.part(event), i)]);
+        }
+    }
+}
+
+#[test]
+fn tiny_scroll_areas_keep_the_thumb_inside_the_track() {
+    let theme = kb_theme::load(&[]).unwrap();
+    for d in [1.0, 1.25, 1.5, 2.0] {
+        for height in [1.0, 14.0, 28.0, 48.0] {
+            let mut state = UiState::default();
+            let input = Input { wheel: 1000.0, ..at(99.0, height * d / 2.0) };
+            let mut ui = Ui::new(&theme, &mut state, &input, d, 0.0);
+            let view = [0.0, 0.0, 100.0, height * d];
+            let scrolled = ui.scroll(Id::new("short"), view, 300.0, |_, dy| dy);
+            assert_eq!(scrolled, 300.0 - height * d);
+            ui.finish();
+        }
+    }
+}
+
+#[test]
+fn popup_ignores_parent_clip_but_respects_its_own_scrolled_viewport() {
+    let theme = kb_theme::load(&[]).unwrap();
+    let mut state = UiState::default();
+    let mut run = |input: Input| {
+        let mut ui = Ui::new(&theme, &mut state, &input, 1.0, 0.0);
+        ui.clipped([0.0, 0.0, 5.0, 5.0], 0.0, |ui| {
+            ui.popup(Id::new("p"), None, |ui| {
+                ui.scroll(Id::new("scroll"), BTN, 100.0, |ui, dy| {
+                    ui.button(Id::new("last"), [10.0, 80.0 - dy, 110.0, 110.0 - dy], None, "最后", Flags::default());
+                });
+                BTN
+            });
+        });
+        ui.finish().events
+    };
+    run(Input::default());
+    run(Input { down: true, pressed: true, ..at(50.0, 90.0) });
+    assert!(run(Input { released: true, ..at(50.0, 90.0) }).is_empty());
+    run(Input { wheel: 70.0, ..at(50.0, 20.0) });
+    run(Input { down: true, pressed: true, ..at(50.0, 20.0) });
+    assert_eq!(run(Input { released: true, ..at(50.0, 20.0) }), vec![Event::Clicked(Id::new("last"))]);
+}
+
+#[test]
 fn closing_a_menu_does_not_click_what_is_under_the_pointer() {
     let theme = kb_theme::load(&[]).unwrap();
     const MENU: Rect = [10.0, 100.0, 110.0, 130.0];

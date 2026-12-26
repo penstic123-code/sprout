@@ -25,9 +25,10 @@ impl NoteEdit {
     }
 }
 
-/// 回车、Tab、点外面、Esc 都是写完（egui_layer::ending）。线不在这一帧画出来的线里（滚出视野、被删）就不显示，缓冲区留着。zoom 是白板此刻的缩放，dpr 换物理像素。
+/// 回车、Tab、Esc 是写完（egui_layer::ending）；按到输入框外面由白板收口（edit_press.rs）。at 记下这一帧输入框画在哪（egui 的点），按在里面归它。
+/// 线不在这一帧画出来的线里（滚出视野、被删）就不显示、at 留空（按哪都算外面），缓冲区留着。zoom 是白板此刻的缩放，dpr 换物理像素。
 /// 字号和白板铺的衬底（edge.rs note）同一条规则：note_size 乘缩放，不另取下限。
-pub fn show(ctx: &egui::Context, e: &mut NoteEdit, board: &Board, theme: &Theme, zoom: f32, dpr: f32) -> Ending {
+pub fn show(ctx: &egui::Context, e: &mut NoteEdit, board: &Board, theme: &Theme, zoom: f32, dpr: f32, at: &mut Option<egui::Rect>) -> Ending {
     let Some(line) = board.hits().edges.lines.iter().find(|l| e.key.is(board.hits().edges.relation(l))) else { return Ending::Keep };
     let s = &theme.edge;
     let k = zoom.max(s.note_min / s.note_size.max(1.0));
@@ -36,5 +37,6 @@ pub fn show(ctx: &egui::Context, e: &mut NoteEdit, board: &Board, theme: &Theme,
     let r = field(ctx, "edge-note-area", [mid[0] - w / 2.0, mid[1] - size * s.note_line / 2.0], s.note_color.0, size, s.note_weight, |ui| {
         e.line.edit(ui, [w, size * s.note_line], "edge-note", |t| t.align(Align2::CENTER_CENTER))
     });
+    *at = Some(r.rect);
     e.line.end(ctx, &r)
 }

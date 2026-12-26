@@ -1,9 +1,9 @@
 //! 画布上的鼠标手势（ui-redesign.md「白板编辑规矩」）：单击选中、Shift 加减选、先选中才能拖（拖选中的卡移动整组，吸网格、只拖一张时吸别的卡的边 / 中线；
 //! 按在没选中的卡、框上拖和按在空白处一样：平移，Shift 是框选；没拖就松手才选中它）、
 //! 拖空白处平移、Shift 拖空白处框选（卡碰到就选、区域整块框进来）、近看点区域名选中区域（远看飞过去）、双击、拖线的把手弯线、
-//! 八个手柄改大小（动的边吸网格，Shift 锁比例，Alt 从中心往两边长）。
+//! 四角改大小（动的边吸网格，Shift 锁比例，Alt 从中心往两边长）。
 //! 只管手势和选中状态，不画、不写库：松手时把"该做什么"交给调用方（Action）。吸附的规则在 kb-scene snap.rs，手柄的位置在 marks.rs。
-//! 拖动松手后、快照回来前的乐观偏移（settle）也归这里：它是拖动的尾巴，和拖动预览走同一个出口。
+//! 松手之后、白板画上新快照之前的样子不归这里：调用方发请求时按票号推进 overlay.rs，松手的 Action 带着它要的量。
 //! 命中查询问白板（上一帧的命中表）。位置都是屏幕物理像素；吸附在当前空间的世界单位里算。
 //! 拖动、改大小的每次移动不分配：别的卡的外框在按下时抄进一块复用的缓冲。
 
@@ -50,6 +50,8 @@ pub enum Action {
     Tap([f64; 2]),
     /// 双击某张卡：编辑它。
     Edit(Id),
+    /// 双击改大小的手柄：这张卡回到自动大小（canvas.rs，move 的 size 写 [0, 0]）。
+    AutoSize(Id),
     /// 双击空白（卡片级）：在这个世界位置新建一张卡并进编辑（canvas.rs `create_at`，和 N 同一条路）。
     New([f64; 2]),
     /// 点区域名、远看时双击区域空地：飞过去装下这块区域。
@@ -60,10 +62,12 @@ pub enum Action {
     Note(EdgeLine),
     /// 从某张卡的连接点拖线，在这个屏幕位置松手：连到那里的卡（谁能连由窗口判断）。
     Link(Id, [f64; 2]),
-    /// 拖线的把手松手：这条线弯成 at（弦上的 [沿弦, 离弦]，kb_domain::Bend）；双击弯过的线的把手是 None，回到自动走线。
-    Bend(EdgeKey, Option<[f32; 2]>),
-    /// 改大小松手：中心挪 shift、新尺寸 size，都是实例自己的局部单位。fit：只改宽（自由文字），高由调用方按字重算、上边不动。
-    Resize { id: Id, shift: [f64; 2], size: [f64; 2], fit: bool },
+    /// 拖线的把手松手：这条线弯成 (at, through)——at 是弦上的 [沿弦, 离弦]（kb_domain::Bend），through 是曲线中点此刻的世界位置（覆盖照它画）；
+    /// 双击弯过的线的把手是 None，回到自动走线。
+    Bend(EdgeKey, Option<([f32; 2], [f64; 2])>),
+    /// 改大小松手：中心挪 shift、新尺寸 size，都是实例自己的局部单位；drag 是同一挪动在当前空间的世界单位（覆盖照它画）。
+    /// 普通卡的四角同时指定宽高，即使只沿水平方向拖动也保留看到的高度。
+    Resize { id: Id, shift: [f64; 2], drag: [f64; 2], size: [f64; 2] },
     /// 视图里的一行（节点 id）：拖过了就是松手时那张卡中心的屏幕位置（交给落点算写什么），没拖就是 None（点开它）。
     Row(Id, Option<[f64; 2]>),
     /// 按在日历、时间线的画面空处拖了一段松手（视图组件 id、屏幕上拖了多少）：翻不翻、翻哪边由 `components::view::turn` 定。
@@ -76,36 +80,32 @@ enum Gesture {
     /// pager：按在日历、时间线的画面空处（视图组件 id）：拖动不平移白板，松手交给翻页。
     Pan { start: [f64; 2], last: [f64; 2], moved: bool, pick: Option<Id>, pick_edge: Option<EdgeKey>, pager: Option<Id> },
     /// 按在已选中的卡、框上：拖就带着整个选中移动；没拖动就松手，选中收窄到它（Shift 则取消它）。
+    /// grip：按下处的世界坐标（抓取点），位移 = 指针此刻的世界坐标 − grip：拖动中滚轮缩放、触控板平移、相机还在动，卡都钉在手底下。
+    /// start、now 是指针的屏幕位置，只用来判断拖没拖（阈值是屏幕像素）。
     /// from：按下时选中的那些合起来的外框（世界）；still：选中里有锁住的，不动；named：按在区域名上，没拖动就松手还要飞过去；
     /// link：按在卡面正文双链上，没拖动就松手飞向目标节点。
-    Drag { start: [f64; 2], now: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool, named: bool, link: Option<Id> },
-    /// Shift 按在空白处或没选中的卡、框上（pick）：拖就框选；没拖就松手 = 把 pick 加进选中（Shift 单击）。
-    Marquee { start: [f64; 2], now: [f64; 2], base: HashSet<Id>, pick: Option<Id> },
+    Drag { start: [f64; 2], now: [f64; 2], grip: [f64; 2], id: Id, moved: bool, from: Option<Box2>, still: bool, named: bool, link: Option<Id> },
+    /// 按在空白处或没选中的卡、框上（pick / pick_edge）：拖就框选；没拖就松手 = Shift 加减选，或普通点击选中 / 清掉选中。
+    Marquee { start: [f64; 2], now: [f64; 2], moved: bool, base: HashSet<Id>, pick: Option<Id>, pick_edge: Option<EdgeKey>, additive: bool },
     /// 按在连接点上：从 from 卡的 start（屏幕上的连接点）拖出一条线。
     Link { from: Id, side: usize, start: [f64; 2], now: [f64; 2] },
     /// 按在线的把手上。ends 是两头卡片的中心（弯法的弦），grab 是曲线中点减去按下处，都是世界坐标：
     /// 拖动中滚轮缩放、相机移动都不影响结果。曲线中点跟着鼠标平移（把手可能让开了批注，不在中点上）。start、now 是鼠标的屏幕位置。
     Bend { key: EdgeKey, ends: [[f64; 2]; 2], grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
     /// 按在手柄上：rect 是按下时卡的外框（世界），handle 是哪个手柄（每轴 -1 / 0 / 1），min 是最小尺寸（世界）。
-    Resize { grab: Grab, rect: Box2, handle: [i8; 2], min: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
+    Resize { grab: Grab, rect: Box2, handle: [i8; 2], min: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool, reset: bool },
     /// 按在视图里的一行（卡）上（design/views.md）：grab 是那张卡的中心减按下处，松手时按卡中心算落点，卡不跳。
     Row { node: Id, grab: [f64; 2], start: [f64; 2], now: [f64; 2], moved: bool },
-}
-
-/// 松手发出去、快照回来前的样子：这些卡按 delta（世界）挪着画；改大小的那张另按 size（局部）画。
-struct Settle {
-    ids: HashSet<Id>,
-    delta: [f64; 2],
-    size: Option<(Id, [f64; 2])>,
 }
 
 pub struct Interact {
     gesture: Gesture,
     pub sel: Selection,
     last_click: Option<(Instant, [f64; 2])>,
+    /// 双击还原只认同一张卡同一角的两次单击，选中卡片的那一下不算。
+    last_handle: Option<(Instant, Id, [i8; 2], [f64; 2])>,
     /// 点区域名飞过去的那一下（按下时刻、区域）。镜头一动名字就挪了位置，位置不能再比；第二下还按在这个名字上就算双击改名。
     flown: Option<(Instant, Id)>,
-    settle: Option<Settle>,
     /// 这一下的修饰键（按下、移动、松手时更新）。
     mods: Mods,
     /// 这一下按下时 [edit] 的数：拖动阈值（物理像素）、对齐吸附（逻辑像素）、网格（世界单位）。
@@ -114,18 +114,24 @@ pub struct Interact {
     grid: f64,
     /// 只拖一张卡时别的卡的外框（世界），按下时抄进来；缓冲跨手势复用。
     others: Vec<Box2>,
-    /// 拖动这一下吸成什么样（每次移动重算）。
-    snapped: Snapped,
     /// 改大小的那张自己（预览走 drag 的偏移，要一个集合）。
     one: HashSet<Id>,
     /// 这一下拖动里真正被拖的卡（`kb_layout::space::lifted`）：拖动中选中集合不变，算一次，每帧读这一份。按下时作废。
     lift: Option<HashSet<Id>>,
+    /// 空白处左键拖动是否为框选（false = 平移画布，true = 框选卡片；Shift 始终框选）。
+    pub drag_marquee: bool,
 }
 
 /// 拖弯时曲线中点此刻的世界位置：鼠标换到世界坐标再加上按下时的 grab。
 fn through(view: &Viewport, now: [f64; 2], grab: [f64; 2]) -> [f64; 2] {
     let w = view.to_world(now);
     [w[0] + grab[0], w[1] + grab[1]]
+}
+
+/// 拖动的位移（世界）：指针此刻的世界坐标减去按下时的抓取点 grip。抓取偏移在按下时记一次，之后只用这一套换算。
+fn carry(view: &Viewport, grip: [f64; 2], now: [f64; 2]) -> [f64; 2] {
+    let w = view.to_world(now);
+    [w[0] - grip[0], w[1] - grip[1]]
 }
 
 fn dist(a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -154,16 +160,16 @@ impl Interact {
             gesture: Gesture::Idle,
             sel: Selection::default(),
             last_click: None,
+            last_handle: None,
             flown: None,
-            settle: None,
             mods: Mods::default(),
             slop: 0.0,
             tol: 0.0,
             grid: 0.0,
             others: Vec::new(),
-            snapped: Snapped::default(),
             one: HashSet::new(),
             lift: None,
+            drag_marquee: false,
         }
     }
 
@@ -173,6 +179,7 @@ impl Interact {
     pub fn press(&mut self, p: [f64; 2], mods: Mods, board: &Board, view: &Viewport, at: Instant, grab: Option<Grab>, locked: &dyn Fn(Id) -> bool, rule: &EditRule, placing: bool) -> Option<Action> {
         self.mods = mods;
         (self.slop, self.tol, self.grid) = (rule.slop * view.dpr, rule.snap, rule.grid);
+        let previous = self.last_handle.take();
         if placing {
             self.last_click = None;
             self.gesture = Gesture::Pan { start: p, last: p, moved: false, pick: None, pick_edge: None, pager: None };
@@ -182,15 +189,20 @@ impl Interact {
         if let Some(g) = grab
             && let Some(mut handle) = marks::handle_at(g.rect, g.set, pf, rule, view.dpr as f32)
         {
+            self.last_click = None;
+            self.flown = None;
+            let reset = previous.is_some_and(|(t, id, corner, q)| {
+                id == g.id && corner == handle && at - t <= DOUBLE_CLICK && dist(p, q) <= DOUBLE_SLOP
+            });
+            self.last_handle = Some((at, g.id, handle, p));
             // 自由文字只改宽：角手柄也只动左右。
             if g.set == Handles::Width {
                 handle[1] = 0;
             }
-            self.last_click = None;
             self.one.clear();
             self.one.insert(g.id);
             let min = g.min.map(|v| v / g.k);
-            self.gesture = Gesture::Resize { grab: g, rect: world(view, g.rect), handle, min, start: p, now: p, moved: false };
+            self.gesture = Gesture::Resize { grab: g, rect: world(view, g.rect), handle, min, start: p, now: p, moved: false, reset };
             return None;
         }
         // 按在连接点上：开始拖线（不选中、不算点击）。
@@ -247,16 +259,8 @@ impl Interact {
                 if !self.sel.contains(&id) && !mods.shift {
                     self.sel.set([id]);
                 }
-                // 只拖一张时吸别的卡：按下这一刻把它们的外框抄进缓冲（屏上画出来的那些）。
-                self.others.clear();
-                if self.sel.cards().len() == 1 {
-                    self.others.extend(board.index().cards().filter(|(o, _)| *o != id).map(|(_, r)| world(view, r)));
-                }
-                let from = board.index().bounds(self.sel.cards()).map(|r| world(view, r));
-                let still = self.sel.cards().iter().any(|&i| locked(i));
-                self.lift = None;
                 let link = (!mods.shift && name.is_none()).then(|| board.hits().link_at(pf)).flatten();
-                Gesture::Drag { start: p, now: p, id, moved: false, from, still, named: name == Some(id), link }
+                self.drag(id, p, board, view, locked, name == Some(id), link)
             }
             None if handle.is_some() => {
                 let line = handle.expect("刚判断过");
@@ -264,10 +268,35 @@ impl Interact {
                 let (through, at) = (world(line.through), view.to_world(p));
                 Gesture::Bend { key: EdgeKey::of(board.hits().edges.relation(line)), ends: line.ends.map(world), grab: [through[0] - at[0], through[1] - at[1]], start: p, now: p, moved: false }
             }
-            pick if mods.shift => Gesture::Marquee { start: p, now: p, base: self.sel.cards().clone(), pick },
+            pick if mods.shift => Gesture::Marquee { start: p, now: p, moved: false, base: self.sel.cards().clone(), pick, pick_edge: None, additive: true },
+            pick if self.drag_marquee && pager.is_none() => Gesture::Marquee { start: p, now: p, moved: false, base: HashSet::new(), pick, pick_edge, additive: false },
             pick => Gesture::Pan { start: p, last: p, moved: false, pick, pick_edge, pager },
         };
         None
+    }
+
+    /// 按在选中的卡、框上起手拖动：只拖一张时吸别的卡，按下这一刻把它们的外框抄进缓冲（屏上画出来的那些）。
+    #[allow(clippy::too_many_arguments)]
+    fn drag(&mut self, id: Id, p: [f64; 2], board: &Board, view: &Viewport, locked: &dyn Fn(Id) -> bool, named: bool, link: Option<Id>) -> Gesture {
+        self.others.clear();
+        if self.sel.cards().len() == 1 {
+            self.others.extend(board.index().cards().filter(|(o, _)| *o != id).map(|(_, r)| world(view, r)));
+        }
+        let from = board.index().bounds(self.sel.cards()).map(|r| world(view, r));
+        let still = self.sel.cards().iter().any(|&i| locked(i));
+        self.lift = None;
+        Gesture::Drag { start: p, now: p, grip: view.to_world(p), id, moved: false, from, still, named, link }
+    }
+
+    /// 正编辑的卡上长按够久（edit_press.rs）：从指针此刻的位置起手拖这张卡。这一下不是点击，不进双击计数。
+    pub fn carry(&mut self, id: Id, p: [f64; 2], board: &Board, view: &Viewport, rule: &EditRule, locked: &dyn Fn(Id) -> bool) {
+        self.mods = Mods::default();
+        (self.slop, self.tol, self.grid) = (rule.slop * view.dpr, rule.snap, rule.grid);
+        self.last_click = None;
+        if !self.sel.contains(&id) {
+            self.sel.set([id]);
+        }
+        self.gesture = self.drag(id, p, board, view, locked, false, None);
     }
 
     /// 按在视图里的一行上（rect 是那张卡画出来的屏幕矩形）：可能是点开它，也可能拖到别处（视图的格、列、四象限）。
@@ -278,7 +307,7 @@ impl Interact {
     }
 
     /// 鼠标移动。返回白板该平移多少（屏幕像素；拖空白处时才有）。
-    pub fn moved(&mut self, p: [f64; 2], mods: Mods, board: &Board, view: &Viewport) -> Option<[f64; 2]> {
+    pub fn moved(&mut self, p: [f64; 2], mods: Mods, board: &Board) -> Option<[f64; 2]> {
         self.mods = mods;
         let slop = self.slop;
         match &mut self.gesture {
@@ -289,26 +318,19 @@ impl Interact {
                 *moved |= dist(*start, p) > slop;
                 return pager.is_none().then_some(d);
             }
-            Gesture::Drag { start, now, moved, from, still, .. } => {
-                *now = p;
-                *moved |= dist(*start, p) > slop;
-                if let (true, false, Some(r)) = (*moved, *still, *from) {
-                    let s = view.scale();
-                    let d = [(p[0] - start[0]) / s, (p[1] - start[1]) / s];
-                    let at = [r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]];
-                    self.snapped = snap::drag(at, self.others.iter(), self.tol * view.dpr / s, self.grid);
-                }
-            }
             Gesture::Link { now, .. } => *now = p,
-            Gesture::Resize { start, now, moved, .. } | Gesture::Bend { start, now, moved, .. } | Gesture::Row { start, now, moved, .. } => {
+            Gesture::Drag { start, now, moved, .. } | Gesture::Resize { start, now, moved, .. } | Gesture::Bend { start, now, moved, .. } | Gesture::Row { start, now, moved, .. } => {
                 *now = p;
                 *moved |= dist(*start, p) > slop;
             }
-            Gesture::Marquee { start, now, base, .. } => {
+            Gesture::Marquee { start, now, moved, base, .. } => {
                 *now = p;
-                let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
-                // 原地重填（不新建集合）：拖动中每次移动都要算。
-                self.sel.set(base.iter().copied().chain(board.index().pick(r)));
+                *moved |= dist(*start, p) > slop;
+                if *moved {
+                    let r = [start[0], start[1], p[0], p[1]].map(|v| v as f32);
+                    // 原地重填（不新建集合）：拖动中每次移动都要算。
+                    self.sel.set(base.iter().copied().chain(board.index().pick(r)));
+                }
             }
         }
         None
@@ -327,13 +349,18 @@ impl Interact {
             let (c0, c1) = (centre(from), centre(to));
             let delta = [c1[0] - c0[0], c1[1] - c0[1]];
             let size = [(to[2] - to[0]) * g.k, (to[3] - to[1]) * g.k];
-            let (id, k, fit) = (g.id, g.k, g.set == Handles::Width);
-            self.settle = Some(Settle { ids: self.one.clone(), delta, size: Some((id, size)) });
+            let (id, k) = (g.id, g.k);
+            self.last_handle = None;
             self.gesture = Gesture::Idle;
-            return Some(Action::Resize { id, shift: delta.map(|v| v * k), size, fit });
+            return Some(Action::Resize { id, shift: delta.map(|v| v * k), drag: delta, size });
         }
         let offset = self.drag_offset(view);
         match std::mem::replace(&mut self.gesture, Gesture::Idle) {
+            // 第二次按下仍可直接拖。只有松手确认没有拖动时，才还原自动大小。
+            Gesture::Resize { grab, moved: false, reset: true, .. } => {
+                self.last_handle = None;
+                Some(Action::AutoSize(grab.id))
+            }
             // 单击（没拖）：点在连线上就选中它；点在没选中的卡、框上就只选中它；点空白处清掉选中。
             Gesture::Pan { moved: false, pick: None, pick_edge: Some(edge), .. } => {
                 self.sel.set_edge(edge);
@@ -343,17 +370,27 @@ impl Interact {
                 self.sel.set(pick);
                 Some(Action::Tap(view.to_world(last)))
             }
-            // Shift 单击没选中的卡、框：加进选中（拖过了就是框选，选中已在移动时算好）。
-            Gesture::Marquee { start, now, base, pick: Some(id) } if dist(start, now) <= self.slop => {
-                self.sel.set(base);
-                self.sel.toggle(id);
-                None
+            // 没拖过阈值：Shift 加减选保持原选区；普通空白左键单击选中目标（或清掉选中）并报 Tap。
+            Gesture::Marquee { start, now, moved, base, pick, pick_edge, additive } if !moved || dist(start, now) <= self.slop => {
+                if additive {
+                    self.sel.set(base);
+                    if let Some(id) = pick {
+                        self.sel.toggle(id);
+                    }
+                    None
+                } else if pick.is_none() && let Some(edge) = pick_edge {
+                    self.sel.set_edge(edge);
+                    None
+                } else {
+                    self.sel.set(pick);
+                    Some(Action::Tap(view.to_world(now)))
+                }
             }
             Gesture::Pan { moved: true, pager: Some(view), start, last, .. } => Some(Action::Swipe(view, [(last[0] - start[0]) as f32, (last[1] - start[1]) as f32])),
             Gesture::Link { from, now, .. } => Some(Action::Link(from, now)),
             Gesture::Bend { key, ends, grab, now, moved: true, .. } => {
-                let f = |q: [f64; 2]| q.map(|v| v as f32);
-                Some(Action::Bend(key, Some(Bend::offset(f(ends[0]), f(ends[1]), f(through(view, now, grab))))))
+                let (f, p) = (|q: [f64; 2]| q.map(|v| v as f32), through(view, now, grab));
+                Some(Action::Bend(key, Some((Bend::offset(f(ends[0]), f(ends[1]), f(p)), p))))
             }
             Gesture::Bend { key, moved: false, .. } => {
                 self.sel.set_edge(key);
@@ -397,16 +434,19 @@ impl Interact {
         self.lift.as_ref().unwrap_or(self.sel.cards())
     }
 
-    /// 拖动中选中卡片的预览偏移（世界单位，已吸好）；没在拖就是 None。
+    /// 拖动中选中卡片的预览偏移（世界单位，已吸好）；没在拖就是 None。预览、松手写入、对齐线都从这里取。
     pub fn drag_offset(&self, view: &Viewport) -> Option<[f64; 2]> {
-        match self.gesture {
-            Gesture::Drag { moved: true, still: false, start, now, from, .. } => {
-                let s = view.scale();
-                let n = if from.is_some() { self.snapped.nudge } else { [0.0, 0.0] };
-                Some([(now[0] - start[0]) / s + n[0], (now[1] - start[1]) / s + n[1]])
-            }
-            _ => None,
-        }
+        self.carried(view).map(|(d, _)| d)
+    }
+
+    /// 拖动此刻的位移和吸附：每次按此刻的视口现算，不缓存（缓存会在拖动中缩放、平移后过时）。
+    fn carried(&self, view: &Viewport) -> Option<([f64; 2], Snapped)> {
+        let Gesture::Drag { moved: true, still: false, now, grip, from, .. } = self.gesture else { return None };
+        let d = carry(view, grip, now);
+        let Some(r) = from else { return Some((d, Snapped::default())) };
+        let at = [r[0] + d[0], r[1] + d[1], r[2] + d[0], r[3] + d[1]];
+        let s = snap::drag(at, self.others.iter(), self.tol * view.dpr / view.scale(), self.grid);
+        Some(([d[0] + s.nudge[0], d[1] + s.nudge[1]], s))
     }
 
     /// 手势进行中指针的样子（按下还没拖动的不算，点一下不闪握拳）。
@@ -447,8 +487,8 @@ impl Interact {
             return m;
         }
         match &self.gesture {
-            Gesture::Drag { moved: true, from: Some(_), .. } => {
-                for (slot, g) in m.guides.iter_mut().zip(self.snapped.guides) {
+            Gesture::Drag { .. } => {
+                for (slot, g) in m.guides.iter_mut().zip(self.carried(view).map_or([None; 2], |(_, s)| s.guides)) {
                     *slot = g.map(|g| {
                         let (a, b) = if g.axis == 0 { ([g.at, g.span[0]], [g.at, g.span[1]]) } else { ([g.span[0], g.at], [g.span[1], g.at]) };
                         [view.to_screen(a).map(|v| v as f32), view.to_screen(b).map(|v| v as f32)]
@@ -474,26 +514,6 @@ impl Interact {
         }
     }
 
-    /// 松手发出了 move：快照回来前这些卡按 delta 画。
-    pub fn settle(&mut self, ids: HashSet<Id>, delta: [f64; 2]) {
-        self.settle = Some(Settle { ids, delta, size: None });
-    }
-
-    /// 白板画上了 move 之后的快照：不再按乐观偏移画。
-    pub fn settled(&mut self) {
-        self.settle = None;
-    }
-
-    /// 松手后还在等快照的那批卡和偏移。
-    pub fn settling(&self) -> Option<(&HashSet<Id>, [f64; 2])> {
-        self.settle.as_ref().map(|s| (&s.ids, s.delta))
-    }
-
-    /// 改大小松手后还在等快照的那张卡和它的新尺寸。
-    pub fn settling_size(&self) -> Option<(Id, [f64; 2])> {
-        self.settle.as_ref().and_then(|s| s.size)
-    }
-
     /// 正在从连接点拖线时的预览：起点每帧按源卡此刻在屏上的矩形重算，缩放平移时紧跟卡片。
     pub fn link(&self, board: &Board) -> Option<Link> {
         match self.gesture {
@@ -516,7 +536,7 @@ impl Interact {
     /// 框选的矩形。
     pub fn marquee(&self) -> Option<Rect> {
         match self.gesture {
-            Gesture::Marquee { start, now, .. } => Some([start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])].map(|v| v as f32)),
+            Gesture::Marquee { start, now, moved: true, .. } => Some([start[0].min(now[0]), start[1].min(now[1]), start[0].max(now[0]), start[1].max(now[1])].map(|v| v as f32)),
             _ => None,
         }
     }
@@ -525,12 +545,78 @@ impl Interact {
     /// 窗口失焦或中断手势：清掉进行中的拖动/缩放/拉线态，防止卡死。
     pub fn cancel(&mut self) {
         self.gesture = Gesture::Idle;
+        self.last_handle = None;
         self.lift = None;
         self.one.clear();
-        self.snapped = Snapped::default();
     }
 
     pub fn busy(&self) -> bool {
         !matches!(self.gesture, Gesture::Idle)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 按下点 → 移动 → 落点：卡的落点 = 指针此刻的世界坐标 − 抓取偏移，不同缩放、不同 DPI，拖动中相机又缩放、平移过也一样。
+    #[test]
+    fn drop_lands_under_the_pointer() {
+        for (zoom, dpr) in [(1.0, 1.0), (0.37, 1.5), (2.4, 2.0), (0.8, 1.25)] {
+            let mut view = Viewport { pan: [120.0, -40.0], zoom, dpr, size: [1600.0, 900.0] };
+            let card = [310.0, 95.0];
+            let press = view.to_screen([card[0] - 23.0, card[1] + 11.0]);
+            let grip = view.to_world(press);
+            let held = [card[0] - grip[0], card[1] - grip[1]];
+            // 拖动中：滚轮绕指针缩放、触控板平移。
+            view.zoom_at([700.0, 300.0], 1.7, [0.05, 8.0]);
+            view.pan = [view.pan[0] + 55.0, view.pan[1] - 18.0];
+            let now = [905.0, 512.0];
+            let d = carry(&view, grip, now);
+            let landed = [card[0] + d[0], card[1] + d[1]];
+            let w = view.to_world(now);
+            for a in 0..2 {
+                assert!((landed[a] - (w[a] + held[a])).abs() < 1e-9, "zoom {zoom} dpr {dpr}: {landed:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn drag_marquee_click_clears_and_drag_selects_cards() {
+        let mut snap = Snapshot::default();
+        let region_id = Id(1);
+        snap.regions.insert(region_id, kb_domain::Region { id: region_id, name: "main".into(), bounds: [0.0; 4], style: None, page: None });
+        let node = kb_domain::Node { id: Id(10), title: "A".into(), kind: "note".into(), status: kb_domain::Status::Confirmed, body: String::new(), aliases: Vec::new() };
+        let inst = kb_domain::Instance { id: Id(100), node: Id(10), region: region_id, parent: None, pos: [0.0, 0.0], size: Some([200.0, 120.0]), style: None, pad: None, z: None };
+        snap.nodes.insert(Id(10), node);
+        snap.instances.push(inst);
+        let snap = std::sync::Arc::new(snap);
+        let theme = kb_theme::load(&[]).expect("内置主题");
+        let cfg = kb_scene::space::Config { geometry: kb_layout::space::Geometry { slot: [260.0, 240.0], pad: 40.0, scale: 1.0, pads: [24.0, 64.0], title_band: 0.1, title_max: 0.25 }, lines: 3 };
+        let mut board = Board::new(cfg);
+        let view = Viewport { pan: [500.0, 400.0], zoom: 1.0, dpr: 1.0, size: [1000.0, 800.0] };
+        let empty = HashSet::new();
+        let ui = kb_scene::Ui { selected: &empty, ..kb_scene::Ui::default() };
+        let _ = board.frame(&snap, &view, None, &theme, &ui, 1.0);
+
+        let mut g = Interact::new();
+        g.drag_marquee = true;
+        g.sel.set([Id(100)]);
+        let blank = [100.0, 100.0];
+        let t0 = Instant::now();
+        // 单击空白处（未拖过阈值）：清空选中并产生 Action::Tap。
+        assert!(g.press(blank, Mods::default(), &board, &view, t0, None, &|_| false, &theme.edit, false).is_none());
+        let act = g.release(Mods::default(), &view);
+        assert!(matches!(act, Some(Action::Tap(_))));
+        assert!(g.sel.cards().is_empty());
+
+        // 从空白处拖过卡片区域：框选命中卡片 Id(100)。
+        let t1 = t0 + Duration::from_secs(1);
+        assert!(g.press([350.0, 280.0], Mods::default(), &board, &view, t1, None, &|_| false, &theme.edit, false).is_none());
+        assert!(g.moved([650.0, 520.0], Mods::default(), &board).is_none());
+        assert!(g.sel.contains(&Id(100)));
+        assert!(g.marquee().is_some());
+        assert!(g.release(Mods::default(), &view).is_none());
+        assert!(g.sel.contains(&Id(100)));
     }
 }

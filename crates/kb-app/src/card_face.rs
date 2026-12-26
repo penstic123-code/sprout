@@ -21,6 +21,33 @@ use crate::card_looks::Looks;
 use crate::inbox_page::{Board, Item};
 use crate::{measure::Measure, paint::{raised, rows, sheet, style, text, title, width}};
 
+/// 无标题卡的短摘要：取正文首行清洗（去掉引用/标题/列表符号）并截断。
+fn snippet_line(body: &str) -> Option<String> {
+    let line = body
+        .lines()
+        .map(|l| l.trim().trim_start_matches(['>', '#', '-', '*', '+']).trim())
+        .find(|l| !l.is_empty() && !l.starts_with("!["))?;
+    let max_chars = 20;
+    let mut out = String::new();
+    for (i, ch) in line.chars().enumerate() {
+        if i >= max_chars {
+            out.push('…');
+            break;
+        }
+        out.push(ch);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// 复习和对话上的引用都能认出没有标题的摘录。
+pub fn chip_title(n: &kb_domain::Node) -> String {
+    let title = n.title.trim();
+    if !title.is_empty() { return title.to_owned(); }
+    snippet_line(&n.body).unwrap_or_else(|| {
+        if n.body.trim_start().starts_with("![") { "图片".to_string() } else { "未命名卡片".to_string() }
+    })
+}
+
 /// 一张卡画什么：收集盒里的卡，或一块白板。
 #[derive(Clone, Copy)]
 pub enum What<'a> {

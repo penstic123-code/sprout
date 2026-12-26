@@ -16,8 +16,6 @@ pub struct WindowRule {
     pub memo_size: [f32; 2],
     /// 拖拽改大小时的最小尺寸 [宽, 高]（逻辑像素）。
     pub min_size: [f32; 2],
-    /// 阅读模式小窗的最小宽度（逻辑像素）。
-    pub read_min_w: f32,
     /// 演示窗占可用区的默认宽高比例。
     pub demo: f32,
     /// 同时打开多个小窗时，每多一个的错开步长（逻辑像素）。

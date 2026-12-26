@@ -36,9 +36,9 @@ fn export_round_trip() {
     exec(&engine, "set_property", json!({ "node": a, "key": "tags", "value": "读书" }));
     exec(&engine, "connect", json!({ "from": a, "to": b, "type": "supports", "note": "佐证" }));
 
-    let frame = exec(&engine, "place", json!({ "node": hub, "region": "书房", "pos": [0.0, 0.0] }))["instance"].as_str().unwrap().to_string();
-    exec(&engine, "place", json!({ "node": a, "region": "书房", "pos": [-200.0, 0.0], "parent": frame }));
-    exec(&engine, "place", json!({ "node": b, "region": "书房", "pos": [200.0, 0.0], "parent": frame }));
+    let frame = exec(&engine, "place", json!({ "node": hub, "region": "书房", "new": true, "pos": [0.0, 0.0] }))["instance"].as_str().unwrap().to_string();
+    exec(&engine, "place", json!({ "node": a, "region": "书房", "new": true, "pos": [-200.0, 0.0], "parent": frame }));
+    exec(&engine, "place", json!({ "node": b, "region": "书房", "new": true, "pos": [200.0, 0.0], "parent": frame }));
     exec(&engine, "style", json!({ "target": frame, "style": "tint = \"sage\"" }));
     let ids: Vec<String> = store.snapshot().nodes.keys().map(|i| i.to_string()).collect();
 

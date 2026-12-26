@@ -6,11 +6,11 @@ use std::sync::Arc;
 
 use kb_scene::draw::{Align, Paint, Prim, Rect, Tile};
 use kb_theme::{NodeStyle, TextStyle, Theme};
-use kb_ui::Ui;
+use kb_ui::{Cursor, Flags, Id, Ui};
 
 use super::{
     study::{GRADES, Item, Reveal},
-    study_data::{Kind, Rich},
+    study_data::{Face, Kind, Rich},
     study_place::Places,
 };
 use crate::{measure::Measure, paint};
@@ -18,6 +18,7 @@ use crate::{measure::Measure, paint};
 /// 这一帧这张卡的状态（study.rs 算好）。
 pub struct View<'a> {
     pub item: &'a Item,
+    pub face: Option<&'a Face>,
     /// 卡包色名（None = 部件本来的样子）、卡包名（左上的签）。
     pub color: Option<&'a str>,
     pub tag: &'a str,
@@ -33,8 +34,8 @@ pub struct View<'a> {
     pub hint: Option<usize>,
     /// 画后面露出的两张卡底（飞走时不画：那叠留在原处，下一张从里面升起）。
     pub under: bool,
-    /// 能点的选项过渡后的样子（按选项的次序；不能点时空着）。
-    pub hot: &'a [NodeStyle],
+    /// 每张卡独立记住滚动位置，下一张从头开始。
+    pub scroll: Id,
 }
 
 fn style(theme: &Theme, part: &str, color: Option<&str>) -> NodeStyle {
@@ -56,7 +57,7 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
             paint::sheet(&mut out, [c[0] + dx, c[1] + dy, c[2] - dx, c[3] + dy], &under, d);
         }
     }
-    let Some(face) = &v.item.face else {
+    let Some(face) = v.face else {
         paint::sheet(&mut out, c, &card, d);
         ui.prims(out);
         return Vec::new();
@@ -76,48 +77,44 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
     let bh = t.line(d) * 0.45;
     let mid = (p.tag[1] + p.tag[3]) / 2.0;
     out.push(Prim::Fill { rect: [p.tag[0], mid - bh / 2.0, p.tag[0] + card.band * d, mid + bh / 2.0], radius: bh / 2.0, corner: 1.0, color: card.fill2.0 });
-    paint::text(&mut out, theme, [p.tag[0] + card.band * d + bh * 2.0, p.tag[1]], p.tag[2] - p.tag[0], v.tag, t, d, Align::Start);
+    let tag_x = p.tag[0] + card.band * d + bh * 2.0;
+    paint::text(&mut out, theme, [tag_x, p.tag[1]], (p.tag[2] - tag_x).max(0.0), v.tag, t, d, Align::Start);
     let mut fields = Vec::new();
     // 翻面前的问答只有问题、占满整张卡，右下一道小折角。
     let whole = face.kind == Kind::Qa && flips && !back;
     if whole {
         let area = [p.ask[0], p.tag[3], p.ask[2], p.answer[3]];
-        question(&mut out, theme, m, &face.question, area, &card, r.short, d);
+        question(ui, &mut out, theme, m, v.scroll.part("front"), &face.question, area, &card, r.short, d);
         fold(&mut out, c, &under, r.fold * d);
     } else {
         // 上问下答，中间一道细线。填空揭开后问题区换成整句（答案描卡包色线）。
         let ask = if face.kind == Kind::Cloze && back { &face.answer } else { &face.question };
-        question(&mut out, theme, m, ask, p.ask, &card, r.short, d);
+        question(ui, &mut out, theme, m, v.scroll.part("ask"), ask, p.ask, &card, r.short, d);
         let y = p.answer[1] - card.padding * d / 4.0;
         out.push(Prim::Fill { rect: [c[0], y, c[2], y + under.stroke.width * d], radius: 0.0, corner: 1.0, color: under.stroke.color.0 });
         let a = theme.ui_style("study_answer", &[]);
         match face.kind {
             Kind::Qa => {
                 if back || v.reveal == Reveal::Tear {
-                    answer(&mut out, theme, &face.answer, p.answer, &a.title, d);
+                    answer(ui, &mut out, theme, m, v.scroll.part("answer"), &face.answer, p.answer, &a.title, d, None);
                 }
             }
             Kind::Choice => {
-                let marks = choices(&mut out, theme, p, face.options.as_slice(), v, d);
-                // 钩 / 叉用 kb-ui 的图标（同评分钮）：先把前面的图元交出去，图标接着画在同一层变换里。
-                ui.prims(std::mem::take(&mut out));
-                for (r, icon) in marks {
-                    ui.icon(r, icon, "study_option");
-                }
-                if v.item.shown {
-                    let below = p.options.last().map_or(p.answer[1], |o| o[3] + card.padding * d / 2.0);
-                    answer(&mut out, theme, &face.answer, [p.answer[0], below, p.answer[2], p.answer[3]], &a.title, d);
-                }
+                // 选项和解析共用一个滚动区域，能同时看到判定和解释。
+                let empty = Rich::default();
+                let body = if v.item.shown { &face.answer } else { &empty };
+                answer(ui, &mut out, theme, m, v.scroll.part("choices"), body, p.answer, &a.title, d, Some((v, p)));
             }
             Kind::Write => {
                 if back {
-                    columns(&mut out, theme, &v.item.typed, &face.answer, p.answer, &a, &under, d);
+                    columns(ui, &mut out, theme, m, v.scroll, &v.item.typed, &face.answer, p.answer, &a, &under, d);
                 } else {
                     let f = theme.ui_style("study_field", &[]);
                     paint::sheet(&mut out, p.field, &f, d);
                     fields.push(p.field);
                     if v.reveal == Reveal::Tear {
-                        answer(&mut out, theme, &face.answer, [p.answer[0], p.field[3] + card.padding * d / 2.0, p.answer[2], p.answer[3]], &a.title, d);
+                        let hidden = [p.answer[0], p.field[3] + card.padding * d / 2.0, p.answer[2], p.answer[3]];
+                        answer(ui, &mut out, theme, m, v.scroll.part("write"), &face.answer, hidden, &a.title, d, None);
                     }
                 }
             }
@@ -142,8 +139,9 @@ pub fn draw(ui: &mut Ui, theme: &Theme, m: &mut Measure, p: &Places, v: &View, d
 }
 
 /// 问题：有图时左图右字（图圆角出血），短问题大字；在区域里竖着居中。
-fn question(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, q: &Rich, area: Rect, card: &NodeStyle, short: f32, d: f32) {
+fn question(ui: &mut Ui, out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, key: Id, q: &Rich, area: Rect, card: &NodeStyle, short: f32, d: f32) {
     let mut area = area;
+    if area[1] >= area[3] || area[0] >= area[2] { return; }
     let img = q.images.first();
     if let Some(src) = img {
         // 图占区域宽 img_w、3:2，竖着居中贴左边；字在它右边。
@@ -154,21 +152,71 @@ fn question(out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, q: &Rich, area:
         area[0] += w + card.padding * d / 2.0;
     }
     let t = if q.text.chars().count() as f32 <= short { &card.title } else { &card.body };
-    let h = height(m, theme, &q.text, t, area[2] - area[0], d);
+    let (t, h) = paragraph(m, theme, &q.text, t, area[2] - area[0], d);
     let align = if img.is_some() { Align::Start } else { Align::Center };
-    paint::text(out, theme, [area[0], (area[1] + area[3] - h) / 2.0], area[2] - area[0], &q.text, t, d, align);
+    let top = area[1].max((area[1] + area[3] - h) / 2.0);
+    scroll(ui, out, key, area, h, |_, out, dy| {
+        paint::text(out, theme, [area[0], top - dy], area[2] - area[0], &q.text, &t, d, align);
+    });
 }
 
-/// 答案区的字和图（图在字上面，3:2）。
-fn answer(out: &mut Vec<Prim>, theme: &Theme, a: &Rich, area: Rect, t: &TextStyle, d: f32) {
-    let mut y = area[1];
-    if let Some(src) = a.images.first() {
-        let w = (area[2] - area[0]) * theme.recall.study.img_w;
-        let h = (w * 2.0 / 3.0).min((area[3] - y) * 0.6);
-        image(out, [area[0], y, area[0] + w, y + h], src, theme.ui_style("study_option", &[]).radius * d, theme);
-        y += h + t.line(d) / 2.0;
+/// 复习要看完整题面，按实际换行量高，不能沿用预览的行数上限。
+fn paragraph(m: &mut Measure, theme: &Theme, text: &str, t: &TextStyle, w: f32, d: f32) -> (TextStyle, f32) {
+    let t = TextStyle { max_lines: (text.len() + 1) as f32, ..t.clone() };
+    let h = paint::rows(m, theme, text, &t, w, d).len() as f32 * t.line(d);
+    (t, h)
+}
+
+/// 让卡上的字和选项始终在卡片的变换内，滚动时命中区域跟着一起移动。
+fn scroll(ui: &mut Ui, out: &mut Vec<Prim>, key: Id, area: Rect, h: f32, draw: impl FnOnce(&mut Ui, &mut Vec<Prim>, f32)) {
+    if area[3] <= area[1] || area[2] <= area[0] { return; }
+    if h <= area[3] - area[1] {
+        draw(ui, out, 0.0);
+        return;
     }
-    paint::text(out, theme, [area[0], y], area[2] - area[0], &a.text, t, d, Align::Start);
+    ui.prims(std::mem::take(out));
+    ui.scroll(key, area, h, |ui, dy| {
+        draw(ui, out, dy);
+        ui.prims(std::mem::take(out));
+    });
+}
+
+/// 答案区由选项（仅选择题）、图片、文字按顺序组成，超长时一起滚动。
+fn answer(ui: &mut Ui, out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, key: Id, a: &Rich, area: Rect, t: &TextStyle, d: f32, choice: Option<(&View, &Places)>) {
+    if area[3] <= area[1] || area[2] <= area[0] { return; }
+    let w = area[2] - area[0];
+    let gap = theme.recall.study.option_gap * d;
+    let mut slots = Vec::new();
+    let mut y = area[1];
+    if let Some((v, p)) = choice && let Some(face) = v.face {
+        let opt = theme.ui_style("study_option", &[]);
+        let lh = opt.title.line(d);
+        let width = w - 2.0 * opt.padding * d - lh;
+        for ((text, _), r) in face.options.iter().zip(&p.options) {
+            let (style, h) = paragraph(m, theme, text, &opt.title, width, d);
+            let height = (r[3] - r[1]) + (h - lh).max(0.0);
+            slots.push(([r[0], y, r[2], y + height], style.max_lines, h));
+            y += height + gap;
+        }
+        if !slots.is_empty() && a.text.is_empty() && a.images.is_empty() { y -= gap; }
+    }
+    let iw = w * theme.recall.study.img_w;
+    let ih = (iw * 2.0 / 3.0).min((area[3] - area[1]) * 0.6);
+    let step = ih + t.line(d) / 2.0;
+    let (t, h) = paragraph(m, theme, &a.text, t, w, d);
+    let total = y - area[1] + step * a.images.len() as f32 + h;
+    scroll(ui, out, key, area, total, |ui, out, dy| {
+        if let Some((v, _)) = choice && let Some(face) = v.face {
+            ui.prims(std::mem::take(out));
+            choices(ui, out, theme, &slots, dy, &face.options, v, d);
+        }
+        let mut y = y - dy;
+        for src in &a.images {
+            image(out, [area[0], y, area[0] + iw, y + ih], src, theme.ui_style("study_option", &[]).radius * d, theme);
+            y += step;
+        }
+        paint::text(out, theme, [area[0], y], w, &a.text, &t, d, Align::Start);
+    });
 }
 
 /// 一张图：先铺内嵌底（解好之前、文件不在时露它），再在圆角里铺图。
@@ -181,9 +229,10 @@ fn image(out: &mut Vec<Prim>, r: Rect, src: &str, radius: f32, theme: &Theme) {
 }
 
 /// 选项：判前内嵌底（点了的多选是 _on 墨色那档）；判完选对的叶绿底 + 实心钩、对的没选淡叶绿 + 空心钩、选错的珊瑚底 + 叉，其余淡下去。
-fn choices(out: &mut Vec<Prim>, theme: &Theme, p: &Places, options: &[(String, bool)], v: &View, d: f32) -> Vec<(Rect, kb_ui::Icon)> {
+fn choices(ui: &mut Ui, out: &mut Vec<Prim>, theme: &Theme, slots: &[(Rect, f32, f32)], dy: f32, options: &[(String, bool)], v: &View, d: f32) {
     let mut marks = Vec::new();
-    for (i, ((text, right), r)) in options.iter().zip(&p.options).enumerate() {
+    for (i, ((text, right), (slot, cap, height))) in options.iter().zip(slots).enumerate() {
+        let r = [slot[0], slot[1] - dy, slot[2], slot[3] - dy];
         let on = v.item.picked.get(i).copied().unwrap_or(false);
         let (s, mark) = match (v.item.shown, on, *right) {
             (false, true, _) => (with_state(theme, "study_option", "on", v.color), None),
@@ -193,21 +242,28 @@ fn choices(out: &mut Vec<Prim>, theme: &Theme, p: &Places, options: &[(String, b
             (true, true, false) => (with_state(theme, "study_option", "on", Some("coral")), Some(kb_ui::Icon::Close)),
             (true, false, false) => (theme.ui_style("study_option", &["off"]), None),
         };
-        let s = v.hot.get(i).map_or_else(|| s.clone(), |h| paint::lifted(s.clone(), h));
-        let r = &paint::raised(*r, &s, d);
+        let s = if v.item.shown { s } else {
+            let hot = ui.hit(super::study::id("option").child(i), r, "study_option", Flags::default(), Cursor::Hand);
+            paint::lifted(s, &hot)
+        };
+        let r = &paint::raised(r, &s, d);
         paint::sheet(out, *r, &s, d);
         let pad = s.padding * d;
         let lh = s.title.line(d);
         let mut t = s.title.clone();
         t.opacity *= s.opacity;
-        paint::text(out, theme, [r[0] + pad, (r[1] + r[3] - lh) / 2.0], r[2] - r[0] - 2.0 * pad - lh, text, &t, d, Align::Start);
+        t.max_lines = *cap;
+        paint::text(out, theme, [r[0] + pad, (r[1] + r[3] - height) / 2.0], r[2] - r[0] - 2.0 * pad - lh, text, &t, d, Align::Start);
         // 判完的钩 / 叉在行尾，一行字高。
         if let Some(icon) = mark {
             let at = [r[2] - pad - lh, (r[1] + r[3] - lh) / 2.0];
             marks.push(([at[0], at[1], at[0] + lh, at[1] + lh], icon));
         }
     }
-    marks
+    ui.prims(std::mem::take(out));
+    for (r, icon) in marks {
+        ui.icon(r, icon, "study_option");
+    }
 }
 
 /// 部件 + 它的一个状态，再按色板 color 合（判完的选项：叶绿、珊瑚）。
@@ -218,14 +274,14 @@ fn with_state(theme: &Theme, part: &str, state: &str, color: Option<&str>) -> No
 }
 
 /// 作答揭开后：左右两栏"你写的 / 答案"，中间一道细线。
-fn columns(out: &mut Vec<Prim>, theme: &Theme, mine: &str, a: &Rich, area: Rect, s: &NodeStyle, line: &NodeStyle, d: f32) {
+fn columns(ui: &mut Ui, out: &mut Vec<Prim>, theme: &Theme, m: &mut Measure, key: Id, mine: &str, a: &Rich, area: Rect, s: &NodeStyle, line: &NodeStyle, d: f32) {
     let gap = theme.ui_style("study_card", &[]).padding * d / 2.0;
     let mid = (area[0] + area[2]) / 2.0;
     out.push(Prim::Fill { rect: [mid, area[1], mid + line.stroke.width * d, area[3]], radius: 0.0, corner: 1.0, color: line.stroke.color.0 });
     let head = s.minor.line(d) * 1.6;
     for (x0, x1, name, body) in [(area[0], mid - gap, "你写的", Rich { text: mine.to_string(), images: Vec::new() }), (mid + gap, area[2], "答案", a.clone())] {
         paint::text(out, theme, [x0, area[1]], x1 - x0, name, &s.minor, d, Align::Start);
-        answer(out, theme, &body, [x0, area[1] + head, x1, area[3]], &s.title, d);
+        answer(ui, out, theme, m, key.part(name), &body, [x0, area[1] + head, x1, area[3]], &s.title, d, None);
     }
 }
 
@@ -296,11 +352,4 @@ fn seal(out: &mut Vec<Prim>, theme: &Theme, r: Rect, radius: f32, t: f32, d: f32
     out.push(Prim::Unclip);
     out.push(Prim::Unturn);
     out.push(Prim::Unlayer);
-}
-
-/// 一段字排在宽 w 里大约多高（按量出的宽折行；硬换行各算一行），竖着居中用。
-fn height(m: &mut Measure, theme: &Theme, text: &str, t: &TextStyle, w: f32, d: f32) -> f32 {
-    let lines: f32 = text.lines().map(|l| ((paint::width(m, theme, l, t) * d / w.max(1.0)).ceil()).max(1.0)).sum();
-    let max = if t.max_lines > 0.0 { t.max_lines as f32 } else { f32::MAX };
-    lines.clamp(1.0, max) * t.line(d)
 }

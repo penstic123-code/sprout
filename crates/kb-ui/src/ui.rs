@@ -63,6 +63,8 @@ pub struct Ui<'a> {
     /// 这一帧指着的控件、正拖着的东西要的指针样子（cursor.rs）。
     pub(crate) cursor: Option<Cursor>,
     pub(crate) held: Option<Cursor>,
+    /// 正在 `through` 里：画的面、摆的控件都不登记命中（悬停签、拖动签只是看的）。
+    through: bool,
 }
 
 impl<'a> Ui<'a> {
@@ -76,7 +78,7 @@ impl<'a> Ui<'a> {
             st.looks.clear();
             st.looks_of = theme.version;
         }
-        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new(), waiting: false, cursor: None, held: None }
+        Self { theme, st, input, dpr, now, items: Vec::new(), overlay: Vec::new(), layer: Layer::BASE, events: Vec::new(), order: Vec::new(), clip: Vec::new(), waiting: false, cursor: None, held: None, through: false }
     }
 
     pub fn finish(mut self) -> Output {
@@ -119,7 +121,10 @@ impl<'a> Ui<'a> {
     /// 在 layer 这一层里摆 f 的内容。层要从下往上摆：后摆的画在上面；谁拿到指针看命中表，和摆的先后无关。
     pub fn layer<R>(&mut self, layer: Layer, f: impl FnOnce(&mut Self) -> R) -> R {
         let outer = std::mem::replace(&mut self.layer, layer);
+        // 弹层画在独立清单里，不继承外层裁剪。弹层自己的滚动区仍要裁掉不可见行的点击。
+        let saved = (layer == Layer::POPUP && outer != layer).then(|| std::mem::take(&mut self.clip));
         let out = f(self);
+        if let Some(clip) = saved { self.clip = clip; }
         self.layer = outer;
         out
     }
@@ -130,8 +135,28 @@ impl<'a> Ui<'a> {
     }
 
     /// 当前这一层盖住 rect：落在里面的指针归这一层（及更高的层），不再给下面的。
+    /// 画出来的面和控件已经自己登记（`hold`），这里只给没有面的整块（盖层页的整窗、聊天栏的壳、弹出层的整个平面）。
     pub fn claim(&mut self, rect: Rect) {
         self.st.hits.claim(self.layer, rect);
+    }
+
+    /// 在 f 里画的东西不登记命中、不挡指针：只是看的（悬停名字签、跟着指针的拖动签），指针照旧给下面。
+    pub fn through<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.through, true);
+        let out = f(self);
+        self.through = outer;
+        out
+    }
+
+    /// 画一块面（`draw_box`）、摆一个控件（`interact_as`）都经这里把它占的地方登记给当前层，调用方不用另写 claim：
+    /// 以前要各处手写，漏了的钮这一块在命中表里还归白板，点它等于点白板（板上的 ✓、缩放 100%、状态条的撤销都吃过这个亏）。
+    /// 裁剪框外的部分不占（滚出去的行不挡别处）；弹出层不受裁剪框限制，同 `reaches`。最底层不登记：没人登记的地方本来就归它。
+    pub(crate) fn hold(&mut self, rect: Rect) {
+        if self.through || self.layer == Layer::BASE {
+            return;
+        }
+        let r = self.clip.last().map_or(rect, |c| geom::intersect(*c, rect));
+        self.st.hits.claim(self.layer, r);
     }
 
     /// rect 有没有被更高的常驻层压着（上一帧的表）：排版用，压着就换个地方或不摆。
@@ -189,7 +214,7 @@ impl<'a> Ui<'a> {
 
     /// 指针在 rect 里、归当前这一层、也没被裁掉。弹出层不受所在裁剪框限制（它画在 overlay 里，也不被裁）。
     pub(crate) fn reaches(&self, rect: Rect) -> bool {
-        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && (self.in_popup() || self.clip.last().is_none_or(|c| geom::contains(*c, p)));
+        let inside = |p| geom::contains(rect, p) && self.st.hits.top(p) == self.layer && self.clip.last().is_none_or(|c| geom::contains(*c, p));
         self.input.pointer.is_some_and(inside)
     }
 
@@ -200,6 +225,8 @@ impl<'a> Ui<'a> {
 
     /// 同 `interact`，指着时的指针由控件说（能拖的是张开的手……）；灰掉的一律箭头，也不让下面的东西露出手来。
     pub(crate) fn interact_as(&mut self, id: Id, rect: Rect, enabled: bool, cursor: Cursor) -> Response {
+        // 灰掉的也占着：它画在那儿，指针不该穿过它落到下面。
+        self.hold(rect);
         self.cursor_over(rect, if enabled { cursor } else { Cursor::Arrow });
         if enabled {
             self.order.push(id);

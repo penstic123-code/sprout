@@ -7,6 +7,7 @@
 mod board_context;
 mod claude_code;
 mod codex;
+mod gemini_cli;
 mod compact;
 mod connect;
 mod demo_step;

@@ -36,12 +36,13 @@ fn fit(p: &Painter, ts: &TextStyle, h: f32) -> f32 {
 }
 
 /// 正文、清单、公式这类随卡片高低伸展的内容：看得见时按卡片剩下的高放满整行（改大卡片多露内容，改小截在整行上，ui-redesign.md「改大小」）；
-/// 量自然高度（`natural`，h 无穷大）时仍按样式的 max_lines 封顶。
+/// 量自然高度（`natural`，h 无穷大）时不封顶：卡的高跟内容 = 全部内容（主人 2026-12-07，design/canvas-objects.md「卡多高」）；
+/// 手拉矮的卡照旧截在整行上。max_lines 只决定看不看得见（`shown`）。
 fn fill(p: &Painter, ts: &TextStyle, h: f32) -> f32 {
     if !shown(ts) {
         return 0.0;
     }
-    if h.is_finite() { ((h + 0.5) / ts.line(p.k)).floor().max(0.0) } else { ts.max_lines.round() }
+    if h.is_finite() { ((h + 0.5) / ts.line(p.k)).floor().max(0.0) } else { f32::from(u16::MAX) }
 }
 
 fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
@@ -51,13 +52,13 @@ fn text(p: &mut Painter, s: &str, ts: &TextStyle, b: Room, al: Align) -> f32 {
 
 fn has(c: &Content, part: Part) -> bool {
     match part {
-        // 有正文、图片、清单或公式时，空标题不强制占行（例如默认无标题的 PDF 摘录卡）；完全空卡才画灰的"无标题"。
-        Part::Title => !c.title.is_empty() || (!c.image && c.body.is_empty() && c.items.is_empty() && c.formula.is_empty()),
+        // 有正文、图片、清单或公式时，空标题不强制占行（例如默认无标题的 PDF 摘录卡）；完全空卡才画灰的"无标题"。编辑中两槽都排。
+        Part::Title => c.editing || (!c.title.is_empty() && !c.repeated_title) || (!c.image && c.body.is_empty() && c.items.is_empty() && c.formula.is_empty()),
         Part::Sub => !c.sub.is_empty(),
         Part::Image => c.image,
         Part::Items => !c.items.is_empty(),
         Part::Formula => !c.formula.is_empty(),
-        Part::Body => !c.body.is_empty(),
+        Part::Body => c.editing || !c.body.is_empty(),
         Part::Source => !c.source.is_empty(),
         Part::Count => !c.count.is_empty(),
         Part::Rule => true,
@@ -67,7 +68,7 @@ fn has(c: &Content, part: Part) -> bool {
 
 /// 标题：均衡分行——折成两行以上时，把宽收到行数不变的最窄（同 CSS `text-wrap: balance`，末行不单挂一个字）；
 /// 先在每行字下面画标题装饰（荧光笔、下划线，[heading.*]），再写字。宽只按估宽（measure）二分几次，不碰字体。
-fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32 {
+fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, at: &mut Option<Rect>) -> f32 {
     let ts = &s.title;
     let shown = p.shown(&c.title);
     let n = fit(p, ts, b.h).max(0.0) as usize;
@@ -76,7 +77,7 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
     let full = b.w / p.k;
     let mut lines = wrap(full);
     let mut w = full;
-    if lines.len() > 1 && !cut(&lines) {
+    if !c.editing && lines.len() > 1 && !cut(&lines) {
         let (mut lo, mut hi) = (full / lines.len() as f32, full);
         for _ in 0..6 {
             let mid = (lo + hi) / 2.0;
@@ -91,7 +92,17 @@ fn title(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align) -> f32
         heading(p, &s.hl, ts, &lines, b, al);
     }
     let n = fit(p, ts, b.h);
-    p.title(&c.title, ts, b.x, b.y, b.w, al, n)
+    let h = p.title(&c.title, ts, b.x, b.y, b.w, al, n);
+    if !p.dry {
+        *at = Some(placed(b, al, h));
+    }
+    h
+}
+
+/// 一槽排在哪（屏幕像素矩形）：居中时 x 是中线。
+fn placed(b: Room, al: Align, h: f32) -> Rect {
+    let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
+    [x, b.y, x + b.w, b.y + h]
 }
 
 /// 标题装饰压在字下面，一行一条（几何在 decor.rs，浮条胶囊同用）。
@@ -114,23 +125,24 @@ fn slot(
     b: Room,
     al: Align,
     card: &Card,
-    checks: &mut Vec<(usize, Rect)>,
-    play: &mut Option<Rect>,
-    links: &mut Vec<(kb_domain::Id, Rect)>,
-    rows: &mut Vec<(usize, f32)>,
+    hits: &mut FootHits,
 ) -> f32 {
     let detail = shown(&s.body);
     match part {
-        Part::Title => title(p, s, c, b, al),
+        Part::Title => title(p, s, c, b, al, &mut hits.title),
         Part::Body => {
             let n = fill(p, &s.body, b.h);
             // 卡上有页上笔迹才记每块起在哪（笔迹按挂着的那块定位，card_ink.rs）。
             if !p.dry && !c.ink.is_empty() {
-                rows.extend(card_ink::block_rows(c, &s.body, [b.x, b.y, b.w], p.k, n));
+                hits.rows.extend(card_ink::block_rows(c, &s.body, [b.x, b.y, b.w], p.k, n));
             }
-            p.styled_links(&c.body, &c.body_spans, &c.body_links, &s.body, b.x, b.y, b.w, al, n, links)
+            let h = p.styled_links(&c.body, &c.body_spans, &c.body_links, &s.body, b.x, b.y, b.w, al, n, &mut hits.links);
+            if !p.dry {
+                hits.body = Some(placed(b, al, h));
+            }
+            h
         }
-        Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, play),
+        Part::Image if skin.far_image => image(p, s, c, b, al, skin, card, &mut hits.play),
         _ if !detail => 0.0,
         Part::Sub => text(p, &c.sub, &s.tag, b, al),
         Part::Source => text(p, &format!("— {}", c.source), &s.tag, b, al),
@@ -140,8 +152,8 @@ fn slot(
             let n = fill(p, &ts, b.h);
             p.text(&c.formula, &ts, b.x, b.y, b.w, al, n)
         }
-        Part::Items => items(p, s, c, b, al, checks),
-        Part::Image => image(p, s, c, b, al, skin, card, play),
+        Part::Items => items(p, s, c, b, al, &mut hits.checks),
+        Part::Image => image(p, s, c, b, al, skin, card, &mut hits.play),
         Part::Rule => rule(p, s, b, al),
         Part::Foot => 0.0,
     }
@@ -205,17 +217,33 @@ fn rule(p: &mut Painter, s: &NodeStyle, b: Room, al: Align) -> f32 {
 
 /// 图片槽：图是这张卡的主体，铺满内容区的宽。先铺一块 fill2（桌面色）的图位：图在后台解码，解好之前看到的就是它；
 /// 渲染器报解不开（文件不在、坏图）的，图位正中加一枚淡墨的图片线图（[photo]）。远景不到这里（slot 里 detail 为假就不画）。
-/// grow（皮肤数据）：铺满给它的高（layout 已经给后面的槽留出了地方），否则按宽的固定比例。
+/// 图从不裁（design/canvas-objects.md「卡多高」）：知道比例（`image_want`）就按比例要高，给的高不够时整张图按比例缩小、居中；
+/// 不知道比例时 grow（皮肤数据）铺满给它的高（layout 已经给后面的槽留出了地方），否则按 [photo] ratio。
 /// bleed（满版照片，restyle-v3.md 2.4）：图不留边，从卡顶铺到两边，裁进卡的圆角和角形；占的高仍从槽顶量起。
 #[allow(clippy::too_many_arguments)]
 fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: &Skin, card: &Card, play: &mut Option<Rect>) -> f32 {
-    let h = if skin.grow { b.h } else { b.h.min(b.w * 0.62) };
+    let want = image_want(c, b, skin, card);
+    let h = match want {
+        Some(want) => want.min(b.h),
+        None if skin.grow && b.h.is_finite() => b.h,
+        None => b.h.min(b.w * p.theme.photo.ratio),
+    };
     if h < s.padding * p.k {
         return 0.0;
     }
     let x = if al == Align::Center { b.x - b.w / 2.0 } else { b.x };
     let [cx0, cy0, cx1, _] = card.rect;
-    let (rect, clip) = if skin.bleed { ([cx0, cy0, cx1, b.y + h], true) } else { ([x, b.y, x + b.w, b.y + h], false) };
+    let short = want.is_some_and(|w| w > h + 0.5);
+    let (rect, clip) = match (short, c.aspect) {
+        // 高不够（手拉矮了的卡）：按比例缩小，居中在槽里。
+        (true, Some(a)) => {
+            let w = (h * a).min(b.w);
+            let x0 = x + (b.w - w) / 2.0;
+            ([x0, b.y, x0 + w, b.y + h], false)
+        }
+        _ if skin.bleed => ([cx0, cy0, cx1, b.y + h], true),
+        _ => ([x, b.y, x + b.w, b.y + h], false),
+    };
     if p.dry {
         return h;
     }
@@ -236,6 +264,13 @@ fn image(p: &mut Painter, s: &NodeStyle, c: &Content, b: Room, al: Align, skin: 
         p.out.push(Prim::Unclip);
     }
     h
+}
+
+/// 整张图不裁要多高（槽顶量起，像素）：宽 / 比例；满版的图从卡顶铺到卡两边，所以按卡宽算、再减去卡顶到槽顶那一截。
+/// 量（natural）和画用这同一条，放进来的照片的高就正好是图的比例。不知道比例是 None。
+fn image_want(c: &Content, b: Room, skin: &Skin, card: &Card) -> Option<f32> {
+    let a = c.aspect.filter(|a| *a > 0.0)?;
+    Some(if skin.bleed { (card.rect[2] - card.rect[0]) / a - (b.y - card.rect[1]) } else { b.w / a })
 }
 
 /// 视频卡图位正中的圆形播放按钮（纸色底、细边、实心三角 [doodle.play]），返回它的命中矩形。
@@ -349,9 +384,12 @@ fn foot_places(s: &NodeStyle, skin: &Skin, c: &Content, paper: Rect, k: f32) -> 
     (places, mid)
 }
 
-/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条、正文双链。
+/// 卡面上点得到的几样（屏幕像素命中框，画卡片的那一回顺手给出）："⋯"、待办方框、音视频播放/暂停钮、录音卡可拖动波形条、正文双链；
+/// 还有标题、正文两槽排在哪：编辑时输入框就盖在这里（node.rs `edit_box`），编辑和平时是同一次排版，收掉编辑卡面不变。
 #[derive(Clone, Default)]
 pub struct FootHits {
+    pub title: Option<Rect>,
+    pub body: Option<Rect>,
     pub more: Option<Rect>,
     pub checks: Vec<(usize, Rect)>,
     pub play: Option<Rect>,
@@ -435,25 +473,29 @@ pub fn layout(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, paper: R
         bottom = bottom.min(paper[3] - s.foot.row * p.k);
     }
     let names: Vec<Part> = skin.slots.iter().copied().filter(|n| !claimed.contains(n) && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
-    // T7 标题占满：装饰主动选了“大标题”，或有底纸的纯标题卡（没有正文/图片/清单等其他槽）→ 走 glance 同一套居中放大标题。
-    let forced_big = skin.decor.contains(&kb_theme::Decor::TitleFill);
-    let title_only = !c.title.is_empty() && s.fill.0[3] > 0.0 && names == [Part::Title];
-    if (forced_big || title_only) && !c.far_title().is_empty() {
+    let col = Column { s, skin, c, x, w, al, gap, card };
+    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut FootHits::default());
+    // 只有标题的卡标题上下居中；有别的槽或正在编辑时从上往下排（打正文第一字时不跳动）。
+    let solo = !c.editing && names.contains(&Part::Title) && names.iter().all(|&n| n == Part::Title || (n == Part::Body && c.body.is_empty()));
+    let top = if al == Align::Center || solo { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
+    // T7 标题占满：装饰主动选了"大标题"，或有底纸的纯标题卡 → 走 glance 同一套居中放大标题。
+    // 编辑中照常排（输入框盖在普通标题上）；进出编辑那一下按 s.typing（kb-motion 缓的）在两种样子之间缓。
+    let rest = 1.0 - s.typing;
+    if (big_title(skin) || (solo && s.fill.0[3] > 0.0)) && rest > 0.0 && !c.far_title().is_empty() {
         if !p.dry {
             let big_area = [area[0], area[1], area[2], bottom.min(area[3])];
-            crate::glance::paint_big_title(p, big_area, s, c.far_title(), &p.theme.lod);
+            let left = if al == Align::Center { x - w / 2.0 } else { x };
+            crate::glance::paint_big_title(p, big_area, s, c.far_title(), &p.theme.lod, rest, [left, top], w);
         }
         return hits;
     }
-    let col = Column { s, skin, c, x, w, al, gap, card };
-    let mut dummy = Vec::new();
-    let mut dummy_play = None;
-    let mut dummy_links = Vec::new();
-    let mut dummy_rows = Vec::new();
-    let free = area[3] - area[1] - col.stack(p, &names, area[1] + pv, bottom, true, &mut dummy, &mut dummy_play, &mut dummy_links, &mut dummy_rows);
-    let top = if al == Align::Center { area[1] + free / 2.0 } else { area[1] + pv.min(free / 2.0) };
-    col.stack(p, &names, top, bottom, false, &mut hits.checks, &mut hits.play, &mut hits.links, &mut hits.rows);
+    col.stack(p, &names, top, bottom, false, &mut hits);
     hits
+}
+
+/// 卡面只写一个居中放大的标题（T7「大标题」：标题装饰 [heading.big] 给皮肤加上 TitleFill）。排版（layout）和浮条缩样（mini.rs）同这一条。
+pub fn big_title(skin: &Skin) -> bool {
+    skin.decor.contains(&kb_theme::Decor::TitleFill)
 }
 
 /// 内容区 area 里的字栏（屏幕像素）：左右让出内边距，上下留白不超过"一行标题正好居中"所需（标签那么矮的形状里标题也放得下）。
@@ -480,15 +522,15 @@ impl Column<'_> {
     /// 排 names，返回用掉的高（不含最后一道空）。dry：只量不画。
     /// 皮肤 grow 时图片槽先量出它后面的槽要多高，自己只拿剩下的。
     #[allow(clippy::too_many_arguments)]
-    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, checks: &mut Vec<(usize, Rect)>, play: &mut Option<Rect>, links: &mut Vec<(kb_domain::Id, Rect)>, rows: &mut Vec<(usize, f32)>) -> f32 {
+    fn stack(&self, p: &mut Painter, names: &[Part], top: f32, bottom: f32, dry: bool, hits: &mut FootHits) -> f32 {
         let mut y = top;
         for (i, &n) in names.iter().enumerate() {
             if bottom - y < self.gap {
                 break;
             }
-            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, checks, play, links, rows) + self.gap } else { 0.0 };
+            let rest = if n == Part::Image && self.skin.grow { self.stack(p, &names[i + 1..], 0.0, f32::INFINITY, true, hits) + self.gap } else { 0.0 };
             p.dry = dry;
-            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, checks, play, links, rows);
+            let h = slot(p, n, self.s, self.skin, self.c, Room { x: self.x, y, w: self.w, h: bottom - y - rest }, self.al, self.card, hits);
             if h > 0.0 {
                 y += h + self.gap;
             }
@@ -504,25 +546,21 @@ pub fn inset(r: f32) -> f32 {
     r * 0.29
 }
 
-/// 内容自然要多高（像素，含上下内边距和圆角缩进）：自由文字按字算高、照片按画面比例算高都从这里量（fit.rs）。
-/// 不含图片槽：图片的高由调用方按比例加。圆角按宽封顶（sheet::radius 的另一半按高封顶，高正是要量的，
-/// 内容装得下的纸不会矮到那一步）。
+/// 内容自然要多高（像素，含上下内边距和圆角缩进）：卡多高（fit.rs）全从这里量，图片槽按图的比例（`image_want`）。
+/// 圆角按宽封顶（sheet::radius 的另一半按高封顶，高正是要量的，内容装得下的纸不会矮到那一步）。
 pub fn natural(p: &mut Painter, s: &NodeStyle, skin: &Skin, c: &Content, width: f32) -> f32 {
     let al = if skin.align == SkinAlign::Center { Align::Center } else { Align::Start };
     let pad = s.padding * p.k;
     let inset = inset((s.radius * p.k).min(width / 2.0));
     let w = width - inset * 2.0;
     let footed = footed(s, skin, c, &[]);
-    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| *n != Part::Image && has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
-    let card = Card { rect: [0.0; 4], shape: [0.0, 1.0], missing: false };
+    let names: Vec<Part> = skin.slots.iter().copied().filter(|n| has(c, *n) && !(footed && in_foot(skin, c, *n))).collect();
+    // 槽从 0 排起，卡顶在它上面一个"内边距 + 圆角缩进"处（满版的图从卡顶量）。
+    let card = Card { rect: [0.0, -(pad + inset), width, 0.0], shape: [0.0, 1.0], missing: false };
     let col = Column { s, skin, c, x: pad, w: w - pad * 2.0, al, gap: gap(pad), card: &card };
     // 页脚那一行占纸底 row 高，比底下的留白高就按它算（同 layout 里内容排到这一行上沿为止）。
     let bottom = if footed { (pad + inset).max(s.foot.row * p.k) } else { pad + inset };
-    let mut dummy = Vec::new();
-    let mut dummy_play = None;
-    let mut dummy_links = Vec::new();
-    let mut dummy_rows = Vec::new();
-    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut dummy, &mut dummy_play, &mut dummy_links, &mut dummy_rows) + pad + inset + bottom
+    col.stack(p, &names, 0.0, f32::INFINITY, true, &mut FootHits::default()) + pad + inset + bottom
 }
 
 #[cfg(test)]
@@ -627,7 +665,7 @@ mod tests {
         }
     }
 
-    /// T5（闪卡底边）与 T7（无正文卡默认大标题 + 装饰选大标题隐藏正文）。
+    /// T5（闪卡底边）与 T7（无正文卡平时默认大标题占满、编辑中回到普通字号缓过去 + 装饰选大标题隐藏正文）。
     #[test]
     fn flash_edge_and_title_fill_behave_as_designed() {
         let theme = kb_theme::load(&[]).unwrap();
@@ -638,7 +676,14 @@ mod tests {
         let mut normal_out = Vec::new();
         NodeView { style: &style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: false, missing: false }.paint(&mut normal_out);
         let big_size = normal_out.iter().find_map(|p| if let Prim::Text(t) = p { Some(t.size) } else { None }).unwrap();
-        assert!(big_size > style.title.size, "无正文卡标题应放大占满: big={big_size}, base={}", style.title.size);
+        assert!(big_size > style.title.size, "有底纸的无正文卡平时默认走大标题占满: big={big_size}, normal={}", style.title.size);
+
+        // 进入编辑（typing = 1.0）：回退到普通标题字号供输入框无缝贴合。
+        let mut edit_style = style.clone();
+        edit_style.typing = 1.0;
+        let edit_nv = NodeView { style: &edit_style, skin: look.skin, center: [110.0, 80.0], zoom: 1.0, dpr: 1.0, content: &content, kind_name: "", sound: Sound::default(), theme: &theme, seed: 1, editing: true, missing: false };
+        let eb = edit_nv.edit_box();
+        assert_eq!(eb.title.expect("编辑框给出标题槽").size, style.title.size, "编辑中回到普通标题字号");
 
         content.flash = true;
         let mut flash_out = Vec::new();

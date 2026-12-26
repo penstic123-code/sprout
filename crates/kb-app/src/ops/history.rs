@@ -75,9 +75,11 @@ impl Worker {
 
     /// 撤销一组：整组合成一个操作（命令层 undo，一次事务）。整组撤不动（后来又被改过的对象不强撤，或最早的几条已归档）
     /// 就退成一条一条试，撤成的进重做栈，撤不动的留在撤销栈里原位——整轮 AI 撤了一半，剩下的既撤不动也做不回，所以不丢。
-    pub(super) fn undo_group(&mut self, group: Vec<String>) {
+    pub(super) fn undo_group(&mut self, group: Vec<String>) -> bool {
         let undone: Vec<String> = if self.run("undo", json!({ "ops": group })).is_some() {
             group.clone()
+        } else if group.len() == 1 {
+            return false;
         } else {
             let done: Vec<String> = group.iter().rev().filter(|op| self.run("undo", json!({ "ops": [op] })).is_some()).cloned().collect();
             done.into_iter().rev().collect()
@@ -85,9 +87,11 @@ impl Worker {
         // 撤成的操作从栈里拿掉（不一定正好是一整组：收件箱一行的撤销只撤批里的一条）；撤不动的留在原位。
         self.history.undo.iter_mut().for_each(|g| g.retain(|op| !undone.contains(op)));
         self.history.undo.retain(|g| !g.is_empty());
+        let complete = !group.is_empty() && undone.len() == group.len();
         if !undone.is_empty() {
             self.history.redo.push(undone);
         }
+        complete
     }
 
     /// 重做最近撤销的动作：整组合成一个新操作，成为新的一组；做不了（后来又改过同一个对象）整组留在重做栈里。

@@ -29,14 +29,21 @@ pub fn pick(all: &[Candidate], budget: usize) -> Vec<usize> {
         let (x, y) = (&all[i], &all[j]);
         (!y.suggested, y.confirmed)
             .cmp(&(!x.suggested, x.confirmed))
-            .then(y.weight.total_cmp(&x.weight))
-            .then(y.reach.total_cmp(&x.reach))
-            .then(x.tie.cmp(&y.tie))
+            .then_with(|| y.weight.total_cmp(&x.weight))
+            .then_with(|| y.reach.total_cmp(&x.reach))
+            .then_with(|| x.tie.cmp(&y.tie))
+            .then_with(|| i.cmp(&j))
     };
     let (mut near, mut rest): (Vec<usize>, Vec<usize>) = (0..all.len()).partition(|&i| all[i].near);
-    near.sort_by(cmp);
-    rest.sort_by(cmp);
-    rest.truncate(budget.saturating_sub(near.len()));
+    near.sort_unstable_by(cmp);
+    let keep = budget.saturating_sub(near.len());
+    if keep == 0 { return near; }
+    // 全景可能有上万条候选。只排最终可见的那部分，原下标作末位比较，等分时仍按输入顺序。
+    if keep < rest.len() {
+        rest.select_nth_unstable_by(keep, cmp);
+        rest.truncate(keep);
+    }
+    rest.sort_unstable_by(cmp);
     near.extend(rest);
     near
 }
@@ -59,5 +66,28 @@ mod tests {
         // 预算为 4 时，3 条 near 全部保留 + 1 条最高权重的非 near。
         let picked4 = pick(&all, 4);
         assert_eq!(picked4, vec![2, 1, 0, 3]);
+    }
+
+    #[test]
+    fn partial_selection_matches_full_stable_order_even_at_ties() {
+        let all: Vec<_> = (0..10_000).map(|i| {
+            let mut c = cand(i % 211 == 0, (i % 3) as f32);
+            c.confirmed = i % 5 != 0;
+            c.suggested = i % 7 == 0;
+            c.reach = (i % 4) as f32;
+            c.tie = (i % 3, i % 2);
+            c
+        }).collect();
+        let mut ordered: Vec<_> = (0..all.len()).collect();
+        ordered.sort_by(|&i, &j| {
+            let (x, y) = (&all[i], &all[j]);
+            (y.near, !y.suggested, y.confirmed).cmp(&(x.near, !x.suggested, x.confirmed))
+                .then(y.weight.total_cmp(&x.weight)).then(y.reach.total_cmp(&x.reach)).then(x.tie.cmp(&y.tie))
+        });
+        let near = all.iter().filter(|c| c.near).count();
+        for budget in [0, 1, near, near + 1, 120, 250, all.len() - 1, all.len(), all.len() + 1] {
+            assert_eq!(pick(&all, budget), ordered[..budget.max(near).min(all.len())]);
+        }
+        assert!(pick(&[], 0).is_empty());
     }
 }

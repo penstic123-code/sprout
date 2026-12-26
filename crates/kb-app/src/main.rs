@@ -1,3 +1,5 @@
+#![cfg_attr(all(not(debug_assertions), not(feature = "shots")), windows_subsystem = "windows")]
+
 //! Sprout 程序入口（名字在 brand.rs）。
 //!
 //!   kb-app [知识库文件夹]     打开知识库画出来（不写就开上次开的库；第一次是文档文件夹里的"Sprout 教程库"，library.rs）
@@ -14,6 +16,8 @@
 
 mod board_act;
 mod brand;
+mod card_measure;
+mod image_aspect;
 mod selection;
 mod board_menu;
 mod board_list;
@@ -29,12 +33,14 @@ mod board_status;
 mod board_create;
 mod board_frame;
 mod canvas;
+mod cross_drop;
 mod cursor;
 mod intents;
 mod layers;
 mod escape;
 mod nav;
 mod page_head;
+mod overlay;
 mod overlays;
 mod page;
 mod page_edit;
@@ -42,9 +48,7 @@ mod page_ink;
 mod page_keys;
 mod page_pen;
 mod page_shell;
-mod page_view;
 mod page_doc;
-mod focus_view;
 #[cfg(feature = "shots")]
 mod focus_shots;
 mod play_order;
@@ -52,8 +56,6 @@ mod press;
 #[cfg(feature = "shots")]
 mod play_shots;
 mod play_view;
-#[cfg(feature = "shots")]
-mod page_shots;
 mod page_text;
 mod page_typing;
 mod paint;
@@ -80,8 +82,6 @@ mod plan_page;
 mod plan_shots;
 mod user_page;
 #[cfg(feature = "shots")]
-mod user_page_shots;
-#[cfg(feature = "shots")]
 mod study_shots;
 mod stage;
 mod ai;
@@ -94,6 +94,7 @@ mod bench_map;
 mod bench_pages;
 mod board_bar;
 mod camera;
+mod last_view;
 #[cfg(feature = "shots")]
 mod aidemo_board_shots;
 #[cfg(feature = "shots")]
@@ -130,11 +131,14 @@ mod proposal_bar;
 mod proposal_shots;
 mod edit;
 mod edit_flow;
+mod edit_press;
 mod egui_layer;
 #[cfg(feature = "shots")]
 mod fake;
 #[cfg(feature = "shots")]
 mod full_shots;
+#[cfg(feature = "shots")]
+mod map_shots;
 mod focus;
 mod toolbar;
 mod toolbar_set;
@@ -148,10 +152,6 @@ mod stroke_save;
 mod pen;
 mod interact;
 mod me_data;
-mod me_layout;
-mod me_page;
-#[cfg(feature = "shots")]
-mod me_shots;
 mod measure;
 mod name_edit;
 mod note_edit;
@@ -163,6 +163,8 @@ mod float_window;
 mod demo_steps;
 mod ai_board;
 mod ai_board_view;
+#[cfg(test)]
+mod claim_tests;
 mod ai_motion;
 #[cfg(feature = "shots")]
 mod layer_shots;
@@ -235,6 +237,11 @@ mod library_move;
 mod vault;
 #[cfg(feature = "shots")]
 mod wall;
+mod hotkey;
+mod quick_memo;
+#[cfg(feature = "shots")]
+mod quick_shots;
+mod sys_tray;
 mod window;
 mod cli;
 #[cfg(feature = "shots")]
@@ -270,14 +277,16 @@ fn main() {
     kb_render::urgent();
     let cli = cli::Cli::parse();
 
-    let look = settings::Look::load_or_default(cli.folder.as_deref());
-    // 桌面风格：--style 给了就用它，否则读设置 [look] style。
-    let style = cli.value("--style").map(Into::into).unwrap_or(look.style);
-    let files = themes::Files::new(cli.value("--theme").map(Into::into), look.fonts, style);
     #[cfg(feature = "shots")]
-    let files = match tools::run(&cli, files) {
-        Ok(()) => return,
-        Err(files) => files,
+    let mut files = {
+        let look = settings::Look::load_or_default(cli.folder.as_deref());
+        // 桌面风格：--style 给了就用它，否则读设置 [look] style。
+        let style = cli.value("--style").map(Into::into).unwrap_or(look.style);
+        let files = themes::Files::new(cli.value("--theme").map(Into::into), look.fonts, style);
+        match tools::run(&cli, files) {
+            Ok(()) => return,
+            Err(files) => files,
+        }
     };
 
     // 文档线程全程序只在这里起一条；书页位图和取文字各取自己的客户端。
@@ -290,6 +299,16 @@ fn main() {
             std::process::exit(1)
         })
     }, |f| (f, None));
+    // 正常启动与重启换库时用解析出来的真实知识库路径加载主题风格和字体设置。
+    let look = settings::Look::load_or_default(Some(folder.as_path()));
+    let style = cli.value("--style").map(Into::into).unwrap_or(look.style);
+    #[cfg(not(feature = "shots"))]
+    let files = themes::Files::new(cli.value("--theme").map(Into::into), look.fonts, style);
+    #[cfg(feature = "shots")]
+    {
+        files.fonts = look.fonts;
+        files.style = style;
+    }
     crash::set_vault(folder.clone());
     let (v, engine) = open_or_exit(&folder, false, cli.has("--relaunch"));
     vault::attach_retrieval(&v, &folder);

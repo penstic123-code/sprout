@@ -42,7 +42,7 @@ impl Retriever for Retrieval {
         let mut hits: Vec<Hit> = fused
             .iter()
             .filter_map(|id| snap.nodes.get(id))
-            .filter(|n| findable(n))
+            .filter(|n| n.findable())
             // 先滤后截：被合并的卡占了名额再被滤掉，结果会少于 limit。
             .take(limit)
             .map(|n| {
@@ -86,12 +86,6 @@ impl Retriever for Retrieval {
     }
 }
 
-/// 被合并的卡不进检索：正文已经并进主卡，白板上也没有它了（design/organize.md 去重）；扔进废纸篓的同样（`Status::gone`）。
-/// 被取代的照常出现（白板上还在，淡化），搜索结果带着状态，AI 分得清。
-fn findable(n: &Node) -> bool {
-    !n.status.gone()
-}
-
 /// 种子节点沿可走的关系各扩一层，返回新邻居的 id（不含种子），最多 `limit` 个。
 fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> Vec<Id> {
     let mut seen: HashSet<Id> = seeds.iter().copied().collect();
@@ -99,7 +93,7 @@ fn expand(snap: &Snapshot, seeds: &[Id], limit: usize, min_confidence: f32) -> V
     for &id in seeds {
         for r in snap.relations.iter().filter(|r| (r.from == id || r.to == id) && r.trusted(min_confidence)) {
             let other = if r.from == id { r.to } else { r.from };
-            if out.len() < limit && snap.nodes.get(&other).is_some_and(findable) && seen.insert(other) {
+            if out.len() < limit && snap.nodes.get(&other).is_some_and(Node::findable) && seen.insert(other) {
                 out.push(other);
             }
         }

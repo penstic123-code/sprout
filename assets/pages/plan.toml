@@ -37,3 +37,16 @@ kind = "view"
 at = [0, 12]
 size = [30, 16]
 data = { title = "本周", show = "calendar", span = "week", query = { filter = [{ key = "due", op = "exists" }, { key = "done", op = "ne", value = "true" }] } }
+
+# 本月档（顶行开关，kb-app plan_page/）：本月日历 + 记录热力（吸收自原主页默认块）。
+[[component]]
+kind = "view"
+at = [0, 7]
+size = [30, 13]
+data = { title = "本月日历", show = "calendar", span = "month", query = { filter = [{ key = "due", op = "exists" }] } }
+
+[[component]]
+kind = "view"
+at = [0, 20]
+size = [30, 6]
+data = { title = "记录热力", show = "heatmap" }

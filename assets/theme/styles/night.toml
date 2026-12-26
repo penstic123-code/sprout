@@ -1,0 +1,82 @@
+# 夜读（全暗暖炭纸护眼模式）：桌面、外壳与纸面（卡片、EPUB/PDF 阅读纸页、聚焦看、速记小窗）全部沉入低眩光暖炭灰，
+# 字走柔和暖米白、不刺眼，适合深夜长时间阅读、批注与排白板。
+[tokens]
+desk    = "#141312"
+tray    = "#100F0E"
+inset   = "#272522"
+panel   = "#1B1A18"
+face    = "#23211F"
+hover   = "#FFF8EB0E"
+sink    = "#131210"
+ink     = "#EAE3D7"
+ink2    = "#B8B1A5"
+ink3    = "#8F887E"
+select  = "mix($ink2, $clear, 0.82)"
+ink4    = "mix($ink, $clear, 0.76)"
+shade   = "#000000"
+hair    = "#FFF8EB14"
+track   = "#FFF8EB14"
+sticky     = "#52472E"
+ink_sticky = "#EFE6CE"
+# ── 纸上的一套：温润暖炭暗纸（不再是刺眼的亮象牙白）
+paper      = "#201E1C"
+paper_ink  = "#EAE3D7"
+paper_ink2 = "#BDB6AA"
+paper_ink3 = "#8C857B"
+paper_hair = "#FFF8EB14"
+kraft      = "#2C241B"
+graph_blue = "#1E2630"
+rule_blue  = "#587694"
+rule_red   = "#9E5550"
+link_blue  = "#6BA6E8"
+seal       = "#2F2C27"
+spine_ink_dark  = "#24211D"
+spine_ink_light = "#F4EFE6"
+badge_ink       = "#24211D"
+# ── 外壳与暗纸落影
+sh_e1l_near = { blur = 2,  dy = 1,  spread = 0,   color = "#00000080" }
+sh_e1l_far  = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
+sh_e1_near  = { blur = 2,  dy = 1,  spread = 0,   color = "#00000094" }
+sh_e1_far   = { blur = 20, dy = 9,  spread = -8,  color = "#000000A6" }
+sh_e2_near  = { blur = 4,  dy = 2,  spread = 0,   color = "#00000099" }
+sh_e2_far   = { blur = 38, dy = 18, spread = -14, color = "#000000BF" }
+sh_press    = { blur = 0,  dy = 0,  spread = 0,   color = "$clear" }
+sh_well     = { blur = 2,  dy = 1,  spread = 0,   color = "#00000099" }
+sh_tray_near = { blur = 1, dy = 1,  spread = 0,   color = "#00000066" }
+sh_tray_far  = { blur = 16, dy = 5,  spread = -6,  color = "#00000073" }
+bevel       = { top = "#FFF8EB12", bottom = "#00000040", width = "$w_edge" }
+bevel_ink   = { top = "#FFFFFF80", bottom = "#00000040", width = "$w_edge" }
+well        = { shadow = "$sh_well", bottom = "#FFF8EB0A", width = "$w_edge" }
+well_sink   = { shadow = { blur = 6, dy = 2, spread = 0, color = "#0000008C" }, shadow2 = "$sh_none", bottom = "$clear", lip = "#FFF8EB0D", width = "$w_edge" }
+
+[region]
+soft  = { into = "$paper", t = 0.80 }
+line  = { l = 0.68 }
+tray  = { l = 0.23, c = 0.014 }
+tint  = { into = "$paper", t = 0.80 }
+
+# ── 夜读暗纸面：便签与想法卡改用低眩光深暖琥珀暗纸，工具条徽标在亮黄底上保持深墨，进度槽温和可见
+[face.sticky]
+fill = "$sticky"
+
+[component.progress]
+fill2  = "mix($paper_ink, $paper, 0.85)"
+accent = "$paper_ink"
+
+[ui.toolbar_badge]
+title = { color = "$badge_ink" }
+
+[palette.coral]
+src = "oklch(0.64 0.13 35)"
+[palette.sun]
+src = "oklch(0.76 0.13 82)"
+[palette.lime]
+src = "oklch(0.70 0.12 125)"
+[palette.green]
+src = "oklch(0.64 0.12 150)"
+[palette.teal]
+src = "oklch(0.60 0.09 185)"
+[palette.sky]
+src = "oklch(0.60 0.11 250)"
+[palette.violet]
+src = "oklch(0.60 0.11 295)"

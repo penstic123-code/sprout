@@ -4,7 +4,7 @@
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use kb_layout::{room, space::Spaces};
+use kb_layout::room;
 
 use crate::{command::*, spot};
 use kb_domain::Id;
@@ -29,7 +29,7 @@ impl Command for MakeRoom {
         let a: Args = parse_args(args)?;
         let snap = cx.snap;
         let f = snap.instance(a.frame).ok_or("找不到这块区域")?;
-        let spaces = Spaces::of(snap, cx.settings.space.geometry());
+        let spaces = cx.geo().spaces(snap);
         let levels = spot::levels(snap, &spaces, f.region, f.parent);
         let moves = room::make_room(&levels, 0, f.id, cx.settings.space.pad, &cx.busy());
         Ok(Plan::write(spot::moved(snap, &moves), json!({ "moved": moves.len() })))

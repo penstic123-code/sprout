@@ -9,15 +9,16 @@ use crate::{
     board_picker::{self, Choice, Key, Mode},
     card_face::{self as card, What},
     inbox_page::Item,
-    overlays::PageIn,
-    tree_rows,
+    overlays::{Effect, PageIn},
+    pop_menu::{PopMenu, column},
+    tree_rows::{self, TreeNode},
 };
 
 /// 卡在白板上的 高/宽：这张卡的实例写了尺寸用它，没写用皮肤的默认卡大小；还没上板的卡也用默认。
 fn aspect(f: &PageIn, c: &data::Card) -> f32 {
     let [w, h] = c
         .inst
-        .and_then(|i| crate::canvas::size_of(f.theme, f.snap, i))
+        .and_then(|i| crate::canvas::size_of(f.theme, f.snap, i, None))
         .map(|(s, _)| s)
         .unwrap_or_else(|| {
             let kind = f.snap.nodes.get(&c.node).map_or("", |n| n.kind.as_str());
@@ -46,7 +47,16 @@ impl BoardList {
             None => {
                 self.faces.clear();
                 self.tree_stale = true;
-                let boards = board_picker::forest(f.snap, None);
+                // 目录只列眼前这个世界那一棵树：进目录时按选中的白板认世界，开着期间一直用它。
+                let mut all = board_picker::forest(f.snap, None);
+                let in_world = |root: &TreeNode<Key>| match (self.world, self.board) {
+                    (Some(w), _) => root.key == w,
+                    (None, Spot::Board(key)) => data::find(std::slice::from_ref(root), key).is_some(),
+                    (None, Spot::Import(_)) => root.key == Key::Main,
+                };
+                let at = all.iter().position(in_world).unwrap_or(0);
+                let boards = vec![all.swap_remove(at)];
+                self.world = Some(boards[0].key);
                 let imported = imports::build(f.snap, &mut self.records);
                 let roots = data::tree(&boards, imported.as_ref());
                 (boards, roots, imported)
@@ -63,13 +73,13 @@ impl BoardList {
             self.picked.clear();
             (self.fresh, self.tree_stale) = (true, true);
         }
-        // 选着的那一格没了（撤销、白板删了）：回主白板。
+        // 选着的那一格没了（撤销、白板删了）：回这个世界的根。
         let there = match self.board {
             Spot::Board(key) => data::find(&boards, key).is_some(),
             Spot::Import(k) => imported.as_ref().is_some_and(|r| imports::find(r, k).is_some()),
         };
         if !there {
-            self.board = Spot::Board(Key::Main);
+            self.board = Spot::Board(boards[0].key);
         }
         let sections = match (self.board, &imported) {
             (Spot::Board(key), _) => data::sections(f.snap, &f.settings.space.default_board, &boards, key, f64::from(f.theme.ui.play.row)),
@@ -90,24 +100,42 @@ impl BoardList {
         // 指针归这一页（没被聊天、导航、弹层盖着）时，悬停和拖动才认。
         let pointer = f.pointer.filter(|q| ui.top(*q) <= crate::layers::COVER);
         let fresh = std::mem::take(&mut self.fresh);
-        self.follow_drag(f, pointer);
+        if let Some(g) = &mut self.drag {
+            g.over = None;
+            if let Some(q) = f.input.pointer { g.press.track(q, f.theme, d); }
+        }
         switch(ui, theme, f.area, d, true, &mut self.measure);
         self.draw_tree(ui, f, p.tree, pointer, fresh);
-        self.draw_flow(ui, f, p.flow, pointer, fresh);
+        let mut context = None;
+        self.draw_flow(ui, f, p.flow, pointer, fresh, &mut context);
+        self.finish_drag(f);
         if !self.picked.is_empty() {
             self.draw_acts(ui, f, p.acts);
         }
-        let dragging = self.drag.as_ref().is_some_and(|g| g.press.moved);
-        if let (true, Some(q)) = (dragging, f.input.pointer) {
+        if let Some((card, q)) = context {
+            let rows = Self::card_menu_rows(f.snap, card);
+            self.card_menu.get_or_insert_with(|| PopMenu::new("board_list_card_menu")).open([q[0], q[1], q[0], q[1]], column(rows), None, card);
+        }
+        if let Some(menu) = &mut self.card_menu {
+            if let Some(q) = f.input.pointer.filter(|_| f.input.pressed) {
+                menu.eat(q);
+            }
+            menu.frame(ui, theme, d, f.area);
+        }
+        if self.carrying() { ui.cursor_hold(Cursor::Grabbing); }
+        if let (Some(g), Some(q)) = (self.drag.as_ref().filter(|g| g.press.moved), pointer) {
             // 跟着指针的小签：拖着几张。
             let s = theme.ui_style("board_list_drag", &[]);
             let [w, h] = s.size.map(|v| v * d);
             let at: Rect = [q[0] + s.padding * d, q[1] + s.padding * d, q[0] + s.padding * d + w, q[1] + s.padding * d + h];
-            let n = format!("{} 张", self.picked.len());
-            ui.cursor_hold(Cursor::Grabbing);
+            let count = if self.picked.contains(&g.key) { self.picked.len() } else { 1 };
+            let n = format!("{count} 张");
+            // 跟着指针走的签只是看的：不登记命中，不挡松手处的落点。
             ui.layer(Layer::POPUP, |ui| {
-                ui.surface(id("ghost"), at, "board_list_drag");
-                ui.label(at, &n, "board_list_drag");
+                ui.through(|ui| {
+                    ui.surface(id("ghost"), at, "board_list_drag");
+                    ui.label(at, &n, "board_list_drag");
+                })
             });
         }
         if self.picker.is_open() {
@@ -122,21 +150,23 @@ impl BoardList {
         self.picker.busy()
     }
 
-    /// 在勾上的卡上按下、挪开、松在树里另一块白板上 = 搬过去。落点按上一帧树的行认（`draw_tree` 里记 over）。
-    fn follow_drag(&mut self, f: &PageIn, pointer: Option<[f32; 2]>) {
-        let Some(g) = &mut self.drag else { return };
-        if let Some(q) = pointer {
-            g.press.track(q, f.theme, f.dpr);
+    /// 树画完才认落点。移出树再松手不能搬到上一帧经过的那一行，失焦也不算放下。
+    fn finish_drag(&mut self, f: &PageIn) {
+        if f.input.down && !f.input.released { return; }
+        let Some(g) = self.drag.take().filter(|g| g.press.moved) else { return };
+        self.dragged = true;
+        let Some(p) = f.input.pointer.filter(|_| f.input.released) else { return };
+        let group = self.picked.contains(&g.key);
+        let mut cards = Vec::new();
+        for c in self.built.iter().flat_map(|b| &b.sections).flat_map(|s| &s.cards) {
+            if c.key == g.key || (group && self.picked.contains(&c.key)) { cards.push(*c); }
         }
-        if f.input.down && !f.input.released {
-            return;
-        }
-        let g = self.drag.take().expect("上面刚看过");
-        if g.press.moved {
-            self.dragged = true;
-            if let Some(key) = g.over {
-                self.gather(f.snap, &f.settings.space.default_board, key);
-            }
+        if !cards.iter().any(|c| c.key == g.key) { return; }
+        if let Some(key) = g.over {
+            self.gather_cards(f.snap, &f.settings.space.default_board, key, &cards);
+        } else {
+            let nodes = cards.into_iter().map(|c| c.node).collect();
+            self.out.push(Effect::DropCards(crate::cross_drop::Source::List, nodes, p));
         }
     }
 
@@ -183,7 +213,7 @@ impl BoardList {
         }
     }
 
-    fn draw_flow(&mut self, ui: &mut Ui, f: &PageIn, r: Rect, pointer: Option<[f32; 2]>, fresh: bool) {
+    fn draw_flow(&mut self, ui: &mut Ui, f: &PageIn, r: Rect, pointer: Option<[f32; 2]>, fresh: bool, context: &mut Option<(data::Card, [f32; 2])>) {
         let (theme, d) = (f.theme, f.dpr);
         self.shown.clear();
         let Some(b) = &self.built else { return };
@@ -245,6 +275,9 @@ impl BoardList {
                 l.rect[3] = l.rect[1] + slot.h;
                 let l = l.at(cell);
                 let hover = over.is_some_and(|q| contains(cell, q));
+                if hover && f.input.context && let Some(q) = over {
+                    *context = Some((*c, q));
+                }
                 card::draw(&mut prims, theme, &what, &card::Paint { snap: f.snap, looks, l: &l, hover, tint: None, tray: true, dated: true, chip: None }, d);
                 // 长正文不出纸。
                 ui.prims(std::mem::take(&mut prims));
@@ -264,8 +297,8 @@ impl BoardList {
                 }
                 ui.cursor_over(cell, Cursor::Arrow);
                 ui.hit(id("card").child(n), cell, "inbox_card", Flags::default(), Cursor::Arrow);
-                if on && hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
-                    *drag = over.map(|from| Drag { press: crate::press::Press::at(from), over: None });
+                if hover && f.input.pressed && !over.is_some_and(|q| contains(box_r, q) || (go_shown && contains(go_r, q))) {
+                    *drag = over.map(|from| Drag { key: c.key, press: crate::press::Press::at(from), over: None });
                 }
                 shown.push(*c);
             }

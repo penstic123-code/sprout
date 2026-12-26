@@ -1,6 +1,6 @@
 //! 白板底部居中的工具条（kb-ui 画，ui-redesign.md「白板」、design/ink.md「工具条」）：一条浮起的纸，
-//! 默认 选取 · 卡片 · 画笔 · 文字 · 白板 ｜ 撤销 · ⋯（上哪些、什么顺序是用户的摆法，toolbar_set.rs `Layout`，存设置 `[toolbar] bar`）。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
-//! "⋯"里是没上条的：默认是橡皮擦、贴纸、套索、表格（工具），传送门、附件（一次性的事），再加"收集盒"（叫出 / 收起托盘）和"自定义"，点开在条上方出一张小菜单。
+//! 默认 选取 · 卡片 · 画笔 · 文字 · 白板 ｜ 收集盒 · 撤销 · ⋯（上哪些、什么顺序是用户的摆法，toolbar_set.rs `Layout`，存设置 `[toolbar] bar`）。钮只有图标，指针停一会儿钮上方出它的名字（kb-ui `hover_tag`，名字在主题 `[toolbar] tags`）。
+//! "⋯"里是没上条的：默认是橡皮擦、贴纸、套索、表格（工具），传送门、附件（一次性的事），再加"自定义"，点开在条上方出一张小菜单。
 //! 自定义：点"自定义"进编辑态，条尾变成"恢复默认"和"完成"，条上方多一张备选架放没上条的；点条上的钮收回"⋯"，点备选架里的上条（放条尾），拖条上的钮排序；
 //! 点完成、Esc、点条外都收起编辑态。每一步都立刻存设置，随时能收回、能恢复默认。
 //! 当前工具：选取的箭头涂黄（`[ui.toolbar_tint]`），画笔钮画的是当前画笔自己的一小段样条（带当前颜色、粗细、透明度），
@@ -8,7 +8,7 @@
 //! "卡片"、"文字"是"放一个"的工具（和画笔同一套当前工具 `Sketcher.tool`）：点钮拿在手里（钮垫底、指针变十字），在白板上点一下（没拖）才建，
 //! 建完回到选取，Esc 或点"选取"放下（建的地方见 canvas.rs `release`、nav.rs `escape`）。已拿着"卡片"时再点，弹出卡面菜单（名单是 `[float_bar] faces`，
 //! 名字在 `[toolbar] faces`；pop_menu.rs），选中的卡面用于之后新建的卡（快捷键 N 也是，N 照旧直接建在光标处），钮上卡片图标的淡彩垫这种卡面的底色。
-//! "白板"：有选中把它们收进新框。条上没有收集盒的钮也没有数：入口在"⋯"菜单里（同快捷键 I）；只有正拖着白板卡片时，条左上角外沿才出一枚安静的小胶囊当"收回收集盒"的落点。
+//! "白板"：有选中把它们收进新框。"收集盒"：常驻在竖线右侧（同快捷键 I，叫出 / 收起托盘；拖着白板卡片放到这颗钮上松手即可收回收集盒）。
 //! 条放在哪只在 layers.rs `toolbar` 定（托盘升起时条坐在托盘上面）。只摆控件、把点了什么变成意图；手势在 sketch.rs，建东西走 canvas.rs / drop_in.rs / ops.rs。
 //! 只在白板上：沉浸编辑页的笔条是 page_pen.rs（同一张小纸 ink_pop.rs、同一份 Sketcher）。
 
@@ -69,7 +69,7 @@ pub struct In<'a> {
     pub sk: &'a Sketcher,
     /// 托盘升起了几成（条坐在它上面）。
     pub rise: f32,
-    /// 正拖着白板卡：画出安静的小胶囊，当拖进收集盒的落点（平时不画）。
+    /// 正拖着白板卡：指针移到"收集盒"钮上时高亮提示可以松手收回。
     pub dragging: bool,
 }
 
@@ -89,7 +89,7 @@ pub struct Toolbar {
     layout: Layout,
     edit: Option<Edit>,
     dirty: bool,
-    /// 这一帧"卡片"钮的位置；条角上待整理数的位置（白板拖卡进收集盒的落点，没有数时是空矩形）；卡面菜单的锚。
+    /// 这一帧"卡片"钮的位置；"收集盒"钮的位置（如果在条上，白板拖卡进收集盒的落点；不在条上是空矩形）；卡面菜单的锚。
     card_at: Rect,
     inbox_at: Rect,
     menu_at: Rect,
@@ -99,6 +99,9 @@ pub struct Toolbar {
     /// 上一次点的"放一个"钮和时刻：同一颗钮 [`DOUBLE_CLICK`] 内再点一下就是连放。
     last_tap: Option<(&'static str, std::time::Instant)>,
     measure: Measure,
+    /// 从工具条拖出创建工具（卡片 / 文字 / 白板 / 表格）到白板松手。
+    drag_create: Option<InkTool>,
+    drop_create: Option<(InkTool, [f32; 2])>,
     /// 摆条时每帧都要的几个列表：留着容量反复用，不每帧分配。
     scratch: Scratch,
 }
@@ -202,7 +205,7 @@ impl Toolbar {
         self.card_at
     }
 
-    /// 上一帧拖卡落点小胶囊的位置（拖动白板卡片松在这里即可收回收集盒；没在拖时是空矩形）。
+    /// 上一帧"收集盒"钮的位置（如果在条上，拖动白板卡片松在这里即可收回收集盒；不在条上时是空矩形）。
     pub fn inbox_at(&self) -> Rect {
         self.inbox_at
     }
@@ -223,7 +226,13 @@ impl Toolbar {
         self.open == Some(InkTool::Deco)
     }
 
+    /// 取走这一帧从工具条拖出落到白板的创建手势。
+    pub fn take_drop(&mut self) -> Option<(InkTool, [f32; 2])> {
+        self.drop_create.take()
+    }
+
     pub fn dismiss(&mut self) {
+        self.drag_create = None;
         self.edit = None;
         self.cards = None;
         self.more = None;
@@ -298,7 +307,7 @@ impl Toolbar {
 
     /// 摆一颗钮（条上和备选架同一个画法）：选取涂黄、画笔画当前笔的样条、卡片垫卡面底色，其余是图标；cell 是它的格子。
     #[allow(clippy::too_many_arguments)]
-    fn button(&mut self, ui: &mut Ui, theme: &Theme, sk: &Sketcher, d: f32, key: &str, at: UiId, cell: Rect) {
+    fn button(&mut self, ui: &mut Ui, theme: &Theme, sk: &Sketcher, d: f32, key: &str, at: UiId, cell: Rect, dragging: bool) {
         let edit = self.edit.is_some();
         let on = |t: InkTool| Flags { selected: !edit && sk.tool == t, disabled: false };
         match key {
@@ -321,14 +330,15 @@ impl Toolbar {
             "done" => ui.icon_button_as(at, cell, Icon::Check, "toolbar_glyph", Flags::default()),
             _ => {
                 let Some(e) = entry(key) else { return };
-                let selected = !edit && matches!(e.item, Item::Tool(t) if t == sk.tool);
+                let drop_hover = dragging && e.item == Item::Inbox && ui.input().pointer.is_some_and(|p| kb_ui::geom::contains(cell, p));
+                let selected = !edit && (matches!(e.item, Item::Tool(t) if t == sk.tool) || drop_hover);
                 ui.icon_button_as(at, cell, e.icon, if e.glyph { "toolbar_glyph" } else { "toolbar_tool" }, Flags { selected, disabled: false });
             }
         }
     }
 
     /// 摆工具条、开着的小纸或菜单、悬停的名字签；占的地方都登记进命中表。
-    /// 条上依次是：选取、摆法里的工具、尾巴（"⋯"；编辑态是"恢复默认"和"完成"）；竖线画在最后一串字形钮（撤销、"⋯"）前面。
+    /// 条上依次是：选取、摆法里的工具、尾巴（"⋯"；编辑态是"恢复默认"和"完成"）；竖线画在最后一串字形钮（收集盒、撤销、"⋯"）前面。
     pub fn frame(&mut self, ui: &mut Ui, a: &In) {
         let (theme, d, sk) = (a.theme, a.d, a.sk);
         self.drag_step(ui, d);
@@ -352,10 +362,52 @@ impl Toolbar {
             [x, r[1] + pad, x + btn[0], r[1] + pad + btn[1]]
         };
         self.card_at = [0.0; 4];
+        self.inbox_at = [0.0; 4];
         cells.clear();
         cells.extend((0..n).map(at));
         for (key, cell) in order.iter().zip(cells.iter()) {
-            self.button(ui, theme, sk, d, key, id(key), *cell);
+            if *key == "inbox" {
+                self.inbox_at = *cell;
+            }
+            self.button(ui, theme, sk, d, key, id(key), *cell, a.dragging);
+        }
+        let (pressed, down, released, pointer) = {
+            let inp = ui.input();
+            (inp.pressed, inp.down, inp.released, inp.pointer)
+        };
+        if self.edit.is_some() || self.cards.is_some() || self.more.is_some() {
+            self.drag_create = None;
+        } else {
+            if pressed && let Some(p) = pointer {
+                self.drag_create = order
+                    .iter()
+                    .zip(cells.iter())
+                    .find(|(_, cell)| kb_ui::geom::contains(**cell, p))
+                    .and_then(|(key, _)| match *key {
+                        "card" => Some(InkTool::Card),
+                        "text" => Some(InkTool::Text),
+                        "board" => Some(InkTool::Board),
+                        "sheet" => Some(InkTool::Sheet),
+                        _ => None,
+                    });
+            }
+            if let Some(tool) = self.drag_create {
+                if down && let Some(p) = pointer && !kb_ui::geom::contains(r, p) {
+                    ui.cursor_hold(kb_ui::Cursor::Grabbing);
+                }
+                if released {
+                    self.drag_create = None;
+                    if let Some(p) = pointer
+                        && !kb_ui::geom::contains(r, p)
+                        && kb_ui::geom::contains(a.area, p)
+                    {
+                        self.cards = None;
+                        self.more = None;
+                        self.open = None;
+                        self.drop_create = Some((tool, p));
+                    }
+                }
+            }
         }
         let x = at(split)[0] - rule / 2.0 - pad / 2.0;
         ui.divider([x, r[1] + pad * 2.0, x, r[3] - pad * 2.0]);
@@ -371,28 +423,17 @@ impl Toolbar {
                 let edge = theme.ui_style("toolbar", &[]).padding * d;
                 let sr = [cx - sw / 2.0, r[1] - edge - h, cx + sw / 2.0, r[1] - edge];
                 ui.surface(id("shelf_bg"), sr, "toolbar");
-                ui.claim(sr);
                 for (j, &key) in rest.iter().enumerate() {
                     let x = sr[0] + pad + j as f32 * (btn[0] + pad);
                     let cell = [x, sr[1] + pad, x + btn[0], sr[1] + pad + btn[1]];
-                    self.button(ui, theme, sk, d, key, shelf_id(key), cell);
+                    self.button(ui, theme, sk, d, key, shelf_id(key), cell, false);
                     shelf.push((key, cell));
                 }
                 top = sr[1];
                 bounds = [bounds[0].min(sr[0]), sr[1], bounds[2].max(sr[2]), r[3]];
             }
         }
-        // 拖卡时的落点：安静的小胶囊挂在条的左上角外沿（平时不画、也没有数）。
         let gap = theme.ui_style("toolbar_note", &[]).padding * d;
-        self.inbox_at = [0.0; 4];
-        if a.dragging {
-            let b = theme.ui_style("toolbar_badge", &[]);
-            let corner = [r[0] + b.padding * d * 2.0, top - b.size[1] * d / 2.0 - b.padding * d];
-            self.inbox_at = ui.badge(id("inbox_drop"), corner, "", "toolbar_badge", &mut self.measure);
-            let tag = [(self.inbox_at[0] + self.inbox_at[2]) / 2.0, self.inbox_at[1] - gap];
-            ui.hover_tag(id("inbox_drop_tag"), self.inbox_at, tag, theme.toolbar.tag("inbox"), "toolbar_tag", &mut self.measure);
-        }
-        ui.claim(r);
         // 名字签坐在最上面那张纸上方 gap 处。
         self.menu_at = [self.card_at[0], r[1] - gap, self.card_at[0], r[1] - gap];
         // "⋯"菜单右边和条对齐、落在条上方（放不下的翻转夹紧由 PopMenu 管）。
@@ -547,10 +588,6 @@ impl Toolbar {
                 if i == id("select") {
                     self.cards = None;
                     return Some(self.pick(InkTool::Select, sk));
-                }
-                if i == id("inbox_drop") {
-                    self.dismiss();
-                    return Some(Intent::Board(Act::Tray));
                 }
                 if let Some(e) = self.layout.bar().iter().filter_map(|k| entry(k)).find(|e| i == id(e.key)) {
                     self.cards = None;

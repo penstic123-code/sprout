@@ -39,6 +39,8 @@ pub struct Pivot<'a, 'l> {
     /// 纸的尺寸单位（一个样式单位多少屏幕像素）：纸边、影子按它，和旁边的卡一致；远到看不清时冻在看得清的那一点（board.rs）。
     pub unit: f32,
     pub opacity: f32,
+    /// 收起封面标题的同层同步淡出透明度（0–1）：极远全景时同级白板标题一起淡出，不再一半有一半没。
+    pub title_alpha: f32,
     pub dpr: f32,
     pub seed: u64,
 }
@@ -62,7 +64,7 @@ fn tape_color(p: &Pivot, theme: &Theme) -> Rgba {
 }
 
 /// 底色透明 = 无背景：没有纸，只剩边线和名字。
-fn bare(p: &Pivot, theme: &Theme) -> bool {
+pub fn bare(p: &Pivot, theme: &Theme) -> bool {
     fill(p, theme).0[3] <= 0.0
 }
 
@@ -221,7 +223,7 @@ pub fn index_card(out: &mut Vec<Prim>, p: &Pivot, theme: &Theme, titles: &mut gl
     }
     let mut pen = Painter::new(out, theme, k, p.dpr, p.seed, p.opacity, centre(r));
     let face = glance::Face { title: Some((p.id, p.name)), image: p.cover, todo: None };
-    glance::paint(&mut pen, (r, [radius, corner]), r, &style, &face, &theme.lod, titles);
+    glance::paint_cover(&mut pen, (r, [radius, corner]), r, &style, &face, &theme.lod, titles, p.title_alpha);
 }
 
 /// 统一的单张封面卡底纸：跟随白板自己选的颜色与材质（黑板、软木、方格纸、区域淡色等）。

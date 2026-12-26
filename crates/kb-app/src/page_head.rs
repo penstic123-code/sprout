@@ -23,9 +23,9 @@ pub fn tag_below(ui: &mut Ui, theme: &Theme, id: UiId, rect: Rect, name: &str, m
     ui.hover_tag(id, rect, at, name, "toolbar_tag", m);
 }
 
-/// 同 `tag_below`，落在钮上面（浮在选区上的条，下面是书页）。
-pub fn tag_above(ui: &mut Ui, theme: &Theme, id: UiId, rect: Rect, name: &str, m: &mut dyn Measure) {
-    ui.hover_tag(id, rect, [(rect[0] + rect[2]) / 2.0, rect[1] - tag_gap(ui, theme)], name, "toolbar_tag", m);
+/// 同 `tag_below`，悬停热区仍是按钮，提示落在整条工具栏上方。
+pub fn tag_above(ui: &mut Ui, theme: &Theme, id: UiId, rect: Rect, bar: Rect, name: &str, m: &mut dyn Measure) {
+    ui.hover_tag(id, rect, [(bar[0] + bar[2]) / 2.0, bar[1] - tag_gap(ui, theme)], name, "toolbar_tag", m);
 }
 
 fn tag_gap(ui: &Ui, theme: &Theme) -> f32 {

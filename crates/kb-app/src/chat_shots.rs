@@ -40,7 +40,7 @@ pub fn run(c: &crate::shots::Env) {
     done.session = Some(kb_domain::Session { id: session, title: "神经网络怎么学习".into() });
     done.entries = vec![Entry::Day("今天 · 11月26日".into()), Entry::User(ASK.into()), Entry::Ai(ANSWER.into()), Entry::User("把这两个想法连起来".into())];
     let mut events = Vec::new();
-    chat.run(session, None, "把这两个想法连起来", &AtomicBool::new(false), &mut |e| events.push(e));
+    chat.run(session, "把这两个想法连起来", &AtomicBool::new(false), &mut |e| events.push(e));
     let pane_events = events;
     let snap = feed.load_full();
 
@@ -102,9 +102,9 @@ pub fn run(c: &crate::shots::Env) {
         let mut mid = ChatPane { ai: ai.clone(), session: pane.session.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         mid.entries.push(Entry::User("再讲讲损失函数".into()));
         // 只取第一个事件就画：后面的（Done）还在通道里，界面看起来正在流式。
-        let turn = half.start(session, None, "再讲讲损失函数".into(), Default::default(), Arc::new(|| {}));
+        let turn = half.start(session, "再讲讲损失函数".into(), Default::default(), Arc::new(|| {}));
         mid.apply(turn.events.recv().expect("第一段文字"));
-        mid.started(kb_domain::Session { id: session, title: String::new() }, turn, None);
+        mid.started(kb_domain::Session { id: session, title: String::new() }, turn);
         shoot(s, &snap, theme, size, &format!("chat-streaming-{tag}"), &mut mid, &[]);
 
         let mut nokey = ChatPane { ai: Arc::new((*ai).clone()), status: Some(Status::NoKey), ..ChatPane::default() };
@@ -116,6 +116,28 @@ pub fn run(c: &crate::shots::Env) {
         // 拖到最宽（[ui.chat_width] max）：消息、预览、输入框都跟着面板宽走。
         let mut wide = ChatPane { ai: ai.clone(), entries: pane.entries.clone(), width: Some(theme.ui.chat_width.max), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-wide-{tag}"), &mut wide, &[]);
+
+        // 悬停在 AI 回复右下角：出「存上白板」圆钮与悬停签；以及最窄宽度（220px）选取模式三按钮条。
+        let mut hover_pane = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: vec![Entry::User(ASK.into()), Entry::Ai(ANSWER.into())], ..ChatPane::default() };
+        let h_panel = crate::layers::chat_panel(theme, hover_pane.side(theme, win[0] / d).unwrap_or(0.0), win, d);
+        let pad = theme.ui_style("chat", &[]).padding * d;
+        let head_h = theme.ui_style("chat_head", &[]).size[1] * d;
+        let scroll_w = theme.ui_style("scroll", &[]).size[0] * d;
+        let bubble = theme.ui_style("chat_bubble", &[]);
+        let txt_s = theme.ui_style("chat_text", &[]);
+        let keep_sz = theme.ui_style("chat_keep", &[]).size.map(|v| v * d);
+        let right = h_panel[2] - pad - 2.0 * scroll_w;
+        let list_top = h_panel[1] + pad + head_h;
+        let user_h = (2.0 * bubble.padding + bubble.body.size * bubble.body.line_height) * d;
+        let ai_top = list_top + user_h + txt_s.size[1] * d;
+        let ai_h = (7.0 * txt_s.body.size * txt_s.body.line_height + 3.0 * txt_s.padding) * d;
+        let on_keep = Input { pointer: Some([right - keep_sz[0] / 2.0, ai_top + ai_h - keep_sz[1] / 2.0]), ..Input::default() };
+        shoot_in(s, &snap, theme, size, &format!("chat-hover-keep-{tag}"), &mut hover_pane, &[], &[on_keep.clone(), on_keep.clone(), on_keep.clone()]);
+        drag_answer(s, &snap, theme, size, &mut hover_pane, on_keep);
+
+        let mut pick_min = ChatPane { ai: ai.clone(), session: done.session.clone(), entries: vec![Entry::User(ASK.into()), Entry::Ai(ANSWER.into())], width: Some(theme.ui.chat_width.min), picking: true, ..ChatPane::default() };
+        pick_min.picked.insert(0);
+        shoot(s, &snap, theme, size, &format!("chat-pick-min-{tag}"), &mut pick_min, &[]);
 
         crate::aidemo_shots::chat(s, &snap, theme, size, &tag, &ai, &after_turn, region, demo.as_ref());
 
@@ -135,7 +157,7 @@ pub fn run(c: &crate::shots::Env) {
         list.result_open.clear();
         list.reverted.clear();
 
-        // 状态行的整理钮三种样子（chat/organize.rs）：空闲的星芒、在跑（小面板开着：第几步、做了什么、停止）、跑完的对勾（点开看结果）。
+        // 顶栏整理钮三种样子（chat/organize.rs）：空闲的星芒、在跑（小面板开着：第几步、做了什么、停止）、跑完的对勾（点开看结果）。
         use crate::organize_event::{Event, Summary};
         let mut idle = ChatPane { ai: ai_on.clone(), entries: pane.entries.clone(), ..ChatPane::default() };
         shoot(s, &snap, theme, size, &format!("chat-organize-btn-idle-{tag}"), &mut idle, &[]);
@@ -165,7 +187,7 @@ pub fn run(c: &crate::shots::Env) {
     let one_accepted = feed.load_full();
     for size in SIZES {
         let tag = crate::shots::tag(size);
-        let mut pane = ChatPane { ai: ai.clone(), entries: vec![Entry::User("出几张卡".into()), Entry::Ai("出了三张，你看看要不要。".into()), Entry::Suggest(asks.map(String::from).to_vec()), Entry::Ai("再补一张：".into()), Entry::Suggest(vec!["反向传播在算什么".into()])], ..ChatPane::default() };
+        let mut pane = ChatPane { ai: ai.clone(), entries: vec![Entry::User("出几张卡".into()), Entry::Ai("出了三张，你看看要不要。".into()), Entry::Suggest(ids.iter().map(|s| crate::chat::Suggestion::Card(s.parse().unwrap())).collect()), Entry::Ai("再补一张：".into()), Entry::Suggest(vec![crate::chat::Suggestion::Card(lone["id"].as_str().unwrap().parse().unwrap())])], ..ChatPane::default() };
         shoot(s, &proposed, theme, size, &format!("chat-suggest-{tag}"), &mut pane, &[]);
         shoot(s, &one_accepted, theme, size, &format!("chat-suggest-one-accepted-{tag}"), &mut pane, &[]);
     }
@@ -175,6 +197,65 @@ pub fn run(c: &crate::shots::Env) {
     // AI 演示的白板这边（会往库里再写：主白板上的一轮、保留演示板），所以放在最后。
     if let Some(d) = &demo {
         crate::aidemo_board_shots::run(s, theme, &engine, &settings, &ai, d, &after_demo);
+    }
+
+    // 未上板的卡只有 node id。先经过真实对话输入框，再让本地假模型跑一轮，核对送进 Picks 的正文。
+    let body = "这段摘录只存在收集盒里";
+    let node = act(&engine, "create", json!({ "title": "阅读摘录", "body": body }));
+    let node: kb_domain::Id = node["id"].as_str().unwrap().parse().unwrap();
+    let turn = fake(Box::new(providers::Fake::new(vec![vec![providers::text("收到")]])));
+    let sid = turn.new_session("引用检查").unwrap();
+    let mut draft = ChatPane { draft: "解释这张卡".into(), ..ChatPane::startup() };
+    draft.attach_cards([node, node]);
+    let mut st = kb_ui::UiState::default();
+    let (_, out) = crate::layers::run_bare(theme, &mut st, &Input::default(), 1.0, 0.0, true, |ui| {
+        draft.frame(ui, &feed.load_full(), theme, [1280.0, 800.0], 1.0)
+    });
+    assert_eq!(draft.shown, vec![node]);
+    assert!(draft.handle(&out, false, [0.0; 4]).is_empty(), "附着不能触发发送");
+    let sent = draft.handle(&out, true, [0.0; 4]);
+    let [crate::chat::Intent::Send(crate::ops::Request::Say { text, picks, .. })] = sent.as_slice() else { panic!("主动发送一次") };
+    assert_eq!(picks.ids, vec![node]);
+    turn.run_with(sid, text, picks, &AtomicBool::new(false), &mut |_| {});
+    let history = engine.store().messages(sid).unwrap();
+    let seen = history.iter().flat_map(|m| &m.blocks).filter_map(|b| match b {
+        kb_domain::Block::Picks { ids, text } if ids == &[node] => Some(text.matches(body).count()),
+        _ => None,
+    }).sum::<usize>();
+    assert_eq!(seen, 1, "模型应收到未上板的卡片正文，且只有一份");
+}
+
+/// 真实按钮按下后拖到导航。松手只能生成一条 Keep，不能顺带按了原按钮或切到闪卡页。
+fn drag_answer(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u32, f64), pane: &mut ChatPane, start: Input) {
+    use crate::{chat::Intent, cross_drop::{self, Source, Target}, layers, ops::Request, page::{Nav, Opens}};
+    let dpr = size.2 as f32;
+    let win = [size.0 as f32, size.1 as f32];
+    let mut st = kb_ui::UiState::default();
+    let mut nav = Nav::new();
+    let mut point = start.pointer;
+    for k in 0..8 {
+        let input = Input { pointer: point, pressed: k == 3, down: (3..7).contains(&k), released: k == 7, ..Default::default() };
+        nav.zones.source = pane.carry_answer(&input, theme, dpr).then_some(Source::Answer);
+        let pass = layers::Pass { theme, input: &input, dpr, now: k as f64, reduced: false, win, search: None, zen: false, peek: false };
+        let (_, out) = layers::run(&pass, &mut st, &mut nav, |ui| ui.layer(layers::CHAT, |ui| pane.frame(ui, snap, theme, win, dpr)));
+        let placed = pane.answer_drop(&out.events, &input);
+        assert!(nav.clicked(&out.events).is_none());
+        assert!(!pane.handle(&out, false, [0.0; 4]).iter().any(|i| matches!(i, Intent::Send(Request::Keep(_)))));
+        if k == 3 { point = Some(kb_ui::geom::centre(nav.rect_of(Opens::Cards).unwrap())); }
+        if k == 6 {
+            assert_eq!(nav.zones.source, Some(Source::Answer), "没有按中保存回答的按钮 {size:?}");
+            let mut list = Shooter::stage(s.view_of(snap, size, 0.8)).draw(snap, theme, &plain(None), 0.0).list;
+            list.items.extend(out.list.items);
+            s.save(&format!("chat-drop-flash-{}", crate::shots::tag(size)), &list, [size.0, size.1]);
+        }
+        if k == 7 {
+            let (reply, p) = placed.unwrap();
+            assert_eq!(cross_drop::target(&nav, Source::Answer, p), Some(Target::Flash));
+            let Some(Request::Keep(args)) = reply.request(Target::Flash, None) else { panic!("制卡") };
+            assert_eq!(args["turns"][0]["title"], ASK);
+            assert_eq!(args["turns"][0]["answer"], ANSWER);
+            assert!(args["session"].is_string() && args["flashcard"] == true);
+        }
     }
 }
 
@@ -207,7 +288,7 @@ pub fn shoot_in(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32
             pane.frame(&mut ui, snap, theme, win, dpr);
             let out = ui.finish();
             // 点了什么照窗口里一样处理（星芒菜单靠它开、选）；白板上的事（飞过去、打开板）截图里不做。
-            _ = pane.handle(&out, false, [0.0; 4], || None);
+            _ = pane.handle(&out, false, [0.0; 4]);
             items = out.list.items;
             if !pane.previews.busy() {
                 break;

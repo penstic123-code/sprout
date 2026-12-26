@@ -42,6 +42,10 @@ impl UiInput {
                     WKey::Named(NamedKey::Enter) => Some(Key::Enter),
                     WKey::Named(NamedKey::Space) => Some(Key::Space),
                     WKey::Named(NamedKey::Escape) => Some(Key::Escape),
+                    WKey::Named(NamedKey::ArrowLeft) => Some(Key::ArrowLeft),
+                    WKey::Named(NamedKey::ArrowRight) => Some(Key::ArrowRight),
+                    WKey::Named(NamedKey::PageUp) => Some(Key::PageUp),
+                    WKey::Named(NamedKey::PageDown) => Some(Key::PageDown),
                     _ => None,
                 };
                 i.keys.extend(key);
@@ -56,6 +60,15 @@ impl UiInput {
         self.now.pressed = false;
         self.now.released = false;
         self.now.shift = false;
+    }
+
+    pub fn cancel_drag(&mut self) {
+        self.blur();
+        self.now.keys.retain(|&k| k != Key::Escape);
+    }
+
+    pub fn holding(&self) -> bool {
+        self.now.down && !self.now.released && !self.now.keys.contains(&Key::Escape)
     }
 
     /// 取走这一帧的输入：位置和按着的状态留下，"这一帧发生了"的标记清掉。

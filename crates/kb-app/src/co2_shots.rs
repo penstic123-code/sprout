@@ -6,7 +6,7 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use kb_domain::{Id, Instance, Node, Snapshot, Status, media::{self, FILES_DIR}};
+use kb_domain::{Id, Instance, Node, Snapshot, Status, instance::AUTO_H, media::{self, FILES_DIR}};
 use kb_scene::{Ui, fit, skins::{Shape, Shapes, Sounds}};
 use kb_theme::Theme;
 
@@ -32,19 +32,18 @@ impl Build {
         id
     }
 
-    /// 一段自由文字：宽是皮肤默认（或给的 w），高按文字量。
+    /// 一段自由文字：宽是皮肤默认（或给的 w），高跟着字（kb-scene fit.rs）。
     fn text(&mut self, theme: &Theme, body: &str, w: Option<f64>, parent: Option<Id>, pos: [f64; 2]) {
         let w = w.unwrap_or_else(|| fit::width(theme, "text"));
         let title = body.lines().next().unwrap_or_default();
-        let h = fit::height(theme, "text", title, body, w, None);
-        self.add("text", title, body, parent, pos, Some([w, h]));
+        self.add("text", title, body, parent, pos, Some([w, AUTO_H]));
     }
 
-    /// 一张照片：宽 w（不写取皮肤默认），高按画面比例 aspect 和标题量。
-    fn photo(&mut self, theme: &Theme, file: &str, aspect: f64, w: Option<f64>, parent: Option<Id>, pos: [f64; 2]) {
-        let w = w.unwrap_or_else(|| fit::width(theme, "photo"));
+    /// 一张照片：宽 w（不写按图的像素，同拖进来），高跟图的比例。
+    fn photo(&mut self, theme: &Theme, file: &str, px: u32, w: Option<f64>, parent: Option<Id>, pos: [f64; 2]) {
+        let w = w.unwrap_or_else(|| fit::drop_width(theme, px));
         let (title, body) = ("cup", media::line(file, ""));
-        self.add("photo", title, &body, parent, pos, Some([w, fit::height(theme, "photo", title, &body, w, Some(aspect))]));
+        self.add("photo", title, &body, parent, pos, Some([w, AUTO_H]));
     }
 }
 
@@ -54,17 +53,18 @@ pub fn run(c: &Env) {
     // 图放进临时知识库的 files/，笔记里写 ../files/cup.png（和 attach 写的一样）。
     let root = crate::shots::demo_root("co2");
     let cup = root.join(FILES_DIR).join("cup.png");
-    let (iw, ih) = image::image_dimensions(&cup).expect("读演示图片的尺寸");
-    let aspect = iw as f64 / ih as f64;
+    let (px, _) = image::image_dimensions(&cup).expect("读演示图片的尺寸");
 
     let mut b = Build { snap: Snapshot { rev: 1, nodes: HashMap::new(), ..Snapshot::default() }, next: 400_000 };
     b.text(&theme, TEXTS[0], None, None, [-300.0, -120.0]);
     b.text(&theme, TEXTS[1], Some(200.0), None, [-300.0, 120.0]);
-    b.photo(&theme, "cup.png", aspect, None, None, [-60.0, 0.0]);
-    b.photo(&theme, "cup.png", aspect, Some(140.0), None, [180.0, 40.0]);
+    b.photo(&theme, "cup.png", px, None, None, [-60.0, 0.0]);
+    b.photo(&theme, "cup.png", px, Some(140.0), None, [180.0, 40.0]);
     let frame = b.add("group", "厨房", "", None, [620.0, 0.0], None);
-    b.photo(&theme, "cup.png", aspect, None, Some(frame), [0.0, 0.0]);
+    b.photo(&theme, "cup.png", px, None, Some(frame), [0.0, 0.0]);
     b.text(&theme, TEXTS[0], None, Some(frame), [300.0, 0.0]);
+    // 普通卡里的图：整张按比例放下，卡跟着长高（canvas-objects.md「卡多高」）。
+    b.add("note", "杯子", &format!("{}\n\n厨房窗台上的杯子。", media::line("cup.png", "")), None, [-560.0, 300.0], None);
     // 录音、视频：皮肤默认大小（drop_in.rs `size` 对音视频也是这样）。
     let deflt = |kind: &str| theme.look(kb_theme::Lod::Card, kind, &[], None, None, &[]).style.size.map(f64::from);
     b.add("audio", "早上的鸟叫", &media::line("鸟叫.m4a", "早上的鸟叫"), None, [-180.0, 300.0], Some(deflt("audio")));

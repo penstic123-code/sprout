@@ -16,7 +16,10 @@ use kb_theme::{Rgba, TextStyle, Theme};
 use kb_ui::Ui;
 
 use super::*;
-use crate::overlays::PageIn;
+use crate::{
+    overlays::PageIn,
+    read_page::epub_lay::{EpubDraw, EpubPage, LineStyle},
+};
 
 /// 一笔笔迹每帧都要的样式，进页之前查好一次（不在每笔里重查主题）。
 struct Look<'a> {
@@ -88,19 +91,28 @@ fn index(snap: &Snapshot, book: Id) -> HashMap<u32, Vec<Id>> {
 
 impl Reading {
     /// 画书区：桌面底、每页纸 + 上面的标注和笔迹，裁在书区里。flash：回跳那张卡和它的扫过进度。
-    pub(super) fn draw_pages(&mut self, ui: &mut Ui, f: &PageIn, lay: &Lay, marks: &[Mark], flash: Option<(Id, f32)>) {
+    pub(super) fn draw_pages(
+        &mut self,
+        ui: &mut Ui,
+        f: &PageIn,
+        lay: &Lay,
+        marks: &[Mark],
+        flash: Option<(Id, f32)>,
+        epub_pages: Option<&[EpubPage]>,
+    ) {
         let (r, d, theme) = (&f.theme.ui.read, f.dpr, f.theme);
         if self.ink.as_ref().is_none_or(|(rev, _)| *rev != f.snap.rev) {
             self.ink = Some((f.snap.rev, index(f.snap, self.book.id)));
         }
         let by_page = &self.ink.as_ref().expect("刚建过索引").1;
         let paper = theme.ui_style("page_paper", &[]);
+        let body = if paper.body.opacity > 0.0 { &paper.body } else { &theme.ui.page_text.body };
         let look = Look {
             theme,
             d,
             hl: palette_rgba(theme, &self.hl_color, r.mark),
             pen: palette_rgba(theme, &self.pen_color, r.mark),
-            body: &paper.body,
+            body,
             paper_fill: paper.fill,
             tip_radius: theme.ui_style("read_tip", &[]).radius * d,
         };
@@ -115,12 +127,17 @@ impl Reading {
         let src_id = self.book.id.to_string();
         for &k in &lay.visible {
             let (rc, size) = (lay.shown[k as usize], lay.sizes[k as usize]);
+            let scale = (rc[2] - rc[0]) / size[0].max(1.0);
             ui.surface(id("paper").child(k as usize), rc, "page_paper");
-            ui.prims([
-                Prim::Clip { rect: rc, radius: paper.radius * d, corner: paper.corner },
-                Prim::Image { rect: rc, src: crate::books::page_src(&src_id, k, Tile::WHOLE), alpha: 1.0 },
-                Prim::Unclip,
-            ]);
+            ui.prims([Prim::Clip { rect: rc, radius: paper.radius * d, corner: paper.corner }]);
+            if let Some(ep) = epub_pages.and_then(|ps| ps.get(k as usize)) {
+                let mut page_items = Vec::new();
+                draw_epub_page(&mut page_items, theme, rc, size, scale, mark_radius, k, lay.sizes.len(), ep);
+                ui.prims(page_items);
+            } else {
+                ui.prims([Prim::Image { rect: rc, src: crate::books::page_src(&src_id, k, Tile::WHOLE), alpha: 1.0 }]);
+            }
+            ui.prims([Prim::Unclip]);
             let mut items = Vec::new();
             // MarginNote 风格彩色原文框 / 高亮条
             for m in marks.iter().filter(|m| m.page == k) {
@@ -142,7 +159,6 @@ impl Reading {
                 }
             }
             // 已存笔迹、刚画完还没回来的、正在画的
-            let scale = (rc[2] - rc[0]) / size[0];
             for st in by_page.get(&k).into_iter().flatten().filter(|id| !hidden(id)).filter_map(|id| f.snap.strokes.get(id)) {
                 let pts = st.points.iter().map(|pt| to_screen(rc, size, [pt[0] as f32, pt[1] as f32])).collect();
                 look.prims(&mut items, Ink { pts, highlighter: st.tool == "highlighter", color: st.color.as_deref(), size: st.size.unwrap_or(1.0), label: st.label.as_deref() }, scale);
@@ -166,4 +182,52 @@ impl Reading {
         }
         ui.prims([Prim::Unclip]);
     }
+}
+
+/// 纯矢量绘制一页 EPUB：代码块底色、引文竖条、排好行字与底部页码。
+#[allow(clippy::too_many_arguments)]
+fn draw_epub_page(
+    items: &mut Vec<Prim>,
+    theme: &Theme,
+    rc: Rect,
+    size: [f32; 2],
+    scale: f32,
+    mark_radius: f32,
+    page_idx: u32,
+    total_pages: usize,
+    ep: &EpubPage,
+) {
+    let r = &theme.ui.read;
+    let pt = &theme.ui.page_text;
+    let code_fill = pt.body.color.alpha(r.epub_bar[2]);
+    let bar_col = pt.small.color.alpha(r.epub_footer[2]);
+    for draw in &ep.draws {
+        match draw {
+            EpubDraw::CodeBox(rect) => {
+                items.push(Prim::Fill { rect: rect_on(rc, size, *rect), radius: mark_radius, corner: 1.0, color: code_fill });
+            }
+            EpubDraw::QuoteBar(rect) => {
+                items.push(Prim::Fill { rect: rect_on(rc, size, *rect), radius: mark_radius, corner: 1.0, color: bar_col });
+            }
+            EpubDraw::Line(line) => {
+                let base = match line.style {
+                    LineStyle::Heading(_) => pt.heading,
+                    LineStyle::Body | LineStyle::ListItem => pt.body,
+                    LineStyle::Quote => pt.quote,
+                    LineStyle::Code => pt.code,
+                };
+                let ts = TextStyle { size: line.size, line_height: line.line_height, max_lines: 1.0, ..base };
+                let origin = to_screen(rc, size, [line.x, line.top_y]);
+                let max_w = (rc[2] - origin[0]).max(line.max_w * scale);
+                crate::paint::text(items, theme, origin, max_w, &line.text, &ts, scale, Align::Start);
+            }
+        }
+    }
+    let [f_size, f_bottom, f_alpha] = r.epub_footer;
+    let f_ts = TextStyle { size: f_size, opacity: f_alpha, max_lines: 1.0, ..pt.small };
+    let f_label = format!("{} / {}", page_idx + 1, total_pages);
+    let f_top = f_bottom + f_size * f_ts.line_height;
+    let f_origin = to_screen(rc, size, [r.epub_inset[0], f_top]);
+    let f_w = (size[0] - 2.0 * r.epub_inset[0]).max(1.0) * scale;
+    crate::paint::text(items, theme, f_origin, f_w, &f_label, &f_ts, scale, Align::Center);
 }

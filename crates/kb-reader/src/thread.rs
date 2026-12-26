@@ -4,21 +4,31 @@
 
 use std::{
     collections::HashMap,
-    path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    path::{Path, PathBuf},
+    sync::{
+        mpsc::{self, Receiver, Sender},
+        Arc,
+    },
     thread,
 };
 
+use image::imageops::FilterType;
+
 use crate::{
-    Book, Job, Want, extract,
+    epub::{self, EpubBook},
+    extract,
     pdf::{self, Bitmap, OutlineItem, SearchHit},
     queue::{Queue, Task},
     text::TextLayer,
+    Book, Job, Want,
 };
+
+pub(crate) type EpubCache = HashMap<Book, (Arc<EpubBook>, Option<Vec<u8>>)>;
 
 /// 文档线程的回信。错误是给人看的一句话（文件打不开、页码越界、pdfium.dll 没绑上）。
 pub enum Reply {
     Opened { book: Book, sizes: Result<Vec<[f32; 2]>, String>, outline: Vec<OutlineItem> },
+    Epub { book: Book, doc: Result<Arc<EpubBook>, String> },
     Page { want: Want, image: Result<Bitmap, String> },
     Text { want: Want, layer: Result<TextLayer, String> },
     /// 框选区域高清截图回信（已在文档线程编成 PNG，界面线程不碰像素）。
@@ -110,8 +120,9 @@ impl Drop for Client {
 fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
     let pdfium = pdf::bind(dll_dir);
     let mut docs = pdfium.as_ref().map(pdf::Docs::new).map_err(String::clone);
-    // 图片 OCR 不靠 PDFium：dll 没绑上照样认
+    // 图片 OCR 不靠 PDFium：dll 没绑上照样认；EPUB 也完全不依赖 PDFium
     let mut ocr = extract::Ocr::default();
+    let mut epubs: EpubCache = HashMap::new();
     let mut routes: HashMap<usize, (Sender<Reply>, Wake)> = HashMap::new();
     let mut queue = Queue::default();
     loop {
@@ -140,9 +151,12 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
         // 截图与书内搜索属于用户即时交互，优先立刻响应，不排在预取队列后面。
         for u in urgent {
             let (client, reply) = match u {
-                Msg::Crop { client, token, book, page, rect, side } => (client, Reply::Cropped { token, png: with(&mut docs, |d| d.crop(&book, page, rect, side)) }),
+                Msg::Crop { client, token, book, page, rect, side } => {
+                    let png = if is_epub(&book) { Err("EPUB 不支持区域截图".into()) } else { with(&mut docs, |d| d.crop(&book, page, rect, side)) };
+                    (client, Reply::Cropped { token, png })
+                }
                 Msg::Search { client, token, book, query } => {
-                    let hits = with(&mut docs, |d| d.search(&book, &query));
+                    let hits = if is_epub(&book) { Err("EPUB 请在章内搜索".into()) } else { with(&mut docs, |d| d.search(&book, &query)) };
                     (client, Reply::Searched { token, query, hits })
                 }
                 _ => continue,
@@ -156,16 +170,36 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
         let Some(task) = queue.pop() else { continue };
         let (client, reply) = match task {
             Task::Open(c, book) => {
-                let sizes = with(&mut docs, |d| d.sizes(&book));
-                let outline = if sizes.is_ok() { docs.as_mut().map_or_else(|_| Vec::new(), |d| d.outline(&book)) } else { Vec::new() };
-                (c, Reply::Opened { sizes, outline, book })
+                if is_epub(&book) {
+                    let doc = open_epub(&mut epubs, &book, true).map(|(d, _)| d.clone());
+                    (c, Reply::Epub { book, doc })
+                } else {
+                    let sizes = with(&mut docs, |d| d.sizes(&book));
+                    let outline = if sizes.is_ok() { docs.as_mut().map_or_else(|_| Vec::new(), |d| d.outline(&book)) } else { Vec::new() };
+                    (c, Reply::Opened { sizes, outline, book })
+                }
             }
             Task::Do(c, want) => match want.job {
-                Job::Render { side, tile } => (c, Reply::Page { image: with(&mut docs, |d| d.render(&want.book, want.page, side, tile)), want }),
-                Job::Text => (c, Reply::Text { layer: with(&mut docs, |d| d.text(&want.book, want.page)), want }),
+                Job::Render { side, tile } => {
+                    let image = if is_epub(&want.book) {
+                        let _ = tile;
+                        render_epub_cover(&mut epubs, &want.book, want.page, side)
+                    } else {
+                        with(&mut docs, |d| d.render(&want.book, want.page, side, tile))
+                    };
+                    (c, Reply::Page { image, want })
+                }
+                Job::Text => {
+                    let layer = if is_epub(&want.book) {
+                        Err("EPUB 没有 PDF 逐字层".into())
+                    } else {
+                        with(&mut docs, |d| d.text(&want.book, want.page))
+                    };
+                    (c, Reply::Text { layer, want })
+                }
                 Job::Hash => (c, Reply::Hashed { file: extract::hash(&want.book), want }),
-                Job::Pages => (c, Reply::Counted { pages: extract::pages(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book), want }),
-                Job::Extract(s) => (c, Reply::Extracted { page: extract::page(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr }, &want.book, want.page, &s), want }),
+                Job::Pages => (c, Reply::Counted { pages: extract::pages(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr, epubs: &mut epubs }, &want.book), want }),
+                Job::Extract(s) => (c, Reply::Extracted { page: extract::page(&mut extract::Ctx { docs: &mut docs, ocr: &mut ocr, epubs: &mut epubs }, &want.book, want.page, &s), want }),
             },
         };
         if let Some((tx, wake)) = routes.get(&client)
@@ -174,6 +208,42 @@ fn run(dll_dir: &std::path::Path, rx: Receiver<Msg>) {
             wake();
         }
     }
+}
+
+fn is_epub(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+}
+
+pub(crate) fn open_epub<'e>(epubs: &'e mut EpubCache, book: &Book, refresh: bool) -> Result<&'e (Arc<EpubBook>, Option<Vec<u8>>), String> {
+    if refresh || !epubs.contains_key(book) {
+        match epub::open(book) {
+            Ok((doc, cover)) => {
+                epubs.insert(book.clone(), (Arc::new(doc), cover));
+            }
+            Err(e) => {
+                epubs.remove(book);
+                return Err(e);
+            }
+        }
+    }
+    Ok(&epubs[book])
+}
+
+fn render_epub_cover(epubs: &mut EpubCache, book: &Book, page: u32, side: u32) -> Result<Bitmap, String> {
+    if page != 0 {
+        return Err("EPUB 只支持第 0 页封面渲染".into());
+    }
+    let (_, cover) = open_epub(epubs, book, false)?;
+    let Some(bytes) = cover.as_deref() else {
+        return Err("这本 EPUB 没有内嵌封面".into());
+    };
+    let img = image::load_from_memory(bytes).map_err(|e| format!("EPUB 封面解不开：{e}"))?;
+    let target = side.max(1);
+    let orig_max = img.width().max(img.height());
+    let img = if orig_max > target { img.resize(target, target, FilterType::Lanczos3) } else { img };
+    let rgba = img.into_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(Bitmap { width, height, rgba: rgba.into_raw() })
 }
 
 /// dll 绑上了就做，没绑上回绑定时的错。
@@ -239,5 +309,58 @@ mod tests {
         // 跨缝的字形两边各抗锯齿一次，边缘会差几个灰度（实测约万分之三的字节、只在缝边）；其余必须逐字节一致
         let bad = got.iter().zip(&whole.rgba).filter(|(a, b)| a != b).count();
         assert!(bad * 1000 < got.len(), "拼起来的块和整页差太多：{bad} 个字节");
+    }
+
+    #[test]
+    fn epub_opens_renders_cover_and_extracts_chapters_on_reader_thread() {
+        let dir = std::env::temp_dir().join(format!("kb-reader-thread-epub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let with_cover = dir.join("with_cover.epub");
+        let no_cover = dir.join("no_cover.epub");
+        epub::write_sample_epub(&with_cover, "空间阅读", "测试作者", Some([40, 120, 200])).unwrap();
+        epub::write_sample_epub(&no_cover, "无封面", "测试作者", None).unwrap();
+
+        let (client, replies) = test_reader().client(|| {});
+        let book: Book = Arc::from(with_cover.as_path());
+        client.open(book.clone());
+        let Reply::Epub { book: got_book, doc } = replies.recv().unwrap() else { panic!("应回 Reply::Epub") };
+        assert_eq!(got_book, book);
+        let doc = doc.unwrap();
+        assert_eq!(doc.chapters.len(), 3);
+        assert!(doc.has_cover);
+
+        // 第 0 页渲染封面 Bitmap（长边缩放到 256）
+        client.want(vec![Want { book: book.clone(), page: 0, job: Job::Render { side: 256, tile: Tile::WHOLE }, tier: Tier::Visible }]);
+        let Reply::Page { image, .. } = replies.recv().unwrap() else { panic!("应回封面 Bitmap") };
+        let bmp = image.unwrap();
+        assert_eq!((bmp.width.max(bmp.height), bmp.rgba.len()), (256, (bmp.width * bmp.height * 4) as usize));
+
+        // 无封面 EPUB 渲染第 0 页返回清晰错误
+        let nc_book: Book = Arc::from(no_cover.as_path());
+        client.want(vec![Want { book: nc_book.clone(), page: 0, job: Job::Render { side: 256, tile: Tile::WHOLE }, tier: Tier::Visible }]);
+        let Reply::Page { image, .. } = replies.recv().unwrap() else { panic!("应回封面失败信息") };
+        assert!(image.is_err());
+
+        // Tier::Import 数页 + 逐章抽字
+        let settings = extract::Settings { pdf_min_chars: 1, ocr_dpi: 150 };
+        client.want(vec![
+            Want { book: book.clone(), page: 0, job: Job::Pages, tier: Tier::Import },
+            Want { book: book.clone(), page: 0, job: Job::Extract(settings), tier: Tier::Import },
+            Want { book: book.clone(), page: 1, job: Job::Extract(settings), tier: Tier::Import },
+            Want { book: book.clone(), page: 2, job: Job::Extract(settings), tier: Tier::Import },
+        ]);
+        let Reply::Counted { pages, .. } = replies.recv().unwrap() else { panic!("应回章数") };
+        assert_eq!(pages.unwrap(), 3);
+
+        for idx in 0..3 {
+            let Reply::Extracted { want, page } = replies.recv().unwrap() else { panic!("应回第 {idx} 章取字") };
+            assert_eq!(want.page, idx);
+            let p = page.unwrap();
+            assert_eq!(p.engine, "epub");
+            assert_eq!(p.text.lines().count(), p.lines.len());
+            assert!(!p.text.trim().is_empty());
+        }
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

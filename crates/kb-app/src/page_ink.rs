@@ -90,6 +90,11 @@ impl PageInk {
         self.live.is_some()
     }
 
+    /// 失焦、关闭、切换工具或撕离浮窗时丢掉尚未落盘的一笔，避免残留半截笔迹。
+    pub fn cancel(&mut self) {
+        self.live = None;
+    }
+
     /// 页上的指针：at 是落在纸上能画的地方（调用方已去掉画笔条、小纸）。按下起笔，按着跟，松手定挂点、发 draw / erase。
     #[allow(clippy::too_many_arguments)]
     pub fn pointer(&mut self, tool: InkTool, input: &Input, at: Option<[f32; 2]>, sk: &Sketcher, theme: &Theme, snap: &Snapshot, f: &Frame, ts: &mut Typesetter) -> Option<Request> {

@@ -15,11 +15,22 @@ mod tests;
 
 pub(crate) use stream::Parser;
 
+/// 常驻进程收的一轮用户的话（stream-json 输入的一行）。
+pub(crate) fn message(text: &str) -> String {
+    let line = json!({ "type": "user", "message": { "role": "user", "content": [{ "type": "text", "text": text }] }, "parent_tool_use_id": null });
+    format!("{line}
+")
+}
+
 /// 拼这一次的命令行：内置工具全关、不读用户/项目配置、只认我们给的 MCP 配置（不给就一个都没有）、系统提示整个换掉。
 /// 接知识库工具时，MCP 配置写成本轮的临时文件，只放行这一个服务器的工具。
 pub(crate) fn command(cli: &LocalCli, exe: &Path, l: &Launch, home: &Path, files: &mut Files) -> Result<Command, String> {
     let mut c = Command::new(exe);
     c.current_dir(l.cwd).args(["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages"]);
+    // 常驻：话一轮一行 JSON 从标准输入进，每轮照样以 `result` 收尾，标准输入不关进程就不退（`message`）。
+    if l.resident {
+        c.args(["--input-format", "stream-json"]);
+    }
     c.args(["--strict-mcp-config", "--tools", "", "--setting-sources", "", "--disable-slash-commands"]);
     c.arg("--system-prompt-file").arg(l.system).args(["--model", &cli.model]).args(&cli.args);
     if !cli.effort.is_empty() {

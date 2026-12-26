@@ -37,10 +37,17 @@ pub struct Note {
 }
 
 impl Basis {
-    pub fn new(snap: &Snapshot, theme: &Theme, mentions: Arc<Mentions>) -> Self {
+    /// aspect：图片的宽高比怎么查（cull.rs `Aspect`）；没给就都不知道，图片槽按 [photo] ratio。
+    pub fn new(snap: &Snapshot, theme: &Theme, mentions: Arc<Mentions>, aspect: Option<&crate::cull::Aspect>) -> Self {
         let tree = Tree::new(snap);
         let colors = colors(&tree, theme);
-        Basis { patches: parse_patches(snap, theme), contents: contents(snap, theme, &mentions), tree, colors, notes: notes(snap, theme), mentions }
+        let mut contents = contents(snap, theme, &mentions);
+        if let Some(aspect) = aspect {
+            for c in contents.values_mut() {
+                c.aspect = c.image_src.as_deref().and_then(|src| aspect(src));
+            }
+        }
+        Basis { patches: parse_patches(snap, theme), contents, tree, colors, notes: notes(snap, theme), mentions }
     }
 }
 
@@ -108,7 +115,7 @@ fn contents(snap: &Snapshot, theme: &Theme, mentions: &Mentions) -> HashMap<Id, 
     // 标题 / 别名索引：解析卡片正文双链 `[[...]]` 目标节点 Id（design/map.md 第 5 节）。
     let mut by_title: HashMap<&str, Vec<Id>> = HashMap::new();
     let mut by_alias: HashMap<&str, Vec<Id>> = HashMap::new();
-    for n in snap.nodes.values().filter(|n| !n.status.retired()) {
+    for n in snap.nodes.values().filter(|n| !n.status.retired() && n.findable()) {
         if !n.title.is_empty() {
             by_title.entry(n.title.as_str()).or_default().push(n.id);
         }
@@ -134,7 +141,9 @@ fn contents(snap: &Snapshot, theme: &Theme, mentions: &Mentions) -> HashMap<Id, 
     snap.nodes
         .values()
         .map(|n| {
-            let mut c = Content::linked(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0), Some((mentions, n.id)));
+            // 自由文字、手写批注依赖原行的位置，保留换行。
+            let reflow = n.kind != crate::marks::TEXT && !ink.contains_key(&n.id);
+            let mut c = Content::card(&n.title, &n.body, children.get(&n.id).copied().unwrap_or(0), Some((mentions, n.id)), reflow);
             for link in c.body_links.iter_mut().filter(|l| !l.auto) {
                 link.node = resolve_link(n.id, &link.target);
             }

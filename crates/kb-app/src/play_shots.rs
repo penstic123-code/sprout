@@ -12,10 +12,10 @@ use kb_theme::Theme;
 use kb_ui::{Input, UiState};
 
 use crate::{
+    float_window::{self, FloatWindows},
     layers::{self, Pass},
     page::Nav,
     play_order,
-    focus_view::{self, FocusView},
     play_view::{In, PlayView},
     shots::{Env, SIZES, Shooter, plain},
     stage::{self, Stage},
@@ -29,7 +29,7 @@ struct Shot<'a> {
     ui: UiState,
     nav: Nav,
     play: PlayView,
-    focus: FocusView,
+    floats: FloatWindows,
     now: f64,
     /// 播放那一层每帧花的时间（毫秒，只算 play_view 的 frame，不含白板和出图）。
     cost: Vec<f64>,
@@ -53,7 +53,7 @@ pub fn run(c: &Env) {
 
     let mut s = Shooter::new(snap, c.dir);
     s.images(root.clone());
-    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+    let cull = Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None, aspect: None }.run());
     let at = |i: usize| Some(cards[i].inst);
     for size in SIZES {
         let tag = crate::shots::tag(size);
@@ -66,11 +66,11 @@ pub fn run(c: &Env) {
         sh.shoot(&mut s, &format!("{tag}-fly-in"));
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-rest"));
-        // 回车：中间那张开聚焦看（压在播放上面），Esc 落回中间那张。
+        // 回车：中间那张开统一可编辑卡片浮窗（压在播放上面），Esc 关窗回播放。
         sh.play.open_current(snap, &theme);
         sh.settle();
         sh.shoot(&mut s, &format!("{tag}-focus"));
-        sh.focus.close();
+        sh.floats.esc();
         sh.settle();
         sh.play.step(1);
         sh.run_for(0.09);
@@ -119,7 +119,7 @@ impl<'a> Shot<'a> {
         stage.install(cull.clone());
         stage.view.zoom = 0.45;
         stage.view.center_on(cull.spaces.pos_in(snap, cull.spaces.at[&frame], 0));
-        Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), play: PlayView::default(), focus: FocusView::default(), now: 0.0, cost: Vec::new() }
+        Shot { theme, snap, root, stage, ui: UiState::default(), nav: Nav::new(), play: PlayView::default(), floats: FloatWindows::default(), now: 0.0, cost: Vec::new() }
     }
 
     fn step(&mut self) -> (DrawList, bool) {
@@ -133,21 +133,39 @@ impl<'a> Shot<'a> {
         let dpr = self.stage.view.dpr as f32;
         let card = self.play.hidden().and_then(|i| self.stage.board.index().rect(i));
         let pass = Pass { theme, input: &input, dpr, now: self.now, reduced: false, win: [w, h], search: None, zen: self.play.shown(), peek: false };
-        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: self.focus.inst() };
+        let f = In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, layer: crate::layers::PLAY, card, hide: None };
         let mut busy = false;
         let play = &mut self.play;
         let cost = &mut self.cost;
-        let focus = &mut self.focus;
+        let floats = &mut self.floats;
         let sk = crate::sketch::Sketcher::default();
-        let fin = focus_view::In { theme, snap: self.snap, area: [0.0, 0.0, w, h], win: [w, h], input: &input, root: Some(self.root), now: self.now, reduced: false, dpr, card: play.centre(), layer: crate::layers::PLAY, sk: &sk, sounds: Default::default(), mentions: None };
+        let fin = float_window::In {
+            theme,
+            snap: self.snap,
+            area: [0.0, 0.0, w, h],
+            win: [w, h],
+            input: &input,
+            root: Some(self.root),
+            dpr,
+            now: self.now,
+            reduced: false,
+            target: kb_ai::Target::Main,
+            space_cfg: crate::vault::default_space(),
+            main_board: "main",
+            sounds: Default::default(),
+            layer: crate::layers::PLAY,
+            sk: &sk,
+            mentions: None,
+            window: None,
+        };
         let (_, mut out) = layers::run(&pass, &mut self.ui, &mut self.nav, |ui| {
             let t = std::time::Instant::now();
             busy = play.frame(ui, &f);
             cost.push(t.elapsed().as_secs_f64() * 1000.0);
-            busy |= focus.frame(ui, &fin);
+            busy |= floats.frame(ui, &fin);
         });
-        if let Some((inst, node, from)) = self.play.take_focus() {
-            self.focus.open(inst, node, from);
+        if let Some((inst, node, _from)) = self.play.take_focus() {
+            self.floats.open_card(node, Some(inst));
         }
         let mut list = frame.list;
         list.items.append(&mut out.list.items);

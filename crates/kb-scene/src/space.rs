@@ -13,6 +13,7 @@ use rstar::{AABB, RTree, primitives::{GeomWithData, Rectangle}};
 use crate::{
     basis::Basis,
     channel,
+    fit,
     glance,
     components::{self, Component},
     draw::{Point, Rect},
@@ -61,6 +62,8 @@ pub struct Space {
     /// 框里的卡远看整句标题能写多大：缩放 1 时的中位数（这一层的局部单位；子框代进它自己的，见 `titles`）。
     /// 乘这一层的有效缩放就是框里多半的卡标题在屏上多大，小于 [lod] read（写不全了）这个框收成一块（walk.rs）。没有卡是无穷大（不按标题收）。
     pub title: f64,
+    /// 同层收起子框的代表短边（25 分位，下限不低于默认卡高）：极远缩放时用来让同层全部白板封面标题同步淡出，不出现一半有一半没。
+    pub frame_short: f64,
     /// 放在这个空间里的组件（数据在这里解析好、大小查好，每帧只画看得见的空间里的）。
     pub components: Vec<Placed>,
     tree: RTree<GeomWithData<Rectangle<[f64; 2]>, usize>>,
@@ -103,11 +106,15 @@ pub struct Link {
 
 pub struct SpaceView {
     pub items: Vec<Item>,
+    /// 快照中的实例已经按 (z, id) 排好时，帧内可以直接按下标比较。
+    pub(crate) layer_ordered: bool,
     pub spaces: Vec<Space>,
     /// 实例 id → `items` 下标。
     pub at: HashMap<Id, usize>,
     /// 节点 → 它的第一个实例（连线端点、框都认它）。
     pub owner: HashMap<Id, usize>,
+    /// `(node_id, item_idx)` 按节点 id 排好序：查找一个节点的全部实例走二分，O(log N) 不扫全表。
+    by_node: Vec<(Id, usize)>,
     /// 卡片级的目标样式（几十种）：纸的大小、纸色、纸边、贴面影、纸纹都从这里取，远近同一张纸。
     pub papers: Vec<NodeStyle>,
     /// 卡片级正文的字号（世界单位）：乘有效缩放就是正文在屏上多大，远看三档按它切（[lod] middle / map）。
@@ -119,22 +126,30 @@ pub struct SpaceView {
 impl SpaceView {
     pub fn new(snap: &Snapshot, theme: &Theme, basis: &Basis, config: Config) -> SpaceView {
         let g = config.geometry;
-        let layout = geo::Spaces::of(snap, g);
         // 纸形按卡片级的目标样式（几十种组合，合并一次）；号就是样式缓存的号。
+        // 卡多高（fit.rs）在这里量一次、填进框的几何：画、点中、选中框、框的外框从此都是这一个尺寸。框（有子项、子白板）的大小归几何算。
         let mut looks = Looks::default();
         let mut papers = Vec::new();
+        let mut cards = HashMap::with_capacity(snap.instances.len());
         let (mut items, mut at, mut owner) = (Vec::with_capacity(snap.instances.len()), HashMap::new(), HashMap::new());
         for (i, inst) in snap.instances.iter().enumerate() {
             let Some(node) = snap.nodes.get(&inst.node) else { continue };
-            let (style, _, n) = looks.get(theme, Lod::Card, basis, inst, node, [false; 3]);
+            let (style, skin, n) = looks.get(theme, Lod::Card, basis, inst, node, [false; 3]);
+            if !kb_domain::board::is_board(node) {
+                cards.insert(inst.id, fit::size(theme, &style, skin, &basis.contents[&node.id], &node.kind, inst.size));
+            }
             if n as usize == papers.len() {
                 papers.push(style);
             }
             at.insert(inst.id, items.len());
             owner.entry(node.id).or_insert(items.len());
-            items.push(Item { inst: i, node: node.id, space: 0, size: layout.size(inst.id), frame: None, paper: n });
+            items.push(Item { inst: i, node: node.id, space: 0, size: [0.0; 2], frame: None, paper: n });
         }
         drop(looks);
+        let layout = geo::Spaces::of_measured(snap, g, &cards);
+        for it in &mut items {
+            it.size = layout.size(snap.instances[it.inst].id);
+        }
         // 空间：根，加每个有子项的实例一个。父级不在快照里的（坏数据）当根空间的。
         let mut spaces = vec![blank(None, [0.0; 2], None)];
         for k in 0..items.len() {
@@ -178,10 +193,24 @@ impl SpaceView {
                 spaces[space].components.push(Placed { id: c.id, parent: c.parent, comp, size });
             }
         }
-        let mut s = SpaceView { items, spaces, at, owner, papers, body: card_body(theme), config, layout };
+        let mut by_node: Vec<(Id, usize)> = items.iter().enumerate().map(|(k, it)| (it.node, k)).collect();
+        by_node.sort_unstable_by_key(|&(id, k)| (id, k));
+        let layer = |item: &Item| snap.instances[item.inst].layer();
+        let layer_ordered = items.is_sorted_by(|a, b| !kb_domain::layer_cmp(layer(a), layer(b)).is_gt());
+        let mut s = SpaceView { items, layer_ordered, spaces, at, owner, by_node, papers, body: card_body(theme), config, layout };
         let mut memo = vec![None; s.spaces.len()];
+        let min_short = f64::from(theme.resolve(std::iter::once(theme.node.get(Lod::Card))).size[1]);
         for i in 0..s.spaces.len() {
             s.spaces[i].title = s.titles(snap, theme, basis, i, &mut memo);
+            let mut shorts: Vec<f64> = s.spaces[i]
+                .children
+                .iter()
+                .filter_map(|&k| s.items[k].frame.map(|_| s.items[k].size[0].min(s.items[k].size[1]).max(min_short)))
+                .collect();
+            if !shorts.is_empty() {
+                let q = shorts.len() / 4;
+                s.spaces[i].frame_short = *shorts.select_nth_unstable_by(q, f64::total_cmp).1;
+            }
         }
         // 先建 R 树：connect 算绕开点要查同空间的纸。
         for sp in &mut s.spaces {
@@ -266,15 +295,28 @@ impl SpaceView {
             })
     }
 
-    /// 卡 `k` 的纸在它那一层多大（局部单位）：实例写了尺寸（照片按比例、自由文字按字、四角缩放）就是它，否则是卡片级皮肤的纸。远看的纸、框里标题读不读得出都按它。
+    /// 卡 `k` 的纸在它那一层多大（局部单位）：卡是量好的尺寸（fit.rs，同 `Item::size`）；框是实例写的框身，没写是卡片级皮肤的纸。
+    /// 远看的纸、框里标题读不读得出都按它。
     pub fn sheet(&self, snap: &Snapshot, k: usize) -> [f64; 2] {
-        let paper = &self.papers[self.items[k].paper as usize];
-        snap.instances[self.items[k].inst].size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64))
+        let item = &self.items[k];
+        if item.frame.is_none() {
+            return item.size;
+        }
+        let paper = &self.papers[item.paper as usize];
+        snap.instances[item.inst].size.unwrap_or(paper.size.map(|v| (v * paper.scale) as f64))
     }
 
     /// 空间 `space` 里落在局部坐标框里的子项。
     pub fn within(&self, space: usize, lo: [f64; 2], hi: [f64; 2]) -> impl Iterator<Item = usize> + '_ {
         self.spaces[space].tree.locate_in_envelope_intersecting(AABB::from_corners(lo, hi)).map(|g| g.data)
+    }
+
+    /// 每帧用现有的数组接收同一个区域查询的结果，R 树用栈遍历，免去迭代器内部的分配。
+    pub(crate) fn collect_within(&self, space: usize, lo: [f64; 2], hi: [f64; 2], out: &mut Vec<usize>) {
+        let _ = self.spaces[space].tree.locate_in_envelope_intersecting_int(AABB::from_corners(lo, hi), |g| {
+            out.push(g.data);
+            std::ops::ControlFlow::<()>::Continue(())
+        });
     }
 
     /// 框 `space` 的局部点 → 它所在空间的坐标（`pos` 是框的实例在外面的位置）。
@@ -299,6 +341,17 @@ impl SpaceView {
     }
 
     /// 框的最小尺寸（刚好包住里面子项的外接框，局部单位）；不是框是 None。
+    /// 量好的空间几何（卡按量好的尺寸）：界面要按白板的同一份问"挤不挤"（kb-command spot.rs `crowded`）。
+    pub fn layout(&self) -> &geo::Spaces {
+        &self.layout
+    }
+
+    /// 节点 `node` 在快照里的全部已建项下标（二分按节点定位，保持快照顺序）。
+    pub fn node_items(&self, node: Id) -> impl Iterator<Item = usize> + '_ {
+        let start = self.by_node.partition_point(|&(id, _)| id < node);
+        self.by_node[start..].iter().take_while(move |&&(id, _)| id == node).map(|&(_, k)| k)
+    }
+
     pub fn min_size(&self, id: Id) -> Option<[f64; 2]> {
         self.layout.frame(id).map(|f| f.min_size)
     }
@@ -418,7 +471,7 @@ pub(crate) fn style_of(theme: &Theme, r: &Relation) -> Option<EdgeStyle> {
 }
 
 fn blank(owner: Option<usize>, origin: [f64; 2], tint: Option<String>) -> Space {
-    Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), self_links: Vec::new(), tint, title: f64::INFINITY, components: Vec::new(), tree: RTree::new() }
+    Space { owner, origin, children: Vec::new(), strokes: Vec::new(), lines: Vec::new(), links: Vec::new(), self_links: Vec::new(), tint, title: f64::INFINITY, frame_short: f64::INFINITY, components: Vec::new(), tree: RTree::new() }
 }
 
 /// 框的色板：框自己的实例覆盖写了 tint（主人挑的，或命令层新建时取的，ui-redesign.md「区域色」）就用它；

@@ -39,6 +39,8 @@ pub struct AiMotion {
     running: bool,
     /// 这一帧的偏移（局部单位），借给 kb-scene。
     offsets: HashMap<Id, [f64; 2]>,
+    /// 这一帧刚认出的 AI 新放、挪动的实例（先挪的在前）：镜头跟着它们走（ai_board.rs）。
+    written: Vec<Id>,
 }
 
 impl AiMotion {
@@ -63,14 +65,17 @@ impl AiMotion {
             self.upto = self.upto.max(latest);
         }
         self.running = running;
+        self.written.clear();
         if let Some(diff) = self.diff_work.take() {
             let move_spec = theme.transition("ai_move");
             for &(id, delta) in &diff.moved {
                 if !mine.contains(&id) {
                     self.play([id], delta, move_spec);
+                    self.written.push(id);
                 }
             }
             let fresh: Vec<Id> = diff.fresh.iter().copied().filter(|id| !mine.contains(id)).collect();
+            self.written.extend(&fresh);
             self.drop(fresh, zoom, theme);
         }
         if self.prev.as_ref().is_none_or(|p| p.rev != drawn.rev) {
@@ -93,6 +98,11 @@ impl AiMotion {
         });
         self.slide.sweep();
         !self.live.is_empty()
+    }
+
+    /// 这一帧刚认出的 AI 写的实例（新放的、挪的）。
+    pub fn written(&self) -> &[Id] {
+        &self.written
     }
 
     /// 这一帧有偏移的卡（没有就是 None，白板照常画）。

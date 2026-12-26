@@ -10,6 +10,9 @@ use kb_domain::{Id, Mentions, markdown::{self, Block, Kind, Mark, Run}, media::M
 
 use crate::draw::Span;
 
+mod reflow;
+pub use reflow::{pasted_title_repeats, split_pasted_prose};
+
 /// 正文里的链接：双链 `[[...]]`（原文目标字符串，目标节点 Id 由 basis.rs 解析），或自动认出的关键词（auto，目标已知、target 空）。
 /// 两种点了都跳到那张卡；样子不同：双链是字色下划线（spans 里），关键词是更淡的一道（画的时候按主题 [global] mention 加）。
 #[derive(Clone, Debug)]
@@ -21,6 +24,8 @@ pub struct BodyLink {
 }
 
 pub struct Content {
+    /// 正文已经包含由首行生成的标题。近看只排一次，远看仍用短标题导航。
+    pub(crate) repeated_title: bool,
     pub title: String,
     pub sub: String,
     pub body: String,
@@ -33,6 +38,8 @@ pub struct Content {
     pub image: bool,
     /// 图片在知识库里的相对路径（kb_domain::media::path）；网址这类不在库里的是 None，只留图位。
     pub image_src: Option<Arc<str>>,
+    /// 图的宽 / 高（basis.rs 按 `image_src` 查文件头填）：知道了图片槽就按它定高，整张图不裁；None 时按 [photo] ratio。
+    pub aspect: Option<f32>,
     /// 录音、视频文件在知识库里的相对路径：不当图片解码。视频照样排图片槽（封面帧还没有，画空图位），录音不排；
     /// 录音卡的波形、播放进度按它查（skins/wave.rs），双击放 / 打开也按它找文件。
     pub media: Option<Arc<str>>,
@@ -54,6 +61,8 @@ pub struct Content {
     pub ink: Vec<crate::card_ink::Line>,
     /// 正文里每块（含空行块）在 `body` 里从第几个字节起：（笔记里第几块，字节）；文末的空行块是 `body.len() + 1`。卡上的笔迹按挂着的那块定位（card_ink.rs）。
     pub starts: Vec<(usize, usize)>,
+    /// 正在编辑的卡面（`typing`）：标题、正文两槽都排（空的也占一行，输入框盖在上面），大标题不放大。
+    pub editing: bool,
 }
 
 /// 摘进卡面正文的一块：它在笔记里是第几块、排好的字、前面隔着的空行块（`Kind::Gap`，第几块、共几行）。
@@ -72,6 +81,31 @@ impl Content {
         if self.title.is_empty() { self.body.lines().next().unwrap_or("") } else { self.title.as_str() }
     }
 
+    /// 纯文字的卡（没有图、清单、公式）：没拉过宽时随字变宽（fit.rs `grown_width`）。
+    pub fn grows(&self) -> bool {
+        !self.image && self.items.is_empty() && self.formula.is_empty()
+    }
+
+    /// 编辑中的卡面：输入框里还没保存的字。纯文字卡的正文就是框里的原字（框里看到什么就排什么，不按 Markdown 摘），
+    /// 每个空行（含末尾刚回车出来的那行、没写正文时标题下的那行）都占一行——空行写成一个空格，折行（measure）就不把它当首尾空行丢掉。
+    /// 卡面上和字无关的几样（链接数、子卡数、锁、闪卡、图的比例）取 old（白板上现有的）。
+    pub fn typing(title: &str, body: &str, old: Option<&Content>) -> Content {
+        let mut c = Content::card(title, body, 0, None, false);
+        if c.grows() {
+            c.body = body.split('\n').map(|l| if l.is_empty() { " " } else { l }).collect::<Vec<_>>().join("\n");
+            (c.sub, c.source) = (String::new(), String::new());
+            c.body_spans.clear();
+            c.body_links.clear();
+        }
+        if let Some(old) = old {
+            c.count.clone_from(&old.count);
+            c.links.clone_from(&old.links);
+            (c.locked, c.flash, c.aspect) = (old.locked, old.flash, old.aspect);
+        }
+        c.editing = true;
+        c
+    }
+
     /// children：这个节点包含的子节点数，0 表示不显示数量。
     pub fn parse(title: &str, body: &str, children: usize) -> Self {
         Self::linked(title, body, children, None)
@@ -79,7 +113,12 @@ impl Content {
 
     /// 同 parse，再认出正文里别的卡的标题（自动链接，kb-domain mention.rs）；auto 是（规则，这张卡自己：不链自己）。
     pub fn linked(title: &str, body: &str, children: usize, auto: Option<(&Mentions, Id)>) -> Self {
+        Self::card(title, body, children, auto, true)
+    }
+
+    pub(crate) fn card(title: &str, body: &str, children: usize, auto: Option<(&Mentions, Id)>, reflow: bool) -> Self {
         let mut c = Content {
+            repeated_title: false,
             title: title.to_string(),
             sub: String::new(),
             body: String::new(),
@@ -88,6 +127,7 @@ impl Content {
             items: Vec::new(),
             image: false,
             image_src: None,
+            aspect: None,
             media: None,
             source: String::new(),
             formula: String::new(),
@@ -99,6 +139,7 @@ impl Content {
             flash: false,
             ink: Vec::new(),
             starts: Vec::new(),
+            editing: false,
         };
         let blocks = markdown::parse(body);
         let mut rest: Vec<Part> = Vec::new();
@@ -121,7 +162,11 @@ impl Content {
                 // 段落里按行认：副标题、来源、公式各占一行，常和正文写在同一段（`*label*\n正文`、`引文\n— 出处`）。
                 Kind::Para | Kind::Quote => {
                     let mut kept: Vec<Run> = Vec::new();
-                    for line in b.lines() {
+                    let mut source = body[b.src.clone()].lines();
+                    let mut previous = None;
+                    for mut line in b.lines() {
+                        let raw = source.next().unwrap_or_default();
+                        let prior = previous.take();
                         let text: String = line.iter().map(|r| r.text.as_str()).collect();
                         match line.as_slice() {
                             [Run { mark: Mark::Math { display: true }, text: f }] => c.formula = f.trim().to_string(),
@@ -129,10 +174,22 @@ impl Content {
                             _ => match text.strip_prefix("— ").or_else(|| text.strip_prefix("-- ")) {
                                 Some(src) => c.source = src.to_string(),
                                 None => {
+                                    let prose = reflow && b.kind == Kind::Para;
+                                    if prose {
+                                        reflow::spaces(&mut line);
+                                    }
                                     if !kept.is_empty() {
-                                        kept.push(Run { mark: Mark::Plain, text: "\n".into() });
+                                        let join = if prose && prior.is_some_and(|s| reflow::continues(s, raw)) {
+                                            reflow::separator(&kept, &line)
+                                        } else {
+                                            "\n"
+                                        };
+                                        if !join.is_empty() {
+                                            kept.push(Run { mark: Mark::Plain, text: join.into() });
+                                        }
                                     }
                                     kept.extend(line);
+                                    previous = Some(raw);
                                 }
                             },
                         }
@@ -168,6 +225,8 @@ impl Content {
         if let Some((at, _)) = gap {
             c.starts.push((at, c.body.len() + 1));
         }
+        // 粘贴时用首行生成的检索标题可能只是半句话。已接回正文时，预览不重复画一遍。
+        c.repeated_title = reflow && !c.body.is_empty() && pasted_title_repeats(title, body);
         c
     }
 }

@@ -12,7 +12,7 @@ use kb_ui::{Key, geom::contains};
 use serde_json::json;
 
 use super::{*, input::hit_pdf_strokes};
-use crate::{ops::Request, overlays::PageIn};
+use crate::{ops::Request, overlays::PageIn, read_page::epub_lay::EpubLayout};
 
 /// 这一帧指针做完的事：框选截图任务、是不是选中即摘摘的。
 pub(super) struct Touched {
@@ -22,9 +22,13 @@ pub(super) struct Touched {
 
 impl Reading {
     /// over：指针在书区且这一层最上（没在拖分屏缝）时的位置。持久化请求推进 requests。
-    pub(super) fn touch(&mut self, f: &PageIn, lay: &Lay, layers: &HashMap<u32, TextLayer>, over: Option<[f32; 2]>, requests: &mut Vec<Request>) -> Touched {
+    pub(super) fn touch(&mut self, f: &PageIn, lay: &Lay, layers: &HashMap<u32, TextLayer>, epub: Option<&EpubLayout>, over: Option<[f32; 2]>, requests: &mut Vec<Request>) -> Touched {
         let (r, d) = (&f.theme.ui.read, f.dpr);
         let (shown, sizes) = (&lay.shown, lay.sizes);
+
+        if self.carry_selection(f, lay, over) {
+            return Touched { crop: None, picked: false };
+        }
 
         if f.input.pressed
             && let Some(p) = over
@@ -44,20 +48,20 @@ impl Reading {
                 let from = to_page(shown[k as usize], sizes[k as usize], p);
                 let drag = |tool| Drag { page: k, from, start: p, tool };
                 match self.tool {
-                    ReadTool::Highlighter => {
+                    ReadTool::Highlighter if !self.is_epub => {
                         self.live_stroke = Some(InkStroke { page: k, highlighter: true, color: self.hl_color.clone(), size: WIDTHS[self.hl_width].1, label: None, points: vec![from] });
                         self.drag = Some(drag(ReadTool::Highlighter));
                     }
-                    ReadTool::Pen => {
+                    ReadTool::Pen if !self.is_epub => {
                         self.live_stroke = Some(InkStroke { page: k, highlighter: false, color: self.pen_color.clone(), size: WIDTHS[self.pen_width].1, label: None, points: vec![from] });
                         self.drag = Some(drag(ReadTool::Pen));
                     }
-                    ReadTool::Eraser => {
+                    ReadTool::Eraser if !self.is_epub => {
                         hit_pdf_strokes(f.snap, self.book.id, k, from, r.eraser_pt, &mut self.erasing);
                         self.drag = Some(drag(ReadTool::Eraser));
                     }
-                    ReadTool::Crop => self.drag = Some(drag(ReadTool::Crop)),
-                    ReadTool::TextNote => {
+                    ReadTool::Crop if !self.is_epub => self.drag = Some(drag(ReadTool::Crop)),
+                    ReadTool::TextNote if !self.is_epub => {
                         // T 文字标注：点击书页任意位置立即打开文字批注输入框。
                         let [bw, bh] = r.note_box.map(|v| v * d);
                         let [mx, my] = r.float_gap.map(|v| v * d);
@@ -66,8 +70,10 @@ impl Reading {
                         let by = (p[1] - bh / 2.0).clamp(lay.top_bar_h + my, (f.win[1] - bh - my).max(lay.top_bar_h + my));
                         self.text_draft = Some(TextDraft { page: k, at: from, text: String::new(), fresh: true, ending: false, rect: [bx, by, bx + bw, by + bh] });
                     }
-                    // 默认态：点在已有原文彩色摘录框上（且不拖动），松手时定位白板对应卡片；拖动则直接选字。
-                    ReadTool::Select => self.drag = Some(drag(ReadTool::Select)),
+                    // 默认态（EPUB 下仅保留选字与点原文标注回跳）：点在已有原文彩色摘录框上（且不拖动），松手时定位白板对应卡片；拖动则直接选字。
+                    ReadTool::Select | ReadTool::Highlighter | ReadTool::Pen | ReadTool::Eraser | ReadTool::Crop | ReadTool::TextNote => {
+                        self.drag = Some(drag(ReadTool::Select));
+                    }
                 }
             }
         }
@@ -86,23 +92,26 @@ impl Reading {
                         }
                     }
                     ReadTool::Eraser => hit_pdf_strokes(f.snap, self.book.id, g.page, to, r.eraser_pt, &mut self.erasing),
-                    ReadTool::Crop if far => {
+                    ReadTool::Crop if far && !self.is_epub => {
                         let x0 = g.from[0].min(to[0]).clamp(0.0, sizes[k][0]);
                         let y0 = g.from[1].min(to[1]).clamp(0.0, sizes[k][1]);
                         let x1 = g.from[0].max(to[0]).clamp(0.0, sizes[k][0]);
                         let y1 = g.from[1].max(to[1]).clamp(0.0, sizes[k][1]);
                         if x1 - x0 > r.crop_min && y1 - y0 > r.crop_min {
                             let label = format!("第 {} 页框选截图", g.page + 1);
-                            self.sel = Some(Sel { page: g.page, rects: vec![[x0, y0, x1 - x0, y1 - y0]], text: String::new(), quote: label, cropped: true });
+                            self.sel = Some(Sel { page: g.page, rects: vec![[x0, y0, x1 - x0, y1 - y0]], cfi: None, text: String::new(), quote: label, cropped: true });
                         }
                     }
                     ReadTool::Select if far => {
                         if let Some(layer) = layers.get(&g.page) {
                             self.sel = kb_reader::span(layer, g.from, to).map(|range| {
+                                let rects = kb_reader::rects(layer, range.clone());
+                                let cfi = epub.and_then(|e| e.cfi_at(g.page, &rects));
                                 let wide = range.start.saturating_sub(CONTEXT)..(range.end + CONTEXT).min(layer.chars.len());
                                 Sel {
                                     page: g.page,
-                                    rects: kb_reader::rects(layer, range.clone()),
+                                    rects,
+                                    cfi,
                                     text: kb_reader::quote(layer, range).trim().to_string(),
                                     quote: kb_reader::quote(layer, wide),
                                     cropped: false,

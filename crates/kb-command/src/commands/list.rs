@@ -32,7 +32,7 @@ impl Command for List {
         let a: Args = parse_args(args)?;
         let s = cx.snap;
         // 按 id（= 新建顺序）排：`limit` 截掉的总是同一批，结果也每次排得一样。
-        let mut all: Vec<_> = s.nodes.values().filter(|n| a.status.map_or(!n.status.gone(), |st| n.status == st)).collect();
+        let mut all: Vec<_> = s.nodes.values().filter(|n| a.status.map_or(n.findable(), |st| n.status == st)).collect();
         all.sort_by_key(|n| n.id);
         let nodes: Vec<_> = all
             .iter()

@@ -1,17 +1,27 @@
-//! AI 连接的一张表：选择条上的三档（名字、状态点、悬停名）和选中那条还缺的那一步。选择条、下面那颗按钮、点击都从这里取，页上不为哪条连接单写。
+//! AI 连接的一张表：选择条上的五档（名字、状态点、悬停名）和选中那条还缺的那一步。选择条、下面那颗按钮、点击都从这里取，页上不为哪条连接单写。
 
 use kb_ai::{ChatBackend, State};
 
 use crate::ai::AiInfo;
 
 /// 选择条上的顺序。
-pub const CONNS: [ChatBackend; 3] = [ChatBackend::ClaudeCode, ChatBackend::Codex, ChatBackend::Api];
+pub const CONNS: [ChatBackend; ChatBackend::COUNT] = [
+    ChatBackend::ClaudeCode,
+    ChatBackend::Codex,
+    ChatBackend::GeminiCli,
+    ChatBackend::Api,
+    ChatBackend::Gemini,
+    ChatBackend::DeepSeek,
+];
 
 pub fn name(b: ChatBackend) -> &'static str {
     match b {
         ChatBackend::ClaudeCode => "Claude Code",
         ChatBackend::Codex => "Codex",
+        ChatBackend::GeminiCli => "AGY",
         ChatBackend::Api => "密钥",
+        ChatBackend::Gemini => "Gemini",
+        ChatBackend::DeepSeek => "DeepSeek",
     }
 }
 

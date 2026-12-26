@@ -24,7 +24,7 @@ pub fn run(s: &mut Shooter, theme: &Theme, engine: &Arc<Engine>, settings: &Sett
     before.instances.retain(|i| !(i.parent == Some(frame) && second.contains(&i.node)));
     before.rev -= 1;
     let before = Arc::new(before);
-    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None }.run());
+    let cull = |snap: &Arc<Snapshot>| Arc::new(Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: crate::vault::default_space(), link: Some(crate::settings::default_link()), prev: None, aspect: None }.run());
 
     // 目标是主白板的一轮：放一张新草稿（找空位）、挪一张用户的卡；「AI 改了 N 张」按命令线程同一个数法（turn_changes.rs）。
     let (main_snap, changed) = main_turn(engine, settings, after);
@@ -85,7 +85,7 @@ fn main_turn(engine: &Arc<Engine>, settings: &Settings, snap: &Snapshot) -> (Arc
     let Ok(chat) = Chat::new(engine.clone(), Arc::new(script), Arc::new(providers::Fake::new(vec![])), settings) else { return (engine.store().snapshot(), None) };
     let session = chat.new_session("主白板").expect("建会话");
     let mut ops = Vec::new();
-    chat.run_with(session, None, "整理一下主白板", &Picks { ids: Vec::new(), target: Target::Main }, &AtomicBool::new(false), &mut |e| {
+    chat.run_with(session, "整理一下主白板", &Picks { ids: Vec::new(), target: Some(Target::Main) }, &AtomicBool::new(false), &mut |e| {
         if let SessionEvent::Action(o) = e {
             ops = o;
         }

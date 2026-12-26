@@ -29,19 +29,19 @@ mod study_related;
 mod suggest;
 mod transition;
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::{HashMap, HashSet}, path::PathBuf};
 
 use kb_domain::Id;
 use kb_motion::Motion;
 use kb_scene::draw::Rect;
-use kb_ui::{Event, Ui};
+use kb_ui::{Event, Icon, Ui};
 use serde_json::{Value, json};
 
-pub use data::{Card, Deck, DeckKey, DeckList, Within};
+pub use data::{Card, Deck, DeckKey, DeckList, SourceGroup, Within};
 use data::{At, WITHINS};
 pub use dialogs::Picker;
 use dialogs::{Prompt, PromptKind};
-use drag::{DragCard, DragDeck};
+use drag::{DragCard, DragDeck, DragSource};
 use grid::{Filter, SORTS};
 use home::Asked;
 use menus::{CtxAct, PlusAct};
@@ -58,12 +58,34 @@ use crate::{
     measure::Measure,
     ops::{next_tag, Request},
     overlays::{Effect, Overlay, PageIn},
-    page_view::Origin,
+    page_doc::Origin,
     pop_menu::PopMenu,
 };
 /// 闪卡页里控件的 id。
 fn id(name: &str) -> kb_ui::Id {
     kb_ui::Id::new("recall").part(name)
+}
+
+pub(super) fn source_icon(kind: &str) -> Icon {
+    match kind {
+        "book" => Icon::Book,
+        "board" => Icon::Board,
+        "chat" => Icon::Chat,
+        _ => Icon::Cards,
+    }
+}
+
+struct Marquee {
+    start: [f32; 2],
+    now: [f32; 2],
+    base: HashSet<Id>,
+    moved: bool,
+}
+
+impl Marquee {
+    fn rect(&self) -> Rect {
+        [self.start[0].min(self.now[0]), self.start[1].min(self.now[1]), self.start[0].max(self.now[0]), self.start[1].max(self.now[1])]
+    }
 }
 
 /// 首页 n 个文件夹各在哪（截图按它把指针放到某一包上）。
@@ -79,6 +101,14 @@ pub struct Recall {
     pub decks: DeckList,
     /// 每包、每种排序的卡（`deck_cards` 的回答）；快照换了版本全部作废。
     pub cards: HashMap<At, Vec<Card>>,
+    /// 未分类里的自动来源叠（`deck_cards` 的 `sources`）。
+    pub sources: HashMap<At, Vec<SourceGroup>>,
+    /// 本帧首页右栏画出的来源叠。
+    home_sources: Vec<SourceGroup>,
+    /// 当前选中的自动来源筛选（`SourceGroup::key`）。
+    selected_source: Option<String>,
+    /// 上次点击首页来源胶囊的（key，时刻），用于双击进入过滤后的未分类。
+    last_source_click: Option<(String, f64)>,
     /// 进了哪一包（None = 首页）。
     pub inside: Option<DeckKey>,
     pub filter: Filter,
@@ -92,17 +122,27 @@ pub struct Recall {
     time_range: Within,
     /// 右栏换包 / 换时间档的过渡。
     switch: transition::Switch,
-    /// 从右侧拖拽卡片到左侧卡包的状态。
+    /// 从右侧预览区或卡包网格拖向卡包 / 子卡包的卡片状态。
     drag_card: Option<DragCard>,
     drag_deck: Option<DragDeck>,
+    drag_source: Option<DragSource>,
+    /// 多选中的闪卡笔记 id、上次选中的锚点，以及卡包网格空白处框选状态。
+    selected_cards: HashSet<Id>,
+    last_card: Option<Id>,
+    marquee: Option<Marquee>,
+    /// 修饰键（Ctrl/Command, Shift）当前帧与按下瞬间状态。
+    mods: (bool, bool),
+    press_mods: (bool, bool),
+    /// 多选右键「移到…」等待选包落定的节点列表。
+    moving_cards: Option<Vec<Id>>,
     /// 刚完成一次拖拽（卡或文件夹），吞掉紧随其后的点击打开事件。
     suppress_click: bool,
-    /// 待收卡的小钮（suggest.rs）这一帧在哪（没有待收的卡是 None）、清单开着没有、清单上一帧列出的卡（点钮按序号找）。
+    /// AI 草稿只在首页右栏出现。控件按笔记 id 识别，顺序改变时不误收下一张。
     suggest_chip: Option<Rect>,
     suggest_open: bool,
-    suggest_nodes: Vec<Id>,
-    /// 待收卡的 (id, 标题)，按快照版本缓存：每帧都扫全部闪卡太贵，快照没换就不重算。
-    suggest_cache: Option<(u64, Vec<(Id, String)>)>,
+    suggest_cache: Option<(u64, Vec<(Id, kb_ui::Id)>)>,
+    /// 卡包规则缓存（按快照版本），避免首页拖拽每帧全库重扫。
+    deck_rules: Option<(u64, std::rc::Rc<kb_domain::deck::Decks>)>,
     /// 开着的「移到…」弹层。
     mover: Option<Mover>,
     /// 更换卡包封面时的系统选图弹窗（目标卡包 id + 选图结果通道）。
@@ -110,6 +150,8 @@ pub struct Recall {
     /// 本帧右侧预览区显示的卡包和卡片节点（给点击 / 右键事件取目标）。
     float_deck: Option<DeckKey>,
     float_nodes: Vec<Id>,
+    #[cfg(feature = "shots")]
+    pub(crate) first_preview: Option<Rect>,
     /// 「＋」钮、卡包里「⋯」钮的锚点，以及弹出菜单。
     plus_rect: Rect,
     more_rect: Rect,
@@ -143,11 +185,12 @@ pub struct Recall {
 }
 
 /// 筛过的卡依赖的东西；分钟：到期按现在算，一分钟内不会变。
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
 struct KeptKey {
     deck: DeckKey,
     sort: usize,
     filter: Filter,
+    source: Option<String>,
     serial: u64,
     minute: i64,
 }
@@ -176,22 +219,15 @@ impl Recall {
         self.from_page = false;
     }
 
-    /// 从别的页（主页"闪卡待复习"）直接进复习：离开时回进来的那页（来源栈），不落在闪卡首页。
+    /// 从别的页（如组件视图）直接进复习：离开时回进来的那页（来源栈），不落在闪卡首页。
     pub fn study_from_page(&mut self, deck: Option<DeckKey>) {
         self.study(deck);
         self.from_page = true;
     }
 
-    /// 从别处直接开始复习（页面的“闪卡待复习”）之前：这页还没读过卡包时先垫上手里这份，复习页的路径和颜色从它取。
-    pub fn seed(&mut self, decks: &DeckList) {
-        if self.rev.is_none() {
-            self.decks = decks.clone();
-        }
-    }
-
     /// 复习页开着（外壳按它让导航、聊天退下，Esc 交给它）。
     pub fn studying(&self) -> bool {
-        self.session.is_some()
+        self.open && self.session.is_some()
     }
 
     /// 离开复习页，回到进来的那页。
@@ -206,10 +242,41 @@ impl Recall {
 
     /// 进一包（卡包里的网格）。
     pub fn enter(&mut self, key: DeckKey) {
+        self.suggest_open = false;
         self.inside = Some(key);
         self.preview = key;
         self.filter = Filter::All;
+        self.selected_source = None;
+        self.clear_selection();
+        (self.drag_card, self.drag_deck, self.drag_source) = (None, None, None);
         self.close_popups();
+    }
+
+    fn clear_selection(&mut self) {
+        self.selected_cards.clear();
+        self.last_card = None;
+        self.marquee = None;
+    }
+
+    pub(super) fn drag_nodes(&self, node: Id) -> Vec<Id> {
+        if self.selected_cards.contains(&node) {
+            let mut nodes: Vec<Id> = self.selected_cards.iter().copied().collect();
+            nodes.sort();
+            nodes
+        } else {
+            vec![node]
+        }
+    }
+
+    fn select_range(&mut self, list: &[Id], to: Id) {
+        let Some(end) = list.iter().position(|&id| id == to) else { return };
+        let start = self.last_card.and_then(|last| list.iter().position(|&id| id == last)).unwrap_or(end);
+        for &id in &list[start.min(end)..=start.max(end)] {
+            self.selected_cards.insert(id);
+        }
+        if self.last_card.is_none() {
+            self.last_card = Some(to);
+        }
     }
 
     /// 截图用：直接装上数据（没有知识库时命令发不出去）。
@@ -254,6 +321,9 @@ impl Recall {
         self.inside = parent.map(Some);
         // 页面上看不出开着哪档筛选，不能带着它进另一层。
         self.filter = Filter::All;
+        self.selected_source = None;
+        self.clear_selection();
+        (self.drag_card, self.drag_deck, self.drag_source) = (None, None, None);
     }
 
     fn close_popups(&mut self) {
@@ -298,6 +368,7 @@ impl Recall {
         if self.rev != Some(rev) {
             self.rev = Some(rev);
             self.cards.clear();
+            self.sources.clear();
             self.waiting.clear();
             self.serial += 1;
             self.decks_tag = next_tag();
@@ -314,6 +385,18 @@ impl Recall {
         self.decks.subs(parent).cloned().collect()
     }
 
+    /// 按快照版本缓存 `Decks::read`，供拖拽判定与多选搬卡复用。
+    pub(super) fn rules(&mut self, snap: &kb_domain::Snapshot) -> std::rc::Rc<kb_domain::deck::Decks> {
+        match &self.deck_rules {
+            Some((rev, r)) if *rev == snap.rev => r.clone(),
+            _ => {
+                let r = std::rc::Rc::new(kb_domain::deck::Decks::read(snap));
+                self.deck_rules = Some((snap.rev, r.clone()));
+                r
+            }
+        }
+    }
+
 }
 
 impl Overlay for Recall {
@@ -324,6 +407,11 @@ impl Overlay for Recall {
     fn close(&mut self) {
         self.open = false;
         self.from_page = false;
+        self.selected_source = None;
+        self.clear_selection();
+        (self.drag_card, self.drag_deck, self.drag_source) = (None, None, None);
+        self.moving_cards = None;
+        self.suggest_open = false;
         self.close_popups();
         (self.prompt, self.picker) = (None, None);
     }
@@ -370,37 +458,132 @@ impl Overlay for Recall {
             self.inside = None;
         }
         if let Some(deck) = &inside {
-            let key = KeptKey { deck: deck.key, sort: self.sort, filter: self.filter, serial: self.serial, minute: f.unix / 60 };
+            let active_source = deck.key.is_none().then(|| self.selected_source.clone()).flatten();
+            let key = KeptKey { deck: deck.key, sort: self.sort, filter: self.filter, source: active_source.clone(), serial: self.serial, minute: f.unix / 60 };
             if self.kept.as_ref().is_none_or(|(k, _)| *k != key) {
                 let keep = self.filter;
-                let cards = self.want(deck.key, self.sort, Within::All).map_or_else(Vec::new, |c| c.iter().filter(|c| keep.keeps(c, f.unix)).cloned().collect());
+                let allowed: Option<HashSet<Id>> = active_source.as_deref().and_then(|skey| {
+                    self.sources
+                        .get(&(None, self.sort, Within::All))
+                        .and_then(|list| list.iter().find(|g| g.key == skey))
+                        .map(|g| g.nodes.iter().copied().collect())
+                });
+                let cards = self.want(deck.key, self.sort, Within::All).map_or_else(Vec::new, |c| {
+                    c.iter()
+                        .filter(|c| keep.keeps(c, f.unix) && allowed.as_ref().is_none_or(|set| set.contains(&c.node)))
+                        .cloned()
+                        .collect()
+                });
                 self.kept = Some((key, cards));
             }
         }
         let subs = inside.as_ref().and_then(|k| k.key).map_or_else(Vec::new, |k| self.subs(k));
-        let sub_widths = grid::sub_widths(ui, theme, &mut self.measure, &subs, d);
+        let inbox_sources: Vec<SourceGroup> = if inside.as_ref().is_some_and(|k| k.key.is_none()) {
+            self.sources.get(&(None, self.sort, Within::All)).cloned().unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        let sub_widths = if inside.as_ref().is_some_and(|k| k.key.is_none()) {
+            grid::source_widths(ui, theme, &mut self.measure, &inbox_sources, d)
+        } else {
+            grid::sub_widths(ui, theme, &mut self.measure, &subs, d)
+        };
         let (menu_open, modal_open) = (self.menu_open(), self.modal_open());
+        if f.input.pressed {
+            self.press_mods = (self.mods.0, self.mods.1 || f.input.shift);
+        }
         // 先收掉点击菜单外的按下。
         if f.input.pressed
             && let Some(q) = f.pointer
         {
             self.eat_press(q);
         }
-        let mine: &[Card] = self.kept.as_ref().filter(|_| inside.is_some()).map_or(&[], |(_, c)| c.as_slice());
+        let mine: Vec<Card> = self.kept.as_ref().filter(|_| inside.is_some()).map_or_else(Vec::new, |(_, c)| c.clone());
         let p = place::places(theme, f.area, d, shown.len(), &sub_widths);
 
         let mut busy = false;
         let mut ask = Asked::default();
 
         if let Some(deck) = &inside {
-            (self.drag_card, self.drag_deck) = (None, None);
-            let view = grid::View { deck, subs: &subs, cards: mine, now: f.unix, input: f.input, pointer: (!menu_open && !modal_open).then_some(f.pointer).flatten() };
+            (self.drag_deck, self.drag_source) = (None, None);
+            let active = (!menu_open && !modal_open).then_some(f.pointer).flatten();
+            let (dragging_card, _, _) = self.advance_drags(f, active);
+            self.hold_grab(ui, f, dragging_card || self.marquee.is_some());
+            let dragging_nodes: Vec<Id> = self.drag_card.as_ref().filter(|dc| dc.dragging).map(|dc| dc.nodes.clone()).unwrap_or_default();
+            let marquee_rect = self.marquee.as_ref().filter(|m| m.moved).map(Marquee::rect);
+            let view = grid::View {
+                deck,
+                subs: &subs,
+                sources: &inbox_sources,
+                selected_source: self.selected_source.as_deref(),
+                selected_cards: &self.selected_cards,
+                dragging_nodes: &dragging_nodes,
+                dragging_card,
+                marquee: marquee_rect,
+                cards: &mine,
+                now: f.unix,
+                input: f.input,
+                pointer: active,
+            };
             let drawn = grid::draw(ui, theme, &mut self.measure, &view, &p, d);
             (self.more_rect, self.plus_rect) = (drawn.more, drawn.plus);
+            if let Some((idx, r)) = drawn.pressed_card
+                && self.drag_card.is_none()
+                && let Some(pt) = active
+                && let Some(c) = mine.get(idx)
+            {
+                let nodes = self.drag_nodes(c.node);
+                self.drag_card = Some(DragCard::press(c, nodes, &deck.color, deck.key, pt, r));
+            } else if drawn.pressed_empty
+                && self.marquee.is_none()
+                && let Some(pt) = active
+            {
+                let (ctrl, shift) = (self.press_mods.0 || self.mods.0, self.press_mods.1 || self.mods.1 || f.input.shift);
+                let base = if ctrl || shift { self.selected_cards.clone() } else { HashSet::new() };
+                self.marquee = Some(Marquee { start: pt, now: pt, base, moved: false });
+            }
+            if let Some(mut m) = self.marquee.take() {
+                if f.input.down {
+                    if let Some(pt) = f.pointer {
+                        m.now = [pt[0].clamp(p.grid[0], p.grid[2]), pt[1].clamp(p.grid[1], p.grid[3])];
+                    }
+                    if crate::press::beyond(m.start, m.now, theme, d) {
+                        m.moved = true;
+                    }
+                    if m.moved {
+                        self.suppress_click = true;
+                        let mr = m.rect();
+                        self.selected_cards = m.base.clone();
+                        for (i, c) in mine.iter().enumerate() {
+                            if kb_scene::draw::overlaps(p.card(i, drawn.scroll_top), mr, 0.0) {
+                                self.selected_cards.insert(c.node);
+                            }
+                        }
+                    }
+                    self.marquee = Some(m);
+                } else if m.moved {
+                    self.suppress_click = true;
+                    if self.last_card.is_none_or(|cid| !self.selected_cards.contains(&cid)) {
+                        self.last_card = self.selected_cards.iter().next().copied();
+                    }
+                } else {
+                    self.selected_cards = m.base;
+                    if self.selected_cards.is_empty() {
+                        self.last_card = None;
+                    }
+                }
+            }
+            self.finish_drags(f, drawn.drop_target, false);
+            self.draw_ghosts(ui, f);
             if let Some(k) = drawn.right_sub.and_then(|i| subs.get(i))
                 && let Some(pt) = f.pointer
             {
                 ask.deck = Some(([pt[0], pt[1], pt[0], pt[1]], k.clone()));
+            }
+            if let Some(s) = drawn.right_source.and_then(|i| inbox_sources.get(i))
+                && let Some(pt) = f.pointer
+            {
+                ask.source = Some(([pt[0], pt[1], pt[0], pt[1]], s.clone()));
             }
             if let Some((r, idx)) = drawn.right_card
                 && let Some(c) = mine.get(idx)
@@ -413,10 +596,13 @@ impl Overlay for Recall {
 
         if let Some((r, c)) = ask.card {
             let pt = f.pointer.unwrap_or([r[0], r[1]]);
-            self.open_card_menu([pt[0], pt[1], pt[0], pt[1]], &c);
+            self.open_card_menu(f.snap, [pt[0], pt[1], pt[0], pt[1]], &c);
         }
         if let Some((r, deck)) = ask.deck {
             self.open_deck_menu(theme, f.snap, r, &deck, false);
+        }
+        if let Some((r, src)) = ask.source {
+            self.open_source_menu(r, src);
         }
 
         // 所有弹出菜单与弹窗一律画在最顶层，绝不被下面的按钮或筛选条遮住。
@@ -426,7 +612,6 @@ impl Overlay for Recall {
         if let Some(m) = self.ctx_menu.as_mut() {
             m.frame(ui, theme, d, f.area);
         }
-        self.suggest_list(ui, f);
         if let Some(m) = self.mover.as_mut() {
             m.frame(ui, theme, &mut self.measure, d, f.win, f.snap, &self.decks, f.pointer);
         }
@@ -475,8 +660,16 @@ impl Overlay for Recall {
             if !m.is_open() {
                 self.mover = None;
             }
-            if let Some(args) = picked {
+            if let Some(mut args) = picked {
+                if let Some(_nodes) = self.moving_cards.take() {
+                    if !args["cards"].is_array() {
+                        args["cards"] = json!(_nodes);
+                    }
+                    self.clear_selection();
+                }
                 self.send(Request::act("deck_move", args));
+            } else if self.mover.is_none() {
+                self.moving_cards = None;
             }
             return;
         }
@@ -485,7 +678,8 @@ impl Overlay for Recall {
         }
 
         let shown = self.shown();
-        let grid_len = self.kept.as_ref().map_or(0, |(_, c)| c.len());
+        let grid_nodes: Vec<Id> = self.kept.as_ref().map_or_else(Vec::new, |(_, c)| c.iter().map(|c| c.node).collect());
+        let (ctrl, shift) = (self.press_mods.0 || self.mods.0, self.press_mods.1 || self.mods.1 || f.input.shift);
         for e in events {
             self.suggest_event(e);
             match *e {
@@ -511,7 +705,8 @@ impl Overlay for Recall {
                     if let Some(Some(did)) = self.inside {
                         self.rename_deck(did);
                     }
-                }                Event::Clicked(i) if i == id("back") => {
+                }
+                Event::Clicked(i) if i == id("back") => {
                     self.go_up();
                     self.close_popups();
                 }
@@ -526,31 +721,83 @@ impl Overlay for Recall {
                 }
                 Event::Clicked(i) => {
                     let subs = self.inside.flatten().map_or_else(Vec::new, |k| self.subs(k));
+                    let sources_len = self.sources.get(&(None, self.sort, Within::All)).map_or(0, Vec::len);
                     if let Some(n) = (0..shown.len()).find(|&n| i == id("folder").child(n)) {
                         if !self.suppress_click {
                             self.enter(shown[n].key);
                         }
                     } else if let Some(n) = (0..subs.len()).find(|&n| i == id("sub").child(n)) {
-                        self.enter(subs[n].key);
+                        if !self.suppress_click {
+                            self.enter(subs[n].key);
+                        }
+                    } else if let Some(n) = (0..sources_len).find(|&n| i == id("source").child(n)) {
+                        if let Some(src) = self.sources.get(&(None, self.sort, Within::All)).and_then(|v| v.get(n)).cloned() {
+                            if self.selected_source.as_deref() == Some(src.key.as_str()) {
+                                self.selected_source = None;
+                            } else {
+                                self.selected_source = Some(src.key);
+                            }
+                        }
+                    } else if !self.suppress_click
+                        && let Some(n) = (0..self.home_sources.len()).find(|&n| i == id("home_source").child(n))
+                    {
+                        let src = self.home_sources[n].clone();
+                        let double = self.last_source_click.take().is_some_and(|(k, t)| k == src.key && self.now - t <= crate::interact::DOUBLE_CLICK.as_secs_f64());
+                        if double {
+                            self.enter(None);
+                            self.selected_source = Some(src.key);
+                        } else {
+                            if self.selected_source.as_deref() == Some(src.key.as_str()) {
+                                self.selected_source = None;
+                            } else {
+                                self.selected_source = Some(src.key.clone());
+                            }
+                            self.last_source_click = Some((src.key, self.now));
+                        }
                     } else if let Some(n) = (0..WITHINS.len()).find(|&n| i == id("time_range").child(n)) {
                         self.time_range = WITHINS[n].0;
                     } else if !self.suppress_click
                         && let Some(n) = (0..self.float_nodes.len()).find(|&n| i == id("float_card").child(n))
                     {
-                        self.effects.push(Effect::Open(self.float_nodes[n], Origin::Note));
-                    } else if let Some(n) = (0..grid_len).find(|&n| i == id("grid_card").child(n))
-                        && let Some(c) = self.kept.as_ref().and_then(|(_, cs)| cs.get(n))
+                        let node = self.float_nodes[n];
+                        if ctrl {
+                            if !self.selected_cards.remove(&node) {
+                                self.selected_cards.insert(node);
+                            }
+                            self.last_card = Some(node);
+                        } else if shift {
+                            let list = self.float_nodes.clone();
+                            self.select_range(&list, node);
+                        } else {
+                            self.effects.push(Effect::Open(node, Origin::Note));
+                        }
+                    } else if !self.suppress_click
+                        && let Some(n) = (0..grid_nodes.len()).find(|&n| i == id("grid_card").child(n))
                     {
-                        self.effects.push(Effect::Open(c.node, Origin::Note));
+                        let node = grid_nodes[n];
+                        if ctrl {
+                            if !self.selected_cards.remove(&node) {
+                                self.selected_cards.insert(node);
+                            }
+                            self.last_card = Some(node);
+                        } else if shift {
+                            self.select_range(&grid_nodes, node);
+                        } else {
+                            self.effects.push(Effect::Open(node, Origin::Note));
+                        }
                     }
                 }
                 _ => {}
             }
         }
+        if !f.input.down {
+            self.press_mods = (false, false);
+        }
     }
 
     /// 复习页和弹窗的输入框（egui 的字画在 kb-ui 上面）。
     fn field(&mut self, ctx: &egui::Context, f: &PageIn) {
+        self.mods = ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift));
         if let Some(s) = self.session.as_mut() {
             s.fields(ctx, f.theme, f.dpr, self.now);
             // 小窗开着：键盘归小窗，复习快捷键让路（Esc 先关小窗，escape.rs）。
@@ -586,7 +833,7 @@ impl Overlay for Recall {
     /// 命令线程回来的只读 / 写入回答（按代际标签过滤旧会话 / 旧版本过期回包）。
     fn reply(&mut self, name: &str, v: &Value, tag: u64) {
         match name {
-            "review_queue" | "card" | "review" => {
+            "review_queue" | "card" | "review" | "undo" => {
                 if let Some(s) = self.session.as_mut() {
                     s.reply(name, v, tag);
                 }
@@ -595,6 +842,15 @@ impl Overlay for Recall {
             "deck_cards" => {
                 if let Some(at) = self.waiting.remove(&tag) {
                     self.cards.insert(at, data::cards(v));
+                    if at.0.is_none() {
+                        let srcs = data::sources(v);
+                        if let Some(sel) = &self.selected_source
+                            && !srcs.iter().any(|s| &s.key == sel)
+                        {
+                            self.selected_source = None;
+                        }
+                        self.sources.insert(at, srcs);
+                    }
                     self.serial += 1;
                 }
             }
@@ -609,9 +865,14 @@ impl Overlay for Recall {
         }
     }
 
-    /// Esc：依次收弹窗、收菜单、离开复习页、从卡包退回首页。
+    /// Esc：依次收弹窗、收待收闪卡弹层、收菜单、离开复习页、从卡包退回首页。
     fn back(&mut self) -> bool {
+        if self.cancel_drag() { return true; }
         if self.prompt.take().is_some() || self.picker.take().is_some() || self.mover.take().is_some() {
+            return true;
+        }
+        if self.suggest_open {
+            self.suggest_open = false;
             return true;
         }
         if self.plus_menu.as_mut().is_some_and(PopMenu::close) || self.ctx_menu.as_mut().is_some_and(PopMenu::close) {
@@ -648,5 +909,38 @@ impl Recall {
                 PromptKind::RenameDeck(did) => self.send(Request::act("deck_edit", json!({ "deck": did, "title": title }))),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kb_domain::Snapshot;
+    use kb_ui::Event;
+
+    use super::*;
+
+    #[test]
+    fn suggest_open_escapes_and_resets_and_mixed_mover_and_source_drag_work() {
+        // 1. Esc 先关 suggest_open，close() 重置 suggest_open = false。
+        let mut r = Recall::default();
+        r.open = true;
+        r.suggest_open = true;
+        assert!(r.back());
+        assert!(!r.suggest_open);
+        r.suggest_open = true;
+        r.close();
+        assert!(!r.suggest_open);
+
+        // 2. 父子混排多选搬卡：即使右键锚定卡已在目标包，只要选中集有其他包的卡就正常发出 deck_move。
+        let snap = Snapshot::default();
+        let mut m = Mover::open(Moving::Cards(vec![(Id(1), Some(Id(10))), (Id(2), Some(Id(20)))], Some(Id(10))));
+        let picked = m.handle(&[Event::Clicked(kb_ui::Id::new("recall_mover").part("pick"))], &snap);
+        assert!(picked.is_none());
+        // 通过 tiles 直接模拟点击“放在这里”（Id(10)）。
+        let mut m2 = Mover::open(Moving::Cards(vec![(Id(1), Some(Id(10))), (Id(2), Some(Id(20)))], Some(Id(10))));
+        m2.tiles_for_test(vec![Some(Id(10))]);
+        let args = m2.handle(&[Event::Clicked(super::mover_tiles::id(0))], &snap).expect("应正常发出 deck_move");
+        assert_eq!(args["deck"], json!(Id(10)));
+        assert_eq!(args["cards"], json!([Id(2)]));
     }
 }

@@ -21,9 +21,12 @@ pub fn run(c: &Env) {
     let mut s = Shooter::new(&c.snap, c.dir);
     s.images(root);
     let idle = Input::default();
-    related(&theme, SMALL, &mut s);
-    for size in SIZES {
+    for size in SIZES.into_iter().chain([SMALL]) {
         let tag = crate::shots::tag(size);
+        // 一张卡暂时没有读到：原地重试，不显示完成页，仍可先做别题。
+        let mut sh = start(&theme, size, Reveal::Flip, 0);
+        study(&mut sh).items[0].face = None;
+        sh.shoot(&mut s, &format!("{tag}-study-retry"), None);
         // 每种题型：揭开前、揭开后（选择、填空、作答先替用户作答）。
         for (n, name) in ["qa", "img", "choice", "multi", "cloze", "type"].iter().enumerate() {
             let mut sh = start(&theme, size, Reveal::Flip, n);
@@ -36,6 +39,43 @@ pub fn run(c: &Env) {
                 sh.shoot(&mut s, &format!("{tag}-study-{name}-open"), None);
             }
         }
+        // 同一页的摘录用前后文提示，答案只在揭开后出现。
+        let mut sh = start(&theme, size, Reveal::Flip, 0);
+        let title = "学习笔记 p.3";
+        let body = "> 主动回忆";
+        sh.edit_snap(|snap| {
+            use kb_domain::excerpt;
+            let (note, book) = (id(100), id(801));
+            for (id, title, body) in [(note, title, body), (book, "学习笔记", "[学习笔记](../files/book.pdf)")] {
+                snap.nodes.insert(id, Node { id, title: title.into(), body: body.into(), aliases: vec![], kind: "note".into(), status: Status::Confirmed });
+            }
+            let ex = excerpt::Excerpt { page: Some(3), cfi: None, turn: None, rects: vec![], quote: "合上书，用自己的话复述，是一种主动回忆。".into(), at: String::new(), color: None };
+            snap.props.insert(note, vec![(excerpt::KEY.into(), ex.raw())]);
+            snap.relations.push(Relation::new(note, book, RelationKind::Semantic(excerpt::RELATION.into())));
+        });
+        let st = study(&mut sh);
+        st.path = vec!["闪卡".into(), "读书".into()];
+        st.items[0].ask.question = title.into();
+        let face = st.items[0].face.as_mut().unwrap();
+        face.question = rich(title);
+        face.answer = rich(body);
+        sh.shoot(&mut s, &format!("{tag}-study-excerpt"), None);
+        let now = sh.now();
+        study(&mut sh).reveal_now(now);
+        sh.shoot(&mut s, &format!("{tag}-study-excerpt-open"), None);
+
+        // 长题面和长答案各自滚动，不占用对方或评分区。
+        let mut sh = start(&theme, size, Reveal::Flip, 0);
+        let face = study(&mut sh).items[0].face.as_mut().unwrap();
+        face.question = rich(&"读完第三章，想一想税收、就业和土地价格之间有哪些联系。\n".repeat(7));
+        face.answer = rich(&format!("{}最后要看回收周期。", "企业落地能带动就业，周边的配套也会影响地价。\n".repeat(14)));
+        let now = sh.now();
+        study(&mut sh).reveal_now(now);
+        sh.shoot(&mut s, &format!("{tag}-study-long"), None);
+        let win = sh.win();
+        sh.frame(&Input { wheel: 4000.0, pointer: Some([win[0] / 2.0, win[1] * 0.60]), ..Input::default() });
+        sh.shoot(&mut s, &format!("{tag}-study-long-end"), None);
+
         // 翻面半路（一整圈 460ms，走 13 帧约到侧面之后）。
         let mut sh = start(&theme, size, Reveal::Flip, 0);
         sh.shoot(&mut s, &format!("{tag}-study-flip-0"), None);
@@ -76,6 +116,21 @@ pub fn run(c: &Env) {
 fn related(theme: &Theme, size: (u32, u32, f64), s: &mut Shooter) {
     let tag = crate::shots::tag(size);
     // 揭开后的「相关」一行：三枚；多到一行放不下收成"+N"、点开展开第二行；点「在白板上看」和一枚小片各开一扇小窗，复习页还在底下。
+    let mut sh = start(theme, size, Reveal::Flip, 0);
+    link(&mut sh, 3);
+    sh.edit_snap(|snap| {
+        use kb_domain::excerpt;
+        let mut book = snap.nodes[&id(300)].clone();
+        book.id = id(801);
+        book.body = "[置身事内](../files/book.pdf)".into();
+        snap.nodes.insert(book.id, book);
+        let ex = excerpt::Excerpt { page: Some(3), cfi: None, turn: None, rects: vec![], quote: "招商引资".into(), at: "2026-12-15".into(), color: None };
+        snap.props.insert(id(100), vec![(excerpt::KEY.into(), ex.raw())]);
+        snap.relations.push(Relation::new(id(100), id(801), RelationKind::Semantic(excerpt::RELATION.into())));
+    });
+    let now = sh.now();
+    study(&mut sh).reveal_now(now);
+    sh.shoot(s, &format!("{tag}-study-source"), None);
     let mut sh = start(theme, size, Reveal::Flip, 0);
     link(&mut sh, 3);
     let now = sh.now();

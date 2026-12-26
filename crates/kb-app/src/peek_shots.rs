@@ -23,7 +23,7 @@ pub fn run(c: &Env) {
 
     let (snap, frame) = with_photos(&c.snap);
     let space = crate::vault::default_space();
-    let cull = Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: space, link: Some(crate::settings::default_link()), prev: None }.run();
+    let cull = Job { key: (theme.version, snap.rev), snap: snap.clone(), theme: Arc::new(theme.clone()), config: space, link: Some(crate::settings::default_link()), prev: None, aspect: None }.run();
     let sp = &cull.spaces;
     let k = sp.at[&frame];
     let at = sp.pos_in(&snap, k, 0);

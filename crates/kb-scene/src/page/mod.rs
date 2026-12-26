@@ -64,6 +64,13 @@ pub enum Mode {
     Focus,
 }
 
+/// 跨块选区中某块（或标题）的选区底：整块按每行铺满，或部分选中的矩形列表（排版单位）。
+#[derive(Clone, Debug)]
+pub enum BlockSel {
+    Full,
+    Rects(Vec<Rect>),
+}
+
 /// 编辑中的几块盖在 doc.blocks[first..first + count] 上（count 是 0 就是插在 first 前面）；标题也换成编辑中的字。
 pub struct Overlay {
     pub first: usize,
@@ -74,6 +81,10 @@ pub struct Overlay {
     /// 光标在 blocks 里的第几块（None = 在标题里），和它的样子。
     pub at: Option<usize>,
     pub caret: Caret,
+    /// 跨块选区中大标题的选区底（光标不在标题里时生效）。
+    pub title_sel: Option<BlockSel>,
+    /// 跨块选区中除光标块之外被选中的块：(盖上编辑后的页块序号, 选区底)。
+    pub block_sels: Vec<(usize, BlockSel)>,
 }
 
 /// 光标那块的字：kb-text 排出来的几组矩形，排版单位、相对这段字的左上角（这里乘系统缩放、加上字的位置）。
@@ -189,6 +200,8 @@ pub enum PageHit {
     Check(usize),
     /// 图片 / 音视频块右上角删除钮（页上第几块）：删掉这块。
     PhotoDel(usize),
+    /// 原始文档中的图片块，及默认显示宽度。
+    Picture(usize, f32),
     /// 音频 / 视频附件块（库内相对路径，媒体类型）：播放 / 暂停 / 打开。
     Open(std::sync::Arc<str>, kb_domain::media::Media),
     /// 音频附件块内进度条（库内相对路径）：点击或横向拖动跳转进度。
@@ -229,6 +242,8 @@ pub struct Col<'a> {
     pub wrap: RefCell<&'a mut dyn Wrap>,
     /// 正在画的这块有光标：画光标、选区、组字下划线。
     pub field: Option<&'a Caret>,
+    /// 跨块选区中这块（没有光标，但被跨块选中）的选区底。
+    pub extra_sel: Option<&'a BlockSel>,
     /// 正在画的这块的正文那段字（body 记下，paint 收走）。
     pub slot: Cell<Option<Text>>,
     /// 正在画的这块若可折叠，它的点击热区（blocks 记下，paint 收走）。
@@ -237,6 +252,7 @@ pub struct Col<'a> {
     pub check: Cell<Option<Rect>>,
     /// 正在画的这块若是图片/音视频，删除钮的点击热区（photo 记下，paint 收走）。
     pub photo_del: Cell<Option<Rect>>,
+    pub picture: Cell<Option<(Rect, f32)>>,
     /// 正在画的这块若是音视频，整块（或音频顶行/播放钮）的点击热区（photo 记下，paint 收走）。
     pub media_open: Cell<Option<(Rect, std::sync::Arc<str>, kb_domain::media::Media)>>,
     /// 正在画的这块若是音频，进度条的点击/拖动热区（photo 记下，paint 收走）。
@@ -393,6 +409,11 @@ pub fn ink_frame(theme: &Theme, doc: &Doc, mode: Mode, rect: Rect, settled_w: f3
 
 /// photos：每张照片（页上第几块）从上到下占的屏幕 y，调用方拿去定拖进来的图插在哪；传进来的是上一帧那份，清空重填（不每帧分配）。
 pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap, photos: &mut Vec<(usize, [f32; 2])>) -> Drawn {
+    paint_scaled(out, theme, doc, s, wrap, photos, None)
+}
+
+/// 拖动手柄时临时改一张照片的排版，松手后才写 Markdown。
+pub fn paint_scaled(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mut dyn Wrap, photos: &mut Vec<(usize, [f32; 2])>, preview: Option<(usize, f32)>) -> Drawn {
     let d = s.dpr;
     let paper = page_paper(theme, doc);
     let mut face = match s.mode {
@@ -438,7 +459,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     }
 
     let r = &theme.ui.page;
-    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
+    let mut col = Col { t: text, r, print: &theme.ui.page_print, paper: &paper, bar: doc.region.as_ref().and_then(|r| r.1).unwrap_or(paper.rule.color), x: frame.origin[0], w: frame.col_w, d, screen_h: s.screen_h, edit: edit_rule, wrap: RefCell::new(wrap), field: None, extra_sel: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), picture: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
     let top = s.rect[1] - s.scroll;
     let vis = [s.rect[1].max(0.0), s.rect[3].min(s.screen_h)];
     let (pad_top, pad_bottom) = match s.mode {
@@ -450,6 +471,7 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
     // 标题：编辑中就画编辑中的字，光标在标题里就画光标；它那段字的排法记进 head（点标题、放光标按它）。
     let title = s.edit.map_or(doc.title.as_str(), |o| o.title.as_str());
     col.field = s.edit.filter(|o| o.at.is_none()).map(|o| &o.caret);
+    col.extra_sel = s.edit.filter(|o| o.at.is_some()).and_then(|o| o.title_sel.as_ref());
     let mut title_h = 0.0;
     let head_y = y;
     y += place(&mut p, vis, y, |p, y| {
@@ -483,11 +505,17 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
             Source::Doc(k) => doc.photos.get(&k),
             Source::Edit(_) => None,
         };
+        let scaled = preview.and_then(|(index, scale)| match src {
+            Source::Doc(k) if index == k => Some(doc::Photo { scale, ..photo?.clone() }),
+            _ => None,
+        });
+        let photo = scaled.as_ref().or(photo);
         let table = match src {
             Source::Doc(k) => doc.tables.get(&k),
             Source::Edit(_) => None,
         };
         col.field = s.edit.filter(|o| o.at.is_some_and(|a| src == Source::Edit(a))).map(|o| &o.caret);
+        col.extra_sel = s.edit.filter(|_| col.field.is_none()).and_then(|o| o.block_sels.iter().find(|(idx, _)| *idx == i).map(|(_, sel)| sel));
         col.mentions.set(match src {
             Source::Doc(k) if col.field.is_none() => doc.mentions.get(&k).map_or(&[], Vec::as_slice),
             _ => &[],
@@ -499,6 +527,10 @@ pub fn paint(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap: &mu
         // 看得见的块才有热区。
         let seen = y + h >= vis[0] && y <= vis[1];
         for (rect, hit) in [
+            col.picture.take().and_then(|(r, w)| match src {
+                Source::Doc(k) => Some((r, PageHit::Picture(k, w))),
+                _ => None,
+            }),
             col.fold.take().map(|r| (r, PageHit::Fold(i))),
             col.check.take().map(|r| (r, PageHit::Check(i))),
             col.photo_del.take().map(|r| (r, PageHit::PhotoDel(i))),
@@ -557,7 +589,7 @@ pub fn paint_back(out: &mut Vec<Prim>, theme: &Theme, doc: &Doc, s: &Sheet, wrap
     // 背面连接区放大到正文同档字号，类别词（属于 / 相关 / 被提到）和空提示跟着一起放大。
     t.small.size = t.rel.size;
     let edit_rule = focus_edit(theme, &doc.paper);
-    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
+    let col = Col { t: &t, r, print: &theme.ui.page_print, paper: &face, bar: doc.region.as_ref().and_then(|x| x.1).unwrap_or(face.rule.color), x: s.rect[0] + left, w, d, screen_h: s.screen_h, edit: &edit_rule, wrap: RefCell::new(wrap), field: None, extra_sel: None, slot: Cell::new(None), fold: Cell::new(None), check: Cell::new(None), photo_del: Cell::new(None), picture: Cell::new(None), media_open: Cell::new(None), audio_seek: Cell::new(None), sounds: s.sounds, pointer: s.pointer, mentions: Cell::new(&[]), marks: RefCell::default() };
     let mut y = s.rect[1] - s.scroll + theme.ui.focus.pad[1] * d;
     if let Some(src) = &doc.source {
         y += text(&mut p, "来源", &t.heading, col.x, y, col.w);
@@ -633,6 +665,21 @@ pub(crate) fn body(p: &mut Painter, c: &Col, s: &str, spans: &[Span], ts: &TextS
     let e = c.edit;
     for r in c.field.iter().flat_map(|f| &f.selection) {
         fill(p, at(*r), 0.0, e.selection);
+    }
+    match c.extra_sel {
+        Some(BlockSel::Full) => {
+            for row in rows.iter() {
+                if row[2] > 0.0 {
+                    fill(p, at([0.0, row[0], row[2], row[1]]), 0.0, e.selection);
+                }
+            }
+        }
+        Some(BlockSel::Rects(rects)) => {
+            for r in rects {
+                fill(p, at(*r), 0.0, e.selection);
+            }
+        }
+        None => {}
     }
     if !p.dry {
         p.out.push(Prim::Text(t.clone()));

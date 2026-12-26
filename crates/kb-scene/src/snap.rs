@@ -85,14 +85,11 @@ pub fn resize(rect: Box2, handle: [i8; 2], p: [f64; 2], how: Resize) -> Box2 {
         let edge = grid(p[a], how.step);
         len[a] = if how.centre { (edge - c[a]) * h * 2.0 } else { (edge - if h > 0.0 { rect[a] } else { rect[a + 2] }) * h };
     }
+    // 锁比例时用原尺寸求最小比例。拖到或越过对角时，当前宽高可能为零或负数。
     if how.ratio && size0[0] > 0.0 && size0[1] > 0.0 {
-        let k = if handle[0] != 0 { len[0] / size0[0] } else { len[1] / size0[1] };
-        len = [size0[0] * k, size0[1] * k];
-    }
-    // 最小尺寸：锁比例时整体放大到两边都够，否则各管各的。
-    if how.ratio && size0[0] > 0.0 && size0[1] > 0.0 {
-        let k = (how.min[0] / len[0]).max(how.min[1] / len[1]).max(1.0);
-        len = [len[0] * k, len[1] * k];
+        let axis = usize::from(handle[0] == 0);
+        let k = (len[axis] / size0[axis]).max(how.min[0] / size0[0]).max(how.min[1] / size0[1]);
+        len = size0.map(|v| v * k);
     } else {
         len = [len[0].max(how.min[0]), len[1].max(how.min[1])];
     }
@@ -111,4 +108,17 @@ pub fn resize(rect: Box2, handle: [i8; 2], p: [f64; 2], how: Resize) -> Box2 {
         out[a + 2] = hi;
     }
     out
+}
+
+#[cfg(test)]
+#[test]
+fn ratio_resize_stops_at_minimum_when_crossing_opposite_corner() {
+    let how = Resize { ratio: true, centre: false, min: [120.0, 72.0], step: 8.0 };
+    let (x, y) = (24.0, -16.0);
+    let rect = [x, y, x + 240.0, y + 120.0];
+    for p in [[x, y], [x - 48.0, y - 8.0]] {
+        let to = resize(rect, [1, 1], p, how);
+        assert_eq!([to[0], to[1]], [x, y]);
+        assert_eq!([to[2] - x, to[3] - y], [144.0, 72.0]);
+    }
 }

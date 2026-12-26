@@ -44,7 +44,7 @@ pub fn run(vault: &Path, engine: Arc<Engine>, args: &[String]) -> Result<(), Str
         None => chat.new_session(&text.chars().take(20).collect::<String>())?,
     };
     println!("[会话] {session}");
-    let handle = chat.start(session, None, text, Default::default(), Arc::new(|| {}));
+    let handle = chat.start(session, text, Default::default(), Arc::new(|| {}));
     for ev in handle.events.iter() {
         match ev {
             SessionEvent::Text(t) => {

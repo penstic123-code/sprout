@@ -39,7 +39,6 @@ impl ProposalBar {
                     continue;
                 }
                 ui.button_as(id(key, part), cell, None, text, style, Flags::default());
-                ui.claim(cell);
                 if !self.shown.contains(&key) {
                     self.shown.push(key);
                 }

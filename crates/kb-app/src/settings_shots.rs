@@ -33,10 +33,11 @@ pub fn run(c: &Env) {
     // 翻到 AI 一节、知识库一节（大概在页中间）。
     let ai = |chosen, states| Conns::new(chosen, states);
     let cases = [
-        ("ai-signin", ai(ChatBackend::ClaudeCode, [State::Missing, State::NoLogin, State::Ready]), true),
-        ("ai-nokey", ai(ChatBackend::Api, [State::Missing, State::Ready, State::NoLogin]), false),
-        ("ai-key", ai(ChatBackend::Api, [State::Ready, State::Checking, State::Missing]), true),
-        ("ai-codex", ai(ChatBackend::Codex, [State::Ready, State::Ready, State::Missing]), true),
+        ("ai-signin", ai(ChatBackend::ClaudeCode, [State::Missing, State::NoLogin, State::Ready, State::Missing, State::Missing, State::Missing]), true),
+        ("ai-nokey", ai(ChatBackend::Api, [State::Missing, State::Ready, State::NoLogin, State::Missing, State::Missing, State::Missing]), false),
+        ("ai-key", ai(ChatBackend::Api, [State::Ready, State::Checking, State::Missing, State::Missing, State::Missing, State::Missing]), true),
+        ("ai-codex", ai(ChatBackend::Codex, [State::Ready, State::Ready, State::Missing, State::Missing, State::Missing, State::Ready]), true),
+        ("ai-gemini", ai(ChatBackend::Gemini, [State::Ready, State::Ready, State::NoLogin, State::Missing, State::Ready, State::Missing]), true),
     ];
     for size in [SIZES[0], NARROW] {
         let tag = crate::shots::tag(size);
@@ -50,13 +51,13 @@ pub fn run(c: &Env) {
 }
 
 /// AI 一节在页上大概的位置（逻辑像素往下翻多少，乘上缩放才是翻页要的物理像素）。
-const AI_AT: f32 = 560.0;
+const AI_AT: f32 = 604.0;
 /// 知识库一节的位置。
-const LIB_AT: f32 = 900.0;
+const LIB_AT: f32 = 944.0;
 
-/// 平常截图里 AI 连接三行的样子。
+/// 平常截图里 AI 连接各档的样子。
 fn shown() -> Conns {
-    Conns::new(ChatBackend::ClaudeCode, [State::Ready, State::Ready, State::NoLogin])
+    Conns::new(ChatBackend::ClaudeCode, [State::Ready, State::Ready, State::NoLogin, State::Missing, State::Missing, State::Missing])
 }
 
 /// 画一张：style 是这张用的桌面（设置页上亮它），scroll 往下翻多少（太多就停在底）；fill 在页开着之后、画之前改页上的状态（导出的三态截图用）。
@@ -75,6 +76,7 @@ fn shoot_with(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64)
     page.set_look(&look);
     page.desks_now();
     page.show();
+    page.set_stats(sample_stats());
     page.scroll_to(scroll);
     page.library_for_shot(name.ends_with("lib-menu"));
     fill(&mut page);
@@ -92,4 +94,14 @@ fn shoot_with(s: &mut Shooter, theme: &Theme, style: &str, size: (u32, u32, f64)
         list = Some(out.list);
     }
     s.save(name, &list.expect("画了两帧"), [size.0, size.1]);
+}
+
+fn sample_stats() -> crate::me_data::MeData {
+    use crate::me_data::{MeData, TaskSum};
+    MeData {
+        total: 1284,
+        month: 118,
+        streak: 37,
+        tasks: [TaskSum { requests: 245, cost: 11.40 }, TaskSum { requests: 25, cost: 7.50 }],
+    }
 }

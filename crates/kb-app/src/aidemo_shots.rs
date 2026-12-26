@@ -42,7 +42,7 @@ pub fn turn(engine: &Arc<Engine>, settings: &Settings, region: Id) -> Option<Dem
     let chat = Chat::new(engine.clone(), Arc::new(script), Arc::new(providers::Fake::new(vec![])), settings).ok()?;
     let session = chat.new_session("演示").ok()?;
     let mut events = Vec::new();
-    chat.run(session, None, "一步一步讲讲这两张", &AtomicBool::new(false), &mut |e| events.push(e));
+    chat.run(session, "一步一步讲讲这两张", &AtomicBool::new(false), &mut |e| events.push(e));
     let idle = Arc::new(Chat::new(engine.clone(), Arc::new(providers::Fake::new(vec![])), Arc::new(providers::Fake::new(vec![])), settings).ok()?);
     Some(Demo { session, events, idle })
 }
@@ -61,7 +61,7 @@ impl Demo {
             p.apply(e);
         }
         if live {
-            p.started(kb_domain::Session { id: self.session, title: String::new() }, self.idle.start(self.session, None, String::new(), Default::default(), Arc::new(|| {})), None);
+            p.started(kb_domain::Session { id: self.session, title: String::new() }, self.idle.start(self.session, String::new(), Default::default(), Arc::new(|| {})));
         }
         p
     }
@@ -74,17 +74,17 @@ pub fn chat(s: &mut Shooter, snap: &Arc<Snapshot>, theme: &Theme, size: (u32, u3
     let cards: Vec<Id> = snap.instances.iter().filter(|i| i.region == region && i.parent.is_none()).map(|i| i.id).take(2).collect();
     let picks: Vec<Id> = cards.iter().copied().chain([region]).collect();
     let typed = |p: &mut ChatPane| p.draft = "把这几个讲一遍".into();
-    let on_board = |p: &mut ChatPane| p.set_board(&picks.iter().copied().collect(), Some(region));
+    let on_board = |p: &mut ChatPane| p.set_board(&picks.iter().copied().collect(), Some(region), None);
 
-    // 选中的小片 + 安静的星芒片（「★ 演示白板」）+ 打了一半的话。
+    // 选中的小片 + 安静的星芒片（跟着眼前这块，写它的名字）+ 打了一半的话。
     let mut sel = base();
     on_board(&mut sel);
     shoot(s, snap, theme, size, &format!("chat-picks-{tag}"), &mut sel, &[typed]);
     // 点掉一枚（×）：少一枚。
     sel.dismissed.insert(picks[0]);
     shoot(s, snap, theme, size, &format!("chat-picks-removed-{tag}"), &mut sel, &[]);
-    // 星芒片点亮：目标是这块白板（区域名 + ×），选中的小片接在后面。
-    let mut lit = ChatPane { target: Target::Board(region), ..base() };
+    // 星芒片点亮：钉住这块白板（区域名 + ×），选中的小片接在后面。
+    let mut lit = ChatPane { pinned: Some(Target::Board(region)), ..base() };
     on_board(&mut lit);
     shoot(s, snap, theme, size, &format!("chat-star-lit-{tag}"), &mut lit, &[typed]);
 

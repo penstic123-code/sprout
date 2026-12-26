@@ -30,23 +30,27 @@ pub struct FloatBar {
     pub colors: Vec<String>,
     pub faces: Vec<String>,
     pub headings: Vec<String>,
-    /// 浮条"装饰"钮列出的卡片皮肤（[skin.*]，无 / 顶色带 / 大引号 / 行号槽 / 数字角标）。
-    pub decors: Vec<String>,
+    /// 浮条"类型"钮列出的卡片皮肤（[skin.*]，普通 / 引用 / 代码 / 完成）。类型不管标题怎么装饰（那是 headings 的事）。
+    pub types: Vec<String>,
     pub sizes: Vec<String>,
     pub region_styles: Vec<String>,
+    /// 地图的底纹可选哪几种（位置栏地图下拉里每张地图一排）：都在 `region_styles` 里，名字取那边的；第一种是默认（桌面）。
+    pub map_backdrops: Vec<String>,
     /// 旧版类型菜单保留字段（兼容旧主题文件，默认空）。
     #[serde(default)]
     pub kinds: Vec<String>,
     /// 区域浮条"标题"钮列出的封面值（写进区域的 `cover`：`text` 只留大标题、`mark` 荧光笔、`line` 下划线）；名字取 `names.heading` 的前几个，顺序一一对应 `headings`。
     pub frame_headings: Vec<String>,
-    /// 选项胶囊里的样字：`text` 给字号和区域样式用，`heading` 给标题装饰用（真字写在真装饰下面）。
-    pub sample: Samples,
+    /// 字号选项胶囊里的样字。
+    pub sample: String,
+    /// 选项样卡的色板（中性卡用它，不跟选区的颜色走；默认的便签黄在小样上太淡）。
+    pub tint: String,
     /// 卡面面板每行放几格（多了换行）。
     pub face_cols: f32,
     /// 一个选项格多大 [宽, 高]（逻辑像素）：胶囊在上、名字在下。
     pub cell: [f32; 2],
-    /// 标题装饰那组样字相对部件字号的倍数（"标题"二字放大一点，装饰才看得清）。
-    pub heading_scale: f32,
+    /// 标题、类型两组的缩样卡（kb-scene mini.rs）。
+    pub mini: Mini,
     /// 选项底下的短名字：组名（heading / size / style）→ 按对应名单顺序排的名字（不按名字查：`thick` 这类键名归 check-look V5 管）；
     /// 区域样式在最前多一格"托盘"（不写）；卡面的名字在 [toolbar] faces。
     pub names: HashMap<String, Vec<String>>,
@@ -54,11 +58,34 @@ pub struct FloatBar {
     pub dup_offset: f64,
 }
 
+impl FloatBar {
+    /// 区域样式 look 的短名字（`names.style` 第 0 格是"托盘"，所以名单下标 + 1；加载时已核对数量）。
+    pub fn style_name(&self, look: &str) -> &str {
+        &self.names["style"][1 + self.region_styles.iter().position(|s| s == look).expect("look 在 region_styles 里（加载时核对）")]
+    }
+}
+
+/// [float_bar] mini：标题、类型选项的缩样卡（kb-scene mini.rs）：一张真卡（纸、卡面、页签、皮肤装饰、功能记号都是白板上那一份画法）
+/// 缩进胶囊，纸上写假字（标题一条粗条、正文几道细线）。长度是卡的尺寸单位（跟着缩样一起缩），比例是占字栏宽的几成。
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Samples {
-    pub text: String,
-    pub heading: String,
+pub struct Mini {
+    /// 缩样卡多宽（卡的尺寸单位）：越小，装饰在胶囊里越大；高按胶囊的宽高比。
+    pub card: f32,
+    /// 这两组的选项格 [宽, 高]（逻辑像素），比别的组大，缩样才看得清。
+    pub cell: [f32; 2],
+    /// 标题条 [占字栏宽的比例, 粗]。
+    pub title: [f32; 2],
+    /// 大标题（只有标题、居中放大）那一条 [比例, 粗]。
+    pub big: [f32; 2],
+    /// 正文的细线：每道占字栏宽的比例（几道就写几个）。
+    pub lines: Vec<f32>,
+    /// 正文细线的粗。
+    pub body: f32,
+    /// 假字的墨按卡上真字的颜色，再乘这份不透明度 [标题, 正文]。
+    pub ink: [f32; 2],
+    /// 装饰在缩样里放大几倍（band 和 tag 字号乘它：引号、色带、行号栏和行号缩小后才认得出）。
+    pub decor: f32,
 }
 
 /// [toolbar]：工具条上的字都是数据。tags：每颗钮的名字（悬停小签，键是钮名）；faces：`[float_bar] faces` 每种卡面在"卡片"钮菜单里的名字

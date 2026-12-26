@@ -40,7 +40,7 @@ enum Look {
     EditCustom,
     /// 换过的摆法（没在编辑）。
     Custom,
-    /// 正拖着白板卡：条角上出落点小胶囊。
+    /// 正拖着白板卡：指针停在"收集盒"钮上高亮并出名字签。
     Drag,
 }
 
@@ -126,6 +126,7 @@ fn shoot(sh: &mut Shooter, theme: &Theme, size: (u32, u32, f64), name: &str, bas
         if k == 1 {
             match look {
                 Look::Hover => input.pointer = Some(geom::centre(bar.card_at())),
+                Look::Drag => input.pointer = Some(geom::centre(bar.inbox_at())),
                 Look::Cards => bar.show_cards(theme, Some("sticky")),
                 _ => {}
             }

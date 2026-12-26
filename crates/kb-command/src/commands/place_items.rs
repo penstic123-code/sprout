@@ -3,7 +3,6 @@
 //! 根空间里按落点所在的区域放（同 new_card）。文件由调用方读好交来：命令层只管摆，不碰磁盘上的原文件。只归用户（带本机文件路径）。
 
 use kb_domain::Id;
-use kb_layout::space::Spaces;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -59,10 +58,10 @@ impl Command for PlaceItems {
 
     fn plan(&self, cx: &Cx, args: Value) -> Result<Plan, String> {
         let a: Args = parse_args(args)?;
-        let (snap, s) = (cx.snap, &cx.settings.space);
+        let (snap, s) = (cx.snap, cx.geo());
         let geometry = s.geometry();
-        let start = Spaces::of(snap, geometry).convert(a.here, a.into, a.at);
-        let at = |pos: [f64; 2], extra: &[(&str, Value)]| spot::at_args(snap, s, pos, a.into, extra);
+        let start = s.spaces(snap).convert(a.here, a.into, a.at);
+        let at = |pos: [f64; 2], extra: &[(&str, Value)]| spot::at_args(snap, s.cfg, pos, a.into, extra);
         let mut x = start[0];
         let mut prev = None::<f64>;
         let mut out: Vec<Step> = Vec::new();

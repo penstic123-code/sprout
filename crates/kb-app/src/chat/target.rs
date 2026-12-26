@@ -1,48 +1,53 @@
-//! 目标白板（星芒片，design/ai-demo.md「目标白板」）：输入框上方那一排最前面。点它打开演示白板弹窗（或跳到主白板）；
-//! 要换别的白板用弹窗左上角的钮（选白板的弹层，board_picker.rs）。选了以后片点亮、写短名、带 ×，一直亮着跨消息，
-//! 直到用户换或清（状态是 `ChatPane::target`）。没选时片安静地写「演示白板」= 会话自己的演示板。
+//! 目标白板（星芒片，design/ai-demo.md「目标白板」）：AI 往哪块白板写只有这一处。输入框上方那一排最前面。
+//! 没钉住 = 跟着用户眼前那块（`ChatPane::target`，同 nav.rs `board_here` 报给命令层的那块）：片上写那块的名字，不点亮。
+//! 点片打开选白板的弹层（board_picker.rs，白板页上，当前目标高亮）；选了就钉住（点亮、带 ×），一直钉着跨消息，× 回到跟随。
+//! 白板概要的"当前白板"和目标是同一块（kb-ai picks.rs），AI 不会拿到两块打架的白板。
 
 use kb_ai::Target;
 use kb_domain::{board, Snapshot};
-use kb_scene::draw::Rect;
-use kb_ui::{Event, Ui};
+use kb_ui::Event;
+
+use crate::board_picker::Choice;
 
 use super::view::id;
 
-#[derive(Default)]
-pub struct Picker {
-    /// 这一帧画出来的星芒片。
-    chip: Option<Rect>,
-}
-
-/// 星芒片上写什么、亮不亮：没选（或选的板已经没了）安静地写「演示白板」；选了写短名。
-pub fn label(target: Target, snap: &Snapshot) -> (String, bool) {
+/// 星芒片上写的名字：新演示白板、主地图此刻的名字、那块白板的名字（板已经没了按主地图写，界面下一帧也会退回跟随）。
+pub fn label(target: Target, snap: &Snapshot) -> String {
     match target {
-        Target::Session => ("演示白板".into(), false),
-        Target::NewDemo => ("新演示白板".into(), true),
-        Target::Main => (crate::board_picker::MAIN.into(), true),
-        Target::Board(b) => board::space(snap, b).map_or(("演示白板".into(), false), |(_, name)| (crate::board_picker::shown(&name).into(), true)),
+        Target::NewDemo => "新演示白板".into(),
+        Target::Main => board::main_name(snap).into(),
+        Target::Board(b) => board::space(snap, b).map_or_else(|| board::main_name(snap).into(), |(_, name)| crate::board_picker::shown(snap, &name).into()),
     }
 }
 
-impl Picker {
-    /// 画星芒片（rect 物理像素，宽由 `kb_ui::star_chip_width` 量）。
-    pub fn chip(&mut self, ui: &mut Ui, rect: Rect, target: Target, snap: &Snapshot) {
-        let (text, lit) = label(target, snap);
-        ui.star_chip(id("target"), rect, &text, lit);
-        self.chip = Some(rect);
-    }
-
-    /// 这一帧的事件：点星芒片返回 true（由调用方打开演示白板弹窗或跳到主白板），点 × 清掉目标。
-    pub fn handle(&mut self, events: &[Event], target: &mut Target) -> bool {
-        let mut open_requested = false;
-        for e in events {
-            if matches!(e, Event::Clicked(i) if *i == id("target")) {
-                open_requested = true;
-            } else if matches!(e, Event::Clicked(i) if *i == id("target").part("x")) {
-                *target = Target::Session;
-            }
+/// 这一帧星芒片上的点击：点片返回 true（白板页打开选白板的弹层），点 × 取消钉住、回到跟随。
+pub fn clicked(events: &[Event], pinned: &mut Option<Target>) -> bool {
+    let mut open = false;
+    for e in events {
+        if matches!(e, Event::Clicked(i) if *i == id("target")) {
+            open = true;
+        } else if matches!(e, Event::Clicked(i) if *i == id("target").part("x")) {
+            *pinned = None;
         }
-        open_requested
+    }
+    open
+}
+
+/// 弹层里选中的一项 → 钉住的目标（本书专属白板只在阅读页有，这里不会出现）。
+pub fn pin(choice: &Choice) -> Option<Target> {
+    match choice {
+        Choice::NewDemo => Some(Target::NewDemo),
+        Choice::Main => Some(Target::Main),
+        Choice::Board { id, .. } => Some(Target::Board(*id)),
+        Choice::Book => None,
+    }
+}
+
+/// 目标在弹层里对应哪一项（高亮它）。
+pub fn choice(target: Target, snap: &Snapshot) -> Choice {
+    match target {
+        Target::NewDemo => Choice::NewDemo,
+        Target::Main => Choice::Main,
+        Target::Board(id) => Choice::Board { id, name: label(target, snap) },
     }
 }

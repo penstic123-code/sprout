@@ -77,7 +77,7 @@ pub struct Typing {
     still: f64,
     /// 按下 Ctrl+V 时剪贴板里有图片 / 文件：这一趟 egui 键盘丢掉文字那份贴入（图片走 Request::Paste）。
     skip_paste: bool,
-    /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs / focus_view.rs 滑过去）。鼠标不算。
+    /// 键盘动过光标或字（打字、回车、方向键）：页画完这一帧看光标还在不在看得见的地方（page_view.rs / float_window 滑过去）。鼠标不算。
     follow: bool,
 }
 
@@ -118,11 +118,6 @@ impl Typing {
     /// 正在打字：白板的快捷键这时一律不管。
     pub fn active(&self) -> bool {
         self.session.is_some()
-    }
-
-    /// 有打了还没写回的字（状态行这时不写"已保存"）。
-    pub fn dirty(&self) -> bool {
-        self.session.as_ref().is_some_and(|s| s.dirty())
     }
 
     /// 页上正文的折行（交给 kb_scene::page::paint）。
@@ -220,6 +215,10 @@ impl Typing {
     }
 
     /// 指针是否悬停在可点击播放的音视频附件块或音频进度条上（且不在右上角删除钮上）。
+    pub fn photo_button(&self,p:[f32;2])->bool{
+        spot(&self.spots,p,|h|matches!(h, PageHit::PhotoDel(_) | PageHit::Open(_,Media::Image)).then_some(())).is_some()
+    }
+
     pub fn on_media(&self, p: [f32; 2]) -> bool {
         spot(&self.spots, p, |h| matches!(h, PageHit::PhotoDel(_)).then_some(())).is_none()
             && (spot(&self.spots, p, |h| matches!(h, PageHit::Open(..)).then_some(())).is_some() || seek(&self.spots, p).is_some())
@@ -348,16 +347,22 @@ impl Typing {
             self.still = self.now;
         }
         let ts = self.text.ts();
-        // Shift+点击：从光标接着选到点的地方（只在光标这块里选；点在别的块就选到这块的头或尾）。
+        // Shift+点击 / 按住拖动：从锚点拉选到当前指针落点，支持跨多行/多块与跨标题连续选字。
         let extend = (input.pressed && input.shift) || (self.drag && input.down && !input.pressed);
         if extend {
             self.drag = true;
             if let Some(s) = self.session.as_mut() {
-                let spot = if s.on_title() { self.head.as_ref() } else { self.slots.iter().find(|x| x.block == s.block()) };
-                match spot {
-                    Some(h) if s.on_title() => s.point_title(ts, h, local(h, p), true, false, &mut self.out),
-                    Some(slot) => s.point(ts, slot.block, local(slot, p), true, false, &self.slots, &mut self.out),
-                    None => {}
+                let title = self.head.as_ref().filter(|h| p[1] <= h.rows[1] || self.slots.first().is_some_and(|sl| p[1] < sl.rows[0] && gap(h, p) < gap(sl, p)));
+                if let Some(h) = title {
+                    s.drag_title(ts, h, local(h, p), &self.slots, &mut self.out);
+                } else {
+                    let total = s.total();
+                    let below = self.slots.last().is_some_and(|l| p[1] > l.rows[1] && l.block + 1 == total);
+                    if below && let Some(last) = self.slots.last() {
+                        s.drag(ts, last.block, [f32::MAX, f32::MAX], &self.slots, self.head.as_ref(), &mut self.out);
+                    } else if let Some(slot) = self.slots.iter().min_by(|a, b| gap(a, p).total_cmp(&gap(b, p))) {
+                        s.drag(ts, slot.block, local(slot, p), &self.slots, self.head.as_ref(), &mut self.out);
+                    }
                 }
             }
             return;
@@ -391,9 +396,13 @@ impl Typing {
             self.scrub = Some((r, src));
             return;
         }
-        // 点在音频 / 视频附件块上（删除钮之外）：直接播放/暂停或交给系统播放器打开。
+        // 图片的复制钮、音频 / 视频的播放区都从媒体命中区域取文件。
         if let Some((src, kind)) = spot(&self.spots, p, |h| if let PageHit::Open(src, kind) = h { Some((src.clone(), *kind)) } else { None }) {
-            self.pending_media.push((src, kind));
+            if kind == Media::Image {
+                self.out.push(Request::CopyPhoto(src.to_string(), Default::default(), crate::paste::ImageIntent::begin()));
+            } else {
+                self.pending_media.push((src, kind));
+            }
             return;
         }
         // 点在待办方框上：直接切换完成态并写回，不进入文字编辑。
@@ -486,7 +495,6 @@ impl Typing {
         ui.surface(id().part("bg"), r, "menu");
         let hits = &self.hits;
         ui.list(id(), [r[0] + pad, r[1] + pad, r[2] - pad, r[3] - pad], hits.len(), Some(s.pick.min(hits.len() - 1)), &|i| hits[i].clone());
-        ui.claim(r);
         self.menu = Some(r);
     }
 
@@ -829,6 +837,16 @@ mod tests {
         assert_eq!(outdented, "父段\n\n子段");
     }
 
+    #[test]
+    fn image_copy_button_does_not_edit_or_play_media() {
+        let d = doc("![图](../files/a.png)\n");
+        let mut typing = Typing::default();
+        typing.spots.push(([0., 0., 30., 30.], PageHit::Open("files/a.png".into(), Media::Image)));
+        typing.pointer(&d, &Input { pressed: true, down: true, ..Default::default() }, Some([12., 12.]));
+        assert!(matches!(typing.out.as_slice(), [Request::CopyPhoto(src, _, _)] if src == "files/a.png"));
+        assert!(typing.pending_media.is_empty() && typing.session.is_none());
+    }
+
     /// P1-14：非聚焦态删除媒体块（图片/音频/视频）精确删除对应源码范围，不留下多余尾部空行。
     #[test]
     fn unfocused_media_block_delete_leaves_no_trailing_blank() {
@@ -882,5 +900,51 @@ mod tests {
         let d4 = doc("- 一\n- 三\n");
         t.before(&d4, &snap, &theme, 3.0);
         assert!(t.folded.is_empty());
+    }
+
+    /// 跨块选区与 Ctrl+A 全选：支持跨多行拖选、Shift+方向键跨行拉选、一次 Ctrl+A 全选整篇正文、二次 Ctrl+A 含标题，且复制/删除/替换均正确。
+    #[test]
+    fn cross_block_select_all_drag_copy_and_replace() {
+        let mut text = PageText::default();
+        let d = doc("第一行\n\n第二行\n\n第三行\n");
+        let mut sl = slots(&d);
+        for (idx, s) in sl.iter_mut().enumerate() {
+            s.text.text = d.blocks[idx].plain();
+        }
+        let head = Slot { block: usize::MAX, rows: [0.0; 2], text: Text { text: d.title.clone(), ..sl[0].text.clone() } };
+
+        let mut s = Session::new(d.clone(), 0);
+        let mut out = Vec::new();
+        s.point(text.ts(), 0, [0.0, 0.0], false, false, &sl, &mut out);
+
+        // 首次 Ctrl+A：全选全部正文行（跨 3 个块）。
+        s.select_all(text.ts(), &sl, Some(&head), &mut out);
+        assert_eq!(s.selected(), "第一行\n第二行\n第三行");
+        let ov = s.overlay();
+        assert!(ov.title_sel.is_none());
+        assert_eq!(ov.block_sels.len(), 2, "前两块走跨块选区高亮，第三块由 caret.selection 高亮");
+
+        // 再次 Ctrl+A：连同大标题一起全选。
+        s.select_all(text.ts(), &sl, Some(&head), &mut out);
+        assert_eq!(s.selected(), "题\n第一行\n第二行\n第三行");
+        assert!(s.overlay().title_sel.is_some());
+
+        // 从第 0 块末尾拖选到第 2 块，再打字替换：中间块被干净合并。
+        s.point(text.ts(), 0, [0.0, 0.0], false, false, &sl, &mut out);
+        s.drag(text.ts(), 2, [f32::MAX, f32::MAX], &sl, Some(&head), &mut out);
+        assert_eq!(s.selected(), "第一行\n第二行\n第三行");
+        s.insert(text.ts(), "全新内容", 1.0);
+        assert_eq!(s.selected(), "");
+        let (_, _, written) = rewrite(s.commit().pop());
+        assert_eq!(written, "全新内容");
+
+        // Shift+Down 从第 0 块一路向下跨块选到第 2 块。
+        let mut s2 = Session::new(d.clone(), 0);
+        let folded = BTreeSet::new();
+        s2.point(text.ts(), 0, [0.0, 0.0], false, false, &sl, &mut out);
+        s2.step(text.ts(), kb_text::Move::Down, true, &sl, Some(&head), &folded, &mut out);
+        s2.step(text.ts(), kb_text::Move::Down, true, &sl, Some(&head), &folded, &mut out);
+        assert_eq!(s2.block(), 2);
+        assert!(s2.selected().contains("第一行") && s2.selected().contains("第二行"));
     }
 }

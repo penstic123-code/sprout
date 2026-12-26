@@ -58,6 +58,11 @@ impl<V: Blend + Copy + PartialEq> Motion<V> {
         self.drive(key, target, spec, now)
     }
 
+    /// key 此刻走向的目标和此刻的值（没有轨道是 None）：调用方按"这次目标变了哪一项、上一段走完没有"选过渡时长用。
+    pub fn track(&self, key: u64, now: f64) -> Option<(&V, V)> {
+        self.tracks.get(&key).map(|t| (&t.to, Self::value(t, now, self.reduced)))
+    }
+
     fn value(t: &Track<V>, now: f64, reduced: bool) -> V {
         let ms = if reduced { 0.0 } else { t.spec.ms };
         if ms <= 0.0 {

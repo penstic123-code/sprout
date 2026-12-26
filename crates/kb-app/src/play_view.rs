@@ -1,33 +1,53 @@
 //! 播放（主人 2026-11-27 定，ui-redesign.md「白板编辑规矩」播放）：一块白板或一个框里的卡按读的顺序（play_order.rs）一张张放映。
-//! 当前那张大大地放在窗口正中，宽、排版和聚焦看同一份（focus_view.rs `place`，kb-scene page `Mode::Focus`）；前后两张缩小、
+//! 当前那张大大地放在窗口正中（`place`，kb-scene page `Mode::Focus`）；前后两张缩小、
 //! 压一层墨，悬在左右只露一部分；再远的不画。后面整窗压一层深的暖墨（盖住导航和聊天栏，只看卡）。
-//! 进：当前那张从它在板上画着的地方飞到中间（同聚焦看的 FLIP），罩子和两边的卡同时淡入；退：当前那张飞回它在板上的位置。
+//! 进：当前那张从它在板上画着的地方飞到中间，罩子和两边的卡同时淡入；退：当前那张飞回它在板上的位置。
 //! 镜头从头到尾不动，所以退回来白板还在原处。
-//! 换卡：左右键、Home / End、下面那条的 ‹ ›、滚轮、拖着甩一下、点旁边那张。回车或双击中间那张 = 聚焦看（从中间那张飞出来，
-//! 关掉落回中间那张；聚焦看里"展开"进编辑页照旧）。里面还装着东西的（子框）也是一张卡，后面叠两张纸、右上角多一颗"进入"，
+//! 换卡：左右键、Home / End、下面那条的 ‹ ›、滚轮、拖着甩一下、点旁边那张。回车或双击中间那张 = 打开可编辑卡片浮窗。
+//! 里面还装着东西的（子框）也是一张卡，后面叠两张纸、右上角多一颗"进入"，
 //! 回车 / 双击 / "进入"都是走进去接着播它里面的；↑ 或 Esc 先退出这一层，再 Esc 回白板。
 //! "第几张"是一根弹簧（kb-motion spring.rs，[motion.spring.play]），值是小数——滑到一半就是 2.5；每张卡的位置、大小、压多深
 //! 都只由"它离当前差几张"算出来（`slot`），所以键盘、滚轮、拖动走同一条路，中途改主意不断速度。
 //! 每张卡按停下来的样子排好，整块套一层 `Prim::Layer` 只做缩放、位移、透明，不为滑动重新排字。
-//! 只读：播放是看，要改字回车进聚焦看。数在 [ui.play]（卡宽借 [ui.focus]），进出时长 [motion] play_view，插值只在 kb-motion。
+//! 只读：播放是看，要改字回车打开卡片浮窗。数在 [ui.play]（卡宽借 [ui.focus]），进出时长 [motion] play_view，插值只在 kb-motion。
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 
 use kb_domain::{Id, Snapshot};
 use kb_motion::{Motion, Springs};
 use kb_scene::{draw::{Prim, Rect}, page::{self, Mode, Sheet}, sheet};
-use kb_theme::{PlayRule, Theme};
+use kb_theme::{FocusRule, PlayRule, Theme};
 use kb_ui::{Cursor, Event, Flags, Icon, Input, Layer, Ui, geom::contains, id::Id as UiId};
 
 use crate::{
     float_bar::enter,
-    focus_view::place,
     interact::{DOUBLE_CLICK, DOUBLE_SLOP},
-    page_doc::DocFetch,
+    page_doc::{DocFetch, Origin},
     page_text::PageText,
-    page_view::Origin,
     play_order::{self, Card},
 };
+
+/// 播放中间那张卡停下来在哪：宽不超 card_w、高不超 max_h 倍可用区高，居中摆位。
+fn place(r: &FocusRule, area: Rect, from: Rect, height: f32, d: f32) -> Rect {
+    let (aw, ah) = (area[2] - area[0], area[3] - area[1]);
+    let max_w = (r.card_w * d).min(aw - 2.0 * r.side * d).max(0.0);
+    let max_h = (ah * r.max_h).max(0.0);
+    let (fw, fh) = (from[2] - from[0], from[3] - from[1]);
+    let (w, h) = if fw > 1.0 && fh > 1.0 {
+        let ratio = (fh / fw).clamp(0.45, 2.2);
+        let mut w = max_w;
+        let mut h = w * ratio;
+        if h > max_h && max_h > 0.0 {
+            w *= max_h / h;
+            h = max_h;
+        }
+        (w, h)
+    } else {
+        (max_w, height.min(max_h))
+    };
+    let (x, y) = (area[0] + (aw - w) / 2.0, area[1] + (ah - h) / 2.0);
+    [x, y, x + w, y + h]
+}
 
 /// 弹簧的 key（只有一根）。
 const POS: u64 = 0;
@@ -155,11 +175,6 @@ impl PlayView {
     pub fn hidden(&self) -> Option<Id> {
         let l = self.open.as_ref()?.levels.last()?;
         Some(l.cards[l.at].inst)
-    }
-
-    /// 中间那张上一帧画在哪：从播放里打开的聚焦看飞出来、落回这里。
-    pub fn centre(&self) -> Option<Rect> {
-        self.open.as_ref()?.centre
     }
 
     /// 退回白板（当前那张飞回板上）；返回刚才是不是开着。去别的页时也走它。

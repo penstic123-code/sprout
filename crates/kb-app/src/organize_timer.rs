@@ -13,7 +13,6 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc::Sender,
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -24,7 +23,7 @@ use kb_ai::{providers, ChatBackend, Models, Task};
 use kb_command::Engine;
 
 use crate::{
-    ops::{Reply, Request},
+    ops::{Back, Reply, Request},
     organize_event::Event,
     settings::Settings,
 };
@@ -61,7 +60,7 @@ impl Timer {
     /// 到了看钟的时刻就看一眼：到点、没有在跑的整理、设置读到了，就起整理线程。
     /// settings 为 None：设置读不了（原因已经给界面），这次不整理。`using`：选的连接此刻能用的那条（`Conns::using`），None = 不整理。
     /// tell：命令线程自己的请求口，整理线程用它推进度和送回整轮的操作 id（失败是空的）。
-    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, using: Option<ChatBackend>, tell: Sender<Request>) {
+    pub fn check(&mut self, engine: &Arc<Engine>, vault: &Path, settings: Option<Arc<Settings>>, using: Option<ChatBackend>, tell: Back) {
         let now = Instant::now();
         if now < self.next {
             return;
@@ -133,10 +132,13 @@ impl Timer {
 
 /// 整理线程上：造模型、跑一轮；失败打印原因。
 fn run(engine: Arc<Engine>, settings: &kb_ai::Settings, using: ChatBackend, vault: &Path, cancel: &AtomicBool, progress: &mut dyn FnMut(kb_ai::Progress)) -> Result<kb_ai::OrganizeReport, String> {
-    let make = |task| Arc::from(providers::claude(settings, task));
-    let models = match using.local() {
-        Some(kind) => Models::Local(kind),
-        None => Models::Api { routine: make(Task::Routine), hard: make(Task::Hard) },
+    let models = match (using.local(), using.remote()) {
+        (Some(kind), _) => Models::Local(kind),
+        (None, Some(name)) => {
+            let make = |task| providers::make(name, settings, task).map(Arc::from).ok_or_else(|| format!("没有这个模型：{name}"));
+            Models::Api { routine: make(Task::Routine)?, hard: make(Task::Hard)? }
+        }
+        (None, None) => unreachable!("每条连接不是本机 CLI 就是走密钥"),
     };
     kb_ai::organize_with(engine, models, settings, vault, cancel, progress).inspect_err(|e| eprintln!("整理失败：{e}"))
 }

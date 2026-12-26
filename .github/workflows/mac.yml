@@ -3,7 +3,7 @@
 name: mac
 on:
   push:
-    branches: [mac]
+    branches: [build/sprout-mac-20261226-0945]
   workflow_dispatch:
 
 jobs:
@@ -26,11 +26,24 @@ jobs:
       - name: PDFium
         run: sh scripts/fetch-pdfium-mac.sh
       - name: 编译
-        run: cargo build --release -p kb-app -p kb-cli -p kb-mcp
+        run: cargo build --locked --release -p kb-app -p kb-cli -p kb-mcp
       - name: 测试（不需要窗口的）
-        run: cargo test --release --workspace --no-fail-fast
+        run: cargo test --locked --release --workspace --no-fail-fast
       - name: 打包 .dmg
-        run: sh scripts/package-mac.sh
+        run: |
+          sh scripts/package-mac.sh
+          dmg=$(echo dist/Sprout-*-macos-arm64.dmg)
+          hdiutil verify "$dmg"
+          mountpoint=$(mktemp -d)
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mountpoint"
+          app="$mountpoint/Sprout.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          plutil -lint "$app/Contents/Info.plist"
+          for f in "$app"/Contents/MacOS/* "$app"/Contents/Frameworks/libpdfium.dylib; do
+            lipo -verify_arch arm64 "$f"
+          done
+          hdiutil detach "$mountpoint"
+          shasum -a 256 "$dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: Sprout-macos-arm64

@@ -45,8 +45,8 @@ async fn create_connect_summary() {
     };
     call("create", json!({ "title": "甲", "body": "第一张" })).await;
     call("create", json!({ "title": "乙", "body": "第二张" })).await;
-    call("place", json!({ "node": "甲", "region": "板", "pos": [0.0, 0.0] })).await;
-    call("place", json!({ "node": "乙", "region": "板", "pos": [200.0, 0.0] })).await;
+    call("place", json!({ "node": "甲", "region": "板", "new": true, "pos": [0.0, 0.0] })).await;
+    call("place", json!({ "node": "乙", "region": "板", "new": true, "pos": [200.0, 0.0] })).await;
     call("connect", json!({ "from": "乙", "to": "甲", "type": "supports" })).await;
     let summary = call("board_summary", json!({ "region": "板" })).await;
     assert!(summary.contains("「甲」") && summary.contains("「乙」"), "{summary}");

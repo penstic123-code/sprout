@@ -15,6 +15,7 @@ pub enum Kind {
     Text,
     Media(Media),
     Pdf,
+    Epub,
     /// `.json`：可能是别的 AI 的对话导出，是不是由内容定（chat.rs）。
     Json,
 }
@@ -26,6 +27,7 @@ impl Kind {
             "md" | "markdown" => Some(Kind::Markdown),
             "txt" => Some(Kind::Text),
             "pdf" => Some(Kind::Pdf),
+            "epub" => Some(Kind::Epub),
             "json" => Some(Kind::Json),
             _ => Media::of(name).map(Kind::Media),
         }
@@ -33,7 +35,7 @@ impl Kind {
 
     /// 笔记以外的都是附件：被笔记引用就跟着笔记走，没人引用才自己成卡。
     pub fn attachment(self) -> bool {
-        matches!(self, Kind::Media(_) | Kind::Pdf)
+        matches!(self, Kind::Media(_) | Kind::Pdf | Kind::Epub)
     }
 }
 

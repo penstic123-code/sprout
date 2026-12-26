@@ -370,30 +370,6 @@ pub fn with_goal_tree(snap: &mut Snapshot, at: [f64; 2]) -> Id {
     view
 }
 
-/// 主页的假数据（`--shots home`，样张 `?s=home&v=j`）：今天要做的前几张带上时刻、其中一张做完，再在第一块白板上放四个进度组件。
-/// 先跑 `with_views`（due、done 已经写好）。
-pub fn with_home(snap: &mut Snapshot, today: chrono::NaiveDate) {
-    let day = today.format("%Y-%m-%d").to_string();
-    let mut ids: Vec<Id> = snap.props.keys().copied().collect();
-    ids.sort();
-    let mut times = ["09:30", "14:00"].into_iter();
-    for id in ids {
-        let props = snap.props.get_mut(&id).expect("刚从表里取的键");
-        if let Some((_, due)) = props.iter_mut().find(|(k, v)| k == "due" && *v == day) {
-            if let Some(t) = times.next() {
-                *due = format!("{day}T{t}");
-            }
-        }
-    }
-    let region = first_region(snap);
-    let bars = [("置身事内", 4, 9), ("设计心理学", 6, 12), ("年终长文", 1, 3), ("11 月跑量", 38, 60)];
-    for (i, (title, done, total)) in bars.into_iter().enumerate() {
-        let data = format!(r#"{{"title":"{title}","track":"learning","state":"practicing","done":{done},"total":{total}}}"#);
-        let cid = id(9, 10 + i);
-        snap.components.insert(cid, kb_domain::Component { id: cid, kind: kb_domain::progress::KIND.into(), region, parent: None, pos: [0.0, 0.0], size: None, z: 0.0, data });
-    }
-}
-
 /// 在 at 并排放月历、日历（一天）、时间线三个视图（离屏截图看 VW5，每个宽 1400）：每四张卡里一张改成有时刻的事件
 /// （`due` 带时刻、`end` 在同一天晚一个半小时，日子撒在今天前后各两周，其中一部分落在今天），其余照旧。先跑 `with_views`（due、area……）。
 /// 返回三个组件 id：月历、日历、时间线。

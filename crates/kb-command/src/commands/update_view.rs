@@ -44,6 +44,19 @@ impl Command for UpdateView {
             &[("view", string("存好的查询名")), ("within", id("只看这张枢纽卡成员")), ("filter", array("条件，都满足才留下", cond())), ("sort", array("排序", order())), ("group", string("按这个属性分列（看板）"))],
             &[],
         );
+        let fields = obj(
+            "规范名（due、start、done、end、urgency、importance、horizon）→ 卡上属性名，如 { due: deadline }",
+            &[
+                ("due", string("到期日对应的属性名")),
+                ("start", string("开始时间对应的属性名")),
+                ("done", string("完成状态对应的属性名")),
+                ("end", string("结束时间对应的属性名")),
+                ("urgency", string("紧急度对应的属性名")),
+                ("importance", string("重要度对应的属性名")),
+                ("horizon", string("视野层级对应的属性名")),
+            ],
+            &[],
+        );
         obj_placed(
             "建或改视图（一组卡 × 一种画法，只存查法和画法）。例：按标签分列的看板 = show board + query.group tags。",
             &[
@@ -53,7 +66,7 @@ impl Command for UpdateView {
                 ("query", query),
                 ("show", one_of("画法；新建时必填", &shows)),
                 ("span", one_of("日历、时间线默认跨度", &view::SPANS)),
-                ("fields", json!({ "type": "object", "description": "规范名（due、start、done、important、urgent、horizon）→ 卡上属性名，如 { due: deadline }", "additionalProperties": { "type": "string" } })),
+                ("fields", fields),
                 ("columns", array("表格的列（属性名），空 = 全部", string("属性名"))),
                 ("limit", json!({ "type": "integer", "minimum": 0, "description": "排序后留前几行，0 不限" })),
             ],

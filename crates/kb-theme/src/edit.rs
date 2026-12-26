@@ -11,6 +11,8 @@ use crate::Rgba;
 pub struct EditRule {
     /// 按下后移动超过这么远才算拖动（逻辑像素），免得手抖把单击变成拖动。
     pub slop: f64,
+    /// 正编辑的卡上按住不动（没挪过 slop）这么久（毫秒）才把这一下交给拖动这张卡；没到就松手或先挪开，还是打字的点按、选字（ui-redesign.md「白板编辑规矩」编辑中的点按）。
+    pub hold: f64,
     /// 移动、改大小吸的网格（世界单位）。
     pub grid: f64,
     /// 只拖一张卡时，离别的卡的边 / 中线这么近（逻辑像素）就先吸过去、画对齐线。
@@ -26,6 +28,17 @@ pub struct EditRule {
     /// 最小尺寸（世界单位）：卡 [宽, 高]，照片只管宽（高跟着比例）。
     pub min_card: [f64; 2],
     pub min_photo: f64,
+    /// 没拉过宽的卡（design/canvas-objects.md「卡多宽」）随字变宽，字栏最宽到这么多个标题字号，再宽就折行（kb-scene fit.rs）。
+    pub grow: f32,
+    /// 每次按方向键平移的逻辑像素。
+    pub key_pan: f64,
+    /// 普通文字卡自动预览的最大宽高、目标宽高比。
+    pub preview_size: [f64; 2],
+    pub preview_aspect: f64,
+    /// 编辑中标题下面那一行空正文的淡提示字（字色乘 [global] untitled 的透明度）；点它就开始写正文。
+    pub hint: String,
+    /// 进出编辑时卡面在编辑样子（普通标题、空正文行）和平时样子（纯标题卡大标题）之间缓过去多久（毫秒）；同一下尺寸也跟着缓、左上角不动。
+    pub ease: f32,
     /// 框选框：一根细线 + 很淡的底。
     pub marquee: Line,
     pub marquee_fill: Rgba,
