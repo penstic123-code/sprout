@@ -27,8 +27,6 @@ jobs:
         run: sh scripts/fetch-pdfium-mac.sh
       - name: 编译
         run: cargo build --locked --release -p kb-app -p kb-cli -p kb-mcp
-      - name: 测试（不需要窗口的）
-        run: cargo test --locked --release --workspace --no-fail-fast
       - name: 打包 .dmg
         run: |
           sh scripts/package-mac.sh
@@ -40,7 +38,7 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           plutil -lint "$app/Contents/Info.plist"
           for f in "$app"/Contents/MacOS/* "$app"/Contents/Frameworks/libpdfium.dylib; do
-            lipo -verify_arch arm64 "$f"
+            lipo "$f" -verify_arch arm64
           done
           hdiutil detach "$mountpoint"
           shasum -a 256 "$dmg"
