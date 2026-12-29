@@ -10,6 +10,6 @@ Sprout 是一款适用于 Windows 和 macOS 的白板笔记应用。
 
 - [Windows x64 安装版](https://github.com/penstic123-code/sprout/releases/latest/download/Sprout-Windows-x64-Setup.exe) · 安装后可在「设置 → 关于」检查更新。
 - [Windows x64 免安装版](https://github.com/penstic123-code/sprout/releases/latest/download/Sprout-Windows-x64.zip) · 完整解压后，双击文件夹里的 `Sprout.exe`。
-- [Mac（Apple Silicon）](https://github.com/penstic123-code/sprout/releases/download/portable-20261226/Sprout-macOS-Apple-Silicon.dmg) · 打开磁盘映像，把 `Sprout.app` 拖到本地文件夹后打开。当前版本未经 Apple 公证，首次打开时系统可能会拦截。
+- [Mac（Apple Silicon）](https://github.com/penstic123-code/sprout/releases/latest/download/Sprout-macOS-Apple-Silicon.dmg) · 打开磁盘映像，把 `Sprout.app` 拖到本地文件夹后打开。当前版本未经 Apple 公证，首次打开时系统可能会拦截。
 
 首次启动会打开教程库。熟悉操作后，在「设置 → 知识库」中新建自己的库，就可以开始记笔记了。
